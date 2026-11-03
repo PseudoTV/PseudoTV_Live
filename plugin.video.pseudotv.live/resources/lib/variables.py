@@ -161,8 +161,7 @@ class Globals:
     @staticmethod  
     def _getThumb(item: dict = {}, opt: int = 0) -> str: #unify thumbnail artwork
         art  = None
-        keys = {0:['landscape','fanart','thumb','thumbnail','poster','clearlogo','logo','logos','clearart','keyart','icon'],
-                1:['poster','clearlogo','logo','logos','clearart','keyart','landscape','fanart','thumb','thumbnail','icon']}[opt]
+        keys = THUMB_ART_ORDER[opt]
         for key in keys:
             art = (item.get('art',{}).get('album.%s'%(key))       or 
                    item.get('art',{}).get('albumartist.%s'%(key)) or 
@@ -195,8 +194,7 @@ class Globals:
         if not isinstance(text, (str,bytes)): text = str(text)
         url  = f'https://dummyimage.com/512x512/{background}/{color}.png&text={urllib.parse.quote(text)}'
         file = os.path.join(TEMP_LOC,f'{FileAccess._getMD5(url)}.png')
-        if   FileAccess.exists(file):      return file
-        elif FileAccess.setURL(url, file): return file
+        if   FileAccess.exists(file) or FileAccess.setURL(url, file):      return file
         return ICON
           
     @staticmethod

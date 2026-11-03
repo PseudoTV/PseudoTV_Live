@@ -367,7 +367,7 @@ class Writer:
 
     def settext(self, node: Any, text: Any, with_lang: bool = True):
         if with_lang:
-            if isinstance(text, tuple) or isinstance(text, list):
+            if isinstance(text, (tuple, list)):
                 node.text = '' if text[0] is None else str(text[0])
                 if len(text) > 1 and text[1]:
                     node.set('lang', str(text[1]))

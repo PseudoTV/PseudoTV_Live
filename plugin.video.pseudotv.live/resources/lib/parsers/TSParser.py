@@ -150,7 +150,7 @@ class TSParser:
             packet = self.readTSPacket()
             maxpackets -= 1
 
-            if packet == None:
+            if packet is None:
                 return 0
 
             if packet.errorbit == 0 and packet.pesstartbit == 1:
@@ -184,7 +184,7 @@ class TSParser:
             packet = self.readTSPacket()
             maxpackets -= 1
 
-            if packet == None:
+            if packet is None:
                 LOG('TSParser: getEndTime got a null packet')
                 return 0
 

@@ -464,7 +464,7 @@ class _Cache(object):
         except Exception as e:
             self.log("_setMEM failed: %s" % e)
 
-    def _chkClean(self):
+    def _chkClean(self, vacuum: bool = True):
         """Check if the cache needs periodic cleanup based on last execution time."""
         cur_time = self.getTimestamp(datetime.datetime.now())
         marker   = "%s.CACHE.LastExecuted" % (ADDON_ID)
@@ -477,18 +477,21 @@ class _Cache(object):
             lastexec = 0
             
         if (lastexec + self.clean_interval) < cur_time: 
-            self._cleanDB()
+            self._cleanDB(vacuum=vacuum)
+            self._pruneBackups()
             try: self.window.setProperty(marker, str(cur_time))
             except Exception: pass
         else:                                                 
             self._trimMEM()
 
-    def _cleanDB(self):
+    def _cleanDB(self, vacuum: bool = True):
         """Purge expired cache rows so the DB never grows unboundedly.
 
         Historically called (and referenced by _chkClean) but never implemented —
         expired rows (esp. the multi-MB movie/tvshow library dumps) accumulated
         forever, bloating cache.db to 300+MB on low-RAM SOCs.
+        vacuum=False defers the rewrite (shutdown path: Kodi kills scripts that
+        overrun the 5s stop window).
         """
         with self._lock:
             try:
@@ -500,10 +503,39 @@ class _Cache(object):
                     cur = self._database.execute("DELETE FROM cache WHERE expires >= 0 AND expires < ?", (cur_time,))
                     deleted = cur.rowcount
                     self._database.commit()
-                    if deleted:
-                        self.log('_cleanDB, purged %d expired entries' % deleted, xbmc.LOGINFO)
+                    if deleted and vacuum:
+                        # VACUUM reclaims the free pages (WAL-safe); runs at most
+                        # once per clean_interval, so the rewrite cost is bounded.
+                        t0 = time.time()
+                        self._database.execute("VACUUM;")
+                        self.log('_cleanDB, purged %d expired entries, vacuumed in %.1fs' % (deleted, time.time() - t0), xbmc.LOGINFO)
+                    elif deleted:
+                        self.log('_cleanDB, purged %d expired entries (vacuum deferred)' % deleted, xbmc.LOGINFO)
             except Exception as e:
                 self.log("_cleanDB failed: %s" % e, xbmc.LOGERROR)
+
+    def _pruneBackups(self):
+        """Delete sidecar copies of this DB older than 30 days.
+
+        Corrupt-DB recovery renames the file to cache.db.bak, and past
+        diagnostics left cache.db.<tag>-bak files (~185MB on the device);
+        they accumulate forever otherwise. Live cache.db / cache.db-wal /
+        cache.db-shm are untouched (no '.' after the full file name).
+        """
+        try:
+            directory = os.path.dirname(self.dbfile) or '.'
+            prefix    = os.path.basename(self.dbfile) + '.'
+            for name in os.listdir(directory):
+                if not name.startswith(prefix): continue
+                path = os.path.join(directory, name)
+                try:
+                    if os.path.isfile(path) and (time.time() - os.path.getmtime(path)) > 30 * 86400:
+                        os.remove(path)
+                        self.log('_pruneBackups, removed stale %s' % name, xbmc.LOGINFO)
+                except Exception as pe:
+                    self.log('_pruneBackups, %s failed: %s' % (name, pe), xbmc.LOGDEBUG)
+        except Exception as e:
+            self.log('_pruneBackups failed: %s' % e, xbmc.LOGDEBUG)
              
     def _trimMEM(self):
         """Evict oldest in-memory cache entries until the count, this cache's byte
@@ -579,7 +611,7 @@ class _Cache(object):
                 try:
                     self.log('_shutdown, committing and closing database', xbmc.LOGINFO)
                     self._flush_batch()          # write buffered entries before exit
-                    self._chkClean()             # deterministic expired-row purge (was GC-time only)
+                    self._chkClean(vacuum=False) # deterministic expired-row purge; VACUUM deferred (5s stop-window)
                     self._exit = True
                     self._database.execute("PRAGMA wal_checkpoint(TRUNCATE);")
                 except Exception as e:

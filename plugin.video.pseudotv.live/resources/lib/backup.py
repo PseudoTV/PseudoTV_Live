@@ -19,7 +19,6 @@
 # -*- coding: utf-8 -*-
 
 from variables    import *
-from library    import Library
 from channels   import Channels
 from typing import Optional
 import copy

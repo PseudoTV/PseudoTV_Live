@@ -68,10 +68,7 @@ _SYSTEMS = {
 
 # Flattened label -> canonical MPAA. Shared numeric labels (6/12/16/18/...) are
 # consistent across the systems that use them, so flattening is unambiguous.
-_NAMED = {}
-for _system, _labels in _SYSTEMS.items():
-    for _label, _mpaa in _labels.items():
-        _NAMED[_label] = _mpaa
+_NAMED = {_label: _mpaa for _labels in _SYSTEMS.values() for _label, _mpaa in _labels.items()}
 
 # Minimum-age -> canonical MPAA (numeric/IARC-style ratings not in _NAMED).
 _AGE_BANDS = [(0, 'G'), (7, 'PG'), (11, 'PG-13'), (14, 'R'), (17, 'NC-17')]

@@ -42,6 +42,12 @@ _NIGHT_RE = re.compile(r'\_Night(.*?)', re.IGNORECASE)
 # Resource_Bumpers
 # Resource_Adverts
 
+def _intkey(k: Any) -> Any:
+    # json round-trips dict keys to strings; digit-strings become ints again so
+    # .get(int) lookups against in-memory (json) and sqlite (pickle) tiers match.
+    return int(k) if isinstance(k, str) and k.isdigit() else k
+
+
 class RulesList(object):
 
 
@@ -109,10 +115,10 @@ class RulesList(object):
         nrules = {}
         for myId, rule in list(rules.items()):
             ritem = {}
-            if isinstance(myId, str): myId = int(myId) #temp correct format change
+            myId = _intkey(myId)
             ritem[myId] = {"values":dict()}
             for idx, value in enumerate(rule.optionValues):
-                if isinstance(idx, str): idx = int(idx) #temp correct format change
+                idx = _intkey(idx)
                 ritem[myId]["values"][idx] = value
             nrules.update(ritem)
         return nrules
@@ -129,7 +135,7 @@ class RulesList(object):
             # you get back depends on whether the mem tier is warm. A .get(int) against
             # a str-keyed dict silently misses and drops every channel rule, so re-key
             # once here rather than trusting the caller to have normalized it.
-            crules = {int(k) if str(k).isdigit() else k: v for k, v in (citem.get('rules') or {}).items()}
+            crules = {_intkey(k): v for k, v in (citem.get('rules') or {}).items()}
             if not append and len(crules) == 0:
                 # Rule-less channel — still register an empty entry so runActions
                 # finds it in ruleItems and skips the expensive per-dispatch reload.
@@ -139,13 +145,13 @@ class RulesList(object):
                 ruleInstance = rule.copy()
                 tmpritem = {"values":{}}
                 for idx, value in enumerate(ruleInstance.optionValues): #load default rule as template
-                    if isinstance(idx, str): idx = int(idx) #temp correct format change
+                    idx = _intkey(idx)
                     tmpritem["values"][idx] = value
 
                 if crules.get(rule.myId):
                     for key, value in list(crules[rule.myId].get('values',{}).items()): #load channel rule
                         try:
-                            if isinstance(key, str): key = int(key) #temp correct format change
+                            key = _intkey(key)
                             tmpritem["values"].update({key:value}) #update default rule value with channel value.
                             ruleInstance.optionValues[key] = tmpritem["values"][key] #load values to rule instance
                         except Exception as e: log('[%s] loadRules, failed! %s\nrule = %s'%(citem['id'],e,crules[rule.myId]), xbmc.LOGERROR)
@@ -244,6 +250,9 @@ class BaseRule(object):
 
 
     def getTitle(self) -> str:
+        # bool-option rules show their enabled state; everything else shows the name
+        if self.optionValues and isinstance(self.optionValues[0], bool):
+            return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
         return self.name
 
 
@@ -260,7 +269,7 @@ class BaseRule(object):
 
 
     def copy(self) -> 'BaseRule':
-        return BaseRule()
+        return type(self)()
 
 
     def log(self, msg: str, level: int = xbmc.LOGDEBUG):
@@ -386,13 +395,13 @@ class BaseRule(object):
     def onActionDigitBox(self, optionindex: int):
         self.log("onActionDigitBox")
         info =  Globals.dialog.inputDialog(self.optionLabels[optionindex], default=self.optionValues[optionindex], key=xbmcgui.INPUT_NUMERIC)
-        if info != None: self.optionValues[optionindex] = info
+        if info is not None: self.optionValues[optionindex] = info
 
 
     def onActionTimeBox(self, optionindex: int):
         self.log("onActionTimeBox")
         info = Globals.dialog.inputDialog(self.optionLabels[optionindex], default=self.optionValues[optionindex], key=xbmcgui.INPUT_NUMERIC)
-        if info != None:
+        if info is not None:
             if info[0] == ' ': info = info[1:]
             if len(info) == 4: info = "0" + info
             self.optionValues[optionindex] = info
@@ -453,14 +462,6 @@ class ShowChannelBug(BaseRule): #OVERLAY RULES [200-202]
         self.actions            = [RULES_ACTION_OVERLAY_OPEN,RULES_ACTION_OVERLAY_CLOSE]
         self.selectBoxOptions   = [[True,False],[LANGUAGE(30022),LANGUAGE(32136)],"","",list(range(15,51,5))]
         self.storedValues       = [[],[],[],[],[],[]]
-
-
-    def copy(self) -> 'ShowChannelBug':
-        return ShowChannelBug()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
 
 
     def getPosition(self, optionindex: int):
@@ -534,14 +535,6 @@ class ShowOnNext(BaseRule):
         self.storedValues       = [[],[],[],[]]
 
 
-    def copy(self) -> 'ShowOnNext':
-        return ShowOnNext()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def getPosition(self, optionindex: int):
         orgvalue = self.optionValues[optionindex]
         self.onActionSelect(optionindex, LANGUAGE(32223).format(type=''))
@@ -610,10 +603,6 @@ class SetScreenVingette(BaseRule):
         self.actions            = [RULES_ACTION_OVERLAY_OPEN,RULES_ACTION_OVERLAY_CLOSE]
         self.selectBoxOptions   = ['','',list(Globals._frange(5,21,1)),list(range(-2,3,1)),list(Globals._frange(5,21,1)),'']#[LANGUAGE(30022),LANGUAGE(32136)]]
         self.storedValues       = [[],[],[]]
-
-
-    def copy(self) -> 'SetScreenVingette':
-        return SetScreenVingette()
 
 
     def getTitle(self) -> str:
@@ -698,14 +687,6 @@ class MST3k(BaseRule):
         self.optionImages       = [os.path.join(MEDIA_LOC,'overlays','MST3K_1.gif'), os.path.join(MEDIA_LOC,'overlays','MST3K_2.gif')]
 
 
-    def copy(self) -> 'MST3k':
-        return MST3k()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def setImage(self, actionid: str, citem: dict, overlay: Any, image: str) -> str:
         # Re-arm only once the previous tick has fired - a still-live timer would
         # stack a second thread and double the frame rate each cycle.
@@ -768,14 +749,6 @@ class DisableOverlay(BaseRule): #PLAYER RULES [100-199]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'DisableOverlay':
-        return DisableOverlay()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionToggleBool(optionindex)
         return self.optionValues[optionindex]
@@ -809,14 +782,6 @@ class ForceSubtitles(BaseRule):
         self.optionDescriptions = [""]
         self.actions            = [RULES_ACTION_PLAYER_START,RULES_ACTION_PLAYER_STOP]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'ForceSubtitles':
-        return ForceSubtitles()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -854,14 +819,6 @@ class DisableTrakt(BaseRule):
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'DisableTrakt':
-        return DisableTrakt()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionToggleBool(optionindex)
         return self.optionValues[optionindex]
@@ -895,14 +852,6 @@ class RollbackPlaycount(BaseRule):
         self.optionDescriptions = [LANGUAGE(33132)]
         self.actions            = [RULES_ACTION_PLAYER_START,RULES_ACTION_PLAYER_STOP]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'RollbackPlaycount':
-        return RollbackPlaycount()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -939,10 +888,6 @@ class DisableRestart(BaseRule):
         self.actions            = [RULES_ACTION_PLAYER_START,RULES_ACTION_PLAYER_STOP]
         self.selectBoxOptions   = [list(range(25,100,5))]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'DisableRestart':
-        return DisableRestart()
 
 
     def getTitle(self) -> str:
@@ -982,14 +927,6 @@ class DisableOnChange(BaseRule):
         self.optionDescriptions = [LANGUAGE(33170)]
         self.actions            = [RULES_ACTION_PLAYER_START,RULES_ACTION_PLAYER_STOP]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'DisableOnChange':
-        return DisableOnChange()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -1033,10 +970,6 @@ class PinLockRule(BaseRule): #PLAYER RULES [100-199]
         self.actions            = [RULES_ACTION_PLAYER_START,RULES_ACTION_PLAYER_STOP,RULES_ACTION_CHANNEL_STOP]
         self.selectBoxOptions   = ["",'',{'Off':0,'G':1,'PG':2,'PG-13':3,'R':4,'NC-17':5}]
         self.storedValues       = [False]
-
-
-    def copy(self) -> 'PinLockRule':
-        return PinLockRule()
 
 
     def getTitle(self) -> str:
@@ -1115,10 +1048,6 @@ class ForceRebuild(BaseRule):
         self.storedValues       = []
 
 
-    def copy(self) -> 'ForceRebuild':
-        return ForceRebuild()
-
-
     def getTitle(self) -> str:
         return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[bool(self.optionValues[0])]) #was the raw list, '[False]', unlike every other rule
 
@@ -1153,10 +1082,6 @@ class DurationOptions(BaseRule): #BUILD_SOURCE RULES [500-507]
         self.actions            = [RULES_ACTION_CHANNEL_START,RULES_ACTION_CHANNEL_STOP]
         self.selectBoxOptions   = [{LANGUAGE(30050):0,LANGUAGE(30051):1},[],list(range(0,900,5))]
         self.storedValues       = [[],[],[]]
-
-
-    def copy(self) -> 'DurationOptions':
-        return DurationOptions()
 
 
     def getTitle(self) -> str:
@@ -1211,10 +1136,6 @@ class IncludeOptions(BaseRule):
         self.storedValues       = [[],[],[],[]]
 
 
-    def copy(self) -> 'IncludeOptions':
-        return IncludeOptions()
-
-
     def getTitle(self) -> str:
         return '%s (%s)'%(self.name,self.optionValues)
 
@@ -1265,14 +1186,6 @@ class PreRoll(BaseRule):
         self.storedValues       = [{},{}]
 
 
-    def copy(self) -> 'PreRoll':
-        return PreRoll()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         if   optionindex in [0,1]: self.onActionSelect(optionindex)
         elif optionindex in [2,3]: self.onActionResources(optionindex, ftype={2:"bumpers",3:"ratings"}[optionindex])
@@ -1318,14 +1231,6 @@ class PostRoll(BaseRule):
         self.actions            = [RULES_ACTION_CHANNEL_START,RULES_ACTION_CHANNEL_STOP]
         self.selectBoxOptions   = [{LANGUAGE(30022):-1,LANGUAGE(30021):0,LANGUAGE(30026):1,LANGUAGE(30024):2,LANGUAGE(30025):3},list(range(0,101,1)),[]]
         self.storedValues       = [{},{},{}] #[0]=adverts [1]=trailers [2]=extras - extras is mutated by runAction and must be restorable too
-
-
-    def copy(self) -> 'PostRoll':
-        return PostRoll()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -1376,10 +1281,6 @@ class InterleaveValue(BaseRule):
         self.storedValues       = [[],[]]
 
 
-    def copy(self) -> 'InterleaveValue':
-        return InterleaveValue()
-
-
     def getTitle(self) -> str:
         return '%s (%s)'%(self.name,self.optionValues[0])
 
@@ -1426,10 +1327,6 @@ class SeasonalRule(BaseRule): #BUILD_SELECT RULES [600-699]
         self.optionDescriptions = ["INTERNAL USE ONLY!"]
         self.actions            = [RULES_ACTION_CHANNEL_BUILD_FILEARRAY_PRE]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'SeasonalRule':
-        return SeasonalRule()
 
 
     def getTitle(self) -> str:
@@ -1497,10 +1394,6 @@ class HandleMethodOrder(BaseRule):
         self.storedValues       = [[],[],[],[],[]]
 
 
-    def copy(self) -> 'HandleMethodOrder':
-        return HandleMethodOrder()
-
-
     def getTitle(self) -> str:
         return '%s (%s)'%(self.name,self.optionValues)
 
@@ -1558,10 +1451,6 @@ class HandleLimits(BaseRule):
         self.storedValues       = [[],{}]
 
 
-    def copy(self) -> 'HandleLimits':
-        return HandleLimits()
-
-
     def getTitle(self) -> str:
         return '%s (%s)'%(self.name,self.optionValues)
 
@@ -1617,14 +1506,6 @@ class ForceEpisodeOrder(BaseRule):
         self.storedValues       = []
 
 
-    def copy(self) -> 'ForceEpisodeOrder':
-        return ForceEpisodeOrder()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionToggleBool(optionindex)
         return self.optionValues[optionindex]
@@ -1672,14 +1553,6 @@ class ForceRandom(BaseRule):
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'ForceRandom':
-        return ForceRandom()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def onAction(self, optionindex: int) -> Any:
         # was a bare return: the 'enabled' bool could never be toggled off
         return self.onActionToggleBool(optionindex)
@@ -1719,14 +1592,6 @@ class EvenShowsRule(BaseRule): #BUILD_SCHEDULE RULES [700-799]
         self.actions            = [RULES_ACTION_CHANNEL_START,RULES_ACTION_CHANNEL_BUILD_FILELIST_PRE,RULES_ACTION_CHANNEL_STOP]
         self.selectBoxOptions   = [list(range(0,26,1))]
         self.storedValues       = [[],[],[],{},[]]
-
-
-    def copy(self) -> 'EvenShowsRule':
-        return EvenShowsRule()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def toggle(self, optionindex: int):
@@ -1861,14 +1726,6 @@ class PadScheduling(BaseRule):
         self.storedValues       = [[],[]]
 
 
-    def copy(self) -> 'PadScheduling':
-        return PadScheduling()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def onAction(self, optionindex: int) -> Any:
         # was a bare return: the single 'enabled' bool could never be toggled off
         return self.onActionToggleBool(optionindex)
@@ -1935,14 +1792,6 @@ class PauseRule(BaseRule): #PRE-BUILD RULES [300]
         self.optionDescriptions = [LANGUAGE(32231),"Self Generated, Please leave blank!"]
         self.actions            = [RULES_ACTION_PLAYBACK_RESUME, RULES_ACTION_PLAYER_START, RULES_ACTION_PLAYER_CHANGE, RULES_ACTION_PLAYER_STOP, RULES_ACTION_CHANNEL_START, RULES_ACTION_CHANNEL_STOP, RULES_ACTION_CHANNEL_BUILD_FILEARRAY_PRE, RULES_ACTION_CHANNEL_BUILD_FILEARRAY_POST, RULES_ACTION_CHANNEL_BUILD_FILELIST_POST, RULES_ACTION_CHANNEL_BUILD_FILELIST_RETURN, RULES_ACTION_CHANNEL_BUILD_TIME_PRE, RULES_ACTION_CHANNEL_CITEM, RULES_ACTION_CHANNEL_TEMP_CITEM]
         self.storedValues       = [[],[],False]
-
-
-    def copy(self) -> 'PauseRule':
-        return PauseRule()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2132,14 +1981,6 @@ class ChannelFilter(BaseRule): #SERVE RULES [1100-1199]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'ChannelFilter':
-        return ChannelFilter()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionToggleBool(optionindex)
         return self.optionValues[optionindex]
@@ -2171,14 +2012,6 @@ class Dayparting(BaseRule): #BUILD_SOURCE [500-507]
         self.optionDescriptions = [LANGUAGE(33285),LANGUAGE(33285),LANGUAGE(33285),LANGUAGE(33285)]
         self.actions            = [RULES_ACTION_CHANNEL_START,RULES_ACTION_CHANNEL_STOP]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'Dayparting':
-        return Dayparting()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2224,14 +2057,6 @@ class PathKeywordFilter(BaseRule): #BUILD_SELECT [600-699]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'PathKeywordFilter':
-        return PathKeywordFilter()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         if   optionindex == 0: self.onActionSelect(optionindex, LANGUAGE(32291))
         elif optionindex == 1:
@@ -2269,14 +2094,6 @@ class AudioLangPreference(BaseRule): #BUILD_SELECT [600-699]
         self.optionDescriptions = [LANGUAGE(33293),LANGUAGE(33293)]
         self.actions            = [RULES_ACTION_CHANNEL_BUILD_FILELIST_PRE]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'AudioLangPreference':
-        return AudioLangPreference()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     @staticmethod
@@ -2356,14 +2173,6 @@ class RatingFilter(BaseRule): #BUILD_SELECT [600-699]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'RatingFilter':
-        return RatingFilter()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         if   optionindex == 0: self.onActionSelect(optionindex, LANGUAGE(32297))
         elif optionindex == 1:
@@ -2409,14 +2218,6 @@ class DurationRangeFilter(BaseRule): #BUILD_SELECT [600-699]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'DurationRangeFilter':
-        return DurationRangeFilter()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionDigitBox(optionindex)
         self.validateDigitBox(optionindex, 0, 600, 0)
@@ -2456,14 +2257,6 @@ class UnwatchedFirst(BaseRule): #BUILD_SCHEDULE [700-799]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'UnwatchedFirst':
-        return UnwatchedFirst()
-
-
-    def getTitle(self) -> str:
-        return '%s (%s)'%(self.name,{True:LANGUAGE(30184),False:LANGUAGE(30021)}[self.optionValues[0]])
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionToggleBool(optionindex)
         return self.optionValues[optionindex]
@@ -2493,14 +2286,6 @@ class SeriesMarathon(BaseRule): #BUILD_SCHEDULE [700-799]
         self.actions            = [RULES_ACTION_CHANNEL_BUILD_FILELIST_PRE]
         self.selectBoxOptions   = [{LANGUAGE(30021):0, **{str(i):i for i in range(1,26)}}] #Off must be selectable, otherwise the cap could be set but never cleared
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'SeriesMarathon':
-        return SeriesMarathon()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2544,14 +2329,6 @@ class RecentFirst(BaseRule): #BUILD_SCHEDULE [700-799]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'RecentFirst':
-        return RecentFirst()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionDigitBox(optionindex)
         self.validateDigitBox(optionindex, 0, 365, 0)
@@ -2589,14 +2366,6 @@ class GenreWeighting(BaseRule): #BUILD_SCHEDULE [700-799]
         self.actions            = [RULES_ACTION_CHANNEL_BUILD_FILELIST_PRE]
         self.selectBoxOptions   = ["",list(range(1,4,1))]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'GenreWeighting':
-        return GenreWeighting()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2639,14 +2408,6 @@ class ProgrammeSpacing(BaseRule): #BUILD_SCHEDULE [700-799]
         self.actions            = [RULES_ACTION_CHANNEL_BUILD_TIME_POST]
         self.selectBoxOptions   = [list(range(0,121,5))]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'ProgrammeSpacing':
-        return ProgrammeSpacing()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2708,14 +2469,6 @@ class PrimeTimeBlock(BaseRule): #BUILD_SCHEDULE [700-799]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'PrimeTimeBlock':
-        return PrimeTimeBlock()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         if   optionindex in (0,1):
             self.onActionTimeBox(optionindex)
@@ -2775,14 +2528,6 @@ class GroupHide(BaseRule): #SERVE [1100-1199]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'GroupHide':
-        return GroupHide()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionTextBox(optionindex)
         self.validateTextBox(optionindex, 500)
@@ -2809,14 +2554,6 @@ class LogoOverride(BaseRule): #SERVE [1100-1199]
         self.optionDescriptions = [LANGUAGE(33320)]
         self.actions            = [RULES_ACTION_M3U_FILTER,RULES_ACTION_XMLTV_FILTER] #M3U too, else the playlist kept the original logo while the guide showed the override
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'LogoOverride':
-        return LogoOverride()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2849,14 +2586,6 @@ class RenumberRule(BaseRule): #SERVE [1100-1199]
         self.storedValues       = [[]]
 
 
-    def copy(self) -> 'RenumberRule':
-        return RenumberRule()
-
-
-    def getTitle(self) -> str:
-        return self.name
-
-
     def onAction(self, optionindex: int) -> Any:
         self.onActionDigitBox(optionindex)
         self.validateDigitBox(optionindex, 0, 999, 1)
@@ -2885,14 +2614,6 @@ class GuideLabel(BaseRule): #SERVE [1100-1199]
         self.optionDescriptions = [LANGUAGE(33324)]
         self.actions            = [RULES_ACTION_M3U_FILTER,RULES_ACTION_XMLTV_FILTER] #M3U too, else the playlist kept the original name while the guide showed the override
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'GuideLabel':
-        return GuideLabel()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2928,14 +2649,6 @@ class ExternalFeed(BaseRule): #FEED [1200-1299]
         self.optionDescriptions = [LANGUAGE(33326),LANGUAGE(33326),LANGUAGE(33326)]
         self.actions            = [RULES_ACTION_CHANNEL_REQUEST_FILELIST_PRE, RULES_ACTION_CHANNEL_REQUEST_FILELIST_POST]
         self.storedValues       = [[]]
-
-
-    def copy(self) -> 'ExternalFeed':
-        return ExternalFeed()
-
-
-    def getTitle(self) -> str:
-        return self.name
 
 
     def onAction(self, optionindex: int) -> Any:
@@ -2981,6 +2694,7 @@ class ExternalFeed(BaseRule): #FEED [1200-1299]
                                           'duration': int(it.get('duration') or 0), 'citem': citem})
                 except Exception: pass
             else:
+                dur = 0
                 for line in text.splitlines():
                     if line.startswith('#EXTINF:'):
                         dur = 0

@@ -45,7 +45,6 @@ if sys.version_info >= (3, 8):
 
 # --- imports needed BEFORE globals to define Service class early ---
 from kodi_six  import xbmc, xbmcgui
-from threading import Thread
 from typing    import Any, Optional
 from variables import *
 
@@ -69,11 +68,12 @@ class _Service(object):
         if hasattr(self, '_initialized'): return
         self._initialized = True
         from jsonrpc import JSONRPC
-        from pool    import ExecutorPool
+        from pool    import ExecutorPool, _LATENT_POOL
         from cache   import Cache
         self.player           = PLAYER()
         self.monitor          = MONITOR()
         self.pool             = ExecutorPool()
+        self.latentPool       = _LATENT_POOL
         self.cache            = Cache(mem_cache=True)
         self.jsonRPC          = JSONRPC(service=self)
         
@@ -94,8 +94,7 @@ class _Service(object):
     def sleep(self, wait: Optional[float] = None) -> bool:
         """Blocks until shutdown/interrupt, returns True on completion."""
         while not self.monitor.abortRequested():
-            if   self.interrupt():     break
-            elif self._shutdown(wait): break
+            if   self.interrupt() or self._shutdown(wait):     break
         return True
 
 def _start():

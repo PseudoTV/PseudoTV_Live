@@ -17,7 +17,7 @@
 # along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
 
 from variables    import *
-from typing import Any, Optional, Union
+from typing import Any, Union
 import struct
 
 class AVIChunk:

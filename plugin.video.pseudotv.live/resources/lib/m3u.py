@@ -22,7 +22,7 @@
 from typing      import Any, Generator, List, Tuple, Optional, Dict
 from variables   import *
 from channels    import Channels
-from fileaccess  import FileAccess, FileLock
+from fileaccess  import FileAccess
 
 def clearM3UCache():
     """Clear the M3U cache entry (utilities cleanup).
@@ -253,7 +253,7 @@ class M3U(object):
         ))
         
         if self.writable:
-            # ponytail: writing the PVR-facing playlist makes pvr.iptvsimple
+            # writing the PVR-facing playlist makes pvr.iptvsimple
             # refetch + reload the whole guide while the process is already over
             # the build ceiling. Stations regenerate on the next pass;
             # Channels.Autotune still persists channel state.
@@ -323,19 +323,16 @@ class M3U(object):
         so both produce byte-identical output.
         """
         fle.write('%s\n' % (self.M3UDATA['data']))
-        opts = list(self.getMitem().keys())
+        skip = {'kodiprops', 'extvlcopt', 'x-playlist-type', 'url', 'number', 'id', 'name', 'logo', 'group', 'radio', 'catchup'}
+        opts = set(self.getMitem().keys()) - skip
         line_template = '#EXTINF:-1 tvg-chno="%s" tvg-id="%s" tvg-name="%s" tvg-logo="%s" group-title="%s" radio="%s" catchup="%s" %s,%s\n'
         for station in (self.M3UDATA['recordings'] + self.M3UDATA['stations']):
             try:
-                optional  = ''
                 kodiprops = station.get('kodiprops', [])
                 extvlcopt = station.get('extvlcopt', [])
                 xplaylist = station.get('x-playlist-type', '')
-                # Exclude template keys so attrs are not duplicated in the EXTINF line.
-                skip = {'kodiprops', 'extvlcopt', 'x-playlist-type', 'url', 'number', 'id', 'name', 'logo', 'group', 'radio', 'catchup'}
-                for key, value in station.items():
-                    if key not in skip and key in opts and str(value):
-                        optional += '%s="%s" ' % (key, value)
+                opt_parts = ['%s="%s"' % (key, value) for key, value in station.items() if key in opts and str(value)]
+                optional  = (' '.join(opt_parts) + ' ') if opt_parts else '' 
                 fle.write(line_template % (
                     station.get('number', ''),
                     station.get('id', ''),
@@ -414,7 +411,7 @@ class M3U(object):
         if slug is None:
             slug = '@%s' % (Globals._slugify(ADDON_NAME))
         if not slug: 
-            return items
+            return items, []
             
         stations_raw = [st for st in items if str(st.get(key, '')).endswith(slug) and not st.get('media', False)]
         recordings_raw = [rec for rec in items if str(rec.get(key, '')).endswith(slug) and rec.get('media', False)]

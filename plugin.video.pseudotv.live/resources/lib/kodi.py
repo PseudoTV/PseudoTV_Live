@@ -84,7 +84,7 @@ class Settings(object):
                 self.log(f'[{ADDON_ID}] {func.__name__}, key = {key}, value = {str(value)[:128]}, type = {type(value).__name__}')
             return value
         except Exception:
-            # ponytail: Kodi 22 Beta's CAddonSettings model can lose a setting's type
+            # Kodi 22 Beta's CAddonSettings model can lose a setting's type
             # (throws "Invalid setting type" despite a valid settings.xml). Coerce the
             # string form instead of surfacing the error each read. Upstream Kodi fix
             # is the real cure; this keeps the addon working meanwhile.
@@ -157,7 +157,7 @@ class Settings(object):
         
     #CLR
     def clrCacheSetting(self, key: str):
-        self.cache.clr(key)
+        self.cache.clear(key)
     
     #SET
     def _setSetting(self, func: Callable, key: str, value: Any):
@@ -260,7 +260,7 @@ class Settings(object):
                         if not self.dialog.yesnoDialog(message=LANGUAGE(32156).format(name=id)):
                             self.log('[%s] hasAddon, (Not Enabled!)'%(id))
                             return isEnabled
-                    # ponytail: wait=False - EnableAddon(pvr.*) with wait=True holds
+                    # wait=False - EnableAddon(pvr.*) with wait=True holds
                     # this lock while Kodi's main thread enables the PVR client, whose
                     # callbacks re-enter the same lock: deadlock. Enable proceeds
                     # async; callers only re-check HasAddon, and PVR readiness is
@@ -268,7 +268,7 @@ class Settings(object):
                     self.dialog.builtin.executebuiltin(f'EnableAddon({id})',wait=False)
                 elif notify: self.dialog.notificationDialog(LANGUAGE(32264).format(name=id))
             elif install:
-                # ponytail: wait=False - a blocking InstallAddon wedged the builtin
+                # wait=False - a blocking InstallAddon wedged the builtin
                 # lock, CustomQueue and HTTP when no repo could satisfy a binary
                 # addon; callers already tolerate the False re-check below.
                 self.dialog.builtin.executebuiltin(f'InstallAddon({id})',wait=False)
@@ -879,7 +879,7 @@ class Properties(object):
 
     @contextmanager
     def chkRunning(self, key: str) -> Iterator[bool]:
-        # ponytail: check-and-set is atomic and ONLY the acquirer clears —
+        # check-and-set is atomic and ONLY the acquirer clears -
         # the old unconditional finally-clear let a losing racer wipe the
         # winner's flag, so a third caller could enter concurrently
         # (two buildChannels loops ran at once this way, OOM-killing Kodi).
@@ -1455,8 +1455,18 @@ class Builtin(object):
         return response
     
     def getResolution(self) -> tuple:
-        WH, WIN = self.getInfoLabel('System.ScreenResolution').split(' - ')
-        return (1920,1080), WIN #tuple(int(x) for x in WH.split('x')), WIN
+        # Kodi positions ALL controls (XML and dynamic) in the skin's GUI
+        # DESIGN space - the renderer scales that to the real output. Math on
+        # System.ScreenResolution (display mode, e.g. "1280x720 - Windowed")
+        # double-scales and dropped the channel bug mid-screen. Fullscreen
+        # video window size IS the GUI space; 1080i is the standard fallback.
+        try:
+            win = xbmcgui.Window(12005)
+            w, h = win.getWidth(), win.getHeight()
+            if w > 0 and h > 0: return (w, h), ''
+        except Exception:
+            pass
+        return (1920, 1080), ''
 
     def parseKodiLog(self, lines: int = 500) -> dict:
         """Parse Kodi log file into a compact, deduped snapshot for the UI.

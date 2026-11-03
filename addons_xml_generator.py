@@ -37,6 +37,10 @@ from shutil import copyfile, rmtree
 
 LOG_FILE = None
 
+# Windows cp1252 console dies on opencode's unicode (↳, box chars) — log, don't crash
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
 def _prompt_skip(step_name, seconds=5):
     _log(f"\n{step_name} — press any key to skip ({seconds}s)...")
     for remaining in range(seconds, 0, -1):
@@ -73,7 +77,7 @@ def _run_opencode(prompt):
         _log(f"AI cache empty ({key[:8]}), re-running")
         os.remove(cache_file)
 
-    opencode_bin = os.path.join(_opencode_dir, 'opencode.exe')
+    opencode_bin = _opencode_bin
     if not os.path.isfile(opencode_bin):
         _log("OpenCode binary not found")
         return None
@@ -116,6 +120,19 @@ ZIPPATH = os.path.join(GITPATH, 'zips')
 _opencode_dir = os.path.join(os.path.expanduser('~'), '.opencode', 'bin')
 if os.path.isdir(_opencode_dir) and _opencode_dir not in os.environ.get('PATH', ''):
     os.environ['PATH'] = _opencode_dir + os.pathsep + os.environ.get('PATH', '')
+
+# prefer the desktop app's bundled CLI: it understands the current opencode.jsonc
+# (plugins key) while ~/.opencode/bin can lag behind and rejects the config outright
+_opencode_bin = os.path.join(_opencode_dir, 'opencode.exe')
+try:
+    _cli_root = os.path.join(os.environ['APPDATA'], 'ai.opencode.desktop', 'cli')
+    _cli_versions = sorted(os.listdir(_cli_root), reverse=True)
+    if _cli_versions:
+        _candidate = os.path.join(_cli_root, _cli_versions[0], 'opencode-cli.exe')
+        if os.path.isfile(_candidate):
+            _opencode_bin = _candidate
+except (KeyError, OSError):
+    pass
 DELETE_EXT = ('.pyc', '.pyo', '.db')
 DELETE_FOLDERS = {'__pycache__', '.idea', 'Corel Auto-Preserve', 'venv'}
 ZIP_SKIP_DIRS = {'tests', 'tools', 'graphify-out', '.opencode', '.github', 'wiki', '__pycache__', '.pytest_cache', '.git', '.idea'}
@@ -551,7 +568,7 @@ class Generator:
             return
 
         todos_text = '\n'.join(f"{f}|{l}|{t}" for f, l, t in new_todos)
-        opencode_bin = os.path.join(_opencode_dir, 'opencode.exe')
+        opencode_bin = _opencode_bin
         if not os.path.isfile(opencode_bin):
             _log("OpenCode not found, writing raw TODOs")
             self._write_todo_md(todos, None)

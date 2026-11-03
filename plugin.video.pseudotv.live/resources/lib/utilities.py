@@ -278,21 +278,6 @@ class Utilities(object):
             if FileAccess.move(old_path,new_path): Globals.dialog.notificationDialog(LANGUAGE(32025))
                   
          
-# @threadit      
-# def _clrLibrary():
-    # #elif mode == 'clear_autotune' : _clrLibrary()
-    # Globals.dialog.notificationDialog(LANGUAGE(32025))
-    # manager = Manager(MANAGER_XML, ADDON_PATH, "default", start=False, channel=-1)
-    # manager.clrLibraryCache()
-    # del manager       
-    
-# @threadit   
-# def _clrBlacklist():
-    # # elif mode == 'clear_blackList': _clrBlacklist()
-    # Globals.dialog.notificationDialog(LANGUAGE(32025))
-    # Globals.settings.setSetting('Clear_BlackList','')
-        
-            
     @threadit
     def _run(self, sysARG: List[str]):
         with Globals.builtin.busy_dialog():

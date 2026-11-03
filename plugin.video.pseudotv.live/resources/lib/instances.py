@@ -654,6 +654,14 @@ class Instances(object):
                 _merged_epg['epg_channel_count'] = _cur_epg.get('epg_channel_count') or _prev_epg.get('epg_channel_count', 0)
                 _merged_epg['epg_entry_count']   = _cur_epg.get('epg_entry_count') or _prev_epg.get('epg_entry_count', 0)
                 pvr_log['load_epg'] = _merged_epg
+                # Genres load only when iptvsimple reloads its EPG (~every 15min),
+                # so most offset-tail parses never see the "Loaded N genres" line.
+                # Keep the last non-zero count or chkPVRSync reads a phantom
+                # "0 genres" PVR error between reloads and re-queues chkPVRRefresh
+                # after every build (endless rebuild loop).
+                _prev_gen = (status['log'].get('load_genres') or {})
+                _cur_gen  = (pvr_log.get('load_genres') or {})
+                pvr_log['load_genres'] = {'genres_count': _cur_gen.get('genres_count') or _prev_gen.get('genres_count', 0)}
             status['log'].update(pvr_log)
             status['log']['last_update'] = time.time()
             # Merge log-derived pvr_events; notification-driven counts win when higher.

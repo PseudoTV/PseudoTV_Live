@@ -22,7 +22,6 @@ from typing import Optional
 from variables    import *
 from manager    import Manager
 from library    import Library
-from channels   import Channels
 
 class Autotune(object):    
 
@@ -96,11 +95,11 @@ class Autotune(object):
             ctl = (0,1) # channels -> Enable_Autotune
             try:    param = self.sysARG[1]
             except Exception: param = None
+            if param is None: return
             if param.replace('_',' ') in AUTOTUNE_TYPES:
                 self.selectAutotune(param.replace('_',' '))
             elif param == 'Clear_Autotune' :  self.clrLibrary()
             elif param == 'Clear_BlackList':  self.clrBlacklist()
-            elif param == None: return
             return Globals._openSettings(ctl)
         
 if __name__ == '__main__': Autotune(sys.argv).run()

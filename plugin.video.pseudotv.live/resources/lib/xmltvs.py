@@ -23,7 +23,6 @@ import sys
 
 from variables   import *
 from m3u         import M3U
-from seasonal    import Seasonal
 from typing       import Generator, Optional
 from fileaccess  import FileAccess, FileLock
 import ratings
@@ -159,17 +158,16 @@ def applyGrouping(stations: list, channels: list) -> list:
     return stations
 
 
-# ponytail: display-only fat keys already projected onto top-level programme
-# fields at build time (cast->credits, art/thumb->icon, originalpath->file);
-# the desc decode path (playback, catchup, jsonrpc citem lookups) only needs
-# file/citem/id/labels. Slimming desc removes ~70% of the blob — Kodi's EPG
-# importer holds every decoded programme in native RSS.
-_FITEM_SLIM_KEYS = {'cast', 'art', 'thumbnail', 'fanart', 'originalpath'}
+# display-only fat keys are already projected onto top-level programme fields
+# at build time (cast->credits, art/thumb->icon, originalpath->file); the desc
+# decode path (playback, catchup, jsonrpc citem lookups) only needs
+# file/citem/id/labels. Slimming desc removes ~70% of the blob - Kodi's EPG
+# importer holds every decoded programme in native RSS. Contract home: PLOT_SLIM_KEYS.
 
 
 def _slimFitem(fitem: dict) -> dict:
     fitem = fitem or {}
-    out   = {k: v for k, v in fitem.items() if k not in _FITEM_SLIM_KEYS}
+    out   = {k: v for k, v in fitem.items() if k not in PLOT_SLIM_KEYS}
     # keep ONE resolved artwork url: OnNext/_getThumb read art from decoded
     # plots, and dropping 'art' entirely left the popup with no real artwork.
     # Rewritten to HTTP so Kodi's image loader never opens smb:// directly.
@@ -184,11 +182,11 @@ def _storeRender(cache: dict, sig: tuple, data: bytes, name: str) -> bool:
 
     Stores the raw bytes plus a gzip copy so pvr.iptvsimple polls that send
     Accept-Encoding: gzip don't re-compress the 40MB+ XMLTV on every request.
-    On constrained SOCs an oversized render is REFUSED (returns False) so the
-    blob isn't pinned in RAM outside the budget — the next poll re-renders
-    instead, trading a little CPU for bounded memory (a 40MB+ resident render
-    on a 3GB box with zero free swap is what tipped Kodi's GLES texture loader
-    into the Scudo misaligned-free aborts).
+    On memory-capped boxes an oversized render keeps only the raw bytes (the
+    gz copy is dropped) so the blob isn't pinned in RAM outside the budget -
+    the next poll re-renders instead, trading a little CPU for bounded memory
+    (a 40MB+ resident render on a 3GB box with zero free swap is what tipped
+    Kodi's GLES texture loader into the Scudo misaligned-free aborts).
     """
     from cache import MemoryBudget
     budget = MemoryBudget.instance()
@@ -200,12 +198,12 @@ def _storeRender(cache: dict, sig: tuple, data: bytes, name: str) -> bool:
     if not data:
         return False
     gz = gzip.compress(data, compresslevel=5)
-    # On constrained SOCs an oversized render must not be pinned resident — it
+    # On memory-capped boxes an oversized render must not be pinned resident — it
     # tipped Kodi's GLES texture loader into Scudo misaligned-free aborts. Keep
     # only the raw data for the current poll (gz re-compressed on demand), drop
     # it as soon as a poll needs the gz form, and let the next poll re-render.
     # This trades a little CPU for bounded RAM.
-    if IS_CONSTRAINED_SOC and len(data) + len(gz) > RENDER_CACHE_MAX:
+    if IS_MEMORY_CAPPED and len(data) + len(gz) > RENDER_CACHE_MAX:
         cache['sig'], cache['data'], cache['gz'], cache['ts'] = sig, data, None, time.time()
         return True
     if (len(data) + len(gz)) < RENDER_CACHE_MAX:
@@ -465,10 +463,10 @@ _PROG_DDL = (
 # Measured: the DISTINCT query blocks ~2-6s per PVR poll during a build, because
 # the builder is writing to the same SQLite handle and the serve path queues
 # behind its write lock — that was the entire cost of the m3u stall.
-# ponytail: 600s TTL, deliberately far longer than the ~126s m3u render cadence
+# 600s TTL, deliberately far longer than the ~126s m3u render cadence
 # (RENDER_STALE_SECS=60). A 120s TTL still missed every render and paid the ~2s
 # XMLTVS() constructor each time, which reproduced the stall. A channel that
-# gains guide data may be absent from the served M3U for up to this long —
+# gains guide data may be absent from the served M3U for up to this long -
 # raise only if the stall probe shows the constructor again.
 _PROG_CHAN_IDS = {'ids': None, 'ts': 0}
 PROG_CHAN_IDS_TTL = 600
@@ -477,10 +475,10 @@ PROG_CHAN_IDS_TTL = 600
 def getProgrammeChannelIds() -> set:
     """Serve-path entry: distinct channel IDs that have guide data.
 
-    ponytail: XMLTVS.__init__ alone costs ~2s (measured — it loads the holder),
-    so the serve path must not construct an instance on every PVR poll. Only a
-    memo miss pays the constructor and the DB. XMLTVS is resolved at call time,
-    which is why this may sit above the class definition.
+    XMLTVS.__init__ alone costs ~2s (measured - it loads the holder), so the
+    serve path must not construct an instance on every PVR poll. Only a memo
+    miss pays the constructor and the DB. XMLTVS is resolved at call time,
+    which is why this sits above the class definition.
     """
     cached = _PROG_CHAN_IDS
     if cached['ids'] is not None and (time.time() - cached['ts']) < PROG_CHAN_IDS_TTL:
@@ -522,6 +520,20 @@ def _holder_bytes(channels: list, programmes: list) -> int:
         sample = sum(sys.getsizeof(p) for p in programmes[:n])
         total += int(sample / max(1, n) * len(programmes))
     return total
+
+def _cappedProgrammes(channels: list, programmes: list, tag: str = '') -> list:
+    """Programmes to pin in _XMLTV_HOLDER: [] when the resident estimate
+    exceeds XMLTV_MEM_MAX on a memory-capped box (<=4GB; unknown RAM counts
+    as capped - fail-safe). Shared by _load AND _save: _save used to re-pin
+    the full list unconditionally, so the cap only held between boot and the
+    first save. Renders fall back to the DB (getProgrammes)."""
+    if not IS_MEMORY_CAPPED or not programmes:
+        return programmes
+    size = _holder_bytes(channels, programmes)
+    if size > XMLTV_MEM_MAX:
+        LOG('%s capping in-memory guide (%dMB > %dMB), loading programmes per-render' % (tag, size // 1048576, XMLTV_MEM_MAX // 1048576), xbmc.LOGINFO)
+        return []
+    return programmes
 
 class XMLTVS(object):
     
@@ -598,13 +610,10 @@ class XMLTVS(object):
                     channels, recordings = self._clean(channels, 'id')
                     programmes = self._clean(programmes, 'channel')
                 # Cap the resident guide blob against the shared memory budget.
-                # On constrained SOCs the full programme list (live dicts, far
-                # larger than its pickled 26MB) is NOT pinned in the holder —
+                # On memory-capped boxes the full programme list (live dicts,
+                # far larger than its pickled 26MB) is NOT pinned in the holder -
                 # renders re-read it from the DB cache instead, keeping RAM flat.
-                size = _holder_bytes(channels, programmes)
-                if IS_CONSTRAINED_SOC and size > XMLTV_MEM_MAX:
-                    self.log(f"_load, capping in-memory guide ({size//1048576}MB > {XMLTV_MEM_MAX//1048576}MB), loading programmes per-render", xbmc.LOGINFO)
-                    programmes = []
+                programmes = _cappedProgrammes(channels, programmes, '_load, ')
                 _XMLTV_HOLDER.update(sig=sig, channels=channels,
                                      programmes=programmes, recordings=recordings)
         data = self.resetData()
@@ -656,7 +665,7 @@ class XMLTVS(object):
             ))
             
             if self.writable:
-                # ponytail: same gate as m3u._save — the version bump below
+                # same gate as m3u._save - the version bump below
                 # invalidates the HTTP render cache, iptvsimple re-fetches
                 # pseudotv.xml and reloads the entire EPG on a hot process.
                 # Guide data regenerates next pass.
@@ -672,18 +681,30 @@ class XMLTVS(object):
                         self.log("_save, refusing to overwrite existing XMLTV with empty dataset", xbmc.LOGWARNING)
                         return False
                 # Guard against a partial build clobbering the full cache:
-                # if the new programme set covers fewer channels than the existing
-                # cache, merge — keep programmes for channels NOT in the new set
-                # so a mid-build crash doesn't lose previously-built guides.
-                existing_programmes = Globals.settings.getCacheSetting(XMLTV_PROGRAMMES_KEY) or []
-                if existing_programmes:
-                    new_channel_ids = {p.get('channel') for p in self.XMLTVDATA['programmes'] if p.get('channel')}
-                    existing_channel_ids = {p.get('channel') for p in existing_programmes if p.get('channel')}
+                # check the indexed programmes table first (lightweight SQLite query)
+                # so we skip unpickling the 20-30MB programmes blob when the current
+                # build already covers every existing channel.
+                new_channel_ids = {p.get('channel') for p in self.XMLTVDATA['programmes'] if p.get('channel')}
+                db_stops = self._db_max_stops()
+                merged = False
+                if db_stops is not None:
+                    existing_channel_ids = set(db_stops.keys())
                     if len(new_channel_ids) < len(existing_channel_ids):
-                        # Keep programmes for channels not in the new set
-                        kept = [p for p in existing_programmes if p.get('channel') not in new_channel_ids]
-                        self.XMLTVDATA['programmes'] = kept + self.XMLTVDATA['programmes']
-                        self.log(f"_save, merged programmes: kept {len(kept)} old + {len(self.XMLTVDATA['programmes']) - len(kept)} new = {len(self.XMLTVDATA['programmes'])} total", xbmc.LOGINFO)
+                        existing_programmes = Globals.settings.getCacheSetting(XMLTV_PROGRAMMES_KEY) or []
+                        if existing_programmes:
+                            kept = [p for p in existing_programmes if p.get('channel') not in new_channel_ids]
+                            self.XMLTVDATA['programmes'] = kept + self.XMLTVDATA['programmes']
+                            merged = True
+                            self.log(f"_save, merged programmes: kept {len(kept)} old + {len(self.XMLTVDATA['programmes']) - len(kept)} new = {len(self.XMLTVDATA['programmes'])} total", xbmc.LOGINFO)
+                else:
+                    existing_programmes = Globals.settings.getCacheSetting(XMLTV_PROGRAMMES_KEY) or []
+                    if existing_programmes:
+                        existing_channel_ids = {p.get('channel') for p in existing_programmes if p.get('channel')}
+                        if len(new_channel_ids) < len(existing_channel_ids):
+                            kept = [p for p in existing_programmes if p.get('channel') not in new_channel_ids]
+                            self.XMLTVDATA['programmes'] = kept + self.XMLTVDATA['programmes']
+                            merged = True
+                            self.log(f"_save, merged programmes: kept {len(kept)} old + {len(self.XMLTVDATA['programmes']) - len(kept)} new = {len(self.XMLTVDATA['programmes'])} total", xbmc.LOGINFO)
                 # Persist to the SQLite cache (transactional; avoids file-lock races
                 # with HTTP serving / pvr.iptvsimple). Version token increments on
                 # every save, invalidating the holder and HTTP render caches.
@@ -698,17 +719,21 @@ class XMLTVS(object):
                     # Keep the holder's data in sync with what was just saved, not
                     # just the version token: otherwise the next load sees a matching
                     # sig, treats the holder as fresh, and reuses the PREVIOUS chunk's
-                    # data — the xmltv.programmes blob then only ever holds the last
+                    # data - the xmltv.programmes blob then only ever holds the last
                     # chunk instead of the accumulated guide. Copies so a writable
                     # instance's mutations never alias the shared holder.
+                    # Cap applies here too: re-pinning the full list unconditionally
+                    # made the _load cap hold only until the first save.
                     _XMLTV_HOLDER['channels']   = list(self.XMLTVDATA['channels'])
-                    _XMLTV_HOLDER['programmes'] = list(self.XMLTVDATA['programmes'])
+                    _XMLTV_HOLDER['programmes'] = _cappedProgrammes(self.XMLTVDATA['channels'], list(self.XMLTVDATA['programmes']), '_save, ')
                     _XMLTV_HOLDER['recordings'] = list(self.XMLTVDATA['recordings'])
-                # Backfill the indexed programmes table — only when data changed.
-                # addProgram/delBroadcast/clrProgrammes/truncateProgrammes keep the
-                # table synced incrementally; full backfill is only needed for safety.
+                # Backfill the indexed programmes table only when needed:
+                # addProgram/delBroadcast/clrProgrammes/truncateProgrammes keep it
+                # synced incrementally. Full rewrite is only needed when the table
+                # was empty, a merge occurred, or channel sets diverged.
                 if getattr(self, '_programmes_dirty', False):
-                    self._backfill_programmes_table()
+                    if db_stops is None or merged or set(db_stops.keys()) != new_channel_ids:
+                        self._backfill_programmes_table()
                     self._programmes_dirty = False
                 if Globals.settings.getSettingBool('Enable_File_Export'):
                     Thread(target=self._save_export, name=f"{ADDON_ID}.xmltv.export", daemon=True).start()
@@ -1182,8 +1207,8 @@ class XMLTVS(object):
     def cleanChannels(self, channels: list=None, programmes: list=None, opt: str = 'PROGRAMMES') -> list: # remove stations with no guidedata
         if channels is None:   channels   = []
         if programmes is None: programmes = []
-        stations    = list(set([program.get('channel') for program in programmes]))
-        tmpChannels = [channel for station in stations for channel in channels if channel.get('id') == station]
+        station_ids = {program.get('channel') for program in programmes if program.get('channel')}
+        tmpChannels = [channel for channel in channels if channel.get('id') in station_ids]
         self.log('cleanChannels [%s], before = %s, after = %s'%(opt,len(channels),len(tmpChannels)))
         return tmpChannels
 
@@ -1218,8 +1243,7 @@ class XMLTVS(object):
     def sortProgrammes(self, programmes: list=None) -> list:
         if programmes is None: programmes = []
         try:
-            sorted_progs = sorted(programmes, key=itemgetter('start'))
-            sorted_progs = sorted(sorted_progs, key=itemgetter('channel'))
+            sorted_progs = sorted(programmes, key=itemgetter('channel', 'start'))
             self.log('sortProgrammes, programmes = %s'%(len(sorted_progs)))
             return sorted_progs
         except Exception as e:
@@ -1240,9 +1264,9 @@ class XMLTVS(object):
     def getProgrammeChannelIds(self) -> set:
         """Distinct channel IDs that have guide data — membership set only.
 
-        ponytail: getFilteredStations needs only this set, not the programme
-        list. Loading the list to build it unpickled + re-sorted the 40MB+ XMLTV
-        on every PVR poll, and the DISTINCT query that replaced it still blocked
+        getFilteredStations needs only this set, not the programme list.
+        Loading the list to build it unpickled + re-sorted the 40MB+ XMLTV on
+        every PVR poll, and the DISTINCT query that replaced it still blocked
         ~2-6s per poll behind the builder's SQLite write lock. Memoised for
         PROG_CHAN_IDS_TTL so the serve path never waits on the DB during a build.
         The DB is also the fuller source when the in-memory holder is capped

@@ -23,14 +23,14 @@ from resources  import Resources
 from typing     import Any, Dict, List, Optional
 
 class Fillers(object):
-    def __init__(self, citem: Dict[str, Any] = {}, builder: Any = None):
-        self.citem      = citem
+    def __init__(self, citem: Optional[Dict[str, Any]] = None, builder: Any = None):
+        self.citem      = {} if citem is None else citem
         self.builder    = builder
         self.bctTypes   = builder.bctTypes
         self.runActions = builder.runActions
         self.jsonRPC    = builder.jsonRPC
         self.cache      = builder.cache
-        self.trailers   = self.jsonRPC.getTrailers()
+        self.trailers   = None
         self.service    = builder.service
         self.resources  = Resources(service=builder.service)
         self.processID  = Globals.properties.getProcessID()
@@ -100,6 +100,8 @@ class Fillers(object):
                 values.setdefault('items',{}).update(_build(ftype, path))
                 
             if values.get('incKODI', False):
+                if self.trailers is None:
+                    self.trailers = self.jsonRPC.getTrailers()
                 if   ftype.lower() == 'trailers': trailers = self.trailers.get('movies',{})
                 elif ftype.lower() == 'adverts':  trailers = self.trailers.get('tvshows',{})
                 else:                             trailers = {}
@@ -114,7 +116,8 @@ class Fillers(object):
             self.log('fillSources, type = %s, items = %s' % (ftype, len(values['items'])))
         return values
         
-    def _getFillterItem(self, ftype: str, count: int = 1, keys: List[Any] = ['resources'], chance: bool = False, passes: Optional[int] = None) -> List[Dict[str, Any]]:
+    def _getFillterItem(self, ftype: str, count: int = 1, keys: Optional[List[Any]] = None, chance: bool = False, passes: Optional[int] = None) -> List[Dict[str, Any]]:
+        if keys is None: keys = ['resources']
         tmpLST: List[Dict[str, Any]] = []
         filler = self.bctTypes.get(ftype, {})
         if not filler.get('items', {}): return tmpLST  # skip if no filler sources exist for this type
@@ -136,7 +139,7 @@ class Fillers(object):
     def _getExtras(self, fileItem: Dict[str, Any]) -> List[Dict[str, Any]]:
         items: List[Dict[str, Any]] = []
         try:# https://kodi.wiki/view/Video_extras
-            if   'movieid'  in fileItem: items = self.getDirectory({"directory":'%s/%s'%(os.path.split(fileItem.get('file'))[0],'extras'),"media":'video'})
+            if   'movieid'  in fileItem: items = self.jsonRPC.getDirectory({"directory":'%s/%s'%(os.path.split(fileItem.get('file'))[0],'extras'),"media":'video'})[0]
             elif 'tvshowid' in fileItem: items = self.jsonRPC.getEpisode(fileItem.get('tvshowid'),season=0)
         except Exception as e: self.log('_getExtras failed: %s' % e, xbmc.LOGDEBUG)
         self.log('[%s] _getExtras, items = %s'%(self.citem.get('id'), len(items)))
@@ -166,7 +169,8 @@ class Fillers(object):
                     nfileList.extend(self.builder.buildCells(self.citem, dur, entries=1, info=item))
         return Globals._setDictLST(nfileList)
         
-    def _getPostRoll(self, fileItem: Dict[str, Any], nextItem: Dict[str, Any] = {}, remaining_seconds: int = 0) -> List[Dict[str, Any]]:
+    def _getPostRoll(self, fileItem: Dict[str, Any], nextItem: Optional[Dict[str, Any]] = None, remaining_seconds: int = 0) -> List[Dict[str, Any]]:
+        if nextItem is None: nextItem = {}
         # post roll - adverts/trailers/extras
         items: List[Dict[str, Any]] = []
         nfileList: List[Dict[str, Any]] = []

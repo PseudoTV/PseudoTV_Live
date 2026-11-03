@@ -18,7 +18,6 @@
 
 # -*- coding: utf-8 -*-
 from variables    import *
-from seasonal   import Seasonal 
 
 class Info(object):
 
@@ -34,25 +33,6 @@ class Browse(object): #todo fix with proper container and window
 
     def __init__(self, sysARG: dict={}, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict={}):
         LOG('Browse: __init__, sysARG = %s'%(sysARG))
-        # def __buildMenuItem(item):
-            # media = 'music' if item.get('citem',{}).get('radio',False) else 'video'
-            # return Globals.listitems.buildItemListItem(item, media)
-            
-        # with Globals.builtin.busy_dialog():
-            # from jsonrpc import JSONRPC
-            # print('Browse fitem',fitem)
-            # citem = fitem.get('citem',{})
-            # items = JSONRPC().matchChannel(citem.get('name'),citem.get('id'),citem.get('radio'))
-            # items.get('broadcastnext',[]).insert(0,items.get('broadcastnow'))
-            # listitems = poolit(__buildMenuItem)(items)
-
-            # # path  = fitem.get('citem',{}).get('path')
-            # # if isinstance(path,list): path = path[0]
-            # # if '?xsp=' in path:
-                # # path, params = path.split('?xsp=')
-                # # path = '%s?xsp=%s'%(path,Globals._quoteString(Globals._unquoteString(params)))
-            # LOG('Browse: target = %s, path = %s'%('videos',path))
-        # Globals.builtin.executewindow('ReplaceWindow(%s,%s,return)'%('videos',path))
         Globals.dialog.notificationDialog(LANGUAGE(32020))
 
 class Match(object):
