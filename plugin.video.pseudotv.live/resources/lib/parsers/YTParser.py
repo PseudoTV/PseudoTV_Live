@@ -25,6 +25,32 @@ _VIDEOID_RE  = re.compile(r'videoid\=(.*)' , re.IGNORECASE)
 _VIDEO_ID_RE = re.compile(r'video_id\=(.*)', re.IGNORECASE)
 _ISO8601_RE  = re.compile(r'PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?', re.IGNORECASE)
 
+# Shared YouTube probe pause (bot/auth wall): every duration request funnels
+# through determineLength, so a wall detected on ANY path (trailer batch or
+# build-path file probe) stops ALL YouTube network/subprocess probing for
+# TRAILER_FAIL_PAUSE. Any success resets the fail streak.
+_PROBE_FAILS = 0
+_PROBE_PAUSE_UNTIL = 0.0
+
+# v2: v1 rows cached bot-wall zeros for 28 days (durationless items are
+# skipped by the scheduler -> permanently short guides); bumping the key
+# orphans those rows so affected channels re-probe immediately.
+YT_DURATION_KEY = 'yt.duration.v2.%s'
+
+def _probePaused() -> bool:
+    return time.time() < _PROBE_PAUSE_UNTIL
+
+def _noteProbeResult(duration: int) -> None:
+    global _PROBE_FAILS, _PROBE_PAUSE_UNTIL
+    if duration and duration > 0:
+        _PROBE_FAILS = 0
+        return
+    _PROBE_FAILS += 1
+    if _PROBE_FAILS >= TRAILER_FAIL_STREAK:
+        _PROBE_FAILS = 0
+        _PROBE_PAUSE_UNTIL = time.time() + TRAILER_FAIL_PAUSE
+        LOG("YTParser: YouTube duration probes paused %.0fh - YouTube is blocking lookups (bot/auth wall)" % (TRAILER_FAIL_PAUSE / 3600.0), xbmc.LOGWARNING)
+
 class YTParser(object):
     def _parseISO8601Duration(self, duration: str) -> int:
         match = _ISO8601_RE.match(duration)
@@ -119,16 +145,20 @@ class YTParser(object):
 
     def _getYouTubeDuration(self, video_id: str) -> Union[int, None]:
         """Cached YouTube duration (incl. failed 0), or None when uncached or the
-        cookies file changed (re-auth) — caller should re-parse."""
+        cookies file changed (re-auth) - caller should re-parse."""
         if not video_id: return None
-        value = variables.Globals.settings.cache.get('yt.duration.%s' % video_id, checksum=self._youtube_cookie_md5())
+        value = variables.Globals.settings.cache.get(YT_DURATION_KEY % video_id, checksum=self._youtube_cookie_md5())
         return round(value) if value is not None else None
 
     def _setYouTubeDuration(self, video_id: str, duration: int) -> int:
-        """Cache a YouTube duration (incl. 0) keyed on the cookies-file md5."""
+        """Cache a YouTube duration keyed on the cookies-file md5. Successful
+        parses stick (28d); a failed 0 self-heals after an hour like other
+        error-cache entries - a bot/auth wall must not pin durationless items
+        into the schedule for weeks (skipped items keep guides permanently short)."""
         if video_id:
-            variables.Globals.settings.cache.set('yt.duration.%s' % video_id, round(duration),
-                                       checksum=self._youtube_cookie_md5(), expiration=datetime.timedelta(days=28))
+            expiration = datetime.timedelta(days=28) if duration > 0 else datetime.timedelta(minutes=60)
+            variables.Globals.settings.cache.set(YT_DURATION_KEY % video_id, round(duration),
+                                       checksum=self._youtube_cookie_md5(), expiration=expiration)
         return duration
 
     def determineLength(self, filename: str) -> Union[int, float]:
@@ -142,9 +172,15 @@ class YTParser(object):
         if cached is not None:
             LOG('YTParser: determineLength, cached = %s'%cached)
             return cached
+        if _probePaused():
+            # Bot/auth wall active - skip the network/subprocess entirely and do
+            # NOT cache the 0: the next build after the pause lifts must re-probe.
+            LOG('YTParser: determineLength, [%s] skipped, probes paused (bot/auth wall)'%vID, xbmc.LOGDEBUG)
+            return 0
         dur = self._getDurationViaYTPlugin(vID)
         if dur == 0:
             dur = self._getDurationViaYDL(vID, filename)
+        _noteProbeResult(dur)
         self._setYouTubeDuration(vID, dur)
         LOG('YTParser: determineLength, duration = %s'%dur)
         return dur

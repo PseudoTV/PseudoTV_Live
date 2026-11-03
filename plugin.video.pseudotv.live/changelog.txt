@@ -27,6 +27,11 @@ v.0.8.0+nightly
 - Optimized Failed JSON-RPC responses are cached for 5 minutes, preventing erroring queries from re-running per channel during builds
 - Tweaked Miscellaneous improvements and tweaks.
 - Optimized Background queue tasks and JSON-RPC calls now yield while video is playing, reducing playback jank and CPU contention with the decoder.
+- Fixed Injected Seasonal and Even-distribution rules now dispatch during builds, so SeasonalRule finally fires on auto-created {Seasonal} channels
+- Improved Channel builds check memory pressure before the costly setup stage and re-queue instead of starting on an already-high process
+- Improved Concurrent builds now re-queue remaining channels instead of silently dropping chunks when another build holds the flag
+- Fixed Re-queued channel chunks are delayed 60-120s so dedup keys release after teardown, allowing interrupted/suspended builds to resume
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.7.9+nightly
 - Improved build logging with timestamped output and file persistence
 - Enhanced OpenCode integration with automatic PATH detection and timeout handling

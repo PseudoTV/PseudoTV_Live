@@ -69,11 +69,12 @@ class _Service(object):
         if hasattr(self, '_initialized'): return
         self._initialized = True
         from jsonrpc import JSONRPC
-        from pool    import ExecutorPool
+        from pool    import ExecutorPool, _LATENT_POOL
         from cache   import Cache
         self.player           = PLAYER()
         self.monitor          = MONITOR()
         self.pool             = ExecutorPool()
+        self.latentPool       = _LATENT_POOL
         self.cache            = Cache(mem_cache=True)
         self.jsonRPC          = JSONRPC(service=self)
         

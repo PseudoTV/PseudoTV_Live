@@ -29,6 +29,8 @@ from jsonrpc    import JSONRPC
 from constants  import _getAvailMEM, _getSelfRSS # underscore-private: not in variables' star export
 import gc, sys
 
+SERVICE_HEALTH = {'advance_last': 0.0, 'advance_ms': None}  # /api/health metrics
+
 def _idleRestart(service) -> bool:
     """Planned process restart for constrained devices.
 
@@ -171,8 +173,17 @@ class Player(xbmc.Player):
         # the next programme, and pool submit was observed landing 3 minutes late
         # at EOF (backlogged behind parser/logo/trailer work) - black screen until
         # a backlog slot freed up.
-        Thread(target=self._onChange, args=(self.playingItem,),
+        Thread(target=self._advanceHealth, args=(self.playingItem,),
                name=f"{ADDON_ID}.advance", daemon=True).start()
+        
+        
+    def _advanceHealth(self, playingItem: dict):
+        """Advance dispatch timed for /api/health (advance latency visibility)."""
+        started = time.time()
+        try:    self._onChange(playingItem)
+        finally:
+            SERVICE_HEALTH['advance_last'] = started
+            SERVICE_HEALTH['advance_ms']   = round((time.time() - started) * 1000, 1)
         
         
     def onPlayBackStopped(self):
@@ -556,9 +567,9 @@ class Player(xbmc.Player):
             if threshold >= _remaining >= max(20, threshold // 3):
                 self.log(f"toggleOnNext, remaining {_remaining:.0f}s, threshold {threshold:.0f}s")
                 self.overlay.showOnNext()
-        except AttributeError:
+        except AttributeError as e:
             # overlay was set to None by a concurrent toggleOverlay(False)
-            pass
+            self.log(f"toggleOnNext, overlay unavailable: {e}", xbmc.LOGDEBUG)
 
 
     # @debounceit(OSD_TIMER)
@@ -752,7 +763,8 @@ class Monitor(xbmc.Monitor):
             # Skip when PVR is reloading (togglePVRBackend in progress) — would create a loop.
             if is_actionable and not Globals.properties.isPVRReloading():
                 Globals.properties.setPropTimer('chkPVRRefresh')
-        except Exception: pass
+        except Exception as e:
+            self.log('onPVRNotification, failed: %s' % e, xbmc.LOGDEBUG)
 
 
     @debounceit(SERVICE_INTERVAL)
@@ -1003,20 +1015,23 @@ class Service(object):
                 getDurationCache()._shutdown()
             except Exception as e: self.log('_stop, duration cache shutdown failed: %s' % e, xbmc.LOGDEBUG)
         _Service().pool.shutdown(wait=False, cancel=True)
+        try: _Service().latentPool.shutdown(wait=False, cancel=True)
+        except Exception as e: self.log(f"_stop, latentPool shutdown failed: {e}", xbmc.LOGDEBUG)
         # Module-level pool shutdown. DaemonThreadPoolExecutor ensures worker
         # threads are daemon, so they won't block interpreter exit.
         try:
-            from pool import _EXECUTOR_POOL
+            from pool import _EXECUTOR_POOL, _LATENT_POOL
             _EXECUTOR_POOL.shutdown(wait=False, cancel=True)
+            _LATENT_POOL.shutdown(wait=False, cancel=True)
         except Exception as e:
-            self.log(f"_stop, _EXECUTOR_POOL shutdown failed: {e}", xbmc.LOGDEBUG)
+            self.log(f"_stop, executor pool shutdown failed: {e}", xbmc.LOGDEBUG)
         # Give daemon executor threads a brief window to finish current I/O
         # before interpreter exit. Daemon threads are killed automatically,
         # but a short join lets clean completions finish gracefully.
         for thread in threading.enumerate():
             if thread.name.startswith('ThreadPoolExecutor-') and thread.is_alive():
                 try: thread.join(timeout=2)
-                except Exception: pass
+                except Exception as e: self.log(f"_stop, executor join failed: {e}", xbmc.LOGDEBUG)
         Globals.properties._clrTrash(Globals.properties.getProcessID())
         self.log(f"_stop, service shutdown sequence. Restart state: {pendingRestart}")
         return pendingRestart

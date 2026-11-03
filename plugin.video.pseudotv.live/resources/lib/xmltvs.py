@@ -163,13 +163,12 @@ def applyGrouping(stations: list, channels: list) -> list:
 # fields at build time (cast->credits, art/thumb->icon, originalpath->file);
 # the desc decode path (playback, catchup, jsonrpc citem lookups) only needs
 # file/citem/id/labels. Slimming desc removes ~70% of the blob — Kodi's EPG
-# importer holds every decoded programme in native RSS.
-_FITEM_SLIM_KEYS = {'cast', 'art', 'thumbnail', 'fanart', 'originalpath'}
+# importer holds every decoded programme in native RSS. Contract home: PLOT_SLIM_KEYS.
 
 
 def _slimFitem(fitem: dict) -> dict:
     fitem = fitem or {}
-    out   = {k: v for k, v in fitem.items() if k not in _FITEM_SLIM_KEYS}
+    out   = {k: v for k, v in fitem.items() if k not in PLOT_SLIM_KEYS}
     # keep ONE resolved artwork url: OnNext/_getThumb read art from decoded
     # plots, and dropping 'art' entirely left the popup with no real artwork.
     # Rewritten to HTTP so Kodi's image loader never opens smb:// directly.
@@ -184,11 +183,11 @@ def _storeRender(cache: dict, sig: tuple, data: bytes, name: str) -> bool:
 
     Stores the raw bytes plus a gzip copy so pvr.iptvsimple polls that send
     Accept-Encoding: gzip don't re-compress the 40MB+ XMLTV on every request.
-    On constrained SOCs an oversized render is REFUSED (returns False) so the
-    blob isn't pinned in RAM outside the budget — the next poll re-renders
-    instead, trading a little CPU for bounded memory (a 40MB+ resident render
-    on a 3GB box with zero free swap is what tipped Kodi's GLES texture loader
-    into the Scudo misaligned-free aborts).
+    On memory-capped boxes an oversized render keeps only the raw bytes (the
+    gz copy is dropped) so the blob isn't pinned in RAM outside the budget -
+    the next poll re-renders instead, trading a little CPU for bounded memory
+    (a 40MB+ resident render on a 3GB box with zero free swap is what tipped
+    Kodi's GLES texture loader into the Scudo misaligned-free aborts).
     """
     from cache import MemoryBudget
     budget = MemoryBudget.instance()
@@ -200,12 +199,12 @@ def _storeRender(cache: dict, sig: tuple, data: bytes, name: str) -> bool:
     if not data:
         return False
     gz = gzip.compress(data, compresslevel=5)
-    # On constrained SOCs an oversized render must not be pinned resident — it
+    # On memory-capped boxes an oversized render must not be pinned resident — it
     # tipped Kodi's GLES texture loader into Scudo misaligned-free aborts. Keep
     # only the raw data for the current poll (gz re-compressed on demand), drop
     # it as soon as a poll needs the gz form, and let the next poll re-render.
     # This trades a little CPU for bounded RAM.
-    if IS_CONSTRAINED_SOC and len(data) + len(gz) > RENDER_CACHE_MAX:
+    if IS_MEMORY_CAPPED and len(data) + len(gz) > RENDER_CACHE_MAX:
         cache['sig'], cache['data'], cache['gz'], cache['ts'] = sig, data, None, time.time()
         return True
     if (len(data) + len(gz)) < RENDER_CACHE_MAX:
@@ -523,6 +522,20 @@ def _holder_bytes(channels: list, programmes: list) -> int:
         total += int(sample / max(1, n) * len(programmes))
     return total
 
+def _cappedProgrammes(channels: list, programmes: list, tag: str = '') -> list:
+    """Programmes to pin in _XMLTV_HOLDER: [] when the resident estimate
+    exceeds XMLTV_MEM_MAX on a memory-capped box (<=4GB; unknown RAM counts
+    as capped - fail-safe). Shared by _load AND _save: _save used to re-pin
+    the full list unconditionally, so the cap only held between boot and the
+    first save. Renders fall back to the DB (getProgrammes)."""
+    if not IS_MEMORY_CAPPED or not programmes:
+        return programmes
+    size = _holder_bytes(channels, programmes)
+    if size > XMLTV_MEM_MAX:
+        LOG('%s capping in-memory guide (%dMB > %dMB), loading programmes per-render' % (tag, size // 1048576, XMLTV_MEM_MAX // 1048576), xbmc.LOGINFO)
+        return []
+    return programmes
+
 class XMLTVS(object):
     
     def __init__(self, file: str = XMLTVFLEPATH, writable: bool = False, m3u: Optional[M3U] = None):
@@ -598,13 +611,10 @@ class XMLTVS(object):
                     channels, recordings = self._clean(channels, 'id')
                     programmes = self._clean(programmes, 'channel')
                 # Cap the resident guide blob against the shared memory budget.
-                # On constrained SOCs the full programme list (live dicts, far
-                # larger than its pickled 26MB) is NOT pinned in the holder —
+                # On memory-capped boxes the full programme list (live dicts,
+                # far larger than its pickled 26MB) is NOT pinned in the holder -
                 # renders re-read it from the DB cache instead, keeping RAM flat.
-                size = _holder_bytes(channels, programmes)
-                if IS_CONSTRAINED_SOC and size > XMLTV_MEM_MAX:
-                    self.log(f"_load, capping in-memory guide ({size//1048576}MB > {XMLTV_MEM_MAX//1048576}MB), loading programmes per-render", xbmc.LOGINFO)
-                    programmes = []
+                programmes = _cappedProgrammes(channels, programmes, '_load, ')
                 _XMLTV_HOLDER.update(sig=sig, channels=channels,
                                      programmes=programmes, recordings=recordings)
         data = self.resetData()
@@ -698,11 +708,13 @@ class XMLTVS(object):
                     # Keep the holder's data in sync with what was just saved, not
                     # just the version token: otherwise the next load sees a matching
                     # sig, treats the holder as fresh, and reuses the PREVIOUS chunk's
-                    # data — the xmltv.programmes blob then only ever holds the last
+                    # data - the xmltv.programmes blob then only ever holds the last
                     # chunk instead of the accumulated guide. Copies so a writable
                     # instance's mutations never alias the shared holder.
+                    # Cap applies here too: re-pinning the full list unconditionally
+                    # made the _load cap hold only until the first save.
                     _XMLTV_HOLDER['channels']   = list(self.XMLTVDATA['channels'])
-                    _XMLTV_HOLDER['programmes'] = list(self.XMLTVDATA['programmes'])
+                    _XMLTV_HOLDER['programmes'] = _cappedProgrammes(self.XMLTVDATA['channels'], list(self.XMLTVDATA['programmes']), '_save, ')
                     _XMLTV_HOLDER['recordings'] = list(self.XMLTVDATA['recordings'])
                 # Backfill the indexed programmes table — only when data changed.
                 # addProgram/delBroadcast/clrProgrammes/truncateProgrammes keep the

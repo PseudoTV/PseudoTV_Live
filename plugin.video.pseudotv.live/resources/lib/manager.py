@@ -728,7 +728,10 @@ class Manager(xbmcgui.WindowXMLDialog):
             logo = '' if force else citem.get('logo')
             if not logo or logo in [LOGO, LOGO_COLOR, ICON]:
                 with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
-                    citem['logo'] = self.resources.getLogo(citem, fallback=self.resources.getImageCache(citem['name']))
+                    # lookup=True: a cache read on a cold imageCache resolves to
+                    # LOGO and stamps its ?v= fingerprint onto the channel (the
+                    # ec480a6e poison) - actually resolve instead.
+                    citem['logo'] = self.resources.getLogo(citem, fallback=self.resources.getImageCache(citem['name']), lookup=True)
         self.log('setLogo, id = %s, logo = %s, force = %s' % (citem.get('id'), citem.get('logo'), force))
         return citem
        
@@ -1197,7 +1200,10 @@ class Manager(xbmcgui.WindowXMLDialog):
                     self.log("saveChanges, channels = %s"%(len(channels)))
                     if self.server: #remote save
                         try:
-                            self.jsonRPC.requestURL('http://%s/%s'%(self.server.get('host'), CHANNELFLE), payload={'uuid':Globals.settings.getMYUUID(),'name':self.friendly,'payload':channels})
+                            # explicit 8s cap (matches _pushSeasonal): this runs on
+                            # the dialog's GUI thread, so a cranked API_Timeout must
+                            # not lock input; timeouts still queue via postQue replay
+                            self.jsonRPC.requestURL('http://%s/%s'%(self.server.get('host'), CHANNELFLE), payload={'uuid':Globals.settings.getMYUUID(),'name':self.friendly,'payload':channels}, timeout=8)
                             self.madeChanges = False # reset here too or close→save→close recurses
                             Globals.dialog.notificationDialog(LANGUAGE(32152))  # "Changes Applied!"
                             Globals.properties.setPropTimer('chkPVRRefresh')#refresh pvr guide

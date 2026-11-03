@@ -168,6 +168,10 @@ class Resources(object):
         except Exception as e: self.log('getImageCache failed: %s' % e, xbmc.LOGWARNING)
 
 
+    # Write-through throttle: persist at most ~1/s. A full build resolves ~190
+    # logos back-to-back; one cache.db write per resolve is pointless churn.
+    _lastPersist = 0.0
+
     def setImageCache(self, chname: str, image: Optional[str] = None) -> Optional[str]:
         if image:
             try:
@@ -176,8 +180,32 @@ class Resources(object):
                 except Exception as e: self.log('setImageCache move_to_end failed: %s' % e, xbmc.LOGDEBUG)
                 self.pruneimageCache()
                 self.log('setImageCache, name = %s, image = %s'%(chname,image))
+                self._persistImageCache()
             except Exception as e: self.log(f'setImageCache failed!\n{e}', xbmc.LOGWARNING)
         return image
+
+
+    def _persistImageCache(self):
+        # Service._save only persists on CLEAN exit - a force-kill/crash dropped
+        # the dict and every restart served the default wlogo until a build
+        # re-warmed it. Only the real Service's dict is worth writing: a bare
+        # _Service() (manager) holds a private copy whose stale snapshot would
+        # clobber the live one - same logoQue marker queueLogo uses to tell
+        # "real service" from "dummy".
+        if not hasattr(self.service,'logoQue'): return
+        now = time.time()
+        if now - Resources._lastPersist < 1.0: return
+        Resources._lastPersist = now
+        try: Globals.settings.setCacheSetting('imageCache', dict(self.imageCache))
+        except Exception as e: self.log('persist imageCache failed: %s' % e, xbmc.LOGDEBUG)
+
+
+    def isDefaultFingerprint(self, url: Optional[str]) -> bool:
+        """True for the default wlogo itself or a URL stamped with its ?v=
+        fingerprint - what a cold-cache setLogo writes (ec480a6e here)."""
+        if not url: return False
+        if url == LOGO: return True
+        return '?v=' in url and url.rsplit('?v=',1)[-1] == self._logoVersion(LOGO)
 
 
     def getLogo(self, citem: dict, fallback: str = LOGO, lookup: bool = False) -> str:
@@ -192,6 +220,7 @@ class Resources(object):
                 if not logo: logo = self.generateOnline(citem)               # generative (online)
                 if not logo: logo = self.generateLocal(citem.get('name'))    # generative (local)
                 if logo: self.setImageCache(citem.get('name'), Globals._toWebImage(logo))  # cache (browser-loadable URL)
+                else: self.log('getLogo stages all empty: local/resources/tvshow/online/local-gen [name = %s]' % (citem.get('name')), xbmc.LOGWARNING)
             self.log('[%s] getLogo, name = %s, lookup = %s, logo = %s'%(citem.get('id'),citem.get('name'),lookup,logo))
             return self._buildWebImage(citem.get('name'), logo, fallback)
         except Exception as e: self.log(f'getLogo failed!\n{e}\n{citem}', xbmc.LOGERROR)
@@ -321,7 +350,9 @@ class Resources(object):
         # file on disk (root, media/, or resources/) are accepted — .xbt texture
         # packs return raw pixels that browsers/PVR can't render, so they're
         # skipped and the lookup falls through to the next source.
-        cacheName     = 'getLogoResources.v3.%s.%s' % (FileAccess._getMD5(citem.get('name')), select)
+        # v4: purges the stale 28-day __nomatch__ rows that short-circuit
+        # lookups to None without ever probing (see negative-TTL note below).
+        cacheName     = 'getLogoResources.v4.%s.%s' % (FileAccess._getMD5(citem.get('name')), select)
         cacheResponse = self.cache.get(cacheName, checksum=checksum)
         if cacheResponse == '__nomatch__': return None
         if not cacheResponse:
@@ -342,7 +373,11 @@ class Resources(object):
                                         return self.cache.set(cacheName, logo, checksum=checksum, expiration=datetime.timedelta(days=MAX_GUIDEDAYS))
             if logos: cacheResponse = self.cache.set(cacheName, logos, checksum=checksum, expiration=datetime.timedelta(days=MAX_GUIDEDAYS))
             else:
-                self.cache.set(cacheName, '__nomatch__', checksum=checksum, expiration=datetime.timedelta(days=MAX_GUIDEDAYS))
+                # short negative TTL: a 28-day miss kept channels iconless long
+                # after the conditions that caused it (resource add-on versions,
+                # channel renames, half-finished cleanups) had changed - a miss
+                # must re-probe within a day instead of poisoning until expiry.
+                self.cache.set(cacheName, '__nomatch__', checksum=checksum, expiration=datetime.timedelta(days=1))
                 return None
         return cacheResponse
 
@@ -538,11 +573,11 @@ class Resources(object):
             except Exception as e: self.log(f'generateOnline failed!: {e}', xbmc.LOGERROR)
                 
                 
-    def getTexture(self, url: str) -> Optional[str]:
+    def getTexture(self, url: str, cache: bool = True) -> Optional[str]:
         """Resolve a Kodi image URL (resource://, image://, smb://, http) to its
         cached texture file (special://userdata/Thumbnails/...) if Kodi has
         decoded it. Returns None when not cached yet."""
-        textures = self.jsonRPC.getTextures()
+        textures = self.jsonRPC.getTextures(cache)
         image = next((t for t in textures if t.get('url','').lower() == url.lower()), None)
         self.log('getTexture, url = %s\nimage = %s'%(url,image))
         if image is not None and image.get('cachedurl'):
@@ -570,8 +605,11 @@ class Resources(object):
             win = _CacheWindow('plugin.video.pseudotv.live.texturecache.xml',
                                ADDON_PATH, 'default')
             win.doModal()
-            for _ in range(20):
-                cached = self.getTexture(url)
+            # short fresh-poll: under API_Delay each poll costs seconds -8 caps
+            # the worst case; precacheLogos re-verifies the batch anyway and the
+            # queue task retries whatever is still pending next cycle.
+            for _ in range(8):
+                cached = self.getTexture(url, cache=False)  # fresh: cacheJSON would serve a pre-warm snapshot
                 if cached: return cached
                 if self.monitor.abortRequested(): break
                 self.monitor.waitForAbort(0.5)
@@ -579,6 +617,35 @@ class Resources(object):
         except Exception as e:
             self.log(f'setTexture failed: {e}', xbmc.LOGDEBUG)
             return url
+
+
+    def precacheLogos(self, urls: list, limit: int = 8) -> list:
+        """Warm Kodi's texture cache (userdata/thumbnails) for logo URLs so the
+        guide/OSD renders icons from disk instead of fetching over HTTP on first
+        view. Warms at most `limit` uncached URLs per call (the queue worker is
+        single-threaded - keep slices short so chkQUES isn't starved). Returns
+        the URLs still uncached afterwards; empty list = fully warm."""
+        urls = [u for u in dict.fromkeys(u for u in (urls or []) if u)]
+        if not urls: return []
+        def _snapshot() -> set:
+            # cache=False: cacheJSON's 5min tier would hide textures warmed
+            # a moment ago and keep re-warming the same URLs forever.
+            try:    return {str(t.get('url','')).lower() for t in (self.jsonRPC.getTextures(cache=False) or []) if t.get('url')}
+            except Exception as e:
+                self.log('precacheLogos, texture snapshot failed: %s' % e, xbmc.LOGDEBUG)
+                return set()
+        cached = _snapshot()
+        pending = [u for u in urls if str(u).lower() not in cached]
+        if not pending:
+            self.log('precacheLogos, all %d logos already in Kodi texture cache' % len(urls))
+            return []
+        batch = pending[:limit]
+        self.log('precacheLogos, warming %d of %d uncached logos' % (len(batch), len(pending)))
+        for url in batch:
+            if self.monitor.abortRequested(): break
+            self.setTexture(url)   # hidden render -> CTextureCache::CacheImage
+        still = _snapshot()
+        return [u for u in pending if str(u).lower() not in still]
         
         
         

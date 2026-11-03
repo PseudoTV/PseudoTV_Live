@@ -425,6 +425,7 @@ class MyHandler(BaseHTTPRequestHandler):
             '/api/settings':      lambda: self.cm.currentSettings(),
             '/api/rules':         lambda: self.wp.rulesJSON(),
             '/api/system':        lambda: self.wp.systemInfo(),
+            '/api/health':        lambda: self.wp.healthJSON(),
             '/api/playback':      lambda: self.wp.playbackJSON(),
             '/api/build':         lambda: self.wp.buildStatus(),
             '/api/guide':         lambda: self.wp.guideJSON(query.get('page', 0)),

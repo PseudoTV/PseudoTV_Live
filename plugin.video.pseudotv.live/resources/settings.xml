@@ -521,7 +521,7 @@
             <group id="3" label="32258">
                 <setting id="Page_Limit" type="integer" label="30015" help="33015">
                     <level>3</level>
-                    <default>25</default>
+                    <default>12</default>
                     <constraints>
                         <minimum>0</minimum>
                         <step>5</step>

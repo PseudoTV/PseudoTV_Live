@@ -142,6 +142,9 @@ class JSONRPC(object):
         if service is None: service = _Service()
         self.service     = service
         self.pool        = service.pool
+        # Playback-path RPCs (sendJSON at programme boundaries) use the latent
+        # pool so they never wait behind bulk scan batches on the shared pool.
+        self.latentPool  = getattr(service, 'latentPool', None) or self.pool
         self.cache       = service.cache
         self.videoParser = VideoParser()
         self._pending_trailers = None  # in-memory trailer batch accumulator (see addTrailer defer_save)
@@ -222,8 +225,10 @@ class JSONRPC(object):
             sock.connect((ip, 9090))
             sock.sendall(FileAccess.dumpJSON(command).encode(DEFAULT_ENCODING))
             return FileAccess.loadJSON(sock.recv(4096).decode(DEFAULT_ENCODING), skip_cache=True)
-        except socket.timeout:
-            self.log("sendRemote to %s timed out (timeout=%ds)" % (ip, timeout), xbmc.LOGERROR)
+        except (socket.timeout, OSError) as e:
+            # OSError covers connection refused/unreachable (conn-reset escapes
+            # socket.timeout alone); contract is None-on-failure for callers
+            self.log("sendRemote to %s failed (timeout=%s): %s" % (ip, timeout, e), xbmc.LOGERROR)
             return None
         finally:
             if sock is not None: sock.close()
@@ -273,10 +278,9 @@ class JSONRPC(object):
         url = self._webServerURL()
         if not url: return None
         if timeout is None: timeout = int(REAL_SETTINGS.getSetting('API_Timeout') or "10")
-        timeout = max(timeout, 90)  # slow SMB listings need more than the RPC timeout
         try:
-            import requests as _requests
-            response = _requests.post(url + '/jsonrpc', json=command, timeout=timeout, headers=HEADER, verify=False)
+            # shared session: keep-alive across RPC bursts (one TCP setup, not one per call)
+            response = self._session.post(url + '/jsonrpc', json=command, timeout=timeout, headers=HEADER)
             if response.status_code != 200:
                 self.log("_httpJSONRPC %s status = %s" % (command.get('method', '?'), response.status_code), xbmc.LOGWARNING)
                 JSONRPC._http_breaker_failures += 1
@@ -360,28 +364,22 @@ class JSONRPC(object):
         command = _pruneFilter(command)
         command = _encodeXsp(command)
         if timeout is None: timeout = int(REAL_SETTINGS.getSetting('API_Timeout') or "10")
-        # Rate-limit dispatch: space calls API_Delay seconds apart so a heavy build
-        # can't flood Kodi's JSON-RPC engine (main-thread marshaled). Interruptible
-        # sleep so shutdown/Kodi-exit unblocks promptly.
-        self._throttle()
-        # Files.GetDirectory marshals onto Kodi's main thread via xbmc.executeJSONRPC,
-        # freezing the UI for the duration of slow network listings. Send it over the
-        # local web server instead (own thread); fall back in-process if unreachable.
-        if command.get('method') == 'Files.GetDirectory':
-            response = self._httpJSONRPC(command, timeout)
-            if response is not None:
-                self.log(f"_httpJSONRPC {command.get('method')}, used HTTP path, timeout = {timeout}")
-                response = response or {}
-            else:
-                self.log(f"_httpJSONRPC {command.get('method')}, web server unreachable, falling back to xbmc.executeJSONRPC", xbmc.LOGWARNING)
-                try:
-                    response = FileAccess.loadJSON(self.pool.executor(xbmc.executeJSONRPC,timeout,FileAccess.dumpJSON(command)), skip_cache=True) or {}
-                except Exception as e:
-                    self.log('sendJSON, failed to parse response: %s' % e, xbmc.LOGWARNING)
-                    response = {}
+        # HTTP first for EVERY method: Kodi's web server answers on its own
+        # connection thread, so the call never marshals onto Kodi's main
+        # Application thread. _httpJSONRPC has a circuit breaker and
+        # short-circuits entirely while the web server is disabled, so when
+        # it's off this costs one cached settings read (~nothing).
+        response = self._httpJSONRPC(command, 90 if command.get('method') == 'Files.GetDirectory' else timeout)
+        if response is not None:
+            self.log(f"sendJSON {command.get('method')} via webserver", xbmc.LOGDEBUG)
+            response = response or {}
         else:
+            # In-process fallback only: rate-limit HERE because
+            # xbmc.executeJSONRPC marshals onto Kodi's main thread (a heavy
+            # build can flood it). Interruptible sleep so shutdown unblocks.
+            self._throttle()
             try:
-                response = FileAccess.loadJSON(self.pool.executor(xbmc.executeJSONRPC,timeout,FileAccess.dumpJSON(command)), skip_cache=True) or {}
+                response = FileAccess.loadJSON(self.latentPool.executor(xbmc.executeJSONRPC,timeout,FileAccess.dumpJSON(command)), skip_cache=True) or {}
             except Exception as e:
                 self.log('sendJSON, failed to parse response: %s' % e, xbmc.LOGWARNING)
                 response = {}
@@ -1332,14 +1330,24 @@ class JSONRPC(object):
         # future window - take the first non-filler starting at/after it, which
         # skips any run of consecutive filler cells.
         nstart = _globals()._epoch(nitem.get('start', 0))
+        if nstart <= 0: return {}
+        # Rolling pointer: memoize next-after-(channel,nstart) so onPlay/onChanged
+        # storms at a boundary reuse one walk instead of re-walking the broadcast
+        # list per callback. Short life so an EPG rebuild is picked up promptly.
+        ptrName = 'nextptr.%s.%s' % (FileAccess._getMD5(str(citem.get('id', ''))), int(nstart))
+        pointer = self.cache.get(ptrName, checksum=ADDON_VERSION)
+        if pointer is not None: return pointer
         next_items = (self.matchChannel(citem.get('name', ''), citem.get('id', ''),
                                         citem.get('radio', False), extend=True) or {}).get('broadcastnext', [])
-        if nstart > 0:
-            for item in next_items:
-                candidate = _globals()._decodePlot(item.get('plot', ''))
-                if _globals()._epoch(candidate.get('start', 0)) >= nstart and not _globals()._isFiller(candidate):
-                    return candidate
-        return {}
+        result = {}
+        for item in next_items:
+            candidate = _globals()._decodePlot(item.get('plot', ''))
+            if _globals()._epoch(candidate.get('start', 0)) >= nstart and not _globals()._isFiller(candidate):
+                result = candidate
+                break
+        self.cache.set(ptrName, result, checksum=ADDON_VERSION,
+                       expiration=datetime.timedelta(seconds=60 if result else 15))
+        return result
         
 
 

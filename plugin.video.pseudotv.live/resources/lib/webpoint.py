@@ -407,6 +407,39 @@ class WebPoint(object):
         LOG(f"{self.__class__.__name__}: {msg}", level)
 
 
+    def healthJSON(self) -> dict:
+        """Lightweight liveness/metrics snapshot for external monitors."""
+        from pool import _EXECUTOR_POOL, _LATENT_POOL
+        from services import SERVICE_HEALTH
+        from constants import _getSelfRSS, IS_CONSTRAINED_SOC
+        now = time.time()
+        health = {'epoch'          : int(now),
+                  'advance_last'   : round(now - SERVICE_HEALTH['advance_last'], 1) if SERVICE_HEALTH.get('advance_last') else None,
+                  'advance_ms'     : SERVICE_HEALTH.get('advance_ms'),
+                  'pool_pending'   : _EXECUTOR_POOL.queued(),
+                  'latent_pending' : _LATENT_POOL.queued(),
+                  'free_mb'        : None,
+                  'rss_mb'         : None,
+                  'guide_mb'       : None,
+                  'constrained'    : IS_CONSTRAINED_SOC,
+                  'm3u_age'        : None}
+        try:              health['free_mb'] = int(xbmc.getFreeMem())
+        except Exception: pass
+        try:              health['rss_mb'] = _getSelfRSS() // 1048576
+        except Exception: pass
+        try:
+            # Resident guide estimate (same sampler the cap uses) so monitors
+            # can watch the biggest PTV-owned blob without adb.
+            from xmltvs import _XMLTV_HOLDER, _XMLTV_HOLDER_LOCK, _holder_bytes
+            with _XMLTV_HOLDER_LOCK:
+                health['guide_mb'] = _holder_bytes(list(_XMLTV_HOLDER.get('channels') or []),
+                                                   list(_XMLTV_HOLDER.get('programmes') or [])) // 1048576
+        except Exception: pass
+        try:              health['m3u_age'] = round(now - os.path.getmtime(M3UFLEPATH), 1)
+        except Exception: pass
+        return health
+
+
     # ---- Seasonal/holiday sync to remote instances --------------------------
     # Seasons/holidays are local-first (stored in cache.db), but a user editing
     # them from the manager expects the change to reach every enabled PseudoTV

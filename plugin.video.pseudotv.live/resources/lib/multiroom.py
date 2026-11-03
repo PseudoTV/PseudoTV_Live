@@ -39,6 +39,9 @@ class Multiroom(object):
         import copy
         self.serverData = copy.deepcopy(Multiroom._default_data)
         self.serverKEY  = f'{SERVERS_KEY}.{self.serverData.get("version","0.0.0")}'
+        # Registry file in addon_data: cache.db expiry/VACUUM wipes must never
+        # eat the user's server list (cache.db is now vacuumed periodically).
+        self.serverFLE  = os.path.join(CACHE_LOC, SERVERFLE)
         self.serverData.update(self._load())
 
 
@@ -52,7 +55,12 @@ class Multiroom(object):
 
 
     def _load(self) -> dict:
-        servers = Globals.settings.getCacheSetting(self.serverKEY, FileAccess._getMD5(self.serverKEY), default=self.serverData)
+        servers = FileAccess.getJSON(self.serverFLE) if FileAccess.exists(self.serverFLE) else {}
+        if not servers:
+            # legacy store: the registry lived in cache.db, where expiry/VACUUM
+            # wipes could eat the user's server list. One-time migration to file.
+            servers = Globals.settings.getCacheSetting(self.serverKEY, FileAccess._getMD5(self.serverKEY), default=self.serverData)
+            if servers: FileAccess.setJSON(self.serverFLE, servers)
         Globals.properties.setHasServers(len(servers.get('servers',{})) > 0)
         Globals.settings.setSetting('Select_server','|'.join([LANGUAGE(32211).format(color={True:'green',False:'red'}[server.get('online',False)],text=server.get('name')) for server in self.getEnabled(servers.get('servers',{}))]))
         self.log('_load, servers = %s'%(len(servers.get('servers',{}))))
@@ -61,6 +69,8 @@ class Multiroom(object):
        
     def _save(self) -> bool:
         self.log('_save, servers = %s'%(len(self.serverData.get('servers',{}))))
+        if FileAccess.setJSON(self.serverFLE, self.serverData): return True
+        # file write failed - fall back to the legacy cache store so saves aren't lost
         return Globals.settings.setCacheSetting(self.serverKEY, self.serverData, FileAccess._getMD5(self.serverKEY), -1)
             
             

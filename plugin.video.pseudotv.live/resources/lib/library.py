@@ -154,7 +154,7 @@ class Library(object):
         self.log('clrLibraryCache, type = %s'%(type))
         with Globals.builtin.busy_dialog():
             Globals.dialog.notificationDialog(LANGUAGE(30070).format(name=type),time=5)
-            self.cache.clr("%s.%s"%(self.__class__.__name__,self.AUTOTUNE[type]['func'].__name__),wait=5)
+            self.cache.clear("%s.%s"%(self.__class__.__name__,self.AUTOTUNE[type]['func'].__name__))
 
 
     @cacheit(expiration=datetime.timedelta(minutes=MAX_GUIDEDAYS))

@@ -22,6 +22,7 @@
 from typing import Any, Optional
 from variables import *
 from resources import Resources
+from kodi_compat import createLabel, addControlsToGroup
 
 def _parse_position(value: str, fallback: tuple) -> tuple:
     """Parse a '(x, y)' string into a tuple, returning fallback on failure."""
@@ -39,6 +40,25 @@ def _channel_bug_position() -> tuple:
     WH, _ = Globals.builtin.getResolution()
     w, h = WH
     return (abs(int(w // 9) - w) - 128, abs(int(h // 16) - h) - 128)
+
+class _OnNextState(object):
+    """OnNext display state: visibility, send guard, per-programme cycle budget.
+
+    One owner so budget/cooldown/visibility can't split-brain across
+    showOnNext / hideOnNext / _populateOnNext.
+    """
+    __slots__ = ('visible', 'sending', 'cycles', 'cooldown', 'cycle_file')
+
+    def __init__(self):
+        self.visible = False
+        self.sending = False
+        self.resetBudget(None)
+
+    def resetBudget(self, cycle_file):
+        """Cycle budget belongs to one programme - reset when the watched item changes."""
+        self.cycles     = 0
+        self.cooldown   = 0.0
+        self.cycle_file = cycle_file
 
 class Busy(xbmcgui.WindowXMLDialog):
     def __init__(self, *args: Any, **kwargs: Any):
@@ -60,8 +80,8 @@ class Busy(xbmcgui.WindowXMLDialog):
         try:
             label = self.getControl(40002)
             label.setLabel(text)
-        except Exception:
-            pass
+        except Exception as e:
+            LOG(f"Busy: setStatus failed: {e}", xbmc.LOGDEBUG)
 
 
     def onAction(self, act: xbmcgui.Action):
@@ -80,6 +100,7 @@ class Background(xbmcgui.WindowXMLDialog):
         self.service = kwargs.pop('service', None)
         super().__init__(*args, **kwargs)
         
+        self.resources = Resources(self.service) if self.service else None
         self.player  = self.service.player if self.service else None
         self.monitor = (self.service.monitor if self.service else None) or xbmc.Monitor() # shared, not per-animation-step
         playing_item = self.player.playingItem if (self.player and hasattr(self.player, 'playingItem')) else {}
@@ -97,6 +118,11 @@ class Background(xbmcgui.WindowXMLDialog):
             self.log(f"onInit: citem={self.citem}\nfitem={self.fitem}\nnitem={self.nitem}")
             WH, WIN   = Globals.builtin.getResolution()
             logo      = self.citem.get('logo') or Globals.builtin.getInfoLabel('Player.Art(icon)') or LOGO
+            # fresh fingerprint: stored citem logo is name-only (no ?v=), so
+            # Kodi's URL-keyed image cache freezes the first art it saw
+            # (usually the default). Re-resolve through the live imageCache.
+            if self.resources and self.citem.get('name'):
+                logo = self.resources.getLogo(self.citem, fallback=logo, lookup=False)
             chname    = self.citem.get('name') or Globals.builtin.getInfoLabel('VideoPlayer.ChannelName')
             nowTitle  = self.fitem.get('label') or Globals.builtin.getInfoLabel('VideoPlayer.Title')
             nextTitle = self.nitem.get('showlabel') or Globals.builtin.getInfoLabel('VideoPlayer.NextTitle') or chname
@@ -229,7 +255,8 @@ class Replay(xbmcgui.WindowXMLDialog):
     def _isVisible(self, control: xbmcgui.Control) -> bool:
         try:              
             return control.isVisible()
-        except Exception: 
+        except Exception as e:
+            self.log(f"_isVisible fallback: {e}", xbmc.LOGDEBUG)
             is_playing    = Globals.builtin.getInfoBool('Player.Playing')
             info_visible  = Globals.builtin.getInfoBool('Window.IsVisible(fullscreeninfo)')
             video_visible = Globals.builtin.getInfoBool('Window.IsVisible(fullscreenvideo)')
@@ -317,12 +344,7 @@ class Overlay(xbmcgui.WindowXMLDialog):
         self._closing     = False
         self.channelBug   = None
         self.vignette     = None
-        self.onnext       = None
-        self._onnext_visible = False
-        self._onnext_sending = False
-        self._onnext_cycles = 0          # display cycles used for the current programme
-        self._onnext_cooldown = 0.0      # earliest time of the next cycle
-        self._onnext_cycle_file = None   # programme the cycle budget belongs to
+        self._onnext      = _OnNextState()
         
         self.monitor      = self.service.monitor if self.service else None
         self.player       = self.service.player if self.service else None
@@ -393,7 +415,27 @@ class Overlay(xbmcgui.WindowXMLDialog):
             try: self.window.removeControl(control)
             except Exception as e: self.log(f"_delControl context ejection failure: {str(e)}", xbmc.LOGERROR)
             self.cntrlManager.pop(control, None)  
-            
+        
+        
+    def _bugLogo(self) -> str:
+        """Fresh channel-bug logo for the CURRENT channel.
+
+        The stored citem logo is name-only (no ?v=), so Kodi's URL-keyed image
+        cache freezes the first art it ever saw for that URL (usually the
+        default). Re-resolve through the live imageCache so the URL carries the
+        current ?v= fingerprint - artwork swaps bust the cache, channel changes
+        swap the URL entirely."""
+        logo = self.citem.get('logo') or Globals.builtin.getInfoLabel('Player.Art(icon)') or LOGO
+        if self.resources and self.citem.get('name'):
+            # A cold-cache setLogo stamps the DEFAULT's fingerprint (?v=md5(wlogo))
+            # onto the channel; resolving against it would freeze the default under
+            # a bogus version. Drop it -> plain /logos/{name} endpoint URL, which
+            # the logo queue re-resolves in the background.
+            if self.resources.isDefaultFingerprint(logo):
+                logo = None
+            logo = self.resources.getLogo(self.citem, fallback=logo, lookup=False)
+        return logo
+
 
     def onInit(self):
         self.log("onInit")
@@ -419,7 +461,7 @@ class Overlay(xbmcgui.WindowXMLDialog):
                 self.channelBug = xbmcgui.ControlImage(self.channelBugX, self.channelBugY, 128, 128, LOGO, aspectRatio=2)
                 self._addControl(self.channelBug)
                 
-                logo = self.citem.get('logo') or Globals.builtin.getInfoLabel('Player.Art(icon)') or LOGO
+                logo = self._bugLogo()
                 if   self.channelBugDiffuse:     self.channelBug.setColorDiffuse(self.channelBugColor)
                 elif self.resources.isMono(logo): self.channelBug.setColorDiffuse(self.channelBugColor)
                     
@@ -439,14 +481,8 @@ class Overlay(xbmcgui.WindowXMLDialog):
             self.onNextGroup = xbmcgui.ControlGroup(onNextX, onNextY, 960, 380)
             self._addControl(self.onNextGroup)
             self.onNextThumb = xbmcgui.ControlImage(0, 0, 240, 135, '', aspectRatio=2)
-            try:
-                self.onNextText = xbmcgui.ControlLabel(0, 140, 960, 70, '', font='font27', textColor='0xFFFFFFFF', shadowColor='0x80000000')
-            except TypeError:
-                self.onNextText = xbmcgui.ControlLabel(0, 140, 960, 70, '', font='font27', textColor='0xFFFFFFFF')
-            try:
-                self.onNextGroup.addControl(self.onNextThumb)
-                self.onNextGroup.addControl(self.onNextText)
-            except Exception:
+            self.onNextText  = createLabel(0, 140, 960, 70, '', font='font27', textColor='0xFFFFFFFF', shadowColor='0x80000000')
+            if not addControlsToGroup(self.onNextGroup, [self.onNextThumb, self.onNextText]):
                 # Kodi builds without ControlGroup.addControl: window-level
                 # children positioned at the group origin; keep hidden until
                 # showOnNext, but track for cleanup like any other control.
@@ -495,8 +531,19 @@ class Overlay(xbmcgui.WindowXMLDialog):
         self.citem = playing_item.get('citem', {})
         self.fitem = playing_item.get('fitem', {})
         self.nitem = playing_item.get('nitem', {})
-        if self._onnext_visible:
+        if self._onnext.visible:
             self._populateOnNext()
+        # channel change: the bug image is set once in onInit - without this
+        # re-apply it kept showing the PREVIOUS channel's watermark.
+        if self.enableChannelBug and self.channelBug is not None:
+            try:
+                logo = self._bugLogo()
+                if self.channelBugDiffuse or (self.resources and self.resources.isMono(logo)):
+                    self.channelBug.setColorDiffuse(self.channelBugColor)
+                self.channelBug.setImage(logo)
+                self.log('update, channelBug logo = %s' % logo, xbmc.LOGDEBUG)
+            except Exception as e:
+                self.log('update, channelBug failed: %s' % e, xbmc.LOGDEBUG)
 
 
     def showOnNext(self, mode: Optional[int] = None):
@@ -509,7 +556,7 @@ class Overlay(xbmcgui.WindowXMLDialog):
         self.log(f"showOnNext: mode = {mode}", xbmc.LOGDEBUG)
         if mode is None: mode = getattr(self.player, 'OnNextMode', None) # ShowOnNext rule override...
         if mode is None: mode = Globals.settings.getSettingInt('OnNext_Mode') # ...then global setting
-        if mode == 0 or self._onnext_visible: return
+        if mode == 0 or self._onnext.visible: return
 
         if mode == 3:
             self.player.toggleInfo()
@@ -521,27 +568,24 @@ class Overlay(xbmcgui.WindowXMLDialog):
 
         # cycle budget belongs to one programme - reset when the watched item changes
         cur = self.fitem.get('file') or self.fitem.get('label', '')
-        if self._onnext_cycle_file != cur:
-            self._onnext_cycle_file = cur
-            self._onnext_cycles = 0
-            self._onnext_cooldown = 0.0
-        if self._onnext_cycles >= ONNEXT_MAX_CYCLES: return
-        if time.time() < self._onnext_cooldown: return
+        if self._onnext.cycle_file != cur: self._onnext.resetBudget(cur)
+        if self._onnext.cycles >= ONNEXT_MAX_CYCLES: return
+        if time.time() < self._onnext.cooldown: return
 
         # Modes 1, 2: populate controls
         if not self._populateOnNext():
             # overlay window not ready (closing / not yet open) — skip
-            # so we don't set _onnext_visible and trip hideOnNext on dead controls.
+            # so we don't set _onnext.visible and trip hideOnNext on dead controls.
             return
 
         if mode == 2:
             try: xbmc.playSFX(BING_WAV)
-            except: pass
+            except Exception as e: self.log(f"showOnNext, playSFX failed: {e}", xbmc.LOGDEBUG)
         # all text modes auto-hide; hideOnNext opens the sleep window for the next cycle
         timerit(self.hideOnNext)(float(ONNEXT_TIMER))
 
-        self._onnext_cycles += 1
-        self._onnext_visible = True
+        self._onnext.cycles += 1
+        self._onnext.visible = True
 
 
 
@@ -589,27 +633,28 @@ class Overlay(xbmcgui.WindowXMLDialog):
             return True
         except Exception as e:
             # transient UI race — window closing or controls not loaded yet.
-            self._onnext_visible = False
+            self._onnext.visible = False
             self.log(f"_populateOnNext: {e}", xbmc.LOGDEBUG)
             return False
 
 
     def hideOnNext(self):
-        if not self._onnext_visible: return
+        if not self._onnext.visible: return
         try:
             self.onNextGroup.setVisible(False)
             self.onNextText.setVisible(False)
             self.onNextThumb.setVisible(False)
-            self._onnext_visible = False
-            if self._onnext_cycles < ONNEXT_MAX_CYCLES:
-                self._onnext_cooldown = time.time() + ONNEXT_GAP
-        except Exception: pass
+            self._onnext.visible = False
+            if self._onnext.cycles < ONNEXT_MAX_CYCLES:
+                self._onnext.cooldown = time.time() + ONNEXT_GAP
+        except Exception as e:
+            self.log(f"hideOnNext: {e}", xbmc.LOGDEBUG)
 
 
     def _sendUpNextSignal(self):
         """Send UpNext signal for external UpNext addon compatibility."""
-        if self._onnext_sending: return
-        self._onnext_sending = True
+        if self._onnext.sending: return
+        self._onnext.sending = True
         try:
             data: dict = {}
             data["notification_offset"] = int(floor(self.player.getRemainingTime())) + OSD_TIMER
@@ -622,4 +667,4 @@ class Overlay(xbmcgui.WindowXMLDialog):
         except Exception as e:
             self.log(f"_sendUpNextSignal: {e}", xbmc.LOGERROR)
         finally:
-            self._onnext_sending = False
+            self._onnext.sending = False

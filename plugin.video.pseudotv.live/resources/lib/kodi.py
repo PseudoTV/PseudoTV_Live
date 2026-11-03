@@ -157,7 +157,7 @@ class Settings(object):
         
     #CLR
     def clrCacheSetting(self, key: str):
-        self.cache.clr(key)
+        self.cache.clear(key)
     
     #SET
     def _setSetting(self, func: Callable, key: str, value: Any):
@@ -1455,8 +1455,18 @@ class Builtin(object):
         return response
     
     def getResolution(self) -> tuple:
-        WH, WIN = self.getInfoLabel('System.ScreenResolution').split(' - ')
-        return (1920,1080), WIN #tuple(int(x) for x in WH.split('x')), WIN
+        # Kodi positions ALL controls (XML and dynamic) in the skin's GUI
+        # DESIGN space - the renderer scales that to the real output. Math on
+        # System.ScreenResolution (display mode, e.g. "1280x720 - Windowed")
+        # double-scales and dropped the channel bug mid-screen. Fullscreen
+        # video window size IS the GUI space; 1080i is the standard fallback.
+        try:
+            win = xbmcgui.Window(12005)
+            w, h = win.getWidth(), win.getHeight()
+            if w > 0 and h > 0: return (w, h), ''
+        except Exception:
+            pass
+        return (1920, 1080), ''
 
     def parseKodiLog(self, lines: int = 500) -> dict:
         """Parse Kodi log file into a compact, deduped snapshot for the UI.

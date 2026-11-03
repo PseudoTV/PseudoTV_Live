@@ -84,13 +84,38 @@ def MONITOR() -> xbmc.Monitor:
         _MONITOR_INSTANCE = xbmc.Monitor()
     return _MONITOR_INSTANCE
 
-def _getTotalMEM() -> float:
+def _getTotalMEM(path: str = '/proc/meminfo') -> float:
+    """Total system RAM in GB.
+
+    /proc/meminfo first - Android/Linux (the SoC targets) expose it and
+    _getAvailMEM already reads the same file on the Shield. Falls back to
+    Kodi's System.Memory(total) infolabel ("{}MB" per SystemGUIInfo.cpp);
+    the bare 'System.Memory' needs a format parameter and returned '' on
+    every platform, so every device reported the 4.0 default and sat in the
+    mid tier with every SoC cap disarmed. Unknown -> 4.0 (mid tier, caps
+    armed - fail-safe for small boxes)."""
     try:
-        raw = xbmc.getInfoLabel('System.Memory')
-        num = float("".join(c for c in raw if c.isdigit() or c == '.'))
-        return num / 1024 if 'gb' in raw.lower() else num
+        with open(path, 'r') as f:
+            for line in f:
+                if line.startswith('MemTotal:'):
+                    return int(line.split()[1]) / (1024 * 1024) # kB -> GB
+    except Exception:
+        pass
+    try:
+        raw = xbmc.getInfoLabel('System.Memory(total)')
+        if not isinstance(raw, str): raise ValueError('non-string infolabel')
+        num = float(''.join(c for c in raw if c.isdigit() or c == '.'))
+        if 'gb' in raw.lower(): return num
+        if 'mb' in raw.lower(): return num / 1024
+        return num if num <= 256 else num / 1024   # bare: <=256 reads as GB, else MB
     except Exception:
         return 4.0
+
+TOTAL_RAM_GB        = _getTotalMEM()
+IS_CONSTRAINED_SOC  = TOTAL_RAM_GB <= 2.5
+# Holder/render caps arm here (xmltvs). <=4.0 so the Shield (3GB) is capped
+# too, and unknown RAM (the 4.0 fallback) counts as capped - fail-safe.
+IS_MEMORY_CAPPED    = TOTAL_RAM_GB <= 4.0
 
 def _getFreeMEM() -> int:
     try:
@@ -117,13 +142,28 @@ def _getAvailMEM(path: str = '/proc/meminfo') -> int:
                     return int(line.split()[1]) * 1024
     except Exception:
         pass
+    # No /proc (Windows/macOS): fall back to Kodi's own free-memory figure
+    # (MB -> bytes) so the guard is live on desktops too - the floor only trips
+    # under genuinely low memory, and _getFreeMEM's 1024 default keeps it open.
+    free = _getFreeMEM()
+    if free > 0: return free * 1024 * 1024
     return -1
 
-# Self-RSS ceiling — the guard MemAvailable can't provide (zram keeps that
+# Self-RSS ceiling - the guard MemAvailable can't provide (zram keeps that
 # reading healthy; /proc/pressure is absent on some devices). Watch our own
 # VmRSS and requeue below the measured kill zone. Calibrate via the
 # isMemPressure debug log (rss=) or `grep VmRSS /proc/self/status`.
-RSS_PRESSURE_LIMIT = 1408 * 1024 * 1024
+# Scaled on small devices: the 1408MB Shield calibration sits at/beyond the
+# LMK kill point on a 2GB box, so cap the ceiling at 50% of RAM (2GB device
+# reports ~1.87GB visible -> ~960MB) while >=2.8GB keeps 1408MB (the Shield's
+# visible MemTotal is ~2.74-2.8GB; 50% of it lands within a few MB of the
+# calibration or hits the cap). Watch item: on small boxes the build-path
+# guard (ceiling - MEM_TEARDOWN_HEADROOM) can sit near the post-build floor
+# - verify rss_mb via /api/health before trusting it there.
+def _rssCeiling(ram_gb: float) -> int:
+    return min(1408 * 1024 * 1024, int(ram_gb * 1024 * 1024 * 1024 * 0.50))
+
+RSS_PRESSURE_LIMIT = _rssCeiling(TOTAL_RAM_GB)
 # The M3U/XMLTV teardown write merges old+new programmes in memory, so a build
 # that trips the ceiling can still die during its own save window. Build-path
 # guards stop at ceiling-headroom so the save has room; general work keeps the
@@ -170,10 +210,13 @@ def trimMalloc() -> int:
 # =============================================================================
 # Performance & Threading
 # =============================================================================
-
-TOTAL_RAM_GB        = _getTotalMEM()
-IS_CONSTRAINED_SOC  = TOTAL_RAM_GB <= 2.5
+# TOTAL_RAM_GB / IS_CONSTRAINED_SOC / IS_MEMORY_CAPPED are defined next to
+# _getTotalMEM above (RSS_PRESSURE_LIMIT needs TOTAL_RAM_GB there).
 CPU_COUNT           = os.cpu_count() or 1                   # Number of CPU cores
+# Auto-enable candidates for the parallel executor (see Tasks.chkExecutor):
+# desktop-class boxes only, never Android/SoC-class hardware.
+EXECUTOR_AUTO_CORES = 4      # minimum logical cores
+EXECUTOR_AUTO_RAM_GB = 4.0   # minimum total RAM
 # Playback backoff: JSON-RPC dispatches are spaced this multiple of API_Delay
 # while a video is playing. Keyed on raw Player.Playing, not _isPlaying(), so it
 # still applies when Run_While_Playing leaves background work enabled.
@@ -644,7 +687,17 @@ HEADER = {'User-Agent': "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 # =============================================================================
 _LOG_THROTTLE  = {}  # {(event, level): (last_log_timestamp, skip_count)} - for throttled log dedup
 _LOG_THROTTLE_MAX = 5000  # max entries before LRU eviction — prevents unbounded growth on SOC
-MAX_QUEUE_SIZE = 5000  # cap for postQue/jsonQue/logoQue/trailerQue sets — prevents unbounded growth
+MAX_QUEUE_SIZE = 5000  # cap for postQue/jsonQue/logoQue/trailerQue sets - prevents unbounded growth
+TRAILER_FAIL_STREAK = 3        # consecutive all-fail YouTube probe batches before pausing
+TRAILER_FAIL_PAUSE  = 4 * 3600 # seconds trailer probing sleeps after a bot/auth wall
+# Plot-payload contract (xmltvs _slimFitem -> variables _getThumb): fat
+# display-only keys are dropped from EPG desc payloads (projected to top-level
+# at build time); one resolved 'thumb' URL survives for OnNext/_getThumb.
+PLOT_SLIM_KEYS  = frozenset({'cast', 'art', 'thumbnail', 'fanart', 'originalpath'})
+# _getThumb art search order per style: 0=landscape/episode, 1=poster/movie
+THUMB_ART_ORDER = {0: ['landscape','fanart','thumb','thumbnail','poster','clearlogo','logo','logos','clearart','keyart','icon'],
+                   1: ['poster','clearlogo','logo','logos','clearart','keyart','landscape','fanart','thumb','thumbnail','icon']}
+
 _LOG_LAST_KEY  = None  # last (event, level) key that was logged - for consecutive duplicate detection
 _LOG_SETTINGS  = {'ts': 0, 'enable': False, 'level': 3}  # cached Debug_Enable/Level for LOG TTL
 _LOG_SETTINGS_TTL = 5.0  # seconds to cache debug settings before re-reading from Kodi

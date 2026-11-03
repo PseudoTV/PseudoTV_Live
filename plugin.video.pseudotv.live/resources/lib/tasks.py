@@ -75,10 +75,13 @@ class Tasks(object):
         self.service._que(self.chkPVRLoadSetting,1)
         # chkHTTP removed — started from _start() before _wait() for faster online
         self.service._que(self.chkDebugging     ,1)
+        self.service._que(self.chkWebServer     ,1)
+        self.service._que(self.chkExecutor      ,1)
         self.service._que(self.chkVersion       ,1)
         self.service._que(self.chkKodiSettings  ,1)
         self.service._que(self.chkDiscovery     ,1)
         self.service._que(self.chkQUES          ,1)
+        self.service._que(self.chkLogoWarm      ,4)
         self.log('_client, initialized')
         
         
@@ -153,6 +156,54 @@ class Tasks(object):
         # if kodi_access: self.jsonRPC.toggleShowLog(Globals.settings.getSettingBool('Debug_Enable'))
                     
              
+    def chkWebServer(self):
+        """One-time offer to enable Kodi's web server: JSON-RPC then runs on
+        the web server's own connection thread instead of marshalling onto
+        Kodi's main Application thread (the API_Delay serializer exists only
+        to protect that thread). Declines and enables are both remembered -
+        no nagging on later starts."""
+        try:
+            if Globals.settings.getCacheSetting('WEB_SERVER_PROMPTED', default=False): return
+            if self.jsonRPC._webServerURL(): return                       # already on
+            if not Globals.settings.getSettingBool('Enable_Kodi_Access'): return
+            if not Globals.dialog.yesnoDialog(LANGUAGE(32131)):           # existing notice string
+                Globals.settings.setCacheSetting('WEB_SERVER_PROMPTED', True)
+                return
+            self.jsonRPC.setSettingValue('services.webserver', True)
+            Globals.settings.setCacheSetting('WEB_SERVER_PROMPTED', True)
+            if self.jsonRPC._webServerURL():
+                from jsonrpc import JSONRPC
+                JSONRPC._http_breaker_until   = 0.0    # activate the HTTP path now
+                JSONRPC._http_breaker_failures = 0
+                self.log('chkWebServer, web server enabled - JSON-RPC switched to HTTP path', xbmc.LOGINFO)
+            else:
+                self.log('chkWebServer, enable not accepted - enable Kodi web server manually in Kodi settings', xbmc.LOGWARNING)
+        except Exception as e:
+            self.log('chkWebServer failed: %s' % e, xbmc.LOGDEBUG)
+
+
+    def chkExecutor(self):
+        """Auto-enable the parallel executor once on capable desktops.
+
+        Enable_Executor gates BOTH parallel paths - ExecutorPool.executor()
+        (single-call dispatch, incl. the latent playback pool) and executors()
+        (parallel batch) - so one setting is the whole parallel layer. Runs
+        once per install (EXECUTOR_AUTOED): a later user disable is respected
+        and never re-flipped. Android/SoC boxes and small boxes keep the
+        serial behaviour they're stable with."""
+        try:
+            if Globals.settings.getSettingBool('Enable_Executor'): return
+            if Globals.settings.getCacheSetting('EXECUTOR_AUTOED', default=False): return
+            if IS_CONSTRAINED_SOC or xbmc.getCondVisibility('System.Platform.Android'): return
+            if CPU_COUNT < EXECUTOR_AUTO_CORES or TOTAL_RAM_GB < EXECUTOR_AUTO_RAM_GB: return
+            Globals.settings.setSettingBool('Enable_Executor', True)
+            Globals.settings.setCacheSetting('EXECUTOR_AUTOED', True)
+            self.log('chkExecutor, capable desktop detected (%d cores, %.1fGB) - parallel executor enabled'
+                     % (CPU_COUNT, TOTAL_RAM_GB), xbmc.LOGINFO)
+        except Exception as e:
+            self.log('chkExecutor failed: %s' % e, xbmc.LOGDEBUG)
+
+
     def chkDiscovery(self):
         """Start discovery service and schedule periodic refresh."""
         timerit(Discovery)(0.1,*(self.service, Multiroom(service=self.service)))
@@ -663,9 +714,18 @@ class Tasks(object):
                     # legacy export file) for a previously-built playlist/guide.
                     if (Globals.settings.getCacheSetting(M3U_CACHE_KEY) or Globals.settings.getCacheSetting(XMLTV_PROGRAMMES_KEY)
                             or FileAccess.exists(M3UFLEPATH) or FileAccess.exists(XMLTVFLEPATH)):
-                        self.log("chkPVRRefresh, #2 status empty but data exists, triggering PVR reload", xbmc.LOGWARNING)
-                        Globals.properties.setPropTimer('chkPVRRefresh')
-                        return
+                        # A restart leaves status fields empty until the builder writes
+                        # them, so this is the common boot path - and the cached playlist
+                        # can be stale (ids from an older channel set). Blindly reloading
+                        # it loops forever; fall through to the chkChannels rebuild when
+                        # the store holds channels the playlist lacks.
+                        _, _, missing_from_m3u = checkM3UCompleteness(writable=False)
+                        if missing_from_m3u:
+                            self.log(f"chkPVRRefresh, #2 cached playlist missing {len(missing_from_m3u)} channels, falling through to rebuild", xbmc.LOGWARNING)
+                        else:
+                            self.log("chkPVRRefresh, #2 status empty but data exists, triggering PVR reload", xbmc.LOGWARNING)
+                            Globals.properties.setPropTimer('chkPVRRefresh')
+                            return
                     # Check if channels.json already has channels (e.g. from autotune).
                     # If yes, skip chkLibrary (already complete) and queue builds directly.
                     existing_channels = Channels(Globals.getChannelKey()).getChannels()
@@ -842,9 +902,14 @@ class Tasks(object):
                         if library is None: library = Library(service=self.service)
                         self.log(f"chkQUES logoQue {len(self.service.logoQue)}")
                         param = FileAccess.loadJSON(self.service.logoQue.pop(), skip_cache=True)
-                        self.service._que(library.resources.getLogo,5,0,0,*({'name':param},library.resources.getImageCache(param),True))
+                        # LOGO, not getImageCache(param): that call re-queues the
+                        # name on every miss (queueLogo side effect), so an
+                        # unresolvable channel spins chkQUES forever instead of
+                        # draining. A failed lookup now leaves the queue and is
+                        # re-queued demand-driven by the next real miss.
+                        self.service._que(library.resources.getLogo,5,0,0,*({'name':param},LOGO,True))
                     except Exception as e: self.log("chkQUES failed!, queuing = %s logoQue: %s\n%s"%(len(self.service.logoQue),param,e))
-                if len(self.service.trailerQue) > 0:
+                if len(self.service.trailerQue) > 0 and time.time() >= getattr(self, '_trailer_pause_until', 0):
                     param = None
                     try:
                         self.log(f"chkQUES trailerQue {len(self.service.trailerQue)}")
@@ -859,11 +924,16 @@ class Tasks(object):
                         # blocks the queue for ~N seconds. yt.duration.* then serves
                         # the addTrailer pass from cache (YTParser.determineLength).
                         try:
+                            probed = [it for it in batch if isinstance(it, dict) and it.get('trailer')]
                             futs = [_trailerProbePool().submit(self.jsonRPC.getDuration, it.get('trailer'), None, False, False)
-                                    for it in batch if isinstance(it, dict) and it.get('trailer')]
-                            for f in futs:
-                                try: f.result(timeout=30)
-                                except Exception: pass
+                                    for it in probed]
+                            yt_durs = []
+                            for it, f in zip(probed, futs):
+                                try:    dur = f.result(timeout=30) or 0
+                                except Exception: dur = 0
+                                if str(it.get('trailer', '')).startswith('plugin://plugin.video.youtube'):
+                                    yt_durs.append(dur)
+                            self._trailerProbeResult(yt_durs)
                         except Exception as e: self.log(f"chkQUES trailer pre-probe failed: {e}", xbmc.LOGWARNING)
                         for param in batch:
                             # defer_save batches in-memory; flushTrailers writes once below
@@ -875,6 +945,86 @@ class Tasks(object):
         # Only keep draining while consumables remain — stop when idle.
         if self.service.hasQueued():
             self.service._que(self.chkQUES,3,30)
+
+
+    def _trailerProbeResult(self, yt_durations: list) -> bool:
+        """Track consecutive all-fail YouTube probe batches (bot/auth walls).
+
+        Any success resets the streak; a full streak arms
+        _trailer_pause_until so chkQUES stops invoking the YouTube addon
+        against 'Sign in to confirm you're not a bot' until the pause
+        expires - then one grace batch re-tests before re-arming. Returns
+        True when the pause was just armed. An empty list means no YT
+        trailers were probed this batch (not evidence either way)."""
+        if any((d or 0) > 0 for d in yt_durations):
+            self._trailer_fails = 0
+            return False
+        if not yt_durations: return False
+        self._trailer_fails = getattr(self, '_trailer_fails', 0) + 1
+        if self._trailer_fails < TRAILER_FAIL_STREAK: return False
+        self._trailer_fails = 0
+        self._trailer_pause_until = time.time() + TRAILER_FAIL_PAUSE
+        self.log('trailer probes paused %.0fh - YouTube is blocking trailer lookups (bot/auth wall)' % (TRAILER_FAIL_PAUSE / 3600.0), xbmc.LOGWARNING)
+        return True
+
+
+    def chkLogoWarm(self, cursor: int = 0):
+        """Background texture warmer: renders each channel's logo URL once so
+        Kodi keeps a decoded copy in userdata/thumbnails - guide/OSD icons then
+        appear instantly instead of fetching over HTTP on first view.
+
+        Trampoline only: the heavy warm (texture RPCs behind the global
+        API_Delay serializer) runs on a dedicated daemon thread - a JSON-RPC
+        storm must never pin the priority-queue worker (chkQUES starvation).
+        Self-reschedules: 30s slices while a pass is incomplete, LOGO_REFRESH
+        once the whole list is warm; _logoWarm_active keeps one warm at a time."""
+        try:
+            # Defer during playback only: the warm runs off-queue on its own
+            # daemon thread behind API_Delay, so builds don't need to starve it -
+            # deferring on build meant a long build never warmed any texture and
+            # guide/OSD icons kept re-fetching over HTTP on every view.
+            if self.service._isPlaying():
+                self.service._que(self.chkLogoWarm, 4, 120, 0, cursor)
+                return
+            if getattr(self, '_logoWarm_active', False):
+                self.service._que(self.chkLogoWarm, 4, 60, 0, cursor)
+                return
+            from channels import Channels
+            from resources import Resources
+            urls = [c.get('logo') for c in Channels(Globals.getChannelKey()).getChannels()
+                    if isinstance(c, dict) and c.get('logo')]
+            if not urls:
+                self.service._que(self.chkLogoWarm, 4, LOGO_REFRESH, 0)
+                return
+            step = 8
+            start = cursor % len(urls)
+            self._logoWarm_active = True
+
+            def _warm():
+                delay, nxt = LOGO_REFRESH, (start + step) % len(urls)
+                try:
+                    rotated = urls[start:] + urls[:start]
+                    pending = Resources(self.service).precacheLogos(rotated, limit=step)
+                    wrapped = (start + step) >= len(urls)
+                    # 5min slices: each slice opens a hidden modal window for the
+                    # warm - a 30s cadence correlated with two native Kodi crash
+                    # dumps (modal-from-background-thread churn); far fewer
+                    # windows at 5min keeps the feature alive safely.
+                    delay = 300 if (pending or not wrapped) else LOGO_REFRESH
+                    self.log('chkLogoWarm, cursor=%d pending=%d next=%ss' % (start, len(pending), delay))
+                except Exception as e:
+                    self.log('chkLogoWarm warm failed: %s' % e, xbmc.LOGDEBUG)
+                    delay, nxt = LOGO_REFRESH, 0
+                finally:
+                    self._logoWarm_active = False
+                    try:    self.service._que(self.chkLogoWarm, 4, delay, 0, nxt)
+                    except Exception as e: self.log('chkLogoWarm requeue failed: %s' % e, xbmc.LOGDEBUG)
+
+            Thread(target=_warm, name=f'{ADDON_ID}.logoWarm', daemon=True).start()
+        except Exception as e:
+            self.log('chkLogoWarm failed: %s' % e, xbmc.LOGDEBUG)
+            self._logoWarm_active = False
+            self.service._que(self.chkLogoWarm, 4, LOGO_REFRESH, 0)
 
 
     @debounceit(LOGO_REFRESH)

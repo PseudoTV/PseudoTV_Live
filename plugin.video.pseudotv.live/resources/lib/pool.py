@@ -333,6 +333,11 @@ class ExecutorPool:
         """Check if the thread pool has been shut down."""
         try: return self._executor._shutdown
         except AttributeError: return False
+
+    def queued(self) -> int:
+        """Pending tasks in this pool's work queue (0 after shutdown)."""
+        try:    return 0 if self.isShutdown() else self._executor._work_queue.qsize()
+        except Exception: return 0
             
     def shutdown(self, wait: bool = False, cancel: bool = True):
         try: 
@@ -489,3 +494,6 @@ class ExecutorPool:
         return []
 
 _EXECUTOR_POOL = ExecutorPool()
+# Latency pool: playback-path single calls (JSON-RPC at programme boundaries)
+# must not queue behind bulk scan batches running on _EXECUTOR_POOL.
+_LATENT_POOL    = ExecutorPool(workers=2)
