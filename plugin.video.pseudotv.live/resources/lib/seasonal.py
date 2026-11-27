@@ -29,7 +29,7 @@ from typing import List, Dict, Optional, Union, Generator, Any
 
 from variables    import *
 from _services    import _Service
-from cache        import Cache, cacheit
+from cache        import cacheit
 
 KEY_QUERY   = {"method":"","order":"","field":'',"operator":'',"value":[]}
 LIMITS      = {"end":-1,"start":0,"total":0}
@@ -67,11 +67,7 @@ class Seasonal(object):
 
     def getDOM(self, year: int, month: int) -> List[int]:
         cal = calendar.Calendar()
-        days_in_month = []
-        for day in cal.itermonthdays2(year, month):
-            if day[0] != 0:  # Exclude placeholder days (zeros)
-                days_in_month.append(day[0])
-        return days_in_month
+        return [day[0] for day in cal.itermonthdays2(year, month) if day[0] != 0]
 
 
     def getSeason(self, key: str) -> Dict[str, Any]:

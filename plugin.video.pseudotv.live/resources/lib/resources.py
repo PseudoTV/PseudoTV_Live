@@ -18,13 +18,12 @@
 
 # -*- coding: utf-8 -*-
 
-from typing import Any, Optional
+from typing import Optional
 
 from variables    import *
 from _services    import _Service
 from seasonal     import Seasonal 
 from intergration import OpenRouter
-from cache        import cacheit
 
 # Tunable: maximum number of entries to keep in the in-memory image cache.
 IMAGE_CACHE_MAX = CHANNEL_LIMIT

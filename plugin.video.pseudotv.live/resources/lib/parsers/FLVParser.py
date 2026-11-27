@@ -69,7 +69,7 @@ class FLVParser:
             return 0
 
         try:
-            if self.verifyFLV() == False:
+            if not self.verifyFLV():
                 LOG("FLVParser: determineLength, not a valid FLV")
                 return 0
 

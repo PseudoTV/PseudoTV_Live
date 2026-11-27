@@ -410,9 +410,7 @@ class Manager(xbmcgui.WindowXMLDialog):
             chnumber = int(Globals._cleanLabel(listitem.getLabel()).strip('|'))
             if ignore and chnumber > CHANNEL_LIMIT: 
                 continue
-            elif chnum is not None and chnum == chnumber: 
-                return idx
-            elif chnum is None and Globals._cleanLabel(listitem.getLabel2()): 
+            elif chnum is not None and chnum == chnumber or chnum is None and Globals._cleanLabel(listitem.getLabel2()): 
                 return idx
         return 0
            

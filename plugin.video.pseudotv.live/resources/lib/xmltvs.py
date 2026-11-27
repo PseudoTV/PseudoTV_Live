@@ -23,7 +23,6 @@ import sys
 
 from variables   import *
 from m3u         import M3U
-from seasonal    import Seasonal
 from typing       import Generator, Optional
 from fileaccess  import FileAccess, FileLock
 import ratings
@@ -159,10 +158,10 @@ def applyGrouping(stations: list, channels: list) -> list:
     return stations
 
 
-# ponytail: display-only fat keys already projected onto top-level programme
-# fields at build time (cast->credits, art/thumb->icon, originalpath->file);
-# the desc decode path (playback, catchup, jsonrpc citem lookups) only needs
-# file/citem/id/labels. Slimming desc removes ~70% of the blob — Kodi's EPG
+# display-only fat keys are already projected onto top-level programme fields
+# at build time (cast->credits, art/thumb->icon, originalpath->file); the desc
+# decode path (playback, catchup, jsonrpc citem lookups) only needs
+# file/citem/id/labels. Slimming desc removes ~70% of the blob - Kodi's EPG
 # importer holds every decoded programme in native RSS. Contract home: PLOT_SLIM_KEYS.
 
 
@@ -464,10 +463,10 @@ _PROG_DDL = (
 # Measured: the DISTINCT query blocks ~2-6s per PVR poll during a build, because
 # the builder is writing to the same SQLite handle and the serve path queues
 # behind its write lock — that was the entire cost of the m3u stall.
-# ponytail: 600s TTL, deliberately far longer than the ~126s m3u render cadence
+# 600s TTL, deliberately far longer than the ~126s m3u render cadence
 # (RENDER_STALE_SECS=60). A 120s TTL still missed every render and paid the ~2s
 # XMLTVS() constructor each time, which reproduced the stall. A channel that
-# gains guide data may be absent from the served M3U for up to this long —
+# gains guide data may be absent from the served M3U for up to this long -
 # raise only if the stall probe shows the constructor again.
 _PROG_CHAN_IDS = {'ids': None, 'ts': 0}
 PROG_CHAN_IDS_TTL = 600
@@ -476,10 +475,10 @@ PROG_CHAN_IDS_TTL = 600
 def getProgrammeChannelIds() -> set:
     """Serve-path entry: distinct channel IDs that have guide data.
 
-    ponytail: XMLTVS.__init__ alone costs ~2s (measured — it loads the holder),
-    so the serve path must not construct an instance on every PVR poll. Only a
-    memo miss pays the constructor and the DB. XMLTVS is resolved at call time,
-    which is why this may sit above the class definition.
+    XMLTVS.__init__ alone costs ~2s (measured - it loads the holder), so the
+    serve path must not construct an instance on every PVR poll. Only a memo
+    miss pays the constructor and the DB. XMLTVS is resolved at call time,
+    which is why this sits above the class definition.
     """
     cached = _PROG_CHAN_IDS
     if cached['ids'] is not None and (time.time() - cached['ts']) < PROG_CHAN_IDS_TTL:
@@ -666,7 +665,7 @@ class XMLTVS(object):
             ))
             
             if self.writable:
-                # ponytail: same gate as m3u._save — the version bump below
+                # same gate as m3u._save - the version bump below
                 # invalidates the HTTP render cache, iptvsimple re-fetches
                 # pseudotv.xml and reloads the entire EPG on a hot process.
                 # Guide data regenerates next pass.
@@ -1252,9 +1251,9 @@ class XMLTVS(object):
     def getProgrammeChannelIds(self) -> set:
         """Distinct channel IDs that have guide data — membership set only.
 
-        ponytail: getFilteredStations needs only this set, not the programme
-        list. Loading the list to build it unpickled + re-sorted the 40MB+ XMLTV
-        on every PVR poll, and the DISTINCT query that replaced it still blocked
+        getFilteredStations needs only this set, not the programme list.
+        Loading the list to build it unpickled + re-sorted the 40MB+ XMLTV on
+        every PVR poll, and the DISTINCT query that replaced it still blocked
         ~2-6s per poll behind the builder's SQLite write lock. Memoised for
         PROG_CHAN_IDS_TTL so the serve path never waits on the DB during a build.
         The DB is also the fuller source when the in-memory holder is capped

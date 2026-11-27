@@ -85,6 +85,8 @@ def _libDirtyBump(force: bool, now: float, last: float, cooldown: float = 60.0) 
     coalesce into one checksum bump per cooldown; scan-end/clean always bump."""
     return bool(force) or (now - last) >= cooldown
 
+TRANSITION_HOLD = 2  # seconds of new media before the end-of-programme transition card drops
+
 class Player(xbmc.Player):
     """
     Player Event Trigger Execution Pipeline:
@@ -317,8 +319,12 @@ class Player(xbmc.Player):
                 self.toggleOverlay(False)
                 self.toggleBackground(True)
             elif _remaining >= (OSD_TIMER * 2):
-                self.toggleBackground(False)
                 _played = ceil(self.getPlayedTime())
+                # Hold the transition card until TRANSITION_HOLD seconds of the
+                # new stream have rendered - mid-programme seeks away from the
+                # end (large _played) still close it on this tick.
+                if _played >= TRANSITION_HOLD:
+                    self.toggleBackground(False)
                 # Track position for stall detection (SMB disconnect mid-play)
                 if _played != self._lastStallPos:
                     self._lastStallPos = _played
@@ -343,13 +349,22 @@ class Player(xbmc.Player):
             playingItem = self.getplayingItem()
         self.toggleInfo(False)
         self.toggleOverlay(False)
-        self.toggleBackground(False)
+        # Transition card: keep it across the stream-open gap. The ticker drops
+        # it TRANSITION_HOLD seconds into the new stream; this timer is the
+        # close for paths that never restart the ticker (debounce/cooldown) and
+        # runs before any early return below. Fires harmlessly if already closed.
+        timerit(self.toggleBackground)(TRANSITION_HOLD, False)
         self.lastSubState = Globals.builtin.isSubtitle()
         
         if playingItem.get('isPseudoTV'):
             oldInfo = self.playingItem
             newChan = oldInfo.get('chid', 'unknown') != playingItem.get('chid','unavailable')
             if newChan:
+                # Publish the new channel before any early return below. The
+                # overlay ticker rebuilds from player.playingItem; the cooldown
+                # and debounce returns used to skip this assignment, leaving the
+                # previous channel's bug on screen for the whole zap.
+                self.playingItem = playingItem
                 # EOF loop detection: if the same channel was stopped < 10s ago,
                 # PVR is likely relaunching after an early EOF. Skip heavy rules
                 # processing to avoid constant overlay create/destroy cycles.
@@ -370,12 +385,9 @@ class Player(xbmc.Player):
                 # snapshot values to avoid RuntimeError during concurrent insert
                 lastPlay = max(list(self._lastPlayTime.values()) or [0])
                 if lastPlay and (now - lastPlay) < 3:
-                    self.log(f"_onPlay, rapid switch debounce — skipping rules (last play {now - lastPlay:.1f}s ago)")
+                    self.log(f"_onPlay, rapid switch debounce - skipping rules (last play {now - lastPlay:.1f}s ago)")
                     self._newChannel = False
                     self._lastPlayTime[chid] = now
-                    # Assign playingItem so downstream readers (overlay, Trakt,
-                    # playcount) see the new channel, not the previous one.
-                    self.playingItem = playingItem
                     return
                 self._lastPlayTime[chid] = now
                 self._newChannel = True
@@ -415,7 +427,9 @@ class Player(xbmc.Player):
         self.log("_onChange")
         if playingItem is None: playingItem = {}
         self.toggleOverlay(False)
-        self.toggleBackground(False)
+        # Card must survive the gap into the new media (_onPlay's timer closes
+        # it ~2s after AV starts). Safety: close anyway if no stream appears.
+        timerit(self.toggleBackground)(float(TRANSITION_HOLD + OSD_TIMER * 2), False)
         if playingItem:
             if not playingItem.get('isPlaylist', False):
                 # The item's pvr:// callback is instant and targets the same
@@ -559,7 +573,12 @@ class Player(xbmc.Player):
         if self.overlay is None: return
         try:
             cur_fitem = self.playingItem.get('fitem', {})
-            if cur_fitem.get('file') and cur_fitem.get('file') != self.overlay.fitem.get('file'):
+            cur_citem = self.playingItem.get('citem', {})
+            # Refresh on channel-id change even when the file check can't fire:
+            # PVR items with an empty/equal file left a previous channel's bug
+            # on screen after a zap.
+            if (cur_fitem.get('file') and cur_fitem.get('file') != self.overlay.fitem.get('file')) \
+                    or (cur_citem.get('id') and self.overlay.citem.get('id') != cur_citem.get('id')):
                 self.overlay.update(self.playingItem)
             total_time = self.getPlayerTime()
             threshold = max(60, min(total_time * 0.15, 600))
@@ -572,17 +591,22 @@ class Player(xbmc.Player):
             self.log(f"toggleOnNext, overlay unavailable: {e}", xbmc.LOGDEBUG)
 
 
-    # @debounceit(OSD_TIMER)
     def toggleReplay(self, state: bool = False):
         self.log(f"toggleReplay, state = {state}")
-        # if state and self.replay is None:
-            # self.replay = Replay(REPLAY_XML, ADDON_PATH, "default", "1080i", service=self.service)
-            # if   hasattr(self.replay, 'show_dialog'): self.replay.show_dialog()
-            # elif hasattr(self.replay, 'doModal'):     self.replay.doModal()
-        # elif not state:
-            # if   hasattr(self.replay, 'onClose'): self.replay.onClose()
-            # elif hasattr(self.replay, 'close'):   self.replay.close()
-            # self.replay = None
+        # show_dialog()/doModal() block until the dialog closes, so the reference
+        # is reset in finally - otherwise self.replay stays set and the next
+        # channel change (state=True) skips the prompt forever.
+        if state and self.replay is None:
+            self.replay = Replay(REPLAY_XML, ADDON_PATH, "default", "1080i", service=self.service)
+            try:
+                if   hasattr(self.replay, 'show_dialog'): self.replay.show_dialog()
+                elif hasattr(self.replay, 'doModal'):     self.replay.doModal()
+            finally:
+                self.replay = None
+        elif not state:
+            if   hasattr(self.replay, 'onClose'): self.replay.onClose()
+            elif hasattr(self.replay, 'close'):   self.replay.close()
+            self.replay = None
 
 
     @debounceit(OSD_TIMER)
@@ -909,8 +933,7 @@ class Service(object):
         
     def sleep(self, wait: float = CPU_CYCLE) -> bool:
         while not self.monitor.abortRequested():
-            if   self.interrupt():     break
-            elif self._shutdown(wait): break
+            if   self.interrupt() or self._shutdown(wait):     break
         return True
         
         

@@ -142,6 +142,10 @@ class CustomQueue(object):
                         self.log(f"push, Upgrading {func.__name__} priority from {existing_task.priority} to {priority}.", xbmc.LOGDEBUG)
                         existing_task.cancel()
                         new_task = Task(func, args, kwargs, priority, execute_at)
+                        new_task.task_key = task_key
+                        new_task.dedup_keys = getattr(existing_task, 'dedup_keys', set()) | (dedup_keys or set())
+                        for dk in new_task.dedup_keys:
+                            self._dedup_registry.setdefault(dk, task_key)
                         self.pending[task_key] = new_task
                         self.counter += 1
                         heapq.heappush(self.heap, (self._compute_score(new_task), self.counter, new_task))
@@ -177,10 +181,13 @@ class CustomQueue(object):
                 _, _, task = heapq.heappop(self.heap)
                 task_key = self._get_task_key(task.func, task.args, task.kwargs)
                 if task.is_cancelled:
-                    self.pending.pop(task_key, None)
+                    if self.pending.get(task_key) is task:
+                        self.pending.pop(task_key, None)
                     # Clear dedup keys for cancelled task — only if it still owns them
-                    for dk in getattr(task, 'dedup_keys', set()):
-                        if self._dedup_registry.get(dk) == task_key: self._dedup_registry.pop(dk, None)
+                    # and no replacement task (e.g. priority upgrade) is pending.
+                    if task_key not in self.pending:
+                        for dk in getattr(task, 'dedup_keys', set()):
+                            if self._dedup_registry.get(dk) == task_key: self._dedup_registry.pop(dk, None)
                     continue
                 if self.pending.get(task_key) is task:
                     self.pending.pop(task_key, None)
@@ -261,7 +268,7 @@ class CustomQueue(object):
                 # RSS above the ceiling (constants RSS_PRESSURE_LIMIT): yield the
                 # whole queue until pressure clears — tasks requeue themselves,
                 # nothing is lost by idling.
-                # ponytail: idle-until-clear + checkpoint to help the floor decay;
+                # idle-until-clear + checkpoint to help the floor decay;
                 # per-task priority gates here only if idle-until-clear stalls too long
                 self.log("execute, Memory pressure. Idling execution loop...", xbmc.LOGDEBUG)
                 try: self.cache.checkpoint()

@@ -45,7 +45,6 @@ if sys.version_info >= (3, 8):
 
 # --- imports needed BEFORE globals to define Service class early ---
 from kodi_six  import xbmc, xbmcgui
-from threading import Thread
 from typing    import Any, Optional
 from variables import *
 
@@ -95,8 +94,7 @@ class _Service(object):
     def sleep(self, wait: Optional[float] = None) -> bool:
         """Blocks until shutdown/interrupt, returns True on completion."""
         while not self.monitor.abortRequested():
-            if   self.interrupt():     break
-            elif self._shutdown(wait): break
+            if   self.interrupt() or self._shutdown(wait):     break
         return True
 
 def _start():

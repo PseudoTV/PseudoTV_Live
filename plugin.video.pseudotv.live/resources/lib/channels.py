@@ -21,7 +21,6 @@
 from typing import Any, Generator, Optional, Union
 
 from variables    import *
-from multiroom  import Multiroom
 
 #todo create dataclasses for all jsons
 # https://pypi.org/project/dataclasses-json/
@@ -86,8 +85,9 @@ class Channels(object):
         return channelDATA
     
         
-    def _verify(self, channels: list = []) -> Generator[dict, None, None]:
+    def _verify(self, channels: Optional[list] = None) -> Generator[dict, None, None]:
         """Filter and yield only valid channel items with required fields."""
+        if channels is None: channels = []
         template_keys = {'catchup': '', 'changed': False, 'enable': True, 'favorite': False,
                          'group': [], 'id': '', 'logo': '', 'name': '', 'number': 0,
                          'path': [], 'radio': False, 'rules': {}, 'type': ''}
@@ -98,7 +98,7 @@ class Channels(object):
             # Ensure all template keys are present with defaults
             for key, default in template_keys.items():
                 if key not in citem:
-                    citem[key] = default
+                    citem[key] = default.copy() if isinstance(default, (list, dict)) else default
             # Lazy rule-id migration: remap pre-0.2 myIds to the renumbered scheme.
             rules = citem.get('rules')
             if isinstance(rules, dict) and rules:
@@ -158,8 +158,8 @@ class Channels(object):
         return self.channelDATA.get('plugins',[])
         
         
-    def setImportPlugins(self, data: list=[]) -> bool:
-        self.channelDATA['plugins'] = data
+    def setImportPlugins(self, data: Optional[list] = None) -> bool:
+        self.channelDATA['plugins'] = [] if data is None else data
         return self._save()
          
          
@@ -179,8 +179,9 @@ class Channels(object):
             except Exception as e: self.log('[%s] delChannel failed: %s'%(citem.get('id',''), e), xbmc.LOGDEBUG)
     
     
-    def addChannel(self, citem: Union[dict, list] = {}) -> bool:
+    def addChannel(self, citem: Optional[Union[dict, list]] = None) -> bool:
         """Add a channel or list of channels, removing duplicates first."""
+        if citem is None: citem = {}
         if isinstance(citem,list): return any(self.addChannel(channel) for channel in citem)
         with self._lock:
             self.delChannel(citem)
@@ -189,8 +190,9 @@ class Channels(object):
             return True
         
         
-    def findChannel(self, citem: dict = {}, channels: Optional[list] = None) -> tuple:
+    def findChannel(self, citem: Optional[dict] = None, channels: Optional[list] = None) -> tuple:
         """Find a channel by ID, returning (index, channel) tuple or (None, {}) if not found."""
+        if citem is None: citem = {}
         if channels is None: channels = self.channelDATA['channels']
         if citem.get('id') is None: citem['id'] = Globals._getChannelID(citem.get('name'), citem.get('path'), citem.get('number'), uuid=self.channelDATA.get('uuid'))
         return tuple(next(((idx, eitem) for idx, eitem in enumerate(channels) if citem['id'] == eitem.get('id', '')), (None,{})))

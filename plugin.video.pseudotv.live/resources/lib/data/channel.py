@@ -22,15 +22,15 @@ from variables import *
 class Channel():
 
 
-    def __init__(self, id: str="", type: str="", number: int=0, name: str="", logo: str="", path: list=[], group: list=[], rules: list=[], catchup: str="vod", radio: bool=False, favorite: bool=False):
+    def __init__(self, id: str="", type: str="", number: int=0, name: str="", logo: str="", path: list=None, group: list=None, rules: list=None, catchup: str="vod", radio: bool=False, favorite: bool=False):
         self.id       = id
         self.type     = type
         self.number   = number
         self.name     = name
         self.logo     = logo
-        self.path     = path
-        self.group    = group
-        self.rules    = rules
+        self.path     = [] if path is None else path
+        self.group    = [] if group is None else group
+        self.rules    = [] if rules is None else rules
         self.catchup  = catchup
         self.radio    = radio
         self.favorite = favorite

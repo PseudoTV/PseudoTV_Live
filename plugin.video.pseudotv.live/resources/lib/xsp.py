@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-from typing import Any, Optional
+from typing import Optional
 from variables import *
 from library   import Library
 
@@ -90,7 +90,7 @@ class XSP(object):
                 param.setdefault("rules",{}).setdefault("and",[]).append({"field":"tvshow","operator":f"{operator}","value":[Globals._quoteString(tvshow)]})
             return param
         def _parseOrder(dom) -> dict:
-            # ponytail: shared <order> reader for both playlist types; empty attrs
+            # shared <order> reader for both playlist types; empty attrs
             # are dropped so callers fall back to their own defaults.
             sort = {}
             try:    order = dom.getElementsByTagName("order")[0]

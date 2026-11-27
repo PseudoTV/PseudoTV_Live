@@ -71,8 +71,8 @@ def _libraryQueryFields(jsonRPC: Any, enum: str) -> list:
 # long life, invalidation by checksum rotation (not TTL lapse) via libDirty.
 LIBRARY_CACHE_LIFE = datetime.timedelta(hours=24)
 
-# ponytail: failed responses are cached, but only this long. A failure has no
-# useful lifetime — this just stops an erroring query from being re-executed
+# Failed responses are cached, but only this long. A failure has no
+# useful lifetime - this just stops an erroring query from being re-executed
 # once per caller (per-channel during a build). Capped so a transient failure
 # self-heals instead of sticking for the caller's full `life` (up to MAX_GUIDEDAYS).
 ERROR_CACHE_LIFE = datetime.timedelta(minutes=5)
@@ -694,7 +694,7 @@ class JSONRPC(object):
         # shared-context VFS calls (smbc_free_context SIGSEGV).
         directory = str(param.get('params', {}).get('directory', ''))
         if directory.startswith(('smb://', 'nfs://', 'dav://', 'webdav://', 'upnp://', 'videodb://', 'musicdb://')):
-            from fileaccess import _net_vfs_guard, isNetVFS
+            from fileaccess import _net_vfs_guard
             with _net_vfs_guard():
                 if cache: results = self.cacheJSON(param, expiration, checksum, timeout).get('result',{})
                 else:     results = self.sendJSON(param, timeout).get('result',{})
@@ -734,8 +734,9 @@ class JSONRPC(object):
         return self.cacheJSON(param, life=datetime.timedelta(days=MAX_GUIDEDAYS), checksum=FileAccess._getMD5(path)).get('result',{}).get('filedetails',{}).get('streamdetails',{})
 
 
-    def getFileDetails(self, file: str, media: str = 'video', properties: list = ["duration","runtime"]) -> dict:
+    def getFileDetails(self, file: str, media: str = 'video', properties: Optional[list] = None) -> dict:
         from fileaccess import _net_vfs_guard, isNetVFS
+        if properties is None: properties = ["duration", "runtime"]
         param = {"method":"Files.GetFileDetails","params":{"file":file,"media":media,"properties":properties}}
         if isNetVFS(file):
             with _net_vfs_guard():
@@ -998,8 +999,7 @@ class JSONRPC(object):
                 # scheduling or the durable store; metadata runtime still wins below.
                 self.log('getDuration, implausible parse rejected: %ss %s' % (duration, path), xbmc.LOGWARNING)
                 duration = 0
-            if   runtime == 0: runtime = duration
-            elif round(_globals()._percentDiff(runtime, duration)) <= self.runtimeThreshold: runtime = duration
+            if   runtime == 0 or round(_globals()._percentDiff(runtime, duration)) <= self.runtimeThreshold: runtime = duration
             if save and duration != runtime: self.queDuration(item, runtime)
             return runtime
             
@@ -1388,8 +1388,9 @@ class JSONRPC(object):
                          'added':time.time()})#todo remove old entries.
             self.log(f'addTrailer [{key}] {fitem.get("duration",0)}, {fitem.get("file")}')
             for genre in (fitem.get('genre',[]) or ['resources']):
-                if fitem not in trailers.setdefault(key,{}).setdefault(genre.lower(),[]):
-                    trailers.setdefault(key,{}).setdefault(genre.lower(),[]).append(fitem)
+                genre_list = trailers.setdefault(key,{}).setdefault(genre.lower(),[])
+                if fitem not in genre_list:
+                    genre_list.append(fitem)
             if defer_save: return True
             return self.setTrailers(trailers)
 
@@ -1414,7 +1415,7 @@ class JSONRPC(object):
         trailers = self.cache.get('trailers') or {'movies':{},'tvshows':{}}
         self.log(f'getTrailers [Movies] = {len(trailers.get("movies",{}))}')
         self.log(f'getTrailers [TVShows] = {len(trailers.get("tvshows",{}))}')
-        if not genre is None: return trailers.get(genre,[])
+        if genre is not None: return trailers.get(genre,[])
         return trailers #return all
         
         

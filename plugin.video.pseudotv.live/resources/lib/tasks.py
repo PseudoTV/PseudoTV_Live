@@ -22,7 +22,6 @@ from typing         import Any, Callable, Optional
 from variables      import *
 from m3u            import M3U
 from xmltvs         import XMLTVS
-from backup         import Backup
 from library        import Library
 from builder        import Builder
 from channels       import Channels
@@ -150,7 +149,7 @@ class Tasks(object):
                     self.log('_chkDebugging, disabling debugging.')
                     Globals.settings.setSettingBool('Debug_Enable',False)
                 else: self.service._que(self.chkDebugging,0,DEBUG_TIMEOUT,0,True) # Auto disable.
-        # ponytail: temp disabled - advancedsettings.xml already sets <loglevel>1</loglevel>,
+        # temp disabled - advancedsettings.xml already sets <loglevel>1</loglevel>,
         # so flipping debug.showloginfo over JSON just toggles the on-screen overlay for no
         # gain (and is UI noise to dismiss). Restore when debug moves off advancedsettings.xml.
         # if kodi_access: self.jsonRPC.toggleShowLog(Globals.settings.getSettingBool('Debug_Enable'))
@@ -206,7 +205,9 @@ class Tasks(object):
 
     def chkDiscovery(self):
         """Start discovery service and schedule periodic refresh."""
-        timerit(Discovery)(0.1,*(self.service, Multiroom(service=self.service)))
+        multiroom = Multiroom(service=self.service)
+        timerit(Discovery)(0.1,*(self.service, multiroom))
+        multiroom.startPeerEvents()
         # Deliver any queued seasonal/holiday edits to remotes that are back online.
         try:
             from webpoint import WebPoint
@@ -223,14 +224,6 @@ class Tasks(object):
         Globals.settings.setCacheSetting('KODI.CRASH.JSONRPC.CITEM',None)
         if citem:
             self.log('chkCrash\n%s'%(citem))
-            # with Globals.builtin.busy_dialog(), Globals.properties.suspendActivity():
-                # channels = Channels(writable=True)
-                # chanLST  = channels.getChannels()
-                # idx, channel = channels.findChannel(citem, chanLST)
-                # chanLST[idx].update({'enabled':False})
-                # if channels.setChannels(chanLST):
-                    # Globals.dialog.okDialog(f'Kodi encountered a fatal crash while parsing a [B]{ADDON_NAME}[\B] channel.\nPlease check the channel configuration for [B]{citem.get("name")}[\B]\n Channel [B]{citem.get("number")}[\B] temporarily disabled!', usethread=False)
-                # del channels
 
 
     def chkSyncCrash(self):
@@ -658,7 +651,10 @@ class Tasks(object):
                             stations = m3u.getStations()
                         rebuild, orphan_ids = self.resolveChannels(stations, filter_ids=filter_ids, add_placeholder=add_placeholder)
                         if rebuild:
-                            self.service._que(self.chkChannels, 3, 0, 0, *(rebuild, True))
+                            # silent=None: same showDialog policy as the startup/
+                            # new-channel builds - hardcoded True hid every feed
+                            # rebuild (case 8b expiring guides) with no progressBG.
+                            self.service._que(self.chkChannels, 3, 0, 0, *(rebuild, None))
                         return rebuild, orphan_ids
                     except Exception as e:
                         self.log(f"chkPVRRefresh, rebuild error: {e}", xbmc.LOGDEBUG)
@@ -755,7 +751,7 @@ class Tasks(object):
                     for i in range(0, len(missing_from_m3u), chunk_size):
                         chunk = missing_from_m3u[i:i + chunk_size]
                         dedup_keys = {f"build.{ch['id']}" for ch in chunk if ch.get('id')}
-                        self.service._que(Builder(service=self.service).buildChannels, 3, 0, 0, chunk, False, True, True, dedup_keys=dedup_keys)
+                        self.service._que(Builder(service=self.service).buildChannels, 3, 0, 0, chunk, False, None, True, dedup_keys=dedup_keys)
                     self.log(f"chkPVRRefresh, #2b queued {len(missing_from_m3u)} channels for direct build", xbmc.LOGWARNING)
                     return
 
@@ -1027,16 +1023,6 @@ class Tasks(object):
             self.service._que(self.chkLogoWarm, 4, LOGO_REFRESH, 0)
 
 
-    @debounceit(LOGO_REFRESH)
-    def chkLogos(self):
-        # ponytail: was rewriting resolved logos back into channel/library config
-        # files on every queue drain. The static /logos/{name} URL already serves
-        # whatever the in-memory imageCache holds (fallback -> queue -> fill), so
-        # persisting resolved logos is redundant churn. Kept as a no-op stub in case
-        # callers reference it; the queue no longer schedules it.
-        pass
- 
-     
     def setUserPath(self, old: str, new: str):
         """Copy user data folder from old path to new path."""
         self.log('setUserPath, old = %s, new = %s'%(old,new))

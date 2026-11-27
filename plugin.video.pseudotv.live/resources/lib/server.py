@@ -28,7 +28,6 @@ from channels                  import Channels
 from webpoint                  import ChannelManager, WebPoint
 from library                   import Library
 from resources                 import Resources
-from multiroom                 import Multiroom
 from rules                     import RulesList
 from xmltvs                    import renderFilteredM3U, renderFilteredXMLTV, getFilteredGenres
 #todo proper REST API to handle server/client communication incl. sync/update triggers.
@@ -38,15 +37,22 @@ ZEROCONF_SERVICE      = "_xbmc-jsonrpc-h._tcp.local."
 COMPRESSION_THRESHOLD = 1024  # 1 KB
 CHUNK_SIZE            = 4096 #4 KB
 
-# Server-Sent Events bus: API handlers / service can publish events that the
-# /api/events stream relays to connected browsers (build progress, saves, ...).
-_EVENTS = queue.Queue()
+# Server-Sent Events bus: API handlers / service publish events that each open
+# /api/events stream relays to its own client (browsers, peer instances).
+# Every connection owns a bounded queue registered by _sse; a single shared
+# queue let the first client drain events meant for another.
+_SUBSCRIBERS = []
+_SUB_LOCK = Lock()
 
 def _publish(event: dict):
-    if _EVENTS.qsize() > 200:
-        try: _EVENTS.get_nowait()
+    with _SUB_LOCK:
+        subscribers = list(_SUBSCRIBERS)
+    for sub in subscribers:
+        try:
+            if sub.qsize() > 200:
+                sub.get_nowait()
+            sub.put(event)
         except Exception: pass
-    _EVENTS.put(event)
 
 
 class Discovery(Thread):
@@ -525,25 +531,36 @@ class MyHandler(BaseHTTPRequestHandler):
 
 
     def _sse(self):
-        """Server-Sent Events stream — relays _publish() events to browsers."""
-        self.send_response(200)
-        self.send_header('Content-Type', 'text/event-stream')
-        self.send_header('Cache-Control', 'no-cache')
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Connection', 'keep-alive')
-        self.end_headers()
+        """Server-Sent Events stream - relays _publish() events to this connection.
+
+        Each connection registers its own bounded queue so concurrent clients
+        (browser tabs, peer instances) can't drain each other's events; the
+        queue is unregistered on any exit path."""
+        sub = queue.Queue()
+        with _SUB_LOCK:
+            _SUBSCRIBERS.append(sub)
         try:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Connection', 'keep-alive')
+            self.end_headers()
             while not self.monitor.abortRequested():
                 self.wfile.write(b': ping\n\n')
                 self.wfile.flush()
                 while True:
-                    try: ev = _EVENTS.get_nowait()
+                    try: ev = sub.get_nowait()
                     except queue.Empty: break
                     self.wfile.write(('data: %s\n\n' % FileAccess.dumpJSON(ev)).encode(DEFAULT_ENCODING))
                     self.wfile.flush()
                 if self.monitor.waitForAbort(10): break
         except Exception as e:
             self.log('sse ended: %s' % e, xbmc.LOGDEBUG)
+        finally:
+            with _SUB_LOCK:
+                try: _SUBSCRIBERS.remove(sub)
+                except ValueError: pass
 
 
     def do_GET(self):
@@ -683,7 +700,7 @@ class HTTP(Thread):
 
     def run(self):
         def __update(silent: bool = None):
-            if silent is None: not Globals.settings.showDialog(silent)
+            if silent is None: silent = not Globals.settings.showDialog(silent)
             isRunning = Globals.properties.isRunning('HTTP.run')
             if not silent: Globals.dialog.notificationDialog('%s: %s'%(Globals.settings.getSetting('Remote_NAME'),LANGUAGE(32211).format(color={True:'green',False:'red'}[isRunning],text={True:LANGUAGE(32158),False:LANGUAGE(32253)}[isRunning])))
             Globals.settings.setSetting('Remote_Status',LANGUAGE(32211).format(color={True:'green',False:'red'}[isRunning],text={True:LANGUAGE(32158),False:LANGUAGE(32253)}[isRunning]))
@@ -749,6 +766,6 @@ class HTTP(Thread):
             if pendingRestart:
                 Globals.properties.clrEXTProperty('%s.HTTP.pendingRestart'%(ADDON_ID))
                 self.service._que(self.service.tasks.chkHTTP,1,M3U_REFRESH)
-            __update(pendingRestart)
             Globals.properties.setRunning('HTTP.run',False)
+            __update(pendingRestart)
             Globals.properties.setRunning('HTTP.start',False)

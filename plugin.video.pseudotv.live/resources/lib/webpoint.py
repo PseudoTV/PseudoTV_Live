@@ -591,12 +591,12 @@ class WebPoint(object):
 
     def rulesJSON(self) -> list:
         from rules import RulesList
-        out = []
-        for rule in RulesList().allRules():
-            out.append({'myId': rule.myId, 'name': rule.name, 'description': rule.description,
-                        'optionLabels': rule.optionLabels, 'optionValues': rule.optionValues,
-                        'selectBoxOptions': getattr(rule, 'selectBoxOptions', [])})
-        return out
+        return [
+            {'myId': rule.myId, 'name': rule.name, 'description': rule.description,
+             'optionLabels': rule.optionLabels, 'optionValues': rule.optionValues,
+             'selectBoxOptions': getattr(rule, 'selectBoxOptions', [])}
+            for rule in RulesList().allRules()
+        ]
 
     def readFile(self, path: str, limit: int = 20000) -> str:
         try:

@@ -17,7 +17,6 @@
 # along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
 
 # -*- coding: utf-8 -*-
-from typing import Optional
 from variables  import *
 from m3u        import M3U
 from xmltvs     import XMLTVS

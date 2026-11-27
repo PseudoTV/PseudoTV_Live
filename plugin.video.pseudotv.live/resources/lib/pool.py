@@ -355,7 +355,7 @@ class ExecutorPool:
         if now - self._executor_settings['last_check'] > self._SETTINGS_TTL:
             self._executor_settings['timeout'] = int(REAL_SETTINGS.getSetting('API_Timeout') or "10")
             self._executor_settings['enabled'] = REAL_SETTINGS.getSetting('Enable_Executor') == 'true'
-            # ponytail: deliberately NO auto-enable during playback (it used to
+            # deliberately NO auto-enable during playback (it used to
             # force-enable here for "concurrent JSONRPC"). pool.executor only moves
             # the call off the calling thread - Kodi still runs it on its main
             # Application thread - so stacking dispatches while playing stacked

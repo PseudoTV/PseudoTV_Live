@@ -20,7 +20,7 @@
 from typing import Any, Optional, Union
 from variables   import *
 from _services   import _Service
-from fileaccess  import FileAccess, FileLock
+from fileaccess  import FileAccess
 from cache       import cacheit
 
 BASE_HEADER = {"Authorization": "",

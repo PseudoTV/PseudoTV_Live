@@ -154,15 +154,6 @@ class Background(xbmcgui.WindowXMLDialog):
             container_control = self.getControl(40001)
             if container_control:
                 container_control.setPosition(onNextX, onNextY)
-                # container_control.setVisibleCondition('[Player.Playing + !Window.IsVisible(fullscreeninfo) + Window.IsVisible(fullscreenvideo)]')
-                # container_control.setAnimations([
-                    # ('WindowOpen' , f'effect=zoom start=80 end=100 center={onNextX},{onNextY} delay=160 tween=back time=240 reversible=false'),
-                    # ('WindowOpen' , 'effect=fade start=0 end=100 delay=160 time=240 reversible=false'),
-                    # ('WindowClose', f'effect=zoom start=100 end=80 center={onNextX},{onNextY} delay=160 tween=back time=240 reversible=false'),
-                    # ('WindowClose', 'effect=fade start=100 end=0 time=240 reversible=false'),
-                    # ('Visible'    , f'effect=zoom start=80 end=100 center={onNextX},{onNextY} delay=160 tween=back time=240 reversible=false'),
-                    # ('Visible'    , 'effect=fade end=100 time=240 reversible=false')
-                # ])
             
             self.getControl(40002).setImage(LOGO_COLOR if logo.endswith('wlogo.png') else logo)
             self.getControl(40003).setText(f"{LANGUAGE(32104)} {onNow}[CR]{LANGUAGE(32116)} [B]{onNext}[B]")
@@ -462,8 +453,7 @@ class Overlay(xbmcgui.WindowXMLDialog):
                 self._addControl(self.channelBug)
                 
                 logo = self._bugLogo()
-                if   self.channelBugDiffuse:     self.channelBug.setColorDiffuse(self.channelBugColor)
-                elif self.resources.isMono(logo): self.channelBug.setColorDiffuse(self.channelBugColor)
+                if   self.channelBugDiffuse or self.resources.isMono(logo):     self.channelBug.setColorDiffuse(self.channelBugColor)
                     
                 cid  = self.channelBug.getId()
                 self.channelBug.setImage(logo)

@@ -96,7 +96,7 @@ class Wizard(xbmcgui.WindowXMLDialog):
             if actionId in ACTION_PREVIOUS_MENU:
                 if self.isLocked(): Globals.dialog.notificationDialog(LANGUAGE(32260))
             else:
-                with self.toggleSpinner(condition=Globals.properties.isRunning('Wizard.toggleSpinner')==False):
+                with self.toggleSpinner(condition=not Globals.properties.isRunning('Wizard.toggleSpinner')):
                     self.log('onAction: actionId = %s, locked = %s'%(actionId,self.isLocked()))
 
             

@@ -24,6 +24,7 @@ from _services   import _Service
 
 class Multiroom(object):
     _default_data = None   # memoized static default template (SERVERFLE_DEFAULT)
+    _listeners    = {}     # server name -> PeerEvents; class-wide so listeners outlive instances
 
     def __init__(self, sysARG: list = sys.argv, service: Optional[_Service] = None):
         if service is None: service = _Service()
@@ -78,19 +79,6 @@ class Multiroom(object):
         Globals.dialog.notificationDialog('%s: %s'%(server['name'],LANGUAGE(32211).format(color={True:'green',False:'red'}[online],text={True:LANGUAGE(32158),False:LANGUAGE(32253)}[online])))
             
             
-    def _chkServers(self, servers: Optional[dict] = None):
-        if servers is None: servers = self.serverData.get('servers',{})
-        self.log(f'_chkServers, servers = {servers}')
-        for server in servers:
-            if not (server.get('enabled') or self.get('host')): continue
-            online =  self.pingHost(server.get('host'))
-            if server.get('online',False) != online: self._toastServer(server, online)
-            server['online'] = online
-            # if online:
-                #chk settings for resources? trigger channel updates?
-        return servers
-            
-            
     def _setServers(self, servers: Optional[dict] = None) -> bool:
         if servers is None: servers = self.serverData['servers']
         self.serverData["servers"] = servers
@@ -108,16 +96,30 @@ class Multiroom(object):
         return enabled
             
 
-    def pingHost(self, host: str, timeout: float = 2.0) -> bool:
-        """Ping a host in 'host:port' format. Returns True if reachable."""
-        try:
-            h, p = host.split(':')
-            socket.create_connection((h, int(p)), timeout=timeout)
-            return True
-        except Exception: 
-            return False
+    def startPeerEvents(self):
+        """(Re)start one event-stream listener per enabled remote.
+
+        Called from chkDiscovery (5min, self-healing): stops listeners whose
+        server was removed, disabled, or whose host changed; starts missing ones."""
+        self_host = Globals.properties.getRemoteHost()
+        enabled   = {srv.get('name'): srv.get('host') for srv in self.getEnabled() if srv.get('name') and srv.get('host')}
+        for name in list(Multiroom._listeners):
+            listener = Multiroom._listeners.get(name)
+            host = enabled.get(name)
+            if host is None or host == self_host or (listener is not None and host != getattr(listener, 'host', None)):
+                if listener is not None:
+                    listener.stop()
+                Multiroom._listeners.pop(name, None)
+        for name, host in enabled.items():
+            if host == self_host: continue
+            listener = Multiroom._listeners.get(name)
+            if listener is not None and listener.is_alive(): continue
+            listener = PeerEvents(self.service, name, host)
+            Multiroom._listeners[name] = listener
+            listener.start()
+        self.log('startPeerEvents, listeners = %s'%(list(Multiroom._listeners) or 'none'))
             
-            
+
     def getRemote(self, remote: str) -> Any:
         self.log("getRemote, remote = %s"%(remote))
         return self.jsonRPC.requestURL(remote, header={'Accept':'application/json'})
@@ -243,6 +245,125 @@ class Multiroom(object):
             Globals.settings.setSettingBool('Enable_Client',True)
             self._selServer()
         return Globals._openSettings(ctl)
+
+class PeerEvents(Thread):
+    """SSE subscription to one remote instance's /api/events stream.
+
+    Replaces zeroconf re-discovery for change detection: peer saves arrive as
+    events within seconds instead of the next browse cycle. The stream also
+    doubles as the liveness probe - the server pings every 10s, so silence
+    past the read timeout means the peer is gone: mark it offline (toast on
+    transition, keeps the server menu colors honest), reconnect with backoff,
+    and on every (re)connect re-apply the bonjour payload (addServer's md5
+    diff applies only real changes) and flush queued seasonal pushes, covering
+    anything missed while either side was down."""
+
+    CONNECT_TIMEOUT = (5, 30)  # (connect, read) seconds; read > server's 10s ping gap
+    BACKOFF_MIN     = 5.0
+    BACKOFF_MAX     = 60.0
+
+    def __init__(self, service, name: str, host: str):
+        Thread.__init__(self)
+        self.daemon   = True
+        self.service  = service
+        self.monitor  = service.monitor
+        self.name     = name
+        self.host     = host
+        self._resp    = None
+        self._stopped = Event()
+
+    def log(self, msg: str, level: int = xbmc.LOGDEBUG):
+        LOG(f"{self.__class__.__name__}: {msg}", level)
+
+    def stop(self):
+        self._stopped.set()
+        resp = self._resp
+        if resp is not None:
+            try: resp.close()   # unblocks a pending iter_lines() read
+            except Exception: pass
+
+    def run(self):
+        url = 'http://%s/api/%s' % (self.host, 'events')
+        backoff = self.BACKOFF_MIN
+        while not self._stopped.is_set() and not self.monitor.abortRequested():
+            resp = None
+            try:
+                resp = requests.get(url, stream=True, timeout=self.CONNECT_TIMEOUT)
+                self._resp = resp
+                backoff = self.BACKOFF_MIN
+                self._connected()
+                for raw in resp.iter_lines():
+                    if self._stopped.is_set() or self.monitor.abortRequested(): break
+                    line = raw.decode(DEFAULT_ENCODING, 'ignore').strip() if isinstance(raw, bytes) else str(raw).strip()
+                    if not line.startswith('data:'): continue
+                    event = FileAccess.loadJSON(line[5:], skip_cache=True)
+                    if event: self._dispatch(event)
+            except Exception as e:
+                self.log('stream to %s lost: %s' % (self.host, e), xbmc.LOGDEBUG)
+            finally:
+                self._resp = None
+                if resp is not None:
+                    try: resp.close()
+                    except Exception: pass
+            if self._stopped.is_set() or self.monitor.abortRequested(): break
+            self._setOnline(False)
+            if self.monitor.waitForAbort(backoff): break
+            backoff = min(backoff * 2, self.BACKOFF_MAX)
+
+    def _connected(self):
+        """Connection established: mark online, then catch up missed state."""
+        self._setOnline(True)
+        self._refreshPayload()
+        try:
+            from webpoint import WebPoint   # runtime import: webpoint imports this module's package
+            WebPoint(service=self.service).flushSeasonalSync()
+        except Exception as e:
+            self.log('_connected flushSeasonalSync failed: %s' % e, xbmc.LOGDEBUG)
+
+    def _dispatch(self, event: dict):
+        etype = (event or {}).get('type', '')
+        if etype in ('channels.saved', 'channel.updated'):
+            # peer rewrote its guide: same nudge addServer sends after a change
+            Globals.properties.setPropTimer('chkPVRRefresh')
+        elif etype in ('settings.updated', 'action'):
+            self._refreshPayload()
+        # seasons/holidays: the peer already POSTs those payloads directly
+        # (syncSeasonalToRemotes with its own offline queue) - nothing to pull.
+
+    def _refreshPayload(self):
+        """Re-fetch the peer's bonjour payload; addServer's md5 diff applies changes."""
+        try:
+            mr = Multiroom(service=self.service)
+            servers = mr.serverData.get('servers', {})
+            if self.name not in servers:
+                self.stop()   # removed while listening
+                return
+            payload = mr.jsonRPC.requestURL('http://%s/api/%s' % (self.host, BONJOURFLE),
+                                            header={'Accept': 'application/json'})
+            if payload and payload.get('name'): mr.addServer(payload)
+        except Exception as e:
+            self.log('_refreshPayload failed: %s' % e, xbmc.LOGDEBUG)
+
+    def _setOnline(self, online: bool) -> bool:
+        """Persist reachability (server menu colors) and toast on change only.
+
+        Returns True when this call flipped the stored state."""
+        try:
+            mr = Multiroom(service=self.service)   # fresh load: concurrent edits stay authoritative
+            servers = mr.serverData.get('servers', {})
+            server  = servers.get(self.name)
+            if server is None:
+                self.stop()   # removed while listening
+                return False
+            if bool(server.get('online', False)) == online: return False
+            server['online'] = online
+            mr._toastServer(server, online)
+            mr._setServers(servers)
+            return True
+        except Exception as e:
+            self.log('_setOnline failed: %s' % e, xbmc.LOGDEBUG)
+            return False
+
 
 if __name__ == '__main__': Multiroom(sys.argv,None)._run()
     

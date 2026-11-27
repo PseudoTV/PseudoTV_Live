@@ -32,7 +32,10 @@ class Plugin(object):
         self.monitor = self.service.monitor
         self.player  = self.service.player
         self.sysInfo = sysInfo
-        self.sysInfo['seek'] = (sysInfo.get('seek') or abs(int(sysInfo.get('start',-1)) - int(sysInfo.get('now',-1))) if int(sysInfo.get('start',-1)) > 0 else -1)
+        # now - start (floored at 0), not abs(): a future start (programme not
+        # aired yet, clock/EPG skew) must seek 0 - abs() turned the lead-time
+        # into a forward offset and started playback mid-file.
+        self.sysInfo['seek'] = (sysInfo.get('seek') or max(0, int(sysInfo.get('now',-1)) - int(sysInfo.get('start',-1))) if int(sysInfo.get('start',-1)) > 0 else -1)
         self.sysInfo["progresspercentage"] = round((self.sysInfo["seek"]/int(self.sysInfo["duration"])) * 100, 2) if self.sysInfo['seek'] > 0 else -1 
         
         # Widgets don't include listitem meta, attempt to find matching meta with jsonrpc
@@ -118,8 +121,7 @@ class Plugin(object):
         def __findCurrent(items: list, byFile: bool = True, found: int = -1) -> list:
             for pos, nextitem in enumerate(items):
                 fitem = Globals._decodePlot(nextitem.get('plot',{}))
-                if byFile and self.sysInfo.get('fitem',{}).get('file').lower() == fitem.get('file','').lower(): found = pos
-                elif not byFile and ntime >= Globals._strpTime(nextitem.get('starttime')) and ntime < Globals._strpTime(nextitem.get('endtime')) and self.sysInfo.get('chid') == fitem.get('citem',{}).get('id',str(random.random())): found = pos
+                if byFile and self.sysInfo.get('fitem',{}).get('file').lower() == fitem.get('file','').lower() or not byFile and ntime >= Globals._strpTime(nextitem.get('starttime')) and ntime < Globals._strpTime(nextitem.get('endtime')) and self.sysInfo.get('chid') == fitem.get('citem',{}).get('id',str(random.random())): found = pos
                 if found >= 0:
                     self.log('[%s] __buildPlaylist __findCurrent found match!'%(self.sysInfo.get('chid')))
                     items = items[found:]
@@ -367,10 +369,7 @@ class Plugin(object):
                 for item in items:
                     if item.get('file','').endswith(tuple(VIDEO_EXTS)):
                         season, episode  = Globals._parseSE(os.path.split(item.get('file',''))[1])
-                        if item.get('type') == 'movies' and item.get('label','').lower() == label.lower():
-                            found = True
-                            break
-                        elif oSeason and oEpisode and (oSeason == season and oEpisode == episode):
+                        if item.get('type') == 'movies' and item.get('label','').lower() == label.lower() or oSeason and oEpisode and (oSeason == season and oEpisode == episode):
                             found = True
                             break
                 if found: 

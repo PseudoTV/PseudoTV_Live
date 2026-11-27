@@ -418,6 +418,7 @@ class Builder(object):
                                     self.pMSG = LANGUAGE(32236) if preview else (f"{LANGUAGE(30014)} {LANGUAGE(30108) if len(channels) else LANGUAGE(30223)}" if start_timestamp_str == fallback_str else f"{LANGUAGE(32022)} {LANGUAGE(30223)}")
                                     self.pHeader = f'{ADDON_NAME}, {self.pMSG}'
 
+                            ch_updated = False
                             if (_update or _changed) and start_epoch > 0:
                                 self.runActions(RULES_ACTION_CHANNEL_START, citem, inherited=self)
                                 fileList = self.buildMusic(citem) if citem.get('radio', False) else self.buildVideo(citem)
@@ -445,19 +446,20 @@ class Builder(object):
                                     if preview: preview_results[citem.get('id')] = fileList
                                     else:
                                         prog_added = any([epg.addProgram(citem.get('id'), epg.getProgramItem(citem, item)) for item in fileList])
-                                        updated = updated or prog_added
+                                        ch_updated = prog_added
                                         self.log(f"[{citem.get('id')}] buildChannels, epg.addProgram: {prog_added}, {len(fileList)} programmes added")
                                                     
                                 elif not fileList:
                                     has_progs = has_programmes.get(citem.get('id'), False)
-                                    updated = updated or has_progs
+                                    ch_updated = has_progs
                                     self.log(f"[{citem.get('id')}] buildChannels, no programmes found (has_existing={has_progs})")
                                 self.runActions(RULES_ACTION_CHANNEL_STOP, citem, inherited=self)
                             else:
                                 has_progs = has_programmes.get(citem.get('id'), False)
-                                updated = updated or has_progs
+                                ch_updated = has_progs
                         
-                            if updated: 
+                            updated = updated or ch_updated
+                            if ch_updated: 
                                 sitem = m3u.getStationItem(citem)
                                 station_added = any((m3u.addStation(sitem), epg.addChannel(sitem)))
                                 if station_added and not fileList:
@@ -757,8 +759,10 @@ class Builder(object):
         if holiday_values and isinstance(holiday_values, list):
             holiday = holiday_values[0].get('holiday') if isinstance(holiday_values[0], dict) else None
 
-        default_type = query.get('key', 'files')
-        sort_method = sort.get("method", "")
+        default_type  = query.get('key', 'files')
+        sort_method   = sort.get("method", "")
+        friendly_name = Globals.properties.getFriendlyName()
+        remote_host   = Globals.properties.getRemoteHost()
         # Pre-probe trailer durations in parallel to avoid ~3s serial YouTube
         # probes blocking the service thread during addTrailer queue processing.
         trailer_items = [item for item in items if isinstance(item, dict) and item.get('trailer')]
@@ -771,10 +775,9 @@ class Builder(object):
         # carrying duration/runtime metadata skip the probe unless accurate. Uses a
         # dedicated pool to avoid JSON-RPC timeouts starving probe threads.
         probe_futures = {}
-        _vfs = tuple(VFS_TYPES) if 'VFS_TYPES' in globals() else ()
         try:
             for idx, item in enumerate(items):
-                if _shouldProbe(item, self.accurateDuration, _vfs):
+                if _shouldProbe(item, self.accurateDuration, vfs_tuple):
                     probe_futures[idx] = self._probe_pool.submit(
                         self.jsonRPC.getDuration, item.get('file'), item,
                         self.accurateDuration, self.saveDuration)
@@ -900,8 +903,8 @@ class Builder(object):
                     'duration'    : dur,
                     'media'       : media,
                     'originalpath': path,
-                    'friendly'    : Globals.properties.getFriendlyName(),
-                    'remote'      : Globals.properties.getRemoteHost()
+                    'friendly'    : friendly_name,
+                    'remote'      : remote_host
                 })
                     
                 if item.get("year", 0) == 1601: 
@@ -958,7 +961,7 @@ class Builder(object):
             item['streamdetails'] = self.jsonRPC.getStreamDetails(file, item.get('media','video'))
         details = item.get('streamdetails',{})
         if 'video' in details and details.get('video') != [] and len(details.get('video')) > 0:
-            if len(details['video'][0]['stereomode'] or []) > 0: return True
+            if len(details['video'][0].get('stereomode') or []) > 0: return True
         return False
 
 

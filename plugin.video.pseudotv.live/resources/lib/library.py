@@ -246,23 +246,7 @@ class Library(object):
     def getRecommend(self) -> list:
         self.log('getRecommend')
         return []
-        # PluginList = []
-        # WhiteList  = self.getWhiteList()
-        # self.pDialog  = Globals.dialog._updateProgress(self.pDialog, self.pCount, '%s: %s'%(self.pMSG,LANGUAGE(32140)), header=self.pHeader)
-        # AddonsList = self.searchRecommended()
-        # for addonid, item in list(AddonsList.items()):
-            # if addonid not in WhiteList: continue
-            # items = item.get('data',{}).get('vod',[])
-            # items.extend(item.get('data',{}).get('live',[]))
-            # for vod in items:
-                # path = vod.get('path')
-                # if not isinstance(path,list): path = [path]
-                # PluginList.append({'id':item['meta'].get('name'), 'name':vod.get('name'), 'type':"Recommended", 'path': path, 'logo':vod.get('icon',item['meta'].get('thumbnail'))})
-        # self.log('getRecommend, found (%s) vod items.' % (len(PluginList)))
-        # PluginList = sorted(PluginList,key=itemgetter('name'))
-        # PluginList = sorted(PluginList,key=itemgetter('id'))
-        # return PluginList
-            
+
 
     @cacheit(expiration=datetime.timedelta(minutes=MAX_GUIDEDAYS))
     def getServices(self) -> list:
@@ -465,23 +449,6 @@ class Library(object):
 
     def searchRecommended(self) -> dict:
         ...#todo refactor feature
-        # library.importPrompt() 
-        # def _search(addonid):
-            # cacheName = 'searchRecommended.%s'%(FileAccess._getMD5(addonid))
-            # addonMeta = Globals.settings.getAddonDetails(addonid)
-            # payload   = Globals.properties.getEXTProperty(REG_KEY%(addonid))
-            # if not payload: #startup services may not be broadcasting beacon; use last cached beacon instead.
-                # payload = self.cache.get(cacheName, checksum=addonMeta.get('version',ADDON_VERSION))
-            # else:
-                # payload = FileAccess.loadJSON(payload)
-                # self.cache.set(cacheName, payload, checksum=addonMeta.get('version',ADDON_VERSION), expiration=datetime.timedelta(hours=MAX_GUIDEDAYS))
-            
-            # if payload:
-                # self.log('searchRecommended, found addonid = %s, payload = %s'%(addonid,payload))
-                # return addonid,{"data":payload,"meta":addonMeta}
-                
-        # addonList = sorted(list(set([_f for _f in [addon.get('addonid') for addon in list([k for k in self.jsonRPC.getAddons() if k.get('addonid','') not in self.getBlackList()])] if _f])))
-        # return dict([_f for _f in [_search(addonid) for addonid in addonList] if _f])
 
 
     def getWhiteList(self) -> list:

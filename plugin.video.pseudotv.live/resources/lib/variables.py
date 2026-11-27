@@ -194,8 +194,7 @@ class Globals:
         if not isinstance(text, (str,bytes)): text = str(text)
         url  = f'https://dummyimage.com/512x512/{background}/{color}.png&text={urllib.parse.quote(text)}'
         file = os.path.join(TEMP_LOC,f'{FileAccess._getMD5(url)}.png')
-        if   FileAccess.exists(file):      return file
-        elif FileAccess.setURL(url, file): return file
+        if   FileAccess.exists(file) or FileAccess.setURL(url, file):      return file
         return ICON
           
     @staticmethod
