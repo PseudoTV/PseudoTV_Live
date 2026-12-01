@@ -681,18 +681,30 @@ class XMLTVS(object):
                         self.log("_save, refusing to overwrite existing XMLTV with empty dataset", xbmc.LOGWARNING)
                         return False
                 # Guard against a partial build clobbering the full cache:
-                # if the new programme set covers fewer channels than the existing
-                # cache, merge — keep programmes for channels NOT in the new set
-                # so a mid-build crash doesn't lose previously-built guides.
-                existing_programmes = Globals.settings.getCacheSetting(XMLTV_PROGRAMMES_KEY) or []
-                if existing_programmes:
-                    new_channel_ids = {p.get('channel') for p in self.XMLTVDATA['programmes'] if p.get('channel')}
-                    existing_channel_ids = {p.get('channel') for p in existing_programmes if p.get('channel')}
+                # check the indexed programmes table first (lightweight SQLite query)
+                # so we skip unpickling the 20-30MB programmes blob when the current
+                # build already covers every existing channel.
+                new_channel_ids = {p.get('channel') for p in self.XMLTVDATA['programmes'] if p.get('channel')}
+                db_stops = self._db_max_stops()
+                merged = False
+                if db_stops is not None:
+                    existing_channel_ids = set(db_stops.keys())
                     if len(new_channel_ids) < len(existing_channel_ids):
-                        # Keep programmes for channels not in the new set
-                        kept = [p for p in existing_programmes if p.get('channel') not in new_channel_ids]
-                        self.XMLTVDATA['programmes'] = kept + self.XMLTVDATA['programmes']
-                        self.log(f"_save, merged programmes: kept {len(kept)} old + {len(self.XMLTVDATA['programmes']) - len(kept)} new = {len(self.XMLTVDATA['programmes'])} total", xbmc.LOGINFO)
+                        existing_programmes = Globals.settings.getCacheSetting(XMLTV_PROGRAMMES_KEY) or []
+                        if existing_programmes:
+                            kept = [p for p in existing_programmes if p.get('channel') not in new_channel_ids]
+                            self.XMLTVDATA['programmes'] = kept + self.XMLTVDATA['programmes']
+                            merged = True
+                            self.log(f"_save, merged programmes: kept {len(kept)} old + {len(self.XMLTVDATA['programmes']) - len(kept)} new = {len(self.XMLTVDATA['programmes'])} total", xbmc.LOGINFO)
+                else:
+                    existing_programmes = Globals.settings.getCacheSetting(XMLTV_PROGRAMMES_KEY) or []
+                    if existing_programmes:
+                        existing_channel_ids = {p.get('channel') for p in existing_programmes if p.get('channel')}
+                        if len(new_channel_ids) < len(existing_channel_ids):
+                            kept = [p for p in existing_programmes if p.get('channel') not in new_channel_ids]
+                            self.XMLTVDATA['programmes'] = kept + self.XMLTVDATA['programmes']
+                            merged = True
+                            self.log(f"_save, merged programmes: kept {len(kept)} old + {len(self.XMLTVDATA['programmes']) - len(kept)} new = {len(self.XMLTVDATA['programmes'])} total", xbmc.LOGINFO)
                 # Persist to the SQLite cache (transactional; avoids file-lock races
                 # with HTTP serving / pvr.iptvsimple). Version token increments on
                 # every save, invalidating the holder and HTTP render caches.
@@ -715,11 +727,13 @@ class XMLTVS(object):
                     _XMLTV_HOLDER['channels']   = list(self.XMLTVDATA['channels'])
                     _XMLTV_HOLDER['programmes'] = _cappedProgrammes(self.XMLTVDATA['channels'], list(self.XMLTVDATA['programmes']), '_save, ')
                     _XMLTV_HOLDER['recordings'] = list(self.XMLTVDATA['recordings'])
-                # Backfill the indexed programmes table — only when data changed.
-                # addProgram/delBroadcast/clrProgrammes/truncateProgrammes keep the
-                # table synced incrementally; full backfill is only needed for safety.
+                # Backfill the indexed programmes table only when needed:
+                # addProgram/delBroadcast/clrProgrammes/truncateProgrammes keep it
+                # synced incrementally. Full rewrite is only needed when the table
+                # was empty, a merge occurred, or channel sets diverged.
                 if getattr(self, '_programmes_dirty', False):
-                    self._backfill_programmes_table()
+                    if db_stops is None or merged or set(db_stops.keys()) != new_channel_ids:
+                        self._backfill_programmes_table()
                     self._programmes_dirty = False
                 if Globals.settings.getSettingBool('Enable_File_Export'):
                     Thread(target=self._save_export, name=f"{ADDON_ID}.xmltv.export", daemon=True).start()
@@ -1193,8 +1207,8 @@ class XMLTVS(object):
     def cleanChannels(self, channels: list=None, programmes: list=None, opt: str = 'PROGRAMMES') -> list: # remove stations with no guidedata
         if channels is None:   channels   = []
         if programmes is None: programmes = []
-        stations    = list(set([program.get('channel') for program in programmes]))
-        tmpChannels = [channel for station in stations for channel in channels if channel.get('id') == station]
+        station_ids = {program.get('channel') for program in programmes if program.get('channel')}
+        tmpChannels = [channel for channel in channels if channel.get('id') in station_ids]
         self.log('cleanChannels [%s], before = %s, after = %s'%(opt,len(channels),len(tmpChannels)))
         return tmpChannels
 
@@ -1229,8 +1243,7 @@ class XMLTVS(object):
     def sortProgrammes(self, programmes: list=None) -> list:
         if programmes is None: programmes = []
         try:
-            sorted_progs = sorted(programmes, key=itemgetter('start'))
-            sorted_progs = sorted(sorted_progs, key=itemgetter('channel'))
+            sorted_progs = sorted(programmes, key=itemgetter('channel', 'start'))
             self.log('sortProgrammes, programmes = %s'%(len(sorted_progs)))
             return sorted_progs
         except Exception as e:

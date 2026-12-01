@@ -490,6 +490,10 @@ class Tasks(object):
             if Globals.settings.getSettingBool('Build_Filler_Folders'):
                 self.service._que(self.chkFillers, 3, 0, 0, channels, True)
             chunk_size = max(1, len(channels) // QUEUE_CHUNK)
+            if IS_MEMORY_CAPPED:
+                # Cap batch size on SoC / low-RAM devices so each buildChannels wave
+                # finishes and saves before RSS climbs into the teardown/LMK ceiling.
+                chunk_size = min(chunk_size, 8 if IS_CONSTRAINED_SOC else 12)
             for i in range(0, len(channels), chunk_size):
                 chunk = channels[i:i + chunk_size]
                 dedup_keys = {f"build.{ch['id']}" for ch in chunk if ch.get('id')}

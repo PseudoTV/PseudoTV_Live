@@ -258,12 +258,10 @@ class Builder(object):
                     for citem in channels:
                         if not has_programmes.get(citem.get('id'), False):
                             self.log(f"[{citem.get('id')}] buildChannels, no programmes for {citem.get('name','')}, placeholder skipped", xbmc.LOGDEBUG)
-                    if self.enableBCTs:
-                        self.log('buildChannels, pre-computing filler sources')
-                        Fillers({}, self)
+                    fillers_warmed = False
 
-                    # loadStopTimes/hasProgrammes/Fillers run between the setup
-                    # guard and this loop's own check (~+450MB). Bail before
+                    # loadStopTimes/hasProgrammes run between the setup
+                    # guard and this loop's own check. Bail before
                     # building channels onto an already-high process.
                     if isMemPressure(rss_limit=RSS_PRESSURE_LIMIT - MEM_TEARDOWN_HEADROOM):
                         self.log('buildChannels, low memory after precompute — re-queuing %d channels in 120s' % len(channels))
@@ -442,7 +440,11 @@ class Builder(object):
                                         start_epoch = item['stop']
                                     
                                     fileList = sorted(self.runActions(RULES_ACTION_CHANNEL_BUILD_TIME_POST, citem, fileList, inherited=self), key=itemgetter('start'))
-                                    if not citem.get('radio', False): fileList = sorted(Fillers(citem, self).injectFillers(fileList), key=itemgetter('start'))
+                                    if not citem.get('radio', False):
+                                        if self.enableBCTs and not fillers_warmed:
+                                            self.log('buildChannels, pre-computing filler sources')
+                                            fillers_warmed = True
+                                        fileList = sorted(Fillers(citem, self).injectFillers(fileList), key=itemgetter('start'))
                                     if preview: preview_results[citem.get('id')] = fileList
                                     else:
                                         prog_added = any([epg.addProgram(citem.get('id'), epg.getProgramItem(citem, item)) for item in fileList])
@@ -466,13 +468,6 @@ class Builder(object):
                                     self.log(f"[{citem.get('id')}] buildChannels, station added but no programmes, placeholder skipped", xbmc.LOGDEBUG)
                                 if station_added: complete.add(citem.get('id'))
                                 self.log(f"[{citem.get('id')}] buildChannels, station added to m3u/epg: {station_added}")
-                                # Bump XMLTV version after each channel so the render
-                                # cache is invalidated and pvr.iptvsimple picks up
-                                # fresh data on its next poll (incremental EPG updates).
-                                try:
-                                    old_meta = Globals.settings.getCacheSetting(XMLTV_META_KEY) or {}
-                                    Globals.settings.setCacheSetting(XMLTV_META_KEY, {'updated': time.time(), 'version': (old_meta.get('version', 0) or 0) + 1}, life=-1)
-                                except Exception: pass
                             elif _update or _changed:
                                 self._resetPagination(citem)
                                 # Keep the station even when the rebuild produced no
@@ -763,20 +758,17 @@ class Builder(object):
         sort_method   = sort.get("method", "")
         friendly_name = Globals.properties.getFriendlyName()
         remote_host   = Globals.properties.getRemoteHost()
-        # Pre-probe trailer durations in parallel to avoid ~3s serial YouTube
-        # probes blocking the service thread during addTrailer queue processing.
-        trailer_items = [item for item in items if isinstance(item, dict) and item.get('trailer')]
-        if trailer_items:
-            try: self.probeTrailers(trailer_items)
-            except Exception as e: self.log(f"[{citem.get('id')}] buildFiles, trailer pre-probe failed: {e}", xbmc.LOGWARNING)
-        # Parallelize only pure-I/O duration probes. vfs-prefixed paths (plugin://,
-        # pvr://, resource://) resolve through xbmc.executeJSONRPC, which is not
-        # thread-safe, so they and 'stack://' paths stay on the serial path. Items
-        # carrying duration/runtime metadata skip the probe unless accurate. Uses a
-        # dedicated pool to avoid JSON-RPC timeouts starving probe threads.
+        # Parallelize pure-I/O duration probes and trailer probes together on _probe_pool.
+        # vfs-prefixed paths (plugin://, pvr://, resource://) resolve through
+        # xbmc.executeJSONRPC, which is not thread-safe, so they and 'stack://'
+        # paths stay on the serial path.
         probe_futures = {}
+        trailer_futures = []
         try:
             for idx, item in enumerate(items):
+                if not isinstance(item, dict): continue
+                if item.get('trailer'):
+                    trailer_futures.append(self._probe_pool.submit(self.jsonRPC.getDuration, item.get('trailer'), None, False, False))
                 if _shouldProbe(item, self.accurateDuration, vfs_tuple):
                     probe_futures[idx] = self._probe_pool.submit(
                         self.jsonRPC.getDuration, item.get('file'), item,
@@ -784,6 +776,10 @@ class Builder(object):
         except Exception as e:
             self.log(f"[{citem.get('id')}] buildFiles, parallel probe setup failed: {e}", xbmc.LOGWARNING)
             probe_futures = {}
+        holiday_prefix = ''
+        if holiday:
+            tagline_str = f" - [I]{holiday['tagline']}[/I]" if holiday.get("tagline") else ""
+            holiday_prefix = f"[B]{holiday.get('name', '')}[/B]{tagline_str}\n"
         for idx, item in enumerate(items):
             if not isinstance(item, dict): continue
             
@@ -898,7 +894,6 @@ class Builder(object):
                     dur = self.jsonRPC.getDuration(file, item, self.accurateDuration, self.saveDuration)
             if dur > self.minDuration:
                 self.log(f"[{citem.get('id')}] buildFiles, IDX = {idx} accepted: dur={dur}s, min={self.minDuration}s, file = {file}")
-                self.pDialog = Globals.dialog._updateProgressThrottled(self.pDialog, self.pCount, message=f'{self.pName}{suffix}', header=self.pHeader)
                 item.update({
                     'duration'    : dur,
                     'media'       : media,
@@ -919,9 +914,8 @@ class Builder(object):
                 raw_plot = item.get("plot") or item.get("plotoutline") or item.get("description") or LANGUAGE(32020)
                 item['plot'] = raw_plot.strip()
                     
-                if holiday:
-                    tagline_str = f" - [I]{holiday['tagline']}[/I]" if holiday.get("tagline") else ""
-                    item["plot"] = f"[B]{holiday.get('name', '')}[/B]{tagline_str}\n{item['plot']}"
+                if holiday_prefix:
+                    item["plot"] = f"{holiday_prefix}{item['plot']}"
                     
                 item['art'] = item.get('art', {}) or dirItem.get('art', {})
                 item['art']['icon'] = citem.get('logo', '')
@@ -947,6 +941,9 @@ class Builder(object):
             dirList  = Globals._randomShuffle(dirList)
             fileList = Globals._randomShuffle(fileList)
             
+        for f in trailer_futures:
+            try: f.result(timeout=30)
+            except Exception: pass
         if hasattr(self.jsonRPC, 'flushTrailers'):
             self.jsonRPC.flushTrailers()
         total_dur = sum(item.get('duration', 0) for item in fileList if isinstance(item, dict))
