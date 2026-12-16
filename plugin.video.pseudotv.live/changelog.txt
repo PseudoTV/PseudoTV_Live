@@ -34,6 +34,8 @@ v.0.8.0+nightly
 - Added New themed channel presets in holidays.json, including Sci-Fi Marathon, Miyazaki/Ghibli, Nicolas Cage, J.K. Simmons, Nature, Saturday Cartoons and Pixar collections.
 - Improved Addon build script now prefers the desktop app's bundled OpenCode CLI, avoiding failures from a stale ~/.opencode/bin binary that rejects the current config.
 - Tweaked Miscellaneous improvements and tweaks.
+- Added Additional themed channel presets in holidays.json, including a John Carpenter collection.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.7.9+nightly
 - Improved build logging with timestamped output and file persistence
 - Enhanced OpenCode integration with automatic PATH detection and timeout handling

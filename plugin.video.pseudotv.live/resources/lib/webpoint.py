@@ -351,9 +351,11 @@ class ChannelManager(object):
                   'Max_Days', 'Enable_Grouping', 'Remote_Status', 'Enable_Executor'):
             try: settings[k] = Globals.settings.getSetting(k)
             except Exception: pass
-        # Booleans the manager reads (autotune banner etc.) must be real bools —
+        # Booleans the manager reads (autotune banner, curated settings UI) must be real bools —
         # a 'false' string is truthy in JS and always showed the disable banner.
-        for k in ('Enable_Autotune', 'Enable_Executor'):
+        for k in ('Enable_Autotune', 'Enable_Executor', 'Debug_Enable', 'Enable_Grouping',
+                  'Nearest_Holiday', 'Enable_ChannelBug', 'Enable_OnInfo', 'Overlay_Enable',
+                  'Run_While_Playing', 'Notify_While_Playing', 'Auto_Allow_Servers'):
             try: settings[k] = Globals.settings.getSettingBool(k)
             except Exception: pass
         return settings
@@ -476,33 +478,63 @@ class WebPoint(object):
             self.log('_syncRemotes failed: %s' % e, xbmc.LOGDEBUG)
             return []
 
-    def _pushSeasonal(self, kind: str, payload: Any, remote: dict) -> bool:
+    def getSeasonalUpdated(self, kind: str) -> float:
+        try:
+            return float(Globals.settings.getCacheSetting(f'seasonal.updated.{kind}', default=0.0) or 0.0)
+        except Exception:
+            return 0.0
+
+    def setSeasonalUpdated(self, kind: str, ts: Optional[float] = None) -> float:
+        import time
+        val = float(ts if ts is not None else time.time())
+        try:
+            Globals.settings.setCacheSetting(f'seasonal.updated.{kind}', val, life=-1)
+        except Exception:
+            pass
+        return val
+
+    def isStaleSeasonal(self, kind: str, incoming: Any) -> bool:
+        """Return True if an incoming synced seasonal payload is older than local."""
+        if not (isinstance(incoming, dict) and incoming.get('synced')):
+            return False
+        in_ts = float(incoming.get('updated') or 0.0)
+        local_ts = self.getSeasonalUpdated(kind)
+        return bool(in_ts and local_ts and in_ts < local_ts)
+
+    def _pushSeasonal(self, kind: str, payload: Any, remote: dict, updated: Optional[float] = None) -> bool:
         """POST one seasonal payload to one remote instance. Returns True on success."""
         try:
             if not self.jsonRPC: return False
             header = {'Content-Type': 'application/json'}
             if remote.get('uuid'): header['Authorization'] = 'Bearer %s' % remote['uuid']
             url = 'http://%s/api/%s' % (remote['host'], kind)
-            result = self.jsonRPC.requestURL(url, payload={'payload': payload}, header=header, timeout=8)
+            ts = float(updated if updated is not None else self.getSeasonalUpdated(kind))
+            result = self.jsonRPC.requestURL(url, payload={'payload': payload, 'updated': ts, 'synced': True}, header=header, timeout=8)
             return result is not None
         except Exception as e:
             self.log('_pushSeasonal %s -> %s failed: %s' % (kind, remote.get('host'), e), xbmc.LOGDEBUG)
             return False
 
-    def syncSeasonalToRemotes(self, kind: str, payload: Any):
+    def syncSeasonalToRemotes(self, kind: str, payload: Any, incoming: Any = None, updated: Optional[float] = None):
         """Push a just-saved seasons/holidays payload to all enabled remotes.
 
         Online remotes receive it immediately; offline remotes are queued under
         SEASONAL_SYNC_KEY (by host) for flushSeasonalSync to deliver later.
+        If `incoming` carries `synced=True`, only update the local timestamp
+        without re-broadcasting (prevents peer ping-pong loops).
         """
         try:
+            if isinstance(incoming, dict) and incoming.get('synced'):
+                self.setSeasonalUpdated(kind, incoming.get('updated'))
+                return
+            ts = self.setSeasonalUpdated(kind, updated)
             remotes = self._syncRemotes()
             queued = Globals.settings.getCacheSetting(self.SEASONAL_SYNC_KEY, default={}) or {}
             for remote in remotes:
-                if self._pushSeasonal(kind, payload, remote):
+                if self._pushSeasonal(kind, payload, remote, updated=ts):
                     queued.get(remote['name'], {}).pop(kind, None)
                 else:
-                    queued.setdefault(remote['name'], {})[kind] = payload
+                    queued.setdefault(remote['name'], {})[kind] = {'payload': payload, 'updated': ts}
             # drop empty per-name buckets
             for name in [n for n, v in queued.items() if not v]:
                 queued.pop(name, None)
@@ -524,8 +556,12 @@ class WebPoint(object):
                 if not remote:
                     still[name] = kinds  # no longer a configured/enabled remote — keep
                     continue
-                for kind, payload in kinds.items():
-                    if self._pushSeasonal(kind, payload, remote):
+                for kind, entry in list(kinds.items()):
+                    if isinstance(entry, dict) and 'payload' in entry and 'updated' in entry:
+                        payload, ts = entry['payload'], entry['updated']
+                    else:
+                        payload, ts = entry, self.getSeasonalUpdated(kind)
+                    if self._pushSeasonal(kind, payload, remote, updated=ts):
                         kinds.pop(kind, None)
                 if kinds: still[name] = kinds
             Globals.settings.setCacheSetting(self.SEASONAL_SYNC_KEY, still, life=-1)
