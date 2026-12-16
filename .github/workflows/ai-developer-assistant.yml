@@ -217,11 +217,17 @@ jobs:
           path: kodi-check-report.md
           retention-days: 30
 
-  lint-ruff:
-    name: Ruff Linter
+  static-checks:
+    name: Static Checks & Tests
     runs-on: ubuntu-24.04
     outputs:
-      has_errors: ${{ steps.check-ruff.outputs.has_errors }}
+      has_errors: ${{ steps.summary.outputs.has_errors }}
+      pytest_errors: ${{ steps.pytest.outputs.has_errors }}
+      pytest_summary: ${{ steps.pytest.outputs.summary }}
+      ruff_errors: ${{ steps.ruff.outputs.issues }}
+      xml_errors: ${{ steps.xml.outputs.errors }}
+      json_errors: ${{ steps.json.outputs.errors }}
+      fstring_errors: ${{ steps.fstring.outputs.errors }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -229,23 +235,40 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Install Ruff
-        run: pip install ruff
+          cache: 'pip'
+      - name: Install Tools
+        run: pip install ruff pytest
+
+      - name: Run Pytest
+        id: pytest
+        run: |
+          pytest -q --tb=short plugin.video.pseudotv.live/tests > pytest-raw.txt 2>&1 || true
+          SUMMARY=$(grep -E "passed|failed|error" pytest-raw.txt | tail -1 | tr -d '\r')
+          echo "summary=${SUMMARY:-completed}" >> "$GITHUB_OUTPUT"
+          if grep -qE "failed|ERROR" pytest-raw.txt; then
+            echo "has_errors=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_errors=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "## Pytest"
+            echo ""
+            echo "**${SUMMARY:-completed}**"
+            if grep -qE "failed|ERROR" pytest-raw.txt; then
+              echo ""
+              echo '```'
+              tail -n 60 pytest-raw.txt
+              echo '```'
+            fi
+          } > pytest-report.md
+
       - name: Run Ruff
-        id: check-ruff
+        id: ruff
         run: |
           ruff check plugin.video.pseudotv.live/resources/lib --select=F,E9,W6 --ignore=F401,F403,F405 --output-format=concise > ruff-raw.txt 2>&1 || true
-          
           ISSUES=$(grep -cE "^[^ ].*:[0-9]+:[0-9]+:" ruff-raw.txt 2>/dev/null || echo "0")
           ISSUES=$(echo "$ISSUES" | tr -d '[:space:]')
-          echo "issues=${ISSUES:-0}" >> $GITHUB_OUTPUT
-          
-          if [ "${ISSUES:-0}" -gt 0 ]; then
-            echo "has_errors=true" >> $GITHUB_OUTPUT
-          else
-            echo "has_errors=false" >> $GITHUB_OUTPUT
-          fi
-          
+          echo "issues=${ISSUES:-0}" >> "$GITHUB_OUTPUT"
           {
             echo "## Ruff Linter"
             echo ""
@@ -259,59 +282,29 @@ jobs:
               echo "No issues found."
             fi
           } > ruff-report.md
-        continue-on-error: true
-      - name: Upload Report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ruff-report
-          path: ruff-report.md
-          retention-days: 30
 
-  lint-xml:
-    name: XML Validation
-    runs-on: ubuntu-24.04
-    outputs:
-      has_errors: ${{ steps.check-xml.outputs.has_errors }}
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - name: Validate XML Files
-        id: check-xml
+        id: xml
         run: |
           python -c "
-          import xml.etree.ElementTree as ET
-          import glob
-          errors = []
-          ok_files = []
+          import xml.etree.ElementTree as ET, glob
+          errors, ok = [], 0
           for f in glob.glob('**/*.xml', recursive=True):
               try:
-                  ET.parse(f)
-                  ok_files.append(f)
+                  ET.parse(f); ok += 1
               except ET.ParseError as e:
                   errors.append(f'{f}: {e}')
-          
-          print(f'OK: {len(ok_files)} files')
-          for e in errors:
-              print(f'ERROR: {e}')
+          print(f'OK: {ok} files')
+          for e in errors: print(f'ERROR: {e}')
           " > xml-raw.txt 2>&1 || true
-          
-          if grep -q "^ERROR:" xml-raw.txt 2>/dev/null; then
-            echo "has_errors=true" >> $GITHUB_OUTPUT
-          else
-            echo "has_errors=false" >> $GITHUB_OUTPUT
-          fi
-          
-          ERROR_COUNT=$(grep -c "^ERROR:" xml-raw.txt || echo "0")
+          ERR=$(grep -c "^ERROR:" xml-raw.txt || echo "0")
+          ERR=$(echo "$ERR" | tr -d '[:space:]')
+          echo "errors=${ERR:-0}" >> "$GITHUB_OUTPUT"
           {
             echo "## XML Validation"
             echo ""
-            if [ "${ERROR_COUNT:-0}" -gt 0 ]; then
-              echo "**${ERROR_COUNT} error(s) found**"
+            if [ "${ERR:-0}" -gt 0 ]; then
+              echo "**${ERR} error(s) found**"
               echo ""
               echo '```'
               grep "^ERROR:" xml-raw.txt || true
@@ -320,60 +313,30 @@ jobs:
               echo "All XML files valid."
             fi
           } > xml-report.md
-        continue-on-error: true
-      - name: Upload Report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: xml-report
-          path: xml-report.md
-          retention-days: 30
 
-  lint-json:
-    name: JSON Validation
-    runs-on: ubuntu-24.04
-    outputs:
-      has_errors: ${{ steps.check-json.outputs.has_errors }}
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - name: Validate JSON Files
-        id: check-json
+        id: json
         run: |
           python -c "
-          import json
-          import glob
-          errors = []
-          ok_files = []
+          import json, glob
+          errors, ok = [], 0
           for f in glob.glob('**/*.json', recursive=True):
               try:
-                  with open(f) as fh:
-                      json.load(fh)
-                  ok_files.append(f)
-              except json.JSONDecodeError as e:
+                  with open(f, encoding='utf-8') as fh: json.load(fh)
+                  ok += 1
+              except Exception as e:
                   errors.append(f'{f}: {e}')
-          
-          print(f'OK: {len(ok_files)} files')
-          for e in errors:
-              print(f'ERROR: {e}')
+          print(f'OK: {ok} files')
+          for e in errors: print(f'ERROR: {e}')
           " > json-raw.txt 2>&1 || true
-          
-          if grep -q "^ERROR:" json-raw.txt 2>/dev/null; then
-            echo "has_errors=true" >> $GITHUB_OUTPUT
-          else
-            echo "has_errors=false" >> $GITHUB_OUTPUT
-          fi
-          
-          ERROR_COUNT=$(grep -c "^ERROR:" json-raw.txt || echo "0")
+          ERR=$(grep -c "^ERROR:" json-raw.txt || echo "0")
+          ERR=$(echo "$ERR" | tr -d '[:space:]')
+          echo "errors=${ERR:-0}" >> "$GITHUB_OUTPUT"
           {
             echo "## JSON Validation"
             echo ""
-            if [ "${ERROR_COUNT:-0}" -gt 0 ]; then
-              echo "**${ERROR_COUNT} error(s) found**"
+            if [ "${ERR:-0}" -gt 0 ]; then
+              echo "**${ERR} error(s) found**"
               echo ""
               echo '```'
               grep "^ERROR:" json-raw.txt || true
@@ -382,38 +345,16 @@ jobs:
               echo "All JSON files valid."
             fi
           } > json-report.md
-        continue-on-error: true
-      - name: Upload Report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: json-report
-          path: json-report.md
-          retention-days: 30
 
-  fstring-check:
-    name: F-String Validation
-    runs-on: ubuntu-24.04
-    outputs:
-      has_errors: ${{ steps.check-fstring.outputs.has_errors }}
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - name: Run F-String Checker
-        id: check-fstring
+        id: fstring
         run: |
           python .github/scripts/fstring_check.py plugin.video.pseudotv.live/resources/lib > fstring-raw.txt 2>&1 || true
-          
           if grep -q "^ERRORS:" fstring-raw.txt 2>/dev/null; then
-            echo "has_errors=true" >> $GITHUB_OUTPUT
+            echo "errors=1" >> "$GITHUB_OUTPUT"
           else
-            echo "has_errors=false" >> $GITHUB_OUTPUT
+            echo "errors=0" >> "$GITHUB_OUTPUT"
           fi
-          
           {
             echo "## F-String Validation"
             echo ""
@@ -427,13 +368,31 @@ jobs:
               echo "No issues found."
             fi
           } > fstring-report.md
-        continue-on-error: true
-      - name: Upload Report
+
+      - name: Aggregate Static Status
+        id: summary
+        run: |
+          if [ "${{ steps.pytest.outputs.has_errors }}" = "true" ] || \
+             [ "${{ steps.ruff.outputs.issues }}" -gt 0 ] || \
+             [ "${{ steps.xml.outputs.errors }}" -gt 0 ] || \
+             [ "${{ steps.json.outputs.errors }}" -gt 0 ] || \
+             [ "${{ steps.fstring.outputs.errors }}" -gt 0 ]; then
+            echo "has_errors=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_errors=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: fstring-report
-          path: fstring-report.md
+          name: static-reports
+          path: |
+            pytest-report.md
+            ruff-report.md
+            xml-report.md
+            json-report.md
+            fstring-report.md
           retention-days: 30
 
   lint:
@@ -508,13 +467,10 @@ jobs:
   ai-review:
     name: AI Code Review
     runs-on: ubuntu-24.04
-    needs: [changes, addon-check, lint-ruff, lint-xml, lint-json, fstring-check, lint, check-prev]
+    needs: [changes, addon-check, static-checks, lint, check-prev]
     if: |
       always() && needs.changes.outputs.any_code == 'true' && (
-        needs.lint-ruff.outputs.has_errors == 'true' ||
-        needs.lint-xml.outputs.has_errors == 'true' ||
-        needs.lint-json.outputs.has_errors == 'true' ||
-        needs.fstring-check.outputs.has_errors == 'true' ||
+        needs.static-checks.outputs.has_errors == 'true' ||
         needs.lint.outputs.has_errors == 'true' ||
         needs.addon-check.result == 'failure' ||
         (needs.check-prev.outputs.prev_failed == 'true' && needs.check-prev.outputs.prev_has_code == 'true')
@@ -608,7 +564,7 @@ jobs:
     name: Generate Report
     runs-on: ubuntu-24.04
     if: always()
-    needs: [changes, addon-check, lint-ruff, lint-xml, lint-json, fstring-check, lint, ai-review, check-prev]
+    needs: [changes, addon-check, static-checks, lint, ai-review, check-prev]
     steps:
       - name: Download All Reports
         uses: actions/download-artifact@v7
@@ -619,44 +575,77 @@ jobs:
       - name: Write Job Summary
         if: always()
         run: |
-          cat > $GITHUB_STEP_SUMMARY << 'HEADER'
-          ## AI Developer Assistant Report
-          
-          ### Validation Results
-          | Check | Status | Details |
-          |-------|--------|---------|
-          HEADER
-          
-          echo "| Kodi Addon Checker | ${{ needs.addon-check.result == 'success' && '✅ Passed' || needs.addon-check.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} | [View Report](#kodi-addon-checker) |" >> $GITHUB_STEP_SUMMARY
-          echo "| F-String Validation | ${{ needs.fstring-check.result == 'success' && '✅ Passed' || needs.fstring-check.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} | [View Report](#f-string-validation) |" >> $GITHUB_STEP_SUMMARY
-          echo "| Ruff Linter | ${{ needs.lint-ruff.result == 'success' && '✅ Passed' || needs.lint-ruff.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} | [View Report](#ruff-linter) |" >> $GITHUB_STEP_SUMMARY
-          echo "| XML Validation | ${{ needs.lint-xml.result == 'success' && '✅ Passed' || needs.lint-xml.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} | [View Report](#xml-validation) |" >> $GITHUB_STEP_SUMMARY
-          echo "| JSON Validation | ${{ needs.lint-json.result == 'success' && '✅ Passed' || needs.lint-json.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} | [View Report](#json-validation) |" >> $GITHUB_STEP_SUMMARY
-          echo "| OpenCode Lint | ${{ needs.lint.result == 'success' && '✅ Passed' || needs.lint.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} | [View Report](#opencode-lint) |" >> $GITHUB_STEP_SUMMARY
-          echo "| AI Code Review | ${{ needs.ai-review.result == 'success' && '✅ Passed' || needs.ai-review.result == 'skipped' && '⏭️ Skipped (no lint issues)' || '❌ Failed' }} | [View Report](#ai-code-review) |" >> $GITHUB_STEP_SUMMARY
-          
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Change Detection" >> $GITHUB_STEP_SUMMARY
-          echo "| Type | Changed |" >> $GITHUB_STEP_SUMMARY
-          echo "|------|---------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Python | ${{ needs.changes.outputs.python == 'true' && 'Yes' || 'No' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| XML | ${{ needs.changes.outputs.xml == 'true' && 'Yes' || 'No' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| JSON | ${{ needs.changes.outputs.json == 'true' && 'Yes' || 'No' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Strings.po | ${{ needs.changes.outputs.strings_po == 'true' && 'Yes (AI Translation Triggered)' || 'No' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Total Files | ${{ needs.changes.outputs.file_count || '0' }} |" >> $GITHUB_STEP_SUMMARY
-          
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "---" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Detailed Reports" >> $GITHUB_STEP_SUMMARY
-          
-          for report in reports/*/*.md; do
-            if [ -f "$report" ]; then
-              echo "" >> $GITHUB_STEP_SUMMARY
-              cat "$report" >> $GITHUB_STEP_SUMMARY
-              echo "" >> $GITHUB_STEP_SUMMARY
+          ADDON_ERR="${{ needs.addon-check.outputs.errors || 0 }}"
+          ADDON_WARN="${{ needs.addon-check.outputs.warnings || 0 }}"
+          PYTEST_ERR="${{ needs.static-checks.outputs.pytest_errors || 'false' }}"
+          PYTEST_SUM="${{ needs.static-checks.outputs.pytest_summary || 'completed' }}"
+          RUFF_ERR="${{ needs.static-checks.outputs.ruff_errors || 0 }}"
+          XML_ERR="${{ needs.static-checks.outputs.xml_errors || 0 }}"
+          JSON_ERR="${{ needs.static-checks.outputs.json_errors || 0 }}"
+          FSTR_ERR="${{ needs.static-checks.outputs.fstring_errors || 0 }}"
+          LINT_ERR="${{ needs.lint.outputs.has_errors || 'false' }}"
+
+          {
+            echo "## AI Developer Assistant Report"
+            echo ""
+            echo "### Validation Results"
+            echo "| Check | Status | Details |"
+            echo "|-------|--------|---------|"
+            if [ "$ADDON_ERR" -gt 0 ]; then
+              echo "| Kodi Addon Checker | ❌ Failed | ${ADDON_ERR} error(s), ${ADDON_WARN} warning(s) |"
+            elif [ "$ADDON_WARN" -gt 0 ]; then
+              echo "| Kodi Addon Checker | ⚠️ Warnings | 0 errors, ${ADDON_WARN} warning(s) |"
+            else
+              echo "| Kodi Addon Checker | ✅ Passed | 0 errors, 0 warnings |"
             fi
-          done
+            if [ "$PYTEST_ERR" = "true" ]; then
+              echo "| Pytest | ❌ Failed | ${PYTEST_SUM} |"
+            else
+              echo "| Pytest | ✅ Passed | ${PYTEST_SUM} |"
+            fi
+            [ "$RUFF_ERR" -gt 0 ] && echo "| Ruff Linter | ❌ Failed | ${RUFF_ERR} issue(s) |" || echo "| Ruff Linter | ✅ Passed | 0 issues |"
+            [ "$XML_ERR" -gt 0 ] && echo "| XML Validation | ❌ Failed | ${XML_ERR} error(s) |" || echo "| XML Validation | ✅ Passed | All valid |"
+            [ "$JSON_ERR" -gt 0 ] && echo "| JSON Validation | ❌ Failed | ${JSON_ERR} error(s) |" || echo "| JSON Validation | ✅ Passed | All valid |"
+            [ "$FSTR_ERR" -gt 0 ] && echo "| F-String Validation | ❌ Failed | Issues found |" || echo "| F-String Validation | ✅ Passed | 0 issues |"
+            if [ "${{ needs.lint.result }}" = "skipped" ]; then
+              echo "| OpenCode Lint | ⏭️ Skipped | No Python changes |"
+            elif [ "$LINT_ERR" = "true" ]; then
+              echo "| OpenCode Lint | ⚠️ Issues | Review needed |"
+            else
+              echo "| OpenCode Lint | ✅ Passed | Clean |"
+            fi
+            if [ "${{ needs.ai-review.result }}" = "skipped" ]; then
+              echo "| AI Code Review | ⏭️ Skipped | No lint issues |"
+            elif [ "${{ needs.ai-review.result }}" = "success" ]; then
+              echo "| AI Code Review | 🧠 Completed | See details below |"
+            else
+              echo "| AI Code Review | ❌ Failed | Check logs |"
+            fi
+
+            echo ""
+            echo "### Change Detection"
+            echo "| Python | XML | JSON | Strings.po | Total Files |"
+            echo "|--------|-----|------|------------|-------------|"
+            echo "| ${{ needs.changes.outputs.python == 'true' && 'Yes' || 'No' }} | ${{ needs.changes.outputs.xml == 'true' && 'Yes' || 'No' }} | ${{ needs.changes.outputs.json == 'true' && 'Yes' || 'No' }} | ${{ needs.changes.outputs.strings_po == 'true' && 'Yes' || 'No' }} | ${{ needs.changes.outputs.file_count || '0' }} |"
+            echo ""
+            echo "---"
+            echo "## Detailed Reports"
+            for report in reports/*/*.md; do
+              if [ -f "$report" ]; then
+                TITLE=$(head -n 1 "$report" | sed 's/^#* *//')
+                OPEN=""
+                if grep -qiE "error|issue|warning|failed" "$report" && ! grep -qiE "No issues found|All .* valid|0 errors" "$report"; then
+                  OPEN=" open"
+                fi
+                echo "<details${OPEN}><summary><strong>${TITLE}</strong></summary>"
+                echo ""
+                cat "$report"
+                echo ""
+                echo "</details>"
+                echo ""
+              fi
+            done
+          } > "$GITHUB_STEP_SUMMARY"
 
       - name: Post PR Comment
         if: github.event_name == 'pull_request'
@@ -664,65 +653,71 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const path = require('path');
-            
-            const addonResult = '${{ needs.addon-check.result }}';
-            const fstringResult = '${{ needs.fstring-check.result }}';
-            const ruffResult = '${{ needs.lint-ruff.result }}';
-            const xmlResult = '${{ needs.lint-xml.result }}';
-            const jsonResult = '${{ needs.lint-json.result }}';
-            const lintResult = '${{ needs.lint.result }}';
-            const aiResult = '${{ needs.ai-review.result }}';
-            
-            const statusIcon = (r) => r === 'success' ? '✅' : r === 'skipped' ? '⏭️' : '❌';
-            
-            let report = `## AI Developer Assistant\n\n`;
-            report += `### Validation Results\n`;
-            report += `| Check | Status |\n|-------|--------|\n`;
-            report += `| Kodi Addon Checker | ${statusIcon(addonResult)} ${addonResult} |\n`;
-            report += `| F-String Validation | ${statusIcon(fstringResult)} ${fstringResult} |\n`;
-            report += `| Ruff Linter | ${statusIcon(ruffResult)} ${ruffResult} |\n`;
-            report += `| XML Validation | ${statusIcon(xmlResult)} ${xmlResult} |\n`;
-            report += `| JSON Validation | ${statusIcon(jsonResult)} ${jsonResult} |\n`;
-            report += `| OpenCode Lint | ${statusIcon(lintResult)} ${lintResult} |\n`;
-            report += `| AI Code Review | ${statusIcon(aiResult)} ${aiResult} |\n\n`;
-            
-            // Add detailed findings from reports
-            const reportFiles = [
-              { name: 'Ruff Linter', file: 'reports/ruff-report/ruff-report.md', icon: '🔍' },
-              { name: 'XML Validation', file: 'reports/xml-report/xml-report.md', icon: '📄' },
-              { name: 'JSON Validation', file: 'reports/json-report/json-report.md', icon: '📋' },
-              { name: 'F-String Checker', file: 'reports/fstring-report/fstring-report.md', icon: '📝' },
-              { name: 'Kodi Checker', file: 'reports/kodi-check-report/kodi-check-report.md', icon: '🎬' },
-              { name: 'OpenCode Lint', file: 'reports/lint-report/lint-report.md', icon: '🤖' },
-              { name: 'AI Review', file: 'reports/ai-review-report/ai-review-report.md', icon: '🧠' }
+            const marker = '<!-- ai-dev-assistant -->';
+            const addonErr = Number('${{ needs.addon-check.outputs.errors || 0 }}');
+            const addonWarn = Number('${{ needs.addon-check.outputs.warnings || 0 }}');
+            const pytestErr = '${{ needs.static-checks.outputs.pytest_errors }}' === 'true';
+            const pytestSum = '${{ needs.static-checks.outputs.pytest_summary || "completed" }}';
+            const ruffErr = Number('${{ needs.static-checks.outputs.ruff_errors || 0 }}');
+            const xmlErr = Number('${{ needs.static-checks.outputs.xml_errors || 0 }}');
+            const jsonErr = Number('${{ needs.static-checks.outputs.json_errors || 0 }}');
+            const fstrErr = Number('${{ needs.static-checks.outputs.fstring_errors || 0 }}');
+            const lintErr = '${{ needs.lint.outputs.has_errors }}' === 'true';
+            const lintRes = '${{ needs.lint.result }}';
+            const aiRes = '${{ needs.ai-review.result }}';
+
+            let body = `${marker}\n## AI Developer Assistant\n\n`;
+            body += `| Check | Status |\n|---|---|\n`;
+            body += `| Kodi Addon Checker | ${addonErr > 0 ? `❌ ${addonErr} error(s), ${addonWarn} warning(s)` : addonWarn > 0 ? `⚠️ 0 errors, ${addonWarn} warning(s)` : '✅ Passed'} |\n`;
+            body += `| Pytest | ${pytestErr ? `❌ ${pytestSum}` : `✅ ${pytestSum}`} |\n`;
+            body += `| Ruff Linter | ${ruffErr > 0 ? `❌ ${ruffErr} issue(s)` : '✅ 0 issues'} |\n`;
+            body += `| XML Validation | ${xmlErr > 0 ? `❌ ${xmlErr} error(s)` : '✅ Valid'} |\n`;
+            body += `| JSON Validation | ${jsonErr > 0 ? `❌ ${jsonErr} error(s)` : '✅ Valid'} |\n`;
+            body += `| F-String Validation | ${fstrErr > 0 ? '❌ Issues found' : '✅ 0 issues'} |\n`;
+            body += `| OpenCode Lint | ${lintRes === 'skipped' ? '⏭️ Skipped' : lintErr ? '⚠️ Issues' : '✅ Clean'} |\n`;
+            body += `| AI Code Review | ${aiRes === 'skipped' ? '⏭️ Skipped' : aiRes === 'success' ? '🧠 Completed' : '❌ Failed'} |\n`;
+
+            const detailFiles = [
+              { title: 'AI Code Review', file: 'reports/ai-review-report/ai-review-report.md', always: true },
+              { title: 'Kodi Addon Checker', file: 'reports/kodi-check-report/kodi-check-report.md', always: addonErr > 0 || addonWarn > 0 },
+              { title: 'Pytest', file: 'reports/static-reports/pytest-report.md', always: pytestErr },
+              { title: 'Ruff Linter', file: 'reports/static-reports/ruff-report.md', always: ruffErr > 0 },
+              { title: 'XML Validation', file: 'reports/static-reports/xml-report.md', always: xmlErr > 0 },
+              { title: 'JSON Validation', file: 'reports/static-reports/json-report.md', always: jsonErr > 0 },
+              { title: 'F-String Validation', file: 'reports/static-reports/fstring-report.md', always: fstrErr > 0 },
+              { title: 'OpenCode Lint', file: 'reports/lint-report/lint-report.md', always: lintErr },
             ];
-            
-            for (const rf of reportFiles) {
+            for (const df of detailFiles) {
+              if (!df.always) continue;
               try {
-                const content = fs.readFileSync(rf.file, 'utf8');
-                const hasIssues = content.includes('**') && (content.includes('issue') || content.includes('error') || content.includes('Error'));
-                if (hasIssues) {
-                  report += `\n### ${rf.icon} ${rf.name}\n`;
-                  // Extract just the key findings
-                  const lines = content.split('\n');
-                  for (const line of lines) {
-                    if (line.includes('**') || line.includes('ERROR') || line.includes('error')) {
-                      report += `${line}\n`;
-                    }
-                  }
+                const content = fs.readFileSync(df.file, 'utf8').trim();
+                if (content) {
+                  body += `\n<details><summary><strong>${df.title}</strong></summary>\n\n${content}\n\n</details>\n`;
                 }
-              } catch(e) {}
+              } catch (e) {}
             }
-            
-            report += `\n---\n*View workflow run for full details*`;
-            
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
+
+            const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: report
+              issue_number: context.issue.number,
             });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
 
   wiki-update:
     name: Update Wiki
@@ -736,6 +731,8 @@ jobs:
           path: main
 
       - name: Checkout Wiki Repo
+        id: checkout-wiki
+        continue-on-error: true
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}.wiki
@@ -743,9 +740,11 @@ jobs:
           path: wiki
 
       - name: Install OpenCode
+        if: steps.checkout-wiki.outcome == 'success'
         run: curl -fsSL https://opencode.ai/install | bash
 
       - name: Gather Changes
+        if: steps.checkout-wiki.outcome == 'success'
         run: |
           CHANGELOG=$(cat main/plugin.video.pseudotv.live/changelog.txt 2>/dev/null | head -c 5000)
           echo "CHANGELOG<<EOF" >> $GITHUB_ENV
@@ -753,6 +752,7 @@ jobs:
           echo "EOF" >> $GITHUB_ENV
 
       - name: Generate Wiki Updates
+        if: steps.checkout-wiki.outcome == 'success'
         continue-on-error: true
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -773,6 +773,7 @@ jobs:
           safe_update "wiki/Development.md" "Do NOT read any files or use glob tool. Review this Kodi addon changelog and the existing Development wiki page below. Update if any new rules or plugin changes are relevant. Keep existing format. Output ONLY the full page content. CHANGELOG: $CHANGELOG EXISTING PAGE: $(cat wiki/Development.md)"
 
       - name: Commit and Push
+        if: steps.checkout-wiki.outcome == 'success'
         run: |
           cd wiki
           git config user.name "github-actions[bot]"
