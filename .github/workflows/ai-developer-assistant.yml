@@ -235,7 +235,6 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-          cache: 'pip'
       - name: Install Tools
         run: pip install ruff pytest
 
@@ -657,7 +656,7 @@ jobs:
             const addonErr = Number('${{ needs.addon-check.outputs.errors || 0 }}');
             const addonWarn = Number('${{ needs.addon-check.outputs.warnings || 0 }}');
             const pytestErr = '${{ needs.static-checks.outputs.pytest_errors }}' === 'true';
-            const pytestSum = '${{ needs.static-checks.outputs.pytest_summary || "completed" }}';
+            const pytestSum = '${{ needs.static-checks.outputs.pytest_summary || 'completed' }}';
             const ruffErr = Number('${{ needs.static-checks.outputs.ruff_errors || 0 }}');
             const xmlErr = Number('${{ needs.static-checks.outputs.xml_errors || 0 }}');
             const jsonErr = Number('${{ needs.static-checks.outputs.json_errors || 0 }}');

@@ -1975,20 +1975,44 @@
         return typeof v === 'boolean' || v === 'true' || v === 'false';
     }
 
+    const CURATED_SETTINGS = [
+        { key: 'Debug_Enable',         label: 'Enable Debugging',             type: 'bool' },
+        { key: 'Min_Days',             label: 'Minimum Guide Days',           type: 'number', min: 1, max: 14 },
+        { key: 'Max_Days',             label: 'Maximum Guide Days',           type: 'number', min: 1, max: 14 },
+        { key: 'Remote_NAME',          label: 'Remote / Instance Name',       type: 'text' },
+        { key: 'User_Folder',          label: 'User Folder',                  type: 'text' },
+        { key: 'Enable_Grouping',      label: 'Enable Channel Grouping',      type: 'bool' },
+        { key: 'Nearest_Holiday',      label: 'Nearest Holiday Fallback',     type: 'bool' },
+        { key: 'Enable_ChannelBug',    label: 'Show Channel Bug',             type: 'bool' },
+        { key: 'Enable_OnInfo',        label: 'Show Info on Channel Change',  type: 'bool' },
+        { key: 'Overlay_Enable',       label: 'Show Up Next Overlay',         type: 'bool' },
+        { key: 'Run_While_Playing',    label: 'Update Guide While Playing',   type: 'bool' },
+        { key: 'Notify_While_Playing', label: 'Notify While Playing',         type: 'bool' },
+        { key: 'Auto_Allow_Servers',   label: 'Auto-Allow Multi-Room Servers',type: 'bool' },
+    ];
+
     function renderSettings() {
         const q = (document.getElementById('settingsFilter').value || '').toLowerCase();
-        const keys = Object.keys(settingsData).filter(k => !q || k.toLowerCase().indexOf(q) !== -1);
+        const items = CURATED_SETTINGS.filter(s =>
+            (s.key in settingsData) &&
+            (!q || s.label.toLowerCase().includes(q) || s.key.toLowerCase().includes(q))
+        );
         settingsChanged = {};  // a re-render discards un-saved edits on purpose
         const body = document.getElementById('settingsBody');
-        body.innerHTML = keys.length ? keys.map(k => {
-            const v = settingsData[k];
+        body.innerHTML = items.length ? items.map(s => {
+            const v = settingsData[s.key];
             const on = (v === true || v === 'true');
             const val = (v === true || v === false) ? String(v) : String(v == null ? '' : v);
-            const input = isBoolSetting(v)
-                ? `<input type="checkbox" data-k="${esc(k)}" ${on ? 'checked' : ''} onchange="markSetting(this)">`
-                : `<input type="text" data-k="${esc(k)}" value="${esc(val)}" oninput="markSetting(this)">`;
+            let input;
+            if (s.type === 'bool') {
+                input = `<input type="checkbox" data-k="${esc(s.key)}" ${on ? 'checked' : ''} onchange="markSetting(this)">`;
+            } else if (s.type === 'number') {
+                input = `<input type="number" data-k="${esc(s.key)}" min="${s.min || 1}" max="${s.max || 30}" value="${esc(val)}" oninput="markSetting(this)" style="width:90px">`;
+            } else {
+                input = `<input type="text" data-k="${esc(s.key)}" value="${esc(val)}" oninput="markSetting(this)">`;
+            }
             return `<div class="field-row" style="justify-content:space-between;margin-bottom:8px">
-                <label style="font-size:0.7rem;opacity:0.7">${esc(k)}</label>${input}</div>`;
+                <label title="${esc(s.key)}" style="font-size:0.78rem;opacity:0.85">${esc(s.label)}</label>${input}</div>`;
         }).join('') : '<div style="opacity:0.6">No settings match that filter.</div>';
     }
 

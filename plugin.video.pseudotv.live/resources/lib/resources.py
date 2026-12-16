@@ -351,7 +351,7 @@ class Resources(object):
         # skipped and the lookup falls through to the next source.
         # v4: purges the stale 28-day __nomatch__ rows that short-circuit
         # lookups to None without ever probing (see negative-TTL note below).
-        cacheName     = 'getLogoResources.v4.%s.%s' % (FileAccess._getMD5(citem.get('name')), select)
+        cacheName     = 'getLogoResources.v5.%s.%s' % (FileAccess._getMD5(citem.get('name')), select)
         cacheResponse = self.cache.get(cacheName, checksum=checksum)
         if cacheResponse == '__nomatch__': return None
         if not cacheResponse:
@@ -470,7 +470,9 @@ class Resources(object):
         final_results = set() # Final cleanup: apply the 'multi-whitespace' rule to all generated variants
         for v in variations:
             cleaned = _MULTI_WS_RE.sub(' ', v).strip()
-            if cleaned: final_results.add(cleaned)
+            if cleaned:
+                final_results.add(cleaned)
+                final_results.add(cleaned.lower())
         return sorted(list(final_results))
             
         

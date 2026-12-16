@@ -351,9 +351,11 @@ class ChannelManager(object):
                   'Max_Days', 'Enable_Grouping', 'Remote_Status', 'Enable_Executor'):
             try: settings[k] = Globals.settings.getSetting(k)
             except Exception: pass
-        # Booleans the manager reads (autotune banner etc.) must be real bools —
+        # Booleans the manager reads (autotune banner, curated settings UI) must be real bools —
         # a 'false' string is truthy in JS and always showed the disable banner.
-        for k in ('Enable_Autotune', 'Enable_Executor'):
+        for k in ('Enable_Autotune', 'Enable_Executor', 'Debug_Enable', 'Enable_Grouping',
+                  'Nearest_Holiday', 'Enable_ChannelBug', 'Enable_OnInfo', 'Overlay_Enable',
+                  'Run_While_Playing', 'Notify_While_Playing', 'Auto_Allow_Servers'):
             try: settings[k] = Globals.settings.getSettingBool(k)
             except Exception: pass
         return settings
