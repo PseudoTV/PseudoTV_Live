@@ -36,6 +36,11 @@ v.0.8.0+nightly
 - Tweaked Miscellaneous improvements and tweaks.
 - Added Additional themed channel presets in holidays.json, including a John Carpenter collection.
 - Tweaked Miscellaneous improvements and tweaks.
+- Optimized Global cache memory budget lowered to 64MB on devices with 2.5GB RAM or less, reducing memory pressure on low-end hardware
+- Optimized Channel builds on constrained devices now run a garbage collection and trim freed memory after completion, reducing retained memory
+- Refactored Kodi settings, dialog, builtin, list-item and property wrappers split out of kodi.py into a new kodi_mod package
+- Tweaked Shared probe pool worker count now follows the THREAD_WORKERS setting instead of a hardcoded limit of 8
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.7.9+nightly
 - Improved build logging with timestamped output and file persistence
 - Enhanced OpenCode integration with automatic PATH detection and timeout handling

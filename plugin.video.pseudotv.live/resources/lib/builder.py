@@ -128,7 +128,7 @@ class Builder(object):
         # Shared probe pool across Builder instances — prevents thread stacking
         # during rapid re-queuing on SOC systems.
         if not hasattr(Builder, '_shared_probe_pool') or Builder._shared_probe_pool is None:
-            Builder._shared_probe_pool = DaemonThreadPoolExecutor(max_workers=min(8, CPU_COUNT))
+            Builder._shared_probe_pool = DaemonThreadPoolExecutor(max_workers=min(THREAD_WORKERS, CPU_COUNT))
         self._probe_pool = Builder._shared_probe_pool
         self.holiday   = self.seasonal.getHoliday()
         self.channels  = Channels(Globals.getChannelKey(), writable=True)
@@ -556,6 +556,10 @@ class Builder(object):
             self.service.buildState.update({'running': False, 'pct': 100})
             self._probe_pool.shutdown(wait=False, cancel_futures=True)
             Builder._shared_probe_pool = None  # allow recreation on next build
+            if IS_CONSTRAINED_SOC:
+                import gc
+                gc.collect()
+                trim_malloc()
         return preview_results if preview else None
 
 

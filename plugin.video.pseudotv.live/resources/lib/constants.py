@@ -249,7 +249,7 @@ else:                                                        # High-Performance:
 # of caches (window-property mem cache, Properties LRU, M3U/XMLTV renders)
 # can ever blow the budget.
 # =============================================================================
-GLOBAL_CACHE_MEM_MAX = (128 if IS_CONSTRAINED_SOC else 256 if TOTAL_RAM_GB <= 4.0 else 512) * 1024 * 1024
+GLOBAL_CACHE_MEM_MAX = (64 if TOTAL_RAM_GB <= 2.5 else 128 if IS_CONSTRAINED_SOC else 256 if TOTAL_RAM_GB <= 4.0 else 512) * 1024 * 1024
 CACHE_MEM_MAX        = int(GLOBAL_CACHE_MEM_MAX * 0.25)  # _Cache window-property mem cache
 PROPERTY_MEM_MAX     = int(GLOBAL_CACHE_MEM_MAX * 0.15)  # Properties._memory_cache
 RENDER_CACHE_MAX     = int(GLOBAL_CACHE_MEM_MAX * 0.25)  # served M3U+XMLTV render caches (shared)
