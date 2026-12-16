@@ -41,6 +41,7 @@ v.0.8.0+nightly
 - Refactored Kodi settings, dialog, builtin, list-item and property wrappers split out of kodi.py into a new kodi_mod package
 - Tweaked Shared probe pool worker count now follows the THREAD_WORKERS setting instead of a hardcoded limit of 8
 - Tweaked Miscellaneous improvements and tweaks.
+- Improved Channel builds start with a small EPG page size to fill the minimum guide days quickly, then ramp up to the full page limit as the guide extends.
 v.0.7.9+nightly
 - Improved build logging with timestamped output and file persistence
 - Enhanced OpenCode integration with automatic PATH detection and timeout handling

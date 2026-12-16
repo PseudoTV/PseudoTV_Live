@@ -140,6 +140,16 @@ class Builder(object):
     def log(self, msg: str, level: int = xbmc.LOGDEBUG):
         LOG(f"{self.__class__.__name__}: {msg}", level)
 
+    def _adaptiveLimit(self, start_epoch: float, now: float) -> int:
+        """Start with a small page size to fill Min_Days quickly, then ramp up to Page_Limit."""
+        base_limit = max(1, int(getattr(self, '_base_limit', self.limit) or self.limit))
+        min_page = min(base_limit, max(24, MIN_GUIDEDAYS * 16))
+        if start_epoch <= now:
+            return min_page
+        horizon = max(1, max(MIN_GUIDEDAYS, MAX_GUIDEDAYS) * 86400)
+        ratio = min(1.0, max(0.0, (start_epoch - now) / horizon))
+        return int(min_page + (base_limit - min_page) * ratio)
+
     def _clone_for_channel(self) -> 'Builder':
         """Create an isolated shallow clone for thread-safe per-channel builds."""
         import copy
@@ -460,6 +470,8 @@ class Builder(object):
                             ch_updated = False
                             if (_update or _changed) and start_epoch > 0:
                                 cid = citem.get('id')
+                                self._base_limit = getattr(self, '_base_limit', self.limit)
+                                self.limit = self._adaptiveLimit(start_epoch, now)
                                 if cid in prefetched:
                                     fileList = prefetched.pop(cid)
                                     self.runActions(RULES_ACTION_CHANNEL_START, citem, inherited=self)
@@ -553,6 +565,8 @@ class Builder(object):
                 else:
                     self.log("buildChannels, post-build sync check: PVR in sync", xbmc.LOGDEBUG)
         finally:
+            if hasattr(self, '_base_limit'):
+                self.limit = self._base_limit
             self.service.buildState.update({'running': False, 'pct': 100})
             self._probe_pool.shutdown(wait=False, cancel_futures=True)
             Builder._shared_probe_pool = None  # allow recreation on next build
