@@ -577,6 +577,13 @@
                 </div>
                 <div class="debug-body" id="logsBody"></div>
             </div>
+            <div id="multiroomSection" class="debug-panel">
+                <div class="debug-header">
+                    <div class="frame-title">Multi-Room Instances</div>
+                    <button type="button" class="btn-action" onclick="renderMultiroom()">Refresh</button>
+                </div>
+                <div class="debug-body" id="multiroomBody"></div>
+            </div>
             <div id="remotesSection" class="remote-section"></div>
         </div>
 
@@ -1630,9 +1637,67 @@
             renderInfoGrid(Object.assign({}, bonjour, system));
             renderPVR();
             renderLogs();
+            await renderMultiroom();
             await renderRemotes((bonjour && bonjour.remotes) || {});
         } catch (e) { document.getElementById('infoStatus').innerText = 'System info error: ' + e.message; }
         finally { setBusy(false); }
+    }
+
+    async function renderMultiroom() {
+        const body = document.getElementById('multiroomBody');
+        if (!body) return;
+        const entries = Object.entries(serverData || {}).sort(([a], [b]) => a === localName ? -1 : b === localName ? 1 : a.localeCompare(b));
+        if (!entries.length) {
+            body.innerHTML = '<div style="opacity:0.7">No multi-room instances discovered.</div>';
+            return;
+        }
+        body.innerHTML = '';
+        for (const [name, srv] of entries) {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,0.08);gap:10px;';
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex;align-items:center;gap:8px;';
+            const dot = document.createElement('span');
+            dot.className = 'srv-dot ' + (srv.online === false ? 'off' : 'on');
+            left.appendChild(dot);
+            const label = document.createElement('span');
+            label.textContent = `${name} (${srv.host || ''})` + (name === localName ? ' [this instance]' : '');
+            left.appendChild(label);
+            row.appendChild(left);
+            if (name !== localName) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn-action';
+                btn.textContent = srv.enabled ? 'Disable' : 'Enable';
+                btn.onclick = () => toggleMultiroom(name, !srv.enabled);
+                row.appendChild(btn);
+            }
+            body.appendChild(row);
+            if (srv.host) {
+                hostOnline(srv.host).then(online => {
+                    srv.online = online;
+                    dot.className = 'srv-dot ' + (online ? 'on' : 'off');
+                });
+            }
+        }
+    }
+
+    async function toggleMultiroom(name, enabled) {
+        try {
+            const res = await fetch('/api/servers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, enabled })
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.error || 'Failed to update server');
+            if (json.servers && json.servers[name]) serverData[name] = json.servers[name];
+            else if (serverData[name]) serverData[name].enabled = enabled;
+            await init();
+            await renderMultiroom();
+        } catch (e) {
+            alert('Multi-room toggle failed: ' + e.message);
+        }
     }
 
     function fmtTs(ts) { if (!ts || ts < 0) return ''; try { return new Date(ts*1000).toLocaleString(); } catch(e) { return String(ts); } }

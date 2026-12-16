@@ -24,7 +24,9 @@ from infotagger.listitem import ListItemInfoTag
 from typing              import Optional, Tuple
 
 class Plugin(object):
-    def __init__(self, mode: str = 'playlist', sysInfo: dict = {}):
+    def __init__(self, mode: str = 'playlist', sysInfo: dict = None):
+        if sysInfo is None:
+            sysInfo = {}
         self.service = _Service()   
         self.pool    = self.service.pool
         self.jsonRPC = self.service.jsonRPC
@@ -270,7 +272,9 @@ class Plugin(object):
     
     @threadit
     def playRadio(self, limit: int = RADIO_ITEM_LIMIT):
-        def __buildfItem(item: dict = {}) -> xbmcgui.ListItem:
+        def __buildfItem(item: dict = None) -> xbmcgui.ListItem:
+            if item is None:
+                item = {}
             sysInfo = self.sysInfo.copy()
             sysInfo['isPlaylist'] = True
             listitem = Globals.listitems.buildItemListItem(item,'music')
@@ -287,7 +291,9 @@ class Plugin(object):
                
     @threadit         
     def playPaused(self):
-        def __buildfItem(item: dict = {}) -> Optional[xbmcgui.ListItem]:
+        def __buildfItem(item: dict = None) -> Optional[xbmcgui.ListItem]:
+            if item is None:
+                item = {}
             sysInfo = self.sysInfo.copy()
             sysInfo['isPlaylist'] = True
             listitem = Globals.listitems.buildItemListItem(item,'video')
@@ -328,7 +334,9 @@ class Plugin(object):
             
     @threadit
     def playPlaylist(self):
-        def __buildfItem(nextitem: dict = {}) -> Optional[xbmcgui.ListItem]:
+        def __buildfItem(nextitem: dict = None) -> Optional[xbmcgui.ListItem]:
+            if nextitem is None:
+                nextitem = {}
             sysInfo = self.sysInfo.copy()
             sysInfo['isPlaylist'] = True
             idx      = nextitems.index(nextitem)
@@ -411,8 +419,7 @@ class Plugin(object):
             if self.monitor.waitForAbort(0.5) or wait < 1: return
             wait -= 1
             
-        if self.player.isPlayingAudio(): window = 'visualisation'
-        else:                            window = 'fullscreenvideo'
+        window = 'visualisation' if self.player.isPlayingAudio() else 'fullscreenvideo'
         timerit(Globals.builtin.executewindow)(1.0,*('ActivateWindow(%s)'%(window),True,False,self.player.isPlaying))
 
     def _resolveURL(self, found: bool = False, listitem: Optional[xbmcgui.ListItem] = None):

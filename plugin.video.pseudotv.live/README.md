@@ -42,7 +42,8 @@ live streams. Users are required to supply media through their own Kodi library.
 ### Multi-Room (Multi-Instance)
 - Discover other PseudoTV Live instances on your LAN via **zeroconf/bonjour**.
 - Share channel data, seasonal/holiday content, and server status between rooms.
-- Each room gets its own IPTV Simple instance; edits sync out to enabled remotes.
+- Enabled remote instances are cached locally and served through your single local IPTV Simple instance (so remote channels and EPG stay available even when a peer goes offline).
+- **Requirement:** Each instance must use a unique **Friendly Name** and a central/universal media path — duplicate friendly names are not allowed and will be ignored.
 
 ### Built-in Web UI
 - A self-hosted HTTP manager (channel editor, EPG grid, library browser,

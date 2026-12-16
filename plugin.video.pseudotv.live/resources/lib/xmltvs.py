@@ -124,8 +124,8 @@ def m3u_render_signature() -> tuple:
             return v.get(field)
         except Exception:
             return None
-    return (_sig(M3U_CACHE_KEY, 'version'), _sig(XMLTV_META_KEY, 'version'), Globals.getChannelKey(),
-            Globals.settings.getSetting('Enable_Grouping'))
+    return (_sig(M3U_CACHE_KEY, 'version'), _sig(XMLTV_META_KEY, 'version'), _sig(MULTIROOM_META_KEY, 'version'),
+            Globals.getChannelKey(), Globals.settings.getSetting('Enable_Grouping'))
 
 
 def xmltv_render_signature() -> tuple:
@@ -137,6 +137,16 @@ def xmltv_render_signature() -> tuple:
     grouping toggle must re-render it too.
     """
     return m3u_render_signature()
+
+
+def get_m3u_etag() -> str:
+    """Return a quoted ETag string derived from m3u_render_signature()."""
+    return '"%s"' % FileAccess._getMD5(repr(m3u_render_signature()))
+
+
+def get_xmltv_etag() -> str:
+    """Return a quoted ETag string derived from xmltv_render_signature()."""
+    return '"%s"' % FileAccess._getMD5(repr(xmltv_render_signature()))
 
 
 def applyGrouping(stations: list, channels: list) -> list:
@@ -280,8 +290,15 @@ def renderFilteredM3U(channels: list, runActions, compress: bool = False) -> byt
         # Reflect Enable_Grouping (and channel group edits) in the served
         # group-title on the fly, before the per-channel M3U_FILTER rules run —
         # so GroupHide sees the grouped groups without waiting for a rebuild.
-        stations = applyGrouping(m3u.getFilteredStations(), channels)
-        m3u.render(buf, stations=_filter(stations))
+        stations = _filter(applyGrouping(m3u.getFilteredStations(), channels))
+        try:
+            from multiroom import Multiroom
+            remote_stations, _, _ = Multiroom().getCachedRemoteData(local_ids={s.get('id') for s in stations if s.get('id')})
+            if remote_stations:
+                stations = stations + remote_stations
+        except Exception as e:
+            LOG('renderFilteredM3U, multiroom merge failed: %s' % e, xbmc.LOGDEBUG)
+        m3u.render(buf, stations=stations)
         data = buf.getvalue()
         # never cache an implausibly large render — a half-written M3U read during
         # a build once produced a 776MB blob served on every poll. The shared
@@ -335,8 +352,17 @@ def renderFilteredXMLTV(channels: list, runActions, compress: bool = False) -> b
         # Same on-the-fly re-grouping the M3U path applies (see renderFilteredM3U):
         # without it the guide kept stale group names until the next rebuild while
         # the playlist updated immediately.
-        stations = applyGrouping(xmltv_obj.m3u.getFilteredStations(programmes=xmltv_obj.getProgrammes()), channels)
-        xmltv_obj.renderWithPlaceholders(buf, stations=_filter(stations))
+        stations = _filter(applyGrouping(xmltv_obj.m3u.getFilteredStations(programmes=xmltv_obj.getProgrammes()), channels))
+        programmes = None
+        try:
+            from multiroom import Multiroom
+            remote_stations, _, remote_programmes = Multiroom().getCachedRemoteData(local_ids={s.get('id') for s in stations if s.get('id')})
+            if remote_stations:
+                stations = stations + remote_stations
+                programmes = list(xmltv_obj.getProgrammes()) + remote_programmes
+        except Exception as e:
+            LOG('renderFilteredXMLTV, multiroom merge failed: %s' % e, xbmc.LOGDEBUG)
+        xmltv_obj.renderWithPlaceholders(buf, programmes=programmes, stations=stations)
         data = buf.getvalue()
         # Append version comment — unique per data version forces pvr.iptvsimple
         # to detect a change on its next poll without a PVR toggle.
@@ -850,8 +876,8 @@ class XMLTVS(object):
             except Exception:
                 prog_time = None
         offset = _utcOffset(prog_time)
-        if p.get('start'): p['start'] = '%s %s' % (p['start'], offset)
-        if p.get('stop'):  p['stop']  = '%s %s' % (p['stop'],  offset)
+        if p.get('start') and ' ' not in str(p['start']): p['start'] = '%s %s' % (p['start'], offset)
+        if p.get('stop')  and ' ' not in str(p['stop']):  p['stop']  = '%s %s' % (p['stop'],  offset)
         icons = p.get('icon') or []
         if isinstance(icons, list) and icons and isinstance(icons[0], dict) and icons[0].get('src'):
             icons = [dict(icons[0], src=Globals._toWebImage(icons[0]['src']))]

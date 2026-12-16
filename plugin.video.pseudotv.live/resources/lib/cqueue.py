@@ -55,6 +55,7 @@ class CustomQueue(object):
         self.wake     = Event()
         
         self.heap     = []
+        self.critical_queue = deque()
         self.pending  = {}
         self.running  = {}
         self.counter  = 0
@@ -109,6 +110,29 @@ class CustomQueue(object):
         self.heap[worst_idx] = self.heap[-1]
         self.heap.pop()
         if self.heap: heapq.heapify(self.heap)
+
+    def pushCritical(self, package: tuple, dedup_keys: Optional[set] = None):
+        """Push an urgent task to the critical FIFO queue (bypasses heap & playback gap)."""
+        func, args, kwargs = package
+        if kwargs is None: kwargs = {}
+        task_key = self._get_task_key(func, args, kwargs)
+        if not task_key: return
+        with self.lock:
+            if task_key in self.running or task_key in self.pending:
+                return
+            task = Task(func, args, kwargs, priority=0, execute_at=time.time())
+            task.task_key = task_key
+            task.dedup_keys = dedup_keys or set()
+            self.pending[task_key] = task
+            for dk in task.dedup_keys:
+                self._dedup_registry.setdefault(dk, task_key)
+            self.critical_queue.append(task)
+            self.log(f"pushCritical, {func.__name__}{self._fmt_args(args, kwargs)}", xbmc.LOGDEBUG)
+        if not self.monitor.abortRequested() and not self.queueThread.is_alive():
+            self.useExecutor = Globals.settings.getSettingBool('Enable_Executor')
+            self.queueThread = Thread(target=self.execute, name=f"{ADDON_ID}.queueThread")
+            self.queueThread.daemon = True
+            self.queueThread.start()
 
     def push(self, package: tuple, priority: int = 3, delay: int = 0, timer: int = 0, dedup_keys: Optional[set] = None):
         """Push a task to the priority queue.
@@ -290,6 +314,24 @@ class CustomQueue(object):
                     self.monitor.waitForAbort(1)
                 continue
             else:
+                crit_q = getattr(self, 'critical_queue', None)
+                with self.lock:
+                    if crit_q:
+                        crit = crit_q.popleft()
+                        self.pending.pop(crit.task_key, None)
+                        self.running[crit.task_key] = crit
+                    else:
+                        crit = None
+                if crit is not None:
+                    self.log(f"execute, [CRITICAL] {crit.func.__name__}", xbmc.LOGDEBUG)
+                    try:
+                        crit.func(*crit.args, **crit.kwargs)
+                    except Exception as e:
+                        self.log(f"execute, critical failed! {e}", xbmc.LOGERROR)
+                    finally:
+                        self._finish(crit)
+                    continue
+
                 now = time.time()
                 with self.lock:
                     ready = False

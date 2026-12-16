@@ -1,2152 +1,2222 @@
 {
-  "January": {
-    "1": {
-      "name": "New Years Anthologies",
-      "tagline": "“You're traveling through another dimension...“",
-      "keyword": "newyear",
-      "logo": "https://assets.stickpng.com/images/580b57fcd9996e24bc43c410.png"
+    "January": {
+        "1": {
+            "name": "New Years Anthologies",
+            "tagline": "“You're traveling through another dimension...“",
+            "keyword": "newyear",
+            "logo": "https://assets.stickpng.com/images/580b57fcd9996e24bc43c410.png"
+        },
+        "2": {
+            "name": "Science Fiction Day",
+            "tagline": "“Science fiction frees you to go anyplace and examine anything.“",
+            "keyword": "scifi",
+            "logo": "https://www.pngall.com/wp-content/uploads/6/Science-Fiction-PNG-Free-Download.png"
+        },
+        "3": {
+            "name": "Sergio Leone's Birthday!",
+            "tagline": "When you have to shoot, shoot. Don't talk.",
+            "keyword": "leone",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "4": {
+            "name": "Sci-Fi Marathon Day",
+            "tagline": "Explore distant galaxies and futuristic worlds.",
+            "keyword": "scifi_marathon",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F680.png"
+        },
+        "5": {
+            "name": "Animation Celebration",
+            "tagline": "Celebrating the magic of animated films and series.",
+            "keyword": "miyazaki",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "6": {
+            "name": "Sherlock Holmes' Birthday",
+            "tagline": "Elementary, my dear Watson.",
+            "keyword": "sherlock",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F50D.png"
+        },
+        "7": {
+            "name": "Action & Thriller Night",
+            "tagline": "High-stakes cinema and adrenaline-fueled classics.",
+            "keyword": "nicolas_cage",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4A5.png"
+        },
+        "8": {
+            "name": "Elvis Presley's Birthday",
+            "tagline": "Blue suede channel guide.",
+            "keyword": "elvis",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3B5.png"
+        },
+        "9": {
+            "name": "Classic Cinema Night",
+            "tagline": "Timeless performances from the golden age of film.",
+            "keyword": "jksimmons",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "10": {
+            "name": "Nature & Wildlife Day",
+            "tagline": "Explore the wonders of the natural world.",
+            "keyword": "nature_eco",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FAB4.png"
+        },
+        "11": {
+            "name": "Saturday Morning Cartoons",
+            "tagline": "Nostalgic animated favorites for the whole family.",
+            "keyword": "saturday_cartoons",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "12": {
+            "name": "Pacific Rim",
+            "tagline": "To fight monsters, we created monsters.",
+            "keyword": "pacific",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F916.png"
+        },
+        "13": {
+            "name": "Pixar Animation Day",
+            "tagline": "Heartwarming stories from Pixar Animation Studios.",
+            "keyword": "pixar_art",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3A8.png"
+        },
+        "14": {
+            "name": "Steven Soderbergh's Birthday!",
+            "tagline": "The con is on.",
+            "keyword": "soderbergh",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "15": {
+            "name": " Regina King's Birthday!",
+            "tagline": "Representation matters.",
+            "keyword": "regina",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "16": {
+            "name": "John Carpenter Night",
+            "tagline": "Master of horror and synth-driven sci-fi.",
+            "keyword": "carpenter",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F47B.png"
+        },
+        "17": {
+            "name": "Popeye Day",
+            "tagline": "I yam what I yam and that's all what I yam.",
+            "keyword": "popeye",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4AA.png"
+        },
+        "18": {
+            "name": "Winnie the Pooh Day",
+            "tagline": "A little consideration, a little thought for others, makes all the difference.",
+            "keyword": "pooh",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F43B.png"
+        },
+        "19": {
+            "name": "Movie Night",
+            "tagline": "Grab your popcorn for a blockbuster double feature.",
+            "keyword": "popcorn_night",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F37F.png"
+        },
+        "20": {
+            "name": "David Lynch's Birthday!",
+            "tagline": "We live inside a dream.",
+            "keyword": "lynch",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "21": {
+            "name": "Breaking Bad Day",
+            "tagline": "“I am the one who knocks!”",
+            "keyword": "breakingbad",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9EA.png"
+        },
+        "22": {
+            "name": "Silent & Classic Film Day",
+            "tagline": "Early cinema history and timeless classics.",
+            "keyword": "silent_cinema",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F39E.png"
+        },
+        "23": {
+            "name": "Twin Peaks Mystery Day",
+            "tagline": "Damn fine coffee and cherry pie.",
+            "keyword": "twin_peaks",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F967.png"
+        },
+        "24": {
+            "name": "Sitcom Classics Day",
+            "tagline": "Cheers to your favorite comedy series.",
+            "keyword": "sitcom_pub",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F37A.png"
+        },
+        "25": {
+            "name": "Burns Night",
+            "tagline": "Scottish heritage and historical epics.",
+            "keyword": "burns_night",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3F4-E0067-E0062-E0073-E0063-E0074-E007F.png"
+        },
+        "26": {
+            "name": "Australia Day",
+            "tagline": "Outback adventures and wildlife.",
+            "keyword": "australia_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F998.png"
+        },
+        "27": {
+            "name": "Historical Drama Day",
+            "tagline": "Remembering history through powerful cinema.",
+            "keyword": "holocaust_memorial",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F56F.png"
+        },
+        "28": {
+            "name": "Lego Day",
+            "tagline": "“With a bucket of Lego, you can tell any story.“",
+            "keyword": "lego",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9F1.png"
+        },
+        "29": {
+            "name": "National Puzzle Day",
+            "tagline": "Every puzzle has an answer.",
+            "keyword": "puzzle",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9E9.png"
+        },
+        "30": {
+            "name": "Dark Knight Marathon",
+            "tagline": "Gotham Citys greatest detective.",
+            "keyword": "christian_bale",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F987.png"
+        },
+        "31": {
+            "name": "Winter Warmup",
+            "tagline": "Cozy up for a winter movie marathon.",
+            "keyword": "winter_cozy",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/2615.png"
+        }
     },
-    "2": {
-      "name": "Science Fiction Day",
-      "tagline": "“Science fiction frees you to go anyplace and examine anything.“",
-      "keyword": "scifi",
-      "logo": "https://www.pngall.com/wp-content/uploads/6/Science-Fiction-PNG-Free-Download.png"
+    "February": {
+        "1": {
+            "name": "G.I. Joe Day",
+            "tagline": "“A Real American Hero!“",
+            "keyword": "gijoe",
+            "logo": "https://preview.redd.it/zul0o3zwo2r71.png?width=640&crop=smart&auto=webp&s=4ad37682d57f808ce82dba51c9aeaebce5b59258"
+        },
+        "2": {
+            "name": "Groundhog Day",
+            "tagline": "He's having the day of his life, over and over again.",
+            "keyword": "groundhog",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F43F.png"
+        },
+        "3": {
+            "name": "Anthony Russo's Birthday!",
+            "tagline": "The Russos always have a plan.",
+            "keyword": "russo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "4": {
+            "name": "Monsters, Inc.",
+            "tagline": "We scare because we care.",
+            "keyword": "monsters",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F47E.png"
+        },
+        "5": {
+            "name": "Romantic Comedy Night",
+            "tagline": "Sweet treats and feel-good romance.",
+            "keyword": "romcom_sweet",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F36B.png"
+        },
+        "6": {
+            "name": "Middle-earth Day",
+            "tagline": "Journey through New Zealands epic fantasy.",
+            "keyword": "waitangi",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F30F.png"
+        },
+        "7": {
+            "name": "Romance & Friendship Day",
+            "tagline": "Classic love stories and rom-coms.",
+            "keyword": "friendship_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F48C.png"
+        },
+        "8": {
+            "name": "John Williams Score Day",
+            "tagline": "The maestro behind Star Wars and Jurassic Park.",
+            "keyword": "john_williams",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3BC.png"
+        },
+        "9": {
+            "name": "Pixar Day",
+            "tagline": "“To infinity and beyond!“",
+            "keyword": "pixar",
+            "logo": "https://pngimg.com/uploads/filmstrip/filmstrip_PNG1.png"
+        },
+        "10": {
+            "name": "International Floral Design Day",
+            "tagline": "Spring bloom of movies.",
+            "keyword": "floral",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FAB4.png"
+        },
+        "11": {
+            "name": "National Inventors' Day",
+            "tagline": "Where we're going, we don't need roads.",
+            "keyword": "inventors",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F52C.png"
+        },
+        "12": {
+            "name": "Darren Aronofsky's Birthday!",
+            "tagline": "Perfection is not just about control. It's also about letting go.",
+            "keyword": "aronofsky",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "13": {
+            "name": "World Radio Day",
+            "tagline": "Good evening, Vietnam.",
+            "keyword": "radio",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FB.png"
+        },
+        "14": {
+            "name": "Valentine's Day",
+            "tagline": "“Love is in the air!“",
+            "keyword": "romance",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F49D.png"
+        },
+        "15": {
+            "name": "Animated Comedy Day",
+            "tagline": "Celebrating iconic animated television.",
+            "keyword": "matt_groening",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "16": {
+            "name": "Do a Grouch a Favor Day",
+            "tagline": "I love trash!",
+            "keyword": "grouch",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9F8.png"
+        },
+        "17": {
+            "name": "Michael Bay's Birthday!",
+            "tagline": "Explosions solve everything.",
+            "keyword": "michaelbay",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "18": {
+            "name": "John Hughes's Birthday!",
+            "tagline": "Life moves pretty fast. If you don't stop and look around once in a while, you could miss it.",
+            "keyword": "hughes",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "19": {
+            "name": "Late-Night Sci-Fi",
+            "tagline": "Mind-bending science fiction classics.",
+            "keyword": "late_scifi",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F36C.png"
+        },
+        "20": {
+            "name": "Love Your Pet Day",
+            "tagline": "Every dog has his day.",
+            "keyword": "pet",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F49D.png"
+        },
+        "21": {
+            "name": "Jordan Peele's Birthday!",
+            "tagline": "It's the sunken place.",
+            "keyword": "peele",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "22": {
+            "name": "Kyle MacLachlan Day",
+            "tagline": "Damn fine coffee and Twin Peaks!",
+            "keyword": "maclachlan",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/2615.png"
+        },
+        "23": {
+            "name": "Pinocchio Day",
+            "tagline": "When you wish upon a star, your dreams come true.",
+            "keyword": "pinocchio",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA86.png"
+        },
+        "24": {
+            "name": "Game Night & Comedy",
+            "tagline": "Laugh-out-loud comedies for movie night.",
+            "keyword": "game_night",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9C0.png"
+        },
+        "25": {
+            "name": "Coastal Mystery Night",
+            "tagline": "Suspenseful mysteries by the sea.",
+            "keyword": "coastal_mystery",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F372.png"
+        },
+        "26": {
+            "name": "Tell a Fairy Tale Day",
+            "tagline": "Once upon a time...",
+            "keyword": "fairytale",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9DA.png"
+        },
+        "27": {
+            "name": "Pokémon Day",
+            "tagline": "“Gotta Catch'em All“",
+            "keyword": "pokemon",
+            "logo": "https://1000logos.net/wp-content/uploads/2017/05/Pokemon-Logo-1998.png"
+        },
+        "28": {
+            "name": "Mardi Gras",
+            "tagline": "Laissez les bons temps rouler.",
+            "keyword": "mardi",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AD.png"
+        },
+        "29": {
+            "name": "Superman's Birthday",
+            "tagline": "“Truth, justice, and the American way.“",
+            "keyword": "superman",
+            "logo": "https://1000logos.net/wp-content/uploads/2017/06/Superman-Logo.png"
+        }
     },
-    "3": {
-      "name": "Sergio Leone's Birthday!",
-      "tagline": "When you have to shoot, shoot. Don't talk.",
-      "keyword": "leone",
-      "logo": ""
+    "March": {
+        "1": {
+            "name": "Ron Howard's Birthday!",
+            "tagline": "Houston, we have a problem.",
+            "keyword": "ronhoward",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "2": {
+            "name": "Dr. Seuss Day",
+            "tagline": "“Think and wonder. Wonder and think.”",
+            "keyword": "seuss",
+            "logo": "https://pngimg.com/uploads/winter/winter_PNG1.png"
+        },
+        "3": {
+            "name": "Princess & Fantasy Day",
+            "tagline": "Royal adventures and animated classics.",
+            "keyword": "hinamatsuri",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F38E.png"
+        },
+        "4": {
+            "name": "Literary & Bookish Film Day",
+            "tagline": "Great adaptations from page to screen.",
+            "keyword": "bookish_film",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4DA.png"
+        },
+        "5": {
+            "name": "Binge-Watch Marathon",
+            "tagline": "Sit back and stream your favorite series.",
+            "keyword": "binge_marathon",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9C0.png"
+        },
+        "6": {
+            "name": "The Day of the Dude",
+            "tagline": "“I'm The Dude. ...“",
+            "keyword": "dude",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3B3.png"
+        },
+        "7": {
+            "name": "Bryan Cranston Day",
+            "tagline": "Say my name: Breaking Bad!",
+            "keyword": "cranston",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9EA.png"
+        },
+        "8": {
+            "name": "International Women's Day",
+            "tagline": "She's everything.",
+            "keyword": "women",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/2640.png"
+        },
+        "9": {
+            "name": "Barbie Day",
+            "tagline": "She's everything. He's just Ken.",
+            "keyword": "barbie",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F451.png"
+        },
+        "10": {
+            "name": "Mario Day",
+            "tagline": "It's-a me, Mario!",
+            "keyword": "mario",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AE.png"
+        },
+        "11": {
+            "name": "Douglas Adams Day",
+            "tagline": "Dont Panic! Space comedy and sci-fi.",
+            "keyword": "douglas_adams",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F680.png"
+        },
+        "12": {
+            "name": "Alfred Hitchcock Day",
+            "tagline": "“Always make the audience suffer...”",
+            "keyword": "hitchcock",
+            "logo": "https://upload.wikimedia.org/wikipedia/fr/6/6b/Alfred_Hitchcock_pr%C3%A9sente.png"
+        },
+        "13": {
+            "name": "SpongeBob",
+            "tagline": "F is for friends who do stuff together.",
+            "keyword": "sponge",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9FD.png"
+        },
+        "14": {
+            "name": "Pi Day",
+            "tagline": "3.14159265358979...",
+            "keyword": "pi",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F52C.png"
+        },
+        "15": {
+            "name": "World Contact Day",
+            "tagline": "We are not alone.",
+            "keyword": "contact",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F6F8.png"
+        },
+        "16": {
+            "name": "National Panda Day",
+            "tagline": "Skadoosh!",
+            "keyword": "panda",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F43C.png"
+        },
+        "17": {
+            "name": "St. Patrick's Day",
+            "tagline": "Top o' the mornin' to ye!",
+            "keyword": "patrick",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/2618.png"
+        },
+        "18": {
+            "name": "Sci-Fi Action Day",
+            "tagline": "Futuristic worlds and high-octane action.",
+            "keyword": "besson",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "19": {
+            "name": "Action Hero Day",
+            "tagline": "Yippee-ki-yay! Classic action blockbusters.",
+            "keyword": "bruce_willis",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4A5.png"
+        },
+        "20": {
+            "name": "Spike Lee's Birthday!",
+            "tagline": "Do the right thing.",
+            "keyword": "spike",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "21": {
+            "name": "World Puppetry Day",
+            "tagline": "It's not easy being green.",
+            "keyword": "puppet",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F436.png"
+        },
+        "22": {
+            "name": "Quentin Tarantino's Birthday!",
+            "tagline": "“If you just love movies enough, you can make a good one.”",
+            "keyword": "quentin",
+            "logo": "https://pngimg.com/uploads/clapperboard/clapperboard_PNG1.png"
+        },
+        "23": {
+            "name": "Akira Kurosawa Day",
+            "tagline": "Samurai epics and the foundation of modern cinema.",
+            "keyword": "kurosawa",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/2694.png"
+        },
+        "24": {
+            "name": "The Breakfast Club",
+            "tagline": "Dear Mr. Vernon, we accept the fact that we had to sacrifice a whole Saturday in detention.",
+            "keyword": "breakfast",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "25": {
+            "name": "Tolkien Reading Day",
+            "tagline": "“One ring to rule them all.“",
+            "keyword": "lotr",
+            "logo": "https://www.pngall.com/wp-content/uploads/12/Lord-Of-The-Rings-Logo-PNG-Picture.png"
+        },
+        "26": {
+            "name": "Live Long and Prosper Day",
+            "tagline": "Live long and prosper.",
+            "keyword": "startrek",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F596.png"
+        },
+        "27": {
+            "name": "World Theatre Day",
+            "tagline": "All the world's a stage.",
+            "keyword": "theatre",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AD.png"
+        },
+        "28": {
+            "name": "Comedy Classics Night",
+            "tagline": "Non-stop laughs and buddy comedies.",
+            "keyword": "vince_vaughn",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F602.png"
+        },
+        "29": {
+            "name": "Smoke and Mirrors Day",
+            "tagline": "Now you see me...",
+            "keyword": "magic",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA84.png"
+        },
+        "30": {
+            "name": "National Doctors' Day",
+            "tagline": "The doctor will see you now.",
+            "keyword": "doctor",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA7A.png"
+        },
+        "31": {
+            "name": "Chloé Zhao's Birthday!",
+            "tagline": "Home is a moving target.",
+            "keyword": "zhao",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        }
     },
-    "4": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
+    "April": {
+        "1": {
+            "name": "April Fools' Day",
+            "tagline": "Nothing is what it seems.",
+            "keyword": "fools",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F921.png"
+        },
+        "2": {
+            "name": "International Children's Book Day",
+            "tagline": "A story for every child.",
+            "keyword": "book",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4DA.png"
+        },
+        "3": {
+            "name": "Stand-Up & Comedy Day",
+            "tagline": "Classic comedy legends on screen.",
+            "keyword": "eddie_murphy",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F602.png"
+        },
+        "4": {
+            "name": "Marvel Heroes Day",
+            "tagline": "I am Iron Man.",
+            "keyword": "rdj",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F916.png"
+        },
+        "5": {
+            "name": "Star Trek First Contact Day",
+            "tagline": "“To Boldly Go...“",
+            "keyword": "startrek",
+            "logo": "https://assets.stickpng.com/images/613794434b96600004f67704.png"
+        },
+        "6": {
+            "name": "National Siamese Cat Day",
+            "tagline": "Curiosity killed the cat.",
+            "keyword": "cat",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F431.png"
+        },
+        "7": {
+            "name": "Francis Ford Coppola Birthday!",
+            "tagline": "I'm gonna make him an offer he can't refuse.",
+            "keyword": "coppola",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "8": {
+            "name": "Empire Records",
+            "tagline": "Damn the man. Save the Empire.",
+            "keyword": "empire",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "9": {
+            "name": "National Unicorn Day",
+            "tagline": "I believe in unicorns.",
+            "keyword": "unicorn",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9DA.png"
+        },
+        "10": {
+            "name": "Family Movie Night",
+            "tagline": "Stories of siblings, family, and heart.",
+            "keyword": "siblings_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F46B.png"
+        },
+        "11": {
+            "name": "National Pet Day",
+            "tagline": "Celebrating famous TV and movie pets.",
+            "keyword": "national_pet",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F43E.png"
+        },
+        "12": {
+            "name": "Yuri's Night",
+            "tagline": "To infinity and beyond!",
+            "keyword": "space",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F6F8.png"
+        },
+        "13": {
+            "name": "Plant Appreciation Day",
+            "tagline": "Feed me, Seymour!",
+            "keyword": "plant",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FAB4.png"
+        },
+        "14": {
+            "name": "Tremors Day",
+            "tagline": "Broke. It's broke.",
+            "keyword": "tremors",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F40D.png"
+        },
+        "15": {
+            "name": "Emma Thompson Birthday!",
+            "tagline": "Love actually is all around.",
+            "keyword": "thompson",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "16": {
+            "name": "Charlie Chaplin Day",
+            "tagline": "The Tramp and silent comedy genius.",
+            "keyword": "chaplin",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3A9.png"
+        },
+        "17": {
+            "name": "National Haiku Day",
+            "tagline": "Carpe diem.",
+            "keyword": "poetry",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4DA.png"
+        },
+        "18": {
+            "name": "Superman Comic Day",
+            "tagline": "It's a bird... it's a plane... it's Superman!",
+            "keyword": "superman",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9B8.png"
+        },
+        "19": {
+            "name": "Animated TV Anniversary",
+            "tagline": "Celebrating decades of animated television.",
+            "keyword": "simpsons_debut",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "20": {
+            "name": "George Takei Day",
+            "tagline": "Oh my! Star Treks Hikaru Sulu.",
+            "keyword": "takei",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F596.png"
+        },
+        "21": {
+            "name": "British Drama & Mystery Day",
+            "tagline": "Tea, detectives, and British classics.",
+            "keyword": "british_tea",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FAD6.png"
+        },
+        "22": {
+            "name": "John Waters Birthday!",
+            "tagline": "Good taste is the enemy of art.",
+            "keyword": "waters",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "23": {
+            "name": "Shakespeare Day",
+            "tagline": "“Non Sans Droict“",
+            "keyword": "othello",
+            "logo": "https://pngimg.com/uploads/crown/crown_PNG1.png"
+        },
+        "24": {
+            "name": "National Film Score Day",
+            "tagline": "Scores that carry the scene.",
+            "keyword": "score",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3B5.png"
+        },
+        "25": {
+            "name": "Miss Congeniality",
+            "tagline": "I am beautiful no matter what they say.",
+            "keyword": "congeniality",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "26": {
+            "name": "Alien Day",
+            "tagline": "“In space, no one can hear you scream.“",
+            "keyword": "aliens",
+            "logo": "https://image.tmdb.org/t/p/original/8VjEUUn7MS61ZzeeQTuo0otOCWC.png"
+        },
+        "27": {
+            "name": "Woody Woodpecker Day",
+            "tagline": "Ha-ha-ha-HA-ha!",
+            "keyword": "woody",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F985.png"
+        },
+        "28": {
+            "name": "Superhero Day",
+            "tagline": "“I Can Do This All Day!“",
+            "keyword": "super",
+            "logo": "https://pngimg.com/uploads/wonder_woman/wonder_woman_PNG1.png"
+        },
+        "29": {
+            "name": "International Dance Day",
+            "tagline": "Nobody puts Baby in a corner.",
+            "keyword": "dance",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F483.png"
+        },
+        "30": {
+            "name": "Bugs Bunny Day",
+            "tagline": "Eh... what's up, doc?",
+            "keyword": "looney",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F430.png"
+        }
     },
-    "5": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
+    "May": {
+        "1": {
+            "name": "Wes Anderson Birthday!",
+            "tagline": "“There's no story if there isn't some conflict“",
+            "keyword": "anderson",
+            "logo": "https://d21buns5ku92am.cloudfront.net/69538/images/510580-AWA%20Logo_Primary-1c01e3-large-1699008531.png"
+        },
+        "2": {
+            "name": "Harry Potter Day",
+            "tagline": "“Draco Dormiens Nunquam Titillandus“",
+            "keyword": "potter",
+            "logo": "https://pngimg.com/uploads/harry_potter/harry_potter_PNG1.png"
+        },
+        "3": {
+            "name": "World Press Freedom Day",
+            "tagline": "Follow the money.",
+            "keyword": "press",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4F0.png"
+        },
+        "4": {
+            "name": "Intergalactic Star Wars Day",
+            "tagline": "“May the force be with you.“",
+            "keyword": "starwars",
+            "logo": "https://assets.stickpng.com/thumbs/602176580ad3230004b93c22.png"
+        },
+        "5": {
+            "name": "Cinco de Mayo",
+            "tagline": "Music, fiesta, and vibrant cinema.",
+            "keyword": "cinco_de_mayo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F389.png"
+        },
+        "6": {
+            "name": "Heist & Ensemble Night",
+            "tagline": "Slick capers and star-studded casts.",
+            "keyword": "clooney",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "7": {
+            "name": "Adventure & Travel Day",
+            "tagline": "Armchair travel through great cinema.",
+            "keyword": "armchair_travel",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F30D.png"
+        },
+        "8": {
+            "name": "VE Day",
+            "tagline": "In wartime, truth is so precious.",
+            "keyword": "war",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F54A.png"
+        },
+        "9": {
+            "name": "Muppets Day",
+            "tagline": "“Keep believing, keep pretending“",
+            "keyword": "muppets",
+            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/The_Muppets_2022_logo.png/1280px-The_Muppets_2022_logo.png"
+        },
+        "10": {
+            "name": "Feel-Good Classics",
+            "tagline": "Heartwarming dramas and comedies.",
+            "keyword": "forrest_gump",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F990.png"
+        },
+        "11": {
+            "name": "Twilight Zone Day",
+            "tagline": "“You are about to enter another dimension...“",
+            "keyword": "twilight",
+            "logo": "https://media.themoviedb.org/t/p/w500/4xJR8vKOczmaIYZ7BbWlEApqR0m.png"
+        },
+        "12": {
+            "name": "International Nurses Day",
+            "tagline": "Life is precious.",
+            "keyword": "nurse",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA7A.png"
+        },
+        "13": {
+            "name": "Top Gun Day",
+            "tagline": "“I feel the need, the need for speed“",
+            "keyword": "mavrick",
+            "logo": "https://cdn2.steamgriddb.com/logo_thumb/5f0ee0d25d2941f09c7372ac0fd9c292.png"
+        },
+        "14": {
+            "name": "George Lucas / Sofia Coppola Birthday!",
+            "tagline": "May the Force be with you.",
+            "keyword": "lucas",
+            "logo": "https://www.shareicon.net/data/512x512/2016/07/10/119561_movie_512x512.png"
+        },
+        "15": {
+            "name": "Peace Officers Memorial Day",
+            "tagline": "Book 'em, Danno.",
+            "keyword": "cop",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F54A.png"
+        },
+        "16": {
+            "name": "Classic Movie Day",
+            "tagline": "They don't make 'em like they used to.",
+            "keyword": "classic",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "17": {
+            "name": "Pride & Diversity Cinema",
+            "tagline": "Celebrating diverse stories in film and TV.",
+            "keyword": "pride_cinema",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3F3-FE0F-200D-1F308.png"
+        },
+        "18": {
+            "name": "Museum & Treasure Day",
+            "tagline": "Night at the Museum and Indiana Jones!",
+            "keyword": "museum_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3DB.png"
+        },
+        "19": {
+            "name": "Nora Ephron Day",
+            "tagline": "When Harry Met Sally & romantic comedies.",
+            "keyword": "ephron",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F495.png"
+        },
+        "20": {
+            "name": "Be a Millionaire Day",
+            "tagline": "A million dollars.",
+            "keyword": "millionaire",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4B0.png"
+        },
+        "21": {
+            "name": "World Cinema Day",
+            "tagline": "Global storytelling and international film.",
+            "keyword": "world_cinema",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F310.png"
+        },
+        "22": {
+            "name": "Sherlock Holmes Day",
+            "tagline": "“The Game is Afoot!“",
+            "keyword": "watson",
+            "logo": "https://pngimg.com/uploads/smoking_pipe/smoking_pipe_PNG1.png"
+        },
+        "23": {
+            "name": "World Turtle Day",
+            "tagline": "Animated heroes in a half shell.",
+            "keyword": "turtle_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F422.png"
+        },
+        "24": {
+            "name": "Treasure Hunt Day",
+            "tagline": "Epic quests and lost-treasure adventures.",
+            "keyword": "treasure_hunt",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F5FA.png"
+        },
+        "25": {
+            "name": "Towel Day",
+            "tagline": "Don't panic — hitch a ride.",
+            "keyword": "towel",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9F4.png"
+        },
+        "26": {
+            "name": "Dracula Day",
+            "tagline": "“Fidelis et mortem“",
+            "keyword": "vampire",
+            "logo": "https://assets.stickpng.com/thumbs/59f876c13cec115efb36237e.png"
+        },
+        "27": {
+            "name": "Christopher Lee Day",
+            "tagline": "Dracula, Saruman, and gothic horror.",
+            "keyword": "christopher_lee",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9DB.png"
+        },
+        "28": {
+            "name": "Tarantino & Cult Classics",
+            "tagline": "Big Kahuna Burger and cult cinema!",
+            "keyword": "burger_cinema",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F354.png"
+        },
+        "29": {
+            "name": "British Comedy Night",
+            "tagline": "Witty British comedies and romances.",
+            "keyword": "british_romcom",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AD.png"
+        },
+        "30": {
+            "name": "Filmmaking & Art Day",
+            "tagline": "Behind-the-scenes magic of cinema.",
+            "keyword": "filmmaking",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3A8.png"
+        },
+        "31": {
+            "name": "Clint Eastwood Birthday!",
+            "tagline": "“Go ahead, make my day“",
+            "keyword": "eastwood",
+            "logo": "https://www.pngplay.com/wp-content/uploads/9/Clint-Eastwood-PNG-Photos.png"
+        }
     },
-    "6": {
-      "name": "Sherlock Holmes' Birthday",
-      "tagline": "Elementary, my dear Watson.",
-      "keyword": "sherlock"
+    "June": {
+        "1": {
+            "name": "Dinosaur  Day",
+            "tagline": "“Life finds a way.“",
+            "keyword": "jurassic",
+            "logo": "https://www.pngall.com/wp-content/uploads/13/Jurassic-Park-Logo-PNG.png"
+        },
+        "2": {
+            "name": "Comedy & Sitcom Night",
+            "tagline": "Doh! Classic sitcoms and comedies.",
+            "keyword": "donut_sitcom",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F369.png"
+        },
+        "3": {
+            "name": "Wonder Woman Day",
+            "tagline": "I am Diana of Themyscira, daughter of Hippolyta.",
+            "keyword": "wonder",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9B8.png"
+        },
+        "4": {
+            "name": "Action & Adventure Night",
+            "tagline": "Tomb-raiding adventures and blockbusters.",
+            "keyword": "jolie",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "5": {
+            "name": "World Environment Day",
+            "tagline": "Nature documentaries and wildlife.",
+            "keyword": "environment_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F30E.png"
+        },
+        "6": {
+            "name": "D-Day Remembrance",
+            "tagline": "Band of Brothers and Saving Private Ryan.",
+            "keyword": "dday",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F396.png"
+        },
+        "7": {
+            "name": "Liam Neeson Day",
+            "tagline": "A very particular set of skills.",
+            "keyword": "liam_neeson",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4DE.png"
+        },
+        "8": {
+            "name": "Ghostbusters Day",
+            "tagline": "“Who You Gonna Call?“",
+            "keyword": "ghosts",
+            "logo": "https://images.fineartamerica.com/images/artworkimages/medium/3/ghostbusters-original-logo-harlem-nellie-transparent.png"
+        },
+        "9": {
+            "name": "Aaron Sorkin Birthday!",
+            "tagline": "Walk and talk.",
+            "keyword": "sorkin",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "10": {
+            "name": "Judy Garland Day",
+            "tagline": "Somewhere over the rainbow.",
+            "keyword": "judy_garland",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F308.png"
+        },
+        "11": {
+            "name": "Medical Drama Day",
+            "tagline": "Doctors, hospitals, and gripping TV.",
+            "keyword": "hugh_laurie",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA7A.png"
+        },
+        "12": {
+            "name": "Historical Biography Day",
+            "tagline": "True stories and historical dramas.",
+            "keyword": "anne_frank",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4D6.png"
+        },
+        "13": {
+            "name": "Chris Evans Day",
+            "tagline": "Captain America: I can do this all day.",
+            "keyword": "chris_evans",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F6E1.png"
+        },
+        "14": {
+            "name": "Flag Day (USA)",
+            "tagline": "Patriotic classics and Americana.",
+            "keyword": "flag_day_usa",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F1FA-1F1F8.png"
+        },
+        "15": {
+            "name": "90s Sitcom & Horror Night",
+            "tagline": "Friends & Scream classics!",
+            "keyword": "courteney_cox",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "16": {
+            "name": "Captain Picard Day",
+            "tagline": "Make it so.",
+            "keyword": "startrek",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F596.png"
+        },
+        "17": {
+            "name": "Sports & Underdog Day",
+            "tagline": "Championships and comeback stories.",
+            "keyword": "sports_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3C6.png"
+        },
+        "18": {
+            "name": "Summer Family Night",
+            "tagline": "Outdoor-vibe family comedies.",
+            "keyword": "picnic_summer",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9FA.png"
+        },
+        "19": {
+            "name": "Garfield the Cat Day",
+            "tagline": "I hate Mondays.",
+            "keyword": "garfield",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F431.png"
+        },
+        "20": {
+            "name": "National American Eagle Day",
+            "tagline": "Soaring blockbusters.",
+            "keyword": "eagle",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F985.png"
+        },
+        "21": {
+            "name": "Mermaid Day",
+            "tagline": "Part of your world.",
+            "keyword": "mermaid",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9DA.png"
+        },
+        "22": {
+            "name": "Meryl Streep Day",
+            "tagline": "Iconic performances from a screen legend.",
+            "keyword": "meryl_streep",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AD.png"
+        },
+        "23": {
+            "name": "Sonic the Hedgehog",
+            "tagline": "Gotta go fast!",
+            "keyword": "sonic",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AE.png"
+        },
+        "24": {
+            "name": "International Fairy Day",
+            "tagline": "Second star to the right.",
+            "keyword": "fairy",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9DA.png"
+        },
+        "25": {
+            "name": "Sidney Lumet Birthday!",
+            "tagline": "It takes a great deal of courage to stand alone.",
+            "keyword": "lumet",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "26": {
+            "name": "Paul Thomas Anderson Birthday!",
+            "tagline": "I drink your milkshake!",
+            "keyword": "pta",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "27": {
+            "name": "J.J. Abrams Birthday!",
+            "tagline": "Live together, die alone.",
+            "keyword": "abrams",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "28": {
+            "name": "Mel Brooks Birthday!",
+            "tagline": "It's good to be the king.",
+            "keyword": "brooks",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "29": {
+            "name": "National Camera Day",
+            "tagline": "Lights, camera, action!",
+            "keyword": "camera",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4F7.png"
+        },
+        "30": {
+            "name": "International Asteroid Day",
+            "tagline": "They said it couldn't happen.",
+            "keyword": "asteroid",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F6F8.png"
+        }
     },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
+    "July": {
+        "1": {
+            "name": "Indiana Jones Day!",
+            "tagline": "It belongs in a museum!",
+            "keyword": "indiana",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA90.png"
+        },
+        "2": {
+            "name": "World UFO Day",
+            "tagline": "We are not alone.",
+            "keyword": "ufo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F6F8.png"
+        },
+        "3": {
+            "name": "Alice in Wonderland Day",
+            "tagline": "We're all mad here.",
+            "keyword": "alice",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3A9.png"
+        },
+        "4": {
+            "name": "Independence Day",
+            "tagline": "Today, we celebrate our Independence Day!",
+            "keyword": "independence",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F1FA-1F1F8.png"
+        },
+        "5": {
+            "name": "Summer Blockbuster Day",
+            "tagline": "Sun, surf, and summer hits.",
+            "keyword": "beach_movies",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3D6.png"
+        },
+        "6": {
+            "name": "International Kissing Day",
+            "tagline": "You had me at hello.",
+            "keyword": "kiss",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F49D.png"
+        },
+        "7": {
+            "name": "Wonka & Sweet Cinema",
+            "tagline": "Pure imagination and chocolate factories.",
+            "keyword": "chocolate_film",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F36B.png"
+        },
+        "8": {
+            "name": "National Video Game Day",
+            "tagline": "It's-a me, Mario!",
+            "keyword": "videogame",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AE.png"
+        },
+        "9": {
+            "name": "National Fashion Day",
+            "tagline": "A million girls would kill for that job.",
+            "keyword": "fashion",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F457.png"
+        },
+        "10": {
+            "name": "Ultraman",
+            "tagline": "Ultraman!",
+            "keyword": "ultraman",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F996.png"
+        },
+        "11": {
+            "name": "80s Nostalgia Night",
+            "tagline": "Stranger Things & 80s classics.",
+            "keyword": "eighties_slurpee",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F964.png"
+        },
+        "12": {
+            "name": "Harrison Ford Day",
+            "tagline": "Han Solo, Indiana Jones, and Blade Runner.",
+            "keyword": "harrison_ford",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA90.png"
+        },
+        "13": {
+            "name": "Harry Potter",
+            "tagline": "The boy who lived.",
+            "keyword": "potter",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/26A1.png"
+        },
+        "14": {
+            "name": "SpongeBob Day",
+            "tagline": "“Three hours later“",
+            "keyword": "sponge",
+            "logo": "https://assets.stickpng.com/images/608b038d0517f5000437cced.png"
+        },
+        "15": {
+            "name": "Feel-Good Movie Day",
+            "tagline": "Heartwarming stories of kindness.",
+            "keyword": "pay_it_forward",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F381.png"
+        },
+        "16": {
+            "name": "World Snake Day",
+            "tagline": "I've had it with these snakes.",
+            "keyword": "snake",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F40D.png"
+        },
+        "17": {
+            "name": "National Emoji Day",
+            "tagline": "That's a real pickle.",
+            "keyword": "emoji",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F600.png"
+        },
+        "18": {
+            "name": "Joseph Russo Birthday!",
+            "tagline": "The Russos always have a plan.",
+            "keyword": "russo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "19": {
+            "name": "Benedict Cumberbatch Day",
+            "tagline": "Sherlock, Doctor Strange, and Smaug.",
+            "keyword": "cumberbatch",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F50D.png"
+        },
+        "20": {
+            "name": "Moon Day",
+            "tagline": "One small step for film.",
+            "keyword": "moon",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F6F8.png"
+        },
+        "21": {
+            "name": "Lana Wachowski Birthday!",
+            "tagline": "There is no spoon.",
+            "keyword": "wachowski",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "22": {
+            "name": "Rat Catcher's Day",
+            "tagline": "Anyone can cook.",
+            "keyword": "rat",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F431.png"
+        },
+        "23": {
+            "name": "Batman Day",
+            "tagline": "I'm Batman.",
+            "keyword": "batman",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9B8.png"
+        },
+        "24": {
+            "name": "Western & Fiesta Night",
+            "tagline": "Dusty trails and western classics.",
+            "keyword": "western_fiesta",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F379.png"
+        },
+        "25": {
+            "name": "Christmas in July",
+            "tagline": "Holiday specials in the middle of summer!",
+            "keyword": "xmas_in_july",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F384.png"
+        },
+        "26": {
+            "name": "Stanley Kubrick Birthday!",
+            "tagline": "I'm sorry, Dave. I'm afraid I can't do that.",
+            "keyword": "kubrick",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "27": {
+            "name": "Bugs Bunny Debut (1940)",
+            "tagline": "Whats up, Doc? A Wild Hare!",
+            "keyword": "bugs_debut",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F430.png"
+        },
+        "28": {
+            "name": "Storybook & Family Day",
+            "tagline": "Classic animated animal tales.",
+            "keyword": "beatrix_potter",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F407.png"
+        },
+        "29": {
+            "name": "International Tiger Day",
+            "tagline": "The past can hurt.",
+            "keyword": "tiger",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F42F.png"
+        },
+        "30": {
+            "name": "Christopher Nolan Birthday!",
+            "tagline": "Your mind is the scene of the crime.",
+            "keyword": "nolan",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "31": {
+            "name": "Harry Potters Birthday!",
+            "tagline": "The Boy Who Lived.",
+            "keyword": "harry_potter_bday",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/26A1.png"
+        }
     },
-    "8": {
-      "name": "Elvis Presley's Birthday",
-      "tagline": "Blue suede channel guide.",
-      "keyword": "elvis"
+    "August": {
+        "1": {
+            "name": "Spiderman Day",
+            "tagline": "“with great power comes great responsibility“",
+            "keyword": "spider",
+            "logo": "https://www.pngall.com/wp-content/uploads/13/Spiderman-Logo-Transparent.png"
+        },
+        "2": {
+            "name": "Wes Craven Day",
+            "tagline": "A Nightmare on Elm Street & Scream.",
+            "keyword": "wes_craven",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F52A.png"
+        },
+        "3": {
+            "name": "80s Dance & Romance",
+            "tagline": "Dirty Dancing and summer romance.",
+            "keyword": "dirty_dancing",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F349.png"
+        },
+        "4": {
+            "name": "Gerta Gerwig Birthday!",
+            "tagline": "I'd rather be a free spinster and paddle my own canoe.",
+            "keyword": "gerwig",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "5": {
+            "name": "James Gunn Day",
+            "tagline": "Guardians of the Galaxy & superheroes.",
+            "keyword": "james_gunn",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F680.png"
+        },
+        "6": {
+            "name": "M. Night Shyamalan Birthday!",
+            "tagline": "I see dead people.",
+            "keyword": "shyamalan",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "7": {
+            "name": "David Duchovny Day",
+            "tagline": "The truth is out there: The X-Files.",
+            "keyword": "duchovny",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F6F8.png"
+        },
+        "8": {
+            "name": "International Cat Day",
+            "tagline": "Cats rule the internet.",
+            "keyword": "cat",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F431.png"
+        },
+        "9": {
+            "name": "Book Lovers Day",
+            "tagline": "So many books, so little time.",
+            "keyword": "book",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F49D.png"
+        },
+        "10": {
+            "name": "Campfire Horror Night",
+            "tagline": "Summer camp slashers and ghost stories.",
+            "keyword": "campfire_horror",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F525.png"
+        },
+        "11": {
+            "name": "Robin Williams Day",
+            "tagline": "Genie, Mrs. Doubtfire, and Dead Poets Society.",
+            "keyword": "robin_williams",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AD.png"
+        },
+        "12": {
+            "name": "World Elephant Day",
+            "tagline": "If it doesn't work, use more force.",
+            "keyword": "elephant",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F418.png"
+        },
+        "13": {
+            "name": "Alfred Hitchcock Birthday!",
+            "tagline": "There is no terror in the bang, only in the anticipation of it.",
+            "keyword": "hitchcock",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "14": {
+            "name": "Financial Awareness Day",
+            "tagline": "Greed is good.",
+            "keyword": "finance",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4B5.png"
+        },
+        "15": {
+            "name": "Ben Affleck Day",
+            "tagline": "Good Will Hunting, Argo, and Batman.",
+            "keyword": "ben_affleck",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "16": {
+            "name": "James Cameron Birthday!",
+            "tagline": "I'm the king of the world!",
+            "keyword": "cameron",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "17": {
+            "name": "Robert De Niro Day",
+            "tagline": "Taxi Driver, Goodfellas, and Raging Bull.",
+            "keyword": "de_niro",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "18": {
+            "name": "Robert Redford Day",
+            "tagline": "Butch Cassidy, The Sting, and Sundance.",
+            "keyword": "redford",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F920.png"
+        },
+        "19": {
+            "name": "World Photography Day",
+            "tagline": "Every picture tells a story.",
+            "keyword": "photography",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4F7.png"
+        },
+        "20": {
+            "name": "Cosmic Horror Night",
+            "tagline": "Eerie mysteries and monsters from the deep.",
+            "keyword": "lovecraft",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F419.png"
+        },
+        "21": {
+            "name": "Golden Classics Day",
+            "tagline": "Timeless sitcoms and family favorites.",
+            "keyword": "golden_girls",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F475.png"
+        },
+        "22": {
+            "name": "Ray Bradbury Day",
+            "tagline": "Fahrenheit 451 & sci-fi visions.",
+            "keyword": "bradbury",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F680.png"
+        },
+        "23": {
+            "name": "Lexi Alexander Birthday!",
+            "tagline": "Firm, firm, firm.",
+            "keyword": "alexander",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "24": {
+            "name": "Ava DuVernay Birthday!",
+            "tagline": "We shall overcome.",
+            "keyword": "duvernay",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "25": {
+            "name": "Tim Burton Birthday!",
+            "tagline": "Every day, once a day, give yourself a present.",
+            "keyword": "burton",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "26": {
+            "name": "National Dog Day",
+            "tagline": "A dog is a man's best friend.",
+            "keyword": "dog",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F436.png"
+        },
+        "27": {
+            "name": "Cult Classics Night",
+            "tagline": "Put on an unforgettable cult favorite!",
+            "keyword": "cult_classics",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3B2.png"
+        },
+        "28": {
+            "name": "David Fincher Birthday!",
+            "tagline": "The first rule of Fight Club is you do not talk about Fight Club.",
+            "keyword": "fincher",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "29": {
+            "name": "Power Rangers Day",
+            "tagline": "“Everyone gets to be a Ranger!”",
+            "keyword": "ranger",
+            "logo": "https://freepngimg.com/download/power_rangers/21068-1-power-rangers-transparent-image.png"
+        },
+        "30": {
+            "name": "Terminator Day",
+            "tagline": "I'll be back.",
+            "keyword": "terminator",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F916.png"
+        },
+        "31": {
+            "name": "Musical & Romance Night",
+            "tagline": "Pretty Woman, Chicago, and classic romance.",
+            "keyword": "richard_gere",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3B6.png"
+        }
     },
-    "9": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
+    "September": {
+        "1": {
+            "name": "Harry Potter",
+            "tagline": "After all this time? Always.",
+            "keyword": "potter",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/26A1.png"
+        },
+        "2": {
+            "name": "Keanu Reeves Day",
+            "tagline": "The Matrix, John Wick, and Bill & Ted.",
+            "keyword": "keanu_reeves",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F576.png"
+        },
+        "3": {
+            "name": "Skyscraper Day",
+            "tagline": "Yippee-ki-yay.",
+            "keyword": "skyscraper",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3D9.png"
+        },
+        "4": {
+            "name": "Cars",
+            "tagline": "Ka-chow!",
+            "keyword": "cars",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3CE.png"
+        },
+        "5": {
+            "name": "Werner Herzog Birthday!",
+            "tagline": "The conquest of the useless.",
+            "keyword": "herzog",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "6": {
+            "name": "Read a Book Day",
+            "tagline": "A reader lives a thousand lives.",
+            "keyword": "book",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4DA.png"
+        },
+        "7": {
+            "name": "Sitcom Bar Night",
+            "tagline": "Cheers, Moes Tavern, and classic comedy.",
+            "keyword": "sitcom_bar",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F37A.png"
+        },
+        "8": {
+            "name": "Star Trek TV Debut (1966)",
+            "tagline": "Space: the final frontier.",
+            "keyword": "startrek_debut",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F596.png"
+        },
+        "9": {
+            "name": "Brooklyn Nine-Nine",
+            "tagline": "Nine-nine!",
+            "keyword": "nine",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "10": {
+            "name": "Guy Ritchie Birthday!",
+            "tagline": "Now yous can't leave.",
+            "keyword": "ritchie",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "11": {
+            "name": "Frasier Crane Day",
+            "tagline": "I'm listening.",
+            "keyword": "frasier",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "12": {
+            "name": "Video Game Movies Day",
+            "tagline": "Video game adaptations on screen.",
+            "keyword": "videogame_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AE.png"
+        },
+        "13": {
+            "name": "Twilighters Day",
+            "tagline": "Say it. Out loud.",
+            "keyword": "twilight",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "14": {
+            "name": "Supernatural Day",
+            "tagline": "Saving people, hunting things — the family business.",
+            "keyword": "supernatural",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "15": {
+            "name": "Agatha Christie Day",
+            "tagline": "Poirot, Miss Marple, and whodunits.",
+            "keyword": "agatha_christie",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F50E.png"
+        },
+        "16": {
+            "name": "Mexican Heritage Cinema",
+            "tagline": "Celebrating culture and history on screen.",
+            "keyword": "mexico_cinema",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F1F2-1F1FD.png"
+        },
+        "17": {
+            "name": "Baz Luhrmann Birthday!",
+            "tagline": "The greatest thing you'll ever learn is just to love and be loved in return.",
+            "keyword": "luhrmann",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "18": {
+            "name": "Greta Garbo Day",
+            "tagline": "Golden Age of Hollywood.",
+            "keyword": "greta_garbo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "19": {
+            "name": "International Talk Like a Pirate Day",
+            "tagline": "Arrr, matey! Plunder the high seas of cinema.",
+            "keyword": "pirate",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F400.png"
+        },
+        "20": {
+            "name": "Batman Day",
+            "tagline": "“I am vengeance, I am the night, I am Batman!”",
+            "keyword": "batman",
+            "logo": "https://wallpapers.com/images/hd/batman-symbol-logo-ynnut5vuvms1d5ge.jpg"
+        },
+        "21": {
+            "name": "Ethan Coen Birthday!",
+            "tagline": "I'm the Dude. So that's what you call me.",
+            "keyword": "ecohen",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "22": {
+            "name": "Hobbit Day",
+            "tagline": "Bilbo and Frodo Baggins Birthday!",
+            "keyword": "hobbit_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F48D.png"
+        },
+        "23": {
+            "name": "Lost",
+            "tagline": "We have to go back!",
+            "keyword": "lost",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3DD.png"
+        },
+        "24": {
+            "name": "National Punctuation Day",
+            "tagline": "Grammar you can watch.",
+            "keyword": "punctuation",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4DA.png"
+        },
+        "25": {
+            "name": "Comic Book Day",
+            "tagline": "Bam! Pow... BOOM!",
+            "keyword": "super",
+            "logo": "https://pngimg.com/uploads/bat/bat_PNG1.png"
+        },
+        "26": {
+            "name": "The Last of Us",
+            "tagline": "When you're lost in the darkness, look for the light.",
+            "keyword": "lastofus",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F344.png"
+        },
+        "27": {
+            "name": "World Tourism Day",
+            "tagline": "Global adventures in film and TV.",
+            "keyword": "world_tourism",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F30D.png"
+        },
+        "28": {
+            "name": "Resident Evil",
+            "tagline": "Welcome to Raccoon City.",
+            "keyword": "resident",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AE.png"
+        },
+        "29": {
+            "name": "Coffeehouse Sitcom Day",
+            "tagline": "Central Perk, Lukes Diner, and Twin Peaks.",
+            "keyword": "coffee_sitcom",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/2615.png"
+        },
+        "30": {
+            "name": "Thunderbirds Day",
+            "tagline": "Thunderbirds are go!",
+            "keyword": "thunderbirds",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F680.png"
+        }
     },
-    "10": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
+    "October": {
+        "1": {
+            "name": "The Umbrella Academy",
+            "tagline": "The world is ending. We've got 8 days.",
+            "keyword": "umbrella",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/2602.png"
+        },
+        "2": {
+            "name": "Willy Wonka Day",
+            "tagline": "“The Suspense Is Terrible. I Hope It’ll Last.”",
+            "keyword": "wonka",
+            "logo": "https://seeklogo.com/images/W/wonka-logo-AFC0443DD4-seeklogo.com.png"
+        },
+        "3": {
+            "name": "Mean Girls Day",
+            "tagline": "On Wednesdays we wear pink.",
+            "keyword": "meangirls",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F484.png"
+        },
+        "4": {
+            "name": "World Animal Day",
+            "tagline": "That'll do, pig.",
+            "keyword": "animal",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F981.png"
+        },
+        "5": {
+            "name": "James Bond Day",
+            "tagline": "Bond. James Bond.",
+            "keyword": "bond",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F575.png"
+        },
+        "6": {
+            "name": "Mad Hatter Day",
+            "tagline": "Have I gone mad? I'm afraid so, but the best people usually are.",
+            "keyword": "alice",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3A9.png"
+        },
+        "7": {
+            "name": "Monster Mash Night",
+            "tagline": "Gothic fantasy and creature features.",
+            "keyword": "monster_mash",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F479.png"
+        },
+        "8": {
+            "name": "Sigourney Weaver Day",
+            "tagline": "Ripley in Alien & Dana in Ghostbusters.",
+            "keyword": "sigourney_weaver",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F47D.png"
+        },
+        "9": {
+            "name": "Guillermo del Toro Birthday!",
+            "tagline": "There are no clean lines in real life.",
+            "keyword": "del toro",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "10": {
+            "name": "Psychological Drama Day",
+            "tagline": "Deep character studies and dramas.",
+            "keyword": "psych_drama",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9E0.png"
+        },
+        "11": {
+            "name": "Groundbreaking Cinema",
+            "tagline": "Stories of identity, courage, and pride.",
+            "keyword": "queer_cinema",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3F3-FE0F-200D-1F308.png"
+        },
+        "12": {
+            "name": "Hugh Jackman Day",
+            "tagline": "Wolverine, The Greatest Showman, and musicals.",
+            "keyword": "hugh_jackman",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3A9.png"
+        },
+        "13": {
+            "name": "Satire & Comedy Night",
+            "tagline": "Sharp satire and outrageous comedy.",
+            "keyword": "sacha_baron_cohen",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F602.png"
+        },
+        "14": {
+            "name": "Roger Moore Day",
+            "tagline": "007 James Bond & The Saint.",
+            "keyword": "roger_moore",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F575.png"
+        },
+        "15": {
+            "name": "I Love Lucy Day",
+            "tagline": "Lucy, you got some 'splainin' to do!",
+            "keyword": "lucy",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F49D.png"
+        },
+        "16": {
+            "name": "National Boss's Day",
+            "tagline": "I'm the boss.",
+            "keyword": "boss",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4BC.png"
+        },
+        "17": {
+            "name": "Music & Rhythm Night",
+            "tagline": "Musical dramas and concert films.",
+            "keyword": "music_rhythm",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3A4.png"
+        },
+        "18": {
+            "name": "Martial Arts Action Day",
+            "tagline": "Bloodsport, Timecop, and 90s action.",
+            "keyword": "jcvd",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F94B.png"
+        },
+        "19": {
+            "name": "Jon Favreau Day",
+            "tagline": "Elf, Iron Man, and The Mandalorian.",
+            "keyword": "jon_favreau",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "20": {
+            "name": "Danny Boyle / Anna Boden / Valerie Faris Birthday!",
+            "tagline": "Choose life.",
+            "keyword": "boyle",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "21": {
+            "name": "Back to the Future Day",
+            "tagline": "“Great Scott!”",
+            "keyword": "future",
+            "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Back_to_the_Future_film_series_logo.png"
+        },
+        "22": {
+            "name": "Spike Jonze Birthday!",
+            "tagline": "Ever wanted to be someone else? Now you can.",
+            "keyword": "jonze",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "23": {
+            "name": "Ang Lee Birthday!",
+            "tagline": "The most important thing is to find your own voice.",
+            "keyword": "ang",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "24": {
+            "name": "Halloween Season",
+            "tagline": "Happy Hauntings",
+            "keyword": "horror",
+            "logo": "https://pngimg.com/uploads/halloween/halloween_PNG53.png"
+        },
+        "25": {
+            "name": "Mob & Romance Night",
+            "tagline": "Lady and the Tramp & Goodfellas!",
+            "keyword": "italian_cinema",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F35D.png"
+        },
+        "26": {
+            "name": "Pumpkin & Spooky Night",
+            "tagline": "Spooky season classics and Halloween fun.",
+            "keyword": "pumpkin_spooky",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F383.png"
+        },
+        "27": {
+            "name": "National Black Cat Day",
+            "tagline": "Bad luck or good luck, who knows.",
+            "keyword": "cat",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F431.png"
+        },
+        "28": {
+            "name": "Joaquin Phoenix Day",
+            "tagline": "Gladiator, Her, and Joker.",
+            "keyword": "joaquin_phoenix",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F0CF.png"
+        },
+        "29": {
+            "name": "National Cat Day",
+            "tagline": "Cats rule.",
+            "keyword": "cat",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F431.png"
+        },
+        "30": {
+            "name": "Peter Jackson Birthday!",
+            "tagline": "One ring to rule them all.",
+            "keyword": "jackson",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F436.png"
+        },
+        "31": {
+            "name": "Halloween",
+            "tagline": "Trick or treat! Horror and spooky classics all night.",
+            "keyword": "halloween_night",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F383.png"
+        }
     },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
+    "November": {
+        "1": {
+            "name": "National Author's Day",
+            "tagline": "Stories that became screens.",
+            "keyword": "author",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4DA.png"
+        },
+        "2": {
+            "name": "Día de los Muertos",
+            "tagline": "Coco, The Book of Life, and family.",
+            "keyword": "dia_de_muertos",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F480.png"
+        },
+        "3": {
+            "name": "Godzilla",
+            "tagline": "Godzilla!",
+            "keyword": "godzilla",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F996.png"
+        },
+        "4": {
+            "name": "Matthew McConaughey Day",
+            "tagline": "Alright, alright, alright. Interstellar!",
+            "keyword": "mcconaughey",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FA90.png"
+        },
+        "5": {
+            "name": "Guy Fawkes Night",
+            "tagline": "Remember, remember, the fifth of November.",
+            "keyword": "fawkes",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AD.png"
+        },
+        "6": {
+            "name": "Halo Day",
+            "tagline": "Finish the fight.",
+            "keyword": "halo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AE.png"
+        },
+        "7": {
+            "name": "N7 Day (Mass Effect)",
+            "tagline": "Sci-fi gaming and space opera.",
+            "keyword": "n7_space_opera",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F680.png"
+        },
+        "8": {
+            "name": "National STEM Day",
+            "tagline": "Science rules.",
+            "keyword": "science",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F52C.png"
+        },
+        "9": {
+            "name": "Sesame Street Day",
+            "tagline": "Sunny day, sweeping the clouds away.",
+            "keyword": "sesame",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1FAB4.png"
+        },
+        "10": {
+            "name": "James Bond's Birthday!",
+            "tagline": "Shaken, not stirred.",
+            "keyword": "bond",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F575.png"
+        },
+        "11": {
+            "name": "Veterans Day",
+            "tagline": "“Honoring all who served”",
+            "keyword": "heros",
+            "logo": "https://images.vexels.com/media/users/3/207384/isolated/preview/d21b0f9e1fc67cc5579d05c9427eb2ec-veterans-day-usa-flat.png"
+        },
+        "12": {
+            "name": "National Pizza Day",
+            "tagline": "A slice of movie night.",
+            "keyword": "pizza",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F355.png"
+        },
+        "13": {
+            "name": "Feel-Good TV Day",
+            "tagline": "Heartwarming comedies and family favorites.",
+            "keyword": "ted_lasso",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F49B.png"
+        },
+        "14": {
+            "name": "Sci-Fi Comedy Night",
+            "tagline": "Wacky sci-fi adventures and animation.",
+            "keyword": "rick_morty",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F952.png"
+        },
+        "15": {
+            "name": "WALL-E & Eco-Animation",
+            "tagline": "Pixar and sci-fi animation.",
+            "keyword": "walle_eco",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/267B.png"
+        },
+        "16": {
+            "name": "World Tolerance Day",
+            "tagline": "Stories that bring the world together.",
+            "keyword": "tolerance_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F54A.png"
+        },
+        "17": {
+            "name": "Martin Scorsese Birthday!",
+            "tagline": "As far back as I can remember, I always wanted to be a gangster.",
+            "keyword": "scorsese",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "18": {
+            "name": "Mickey Mouse Day",
+            "tagline": "Oh boy!",
+            "keyword": "disney",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F42D.png"
+        },
+        "19": {
+            "name": "Jodie Foster / Charlie Kaufman Birthday!",
+            "tagline": "You are what you love, not what loves you.",
+            "keyword": "foster",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "20": {
+            "name": "Princess Day",
+            "tagline": "A dream is a wish your heart makes.",
+            "keyword": "princess",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F451.png"
+        },
+        "21": {
+            "name": "World Television Day",
+            "tagline": "Celebrating the medium that brings us together!",
+            "keyword": "world_tv_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "22": {
+            "name": "Mark Ruffalo Day",
+            "tagline": "Hulk Smash! Spotlight & Avengers.",
+            "keyword": "mark_ruffalo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4AA.png"
+        },
+        "23": {
+            "name": "Doctor Who Day",
+            "tagline": "“Run!”",
+            "keyword": "tardis",
+            "logo": "https://seeklogo.com/images/D/doctor-who-logo-8F6B73CBDE-seeklogo.com.png"
+        },
+        "24": {
+            "name": "Dinosaur & Science Day",
+            "tagline": "Science, evolution, and Jurassic Park.",
+            "keyword": "evolution_dino",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F996.png"
+        },
+        "25": {
+            "name": "Thanksgiving Feast",
+            "tagline": "Friendsgiving episodes and holiday classics.",
+            "keyword": "thanksgiving_feast",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F983.png"
+        },
+        "26": {
+            "name": "Family Comedy Night",
+            "tagline": "Sweet treats and family comedies.",
+            "keyword": "cake_comedy",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F382.png"
+        },
+        "27": {
+            "name": "Bruce Lee Day",
+            "tagline": "Enter the Dragon & martial arts cinema.",
+            "keyword": "bruce_lee",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F94B.png"
+        },
+        "28": {
+            "name": "Kathryn Bigelow / Alfonso Cuarón Birthday!",
+            "tagline": "The rush of battle is a potent and often lethal addiction.",
+            "keyword": "bigelow",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "29": {
+            "name": "Joel Coen",
+            "tagline": "That's just, like, your opinion, man.",
+            "keyword": "joel",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "30": {
+            "name": "Ridley Scott / Woody Allen Birthday!",
+            "tagline": "In space, no one can hear you scream.",
+            "keyword": "ridley",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        }
     },
-    "12": {
-      "name": "Pacific Rim",
-      "tagline": "To fight monsters, we created monsters.",
-      "keyword": "pacific",
-      "logo": ""
-    },
-    "13": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "14": {
-      "name": "Steven Soderbergh's Birthday!",
-      "tagline": "The con is on.",
-      "keyword": "soderbergh",
-      "logo": ""
-    },
-    "15": {
-      "name": " Regina King's Birthday!",
-      "tagline": "Representation matters.",
-      "keyword": "regina",
-      "logo": ""
-    },
-    "16": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "17": {
-      "name": "Popeye Day",
-      "tagline": "I yam what I yam and that's all what I yam.",
-      "keyword": "popeye",
-      "logo": ""
-    },
-    "18": {
-      "name": "Winnie the Pooh Day",
-      "tagline": "A little consideration, a little thought for others, makes all the difference.",
-      "keyword": "pooh",
-      "logo": ""
-    },
-    "19": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "20": {
-      "name": "David Lynch's Birthday!",
-      "tagline": "We live inside a dream.",
-      "keyword": "lynch",
-      "logo": ""
-    },
-    "21": {
-      "name": "Breaking Bad Day",
-      "tagline": "“I am the one who knocks!”",
-      "keyword": "breakingbad",
-      "logo": ""
-    },
-    "22": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "23": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "24": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "25": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "26": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "27": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "28": {
-      "name": "Lego Day",
-      "tagline": "“With a bucket of Lego, you can tell any story.“",
-      "keyword": "lego",
-      "logo": ""
-    },
-    "29": {
-      "name": "National Puzzle Day",
-      "tagline": "Every puzzle has an answer.",
-      "keyword": "puzzle"
-    },
-    "30": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "31": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
+    "December": {
+        "1": {
+            "name": "Drama & Musical Night",
+            "tagline": "Powerful dramas and stage-to-screen musicals.",
+            "keyword": "drama_musical",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F397.png"
+        },
+        "2": {
+            "name": "National Fritters Day",
+            "tagline": "Crispy cinematic treats.",
+            "keyword": "fritters",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F369.png"
+        },
+        "3": {
+            "name": "Julianne Moore Day",
+            "tagline": "Boogie Nights, The Big Lebowski, and dramas.",
+            "keyword": "julianne_moore",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "4": {
+            "name": "Sesame Street & Cookies",
+            "tagline": "Cookie Monsters favorite holiday!",
+            "keyword": "cookie_monster",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F36A.png"
+        },
+        "5": {
+            "name": "Disney Day",
+            "tagline": "“Where Dreams Come True.“",
+            "keyword": "disney",
+            "logo": "https://static.vecteezy.com/system/resources/previews/022/636/382/original/disney-logo-disney-icon-transparent-free-png.png"
+        },
+        "6": {
+            "name": "Noel Clarke Birthday!",
+            "tagline": "The streets raised me.",
+            "keyword": "clarke",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "7": {
+            "name": "Pearl Harbor Remembrance",
+            "tagline": "WWII history and war epics.",
+            "keyword": "pearl_harbor",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F396.png"
+        },
+        "8": {
+            "name": "Nancy Meyers Birthday!",
+            "tagline": "The kitchen is the heart of the home.",
+            "keyword": "meyers",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "9": {
+            "name": "Judi Dench Day",
+            "tagline": "M in James Bond & British cinema.",
+            "keyword": "judi_dench",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F451.png"
+        },
+        "10": {
+            "name": "Kenneth Branagh Birthday!",
+            "tagline": "To be or not to be, that is the question.",
+            "keyword": "branagh",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "11": {
+            "name": "Alpine Adventure Day",
+            "tagline": "Everest, Cliffhanger, and survival epics.",
+            "keyword": "mountain_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3D4.png"
+        },
+        "12": {
+            "name": "Holiday Season",
+            "tagline": "“Tis the season“",
+            "keyword": "xmas",
+            "logo": "https://pngimg.com/uploads/christmas_tree/christmas_tree_PNG1.png"
+        },
+        "13": {
+            "name": "Musical Classics Day",
+            "tagline": "Mary Poppins and family musicals.",
+            "keyword": "musical_classics",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3B5.png"
+        },
+        "14": {
+            "name": "Monkey Day",
+            "tagline": "Get your stinking paws off me, you damned dirty ape.",
+            "keyword": "monkey",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F412.png"
+        },
+        "15": {
+            "name": "Bill of Rights Day",
+            "tagline": "Justice on the small screen.",
+            "keyword": "rights",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F1FA-1F1F8.png"
+        },
+        "16": {
+            "name": "Holiday Comedy Specials",
+            "tagline": "Ugly sweaters and holiday sitcoms.",
+            "keyword": "ugly_sweater",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F9E5.png"
+        },
+        "17": {
+            "name": "Holiday TV Classics",
+            "tagline": "Festive television episodes and specials.",
+            "keyword": "holiday_tv",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "18": {
+            "name": "Elf",
+            "tagline": "The best way to spread Christmas cheer is singing loud for all to hear.",
+            "keyword": "elf",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F384.png"
+        },
+        "19": {
+            "name": "Jake Gyllenhaal Day",
+            "tagline": "Donnie Darko, Nightcrawler, and Zodiac.",
+            "keyword": "gyllenhaal",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AC.png"
+        },
+        "20": {
+            "name": "Holiday Classics Night",
+            "tagline": "Its a Wonderful Life & timeless holiday films.",
+            "keyword": "wonderful_life",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F91D.png"
+        },
+        "21": {
+            "name": "Winter Solstice",
+            "tagline": "Let it go.",
+            "keyword": "winter",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F384.png"
+        },
+        "22": {
+            "name": "Ralph Fiennes Day",
+            "tagline": "The Grand Budapest Hotel & Voldemort.",
+            "keyword": "ralph_fiennes",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F3AD.png"
+        },
+        "23": {
+            "name": "Festivus",
+            "tagline": "Airing of grievances.",
+            "keyword": "festivus",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F4FA.png"
+        },
+        "24": {
+            "name": "Christmas Eve",
+            "tagline": "Merry Christmas, ya filthy animal.",
+            "keyword": "christmas",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F384.png"
+        },
+        "25": {
+            "name": "Christmas Day",
+            "tagline": "Classic Christmas movies and holiday marathons.",
+            "keyword": "christmas_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F385.png"
+        },
+        "26": {
+            "name": "Boxing Day",
+            "tagline": "British holiday specials and post-Christmas marathons.",
+            "keyword": "boxing_day",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F381.png"
+        },
+        "27": {
+            "name": "Visit the Zoo Day",
+            "tagline": "In the wild, you can't have a city.",
+            "keyword": "zoo",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F981.png"
+        },
+        "28": {
+            "name": "Marvel Day",
+            "tagline": "“Excelsior!”",
+            "keyword": "marvel",
+            "logo": "https://assets.stickpng.com/thumbs/585f9333cb11b227491c3581.png"
+        },
+        "29": {
+            "name": "Jude Law Day",
+            "tagline": "Sherlock Holmes, The Holiday, and Gattaca.",
+            "keyword": "jude_law",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F50D.png"
+        },
+        "30": {
+            "name": "Parks & Sitcom Night",
+            "tagline": "Classic sitcoms and comedy marathons.",
+            "keyword": "parks_rec",
+            "logo": "https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/618x618/1F953.png"
+        },
+        "31": {
+            "name": "New Years Anthologies",
+            "tagline": "“You're traveling through another dimension...“",
+            "keyword": "newyear",
+            "logo": "https://cdn-icons-png.flaticon.com/512/3763/3763123.png"
+        }
     }
-  },
-  "February": {
-    "1": {
-      "name": "G.I. Joe Day",
-      "tagline": "“A Real American Hero!“",
-      "keyword": "gijoe",
-      "logo": "https://preview.redd.it/zul0o3zwo2r71.png?width=640&crop=smart&auto=webp&s=4ad37682d57f808ce82dba51c9aeaebce5b59258"
-    },
-    "2": {
-      "name": "Groundhog Day",
-      "tagline": "He's having the day of his life, over and over again.",
-      "keyword": "groundhog",
-      "logo": ""
-    },
-    "3": {
-      "name": "Anthony Russo's Birthday!",
-      "tagline": "The Russos always have a plan.",
-      "keyword": "russo",
-      "logo": ""
-    },
-    "4": {
-      "name": "Monsters, Inc.",
-      "tagline": "We scare because we care.",
-      "keyword": "monsters",
-      "logo": ""
-    },
-    "5": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "6": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "9": {
-      "name": "Pixar Day",
-      "tagline": "“To infinity and beyond!“",
-      "keyword": "pixar",
-      "logo": "https://pngimg.com/uploads/filmstrip/filmstrip_PNG1.png"
-    },
-    "10": {
-      "name": "International Floral Design Day",
-      "tagline": "Spring bloom of movies.",
-      "keyword": "floral"
-    },
-    "11": {
-      "name": "National Inventors' Day",
-      "tagline": "Where we're going, we don't need roads.",
-      "keyword": "inventors"
-    },
-    "12": {
-      "name": "Darren Aronofsky's Birthday!",
-      "tagline": "Perfection is not just about control. It's also about letting go.",
-      "keyword": "aronofsky",
-      "logo": ""
-    },
-    "13": {
-      "name": "World Radio Day",
-      "tagline": "Good evening, Vietnam.",
-      "keyword": "radio"
-    },
-    "14": {
-      "name": "Valentine's Day",
-      "tagline": "“Love is in the air!“",
-      "keyword": "romance",
-      "logo": "https://icons.iconarchive.com/icons/designbolts/valentine/512/Happy-valentines-day-icon.png"
-    },
-    "15": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "16": {
-      "name": "Do a Grouch a Favor Day",
-      "tagline": "I love trash!",
-      "keyword": "grouch"
-    },
-    "17": {
-      "name": "Michael Bay's Birthday!",
-      "tagline": "Explosions solve everything.",
-      "keyword": "michaelbay",
-      "logo": ""
-    },
-    "18": {
-      "name": "John Hughes's Birthday!",
-      "tagline": "Life moves pretty fast. If you don't stop and look around once in a while, you could miss it.",
-      "keyword": "hughes",
-      "logo": ""
-    },
-    "19": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "20": {
-      "name": "Love Your Pet Day",
-      "tagline": "Every dog has his day.",
-      "keyword": "pet"
-    },
-    "21": {
-      "name": "Jordan Peele's Birthday!",
-      "tagline": "It's the sunken place.",
-      "keyword": "peele",
-      "logo": ""
-    },
-    "22": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "23": {
-      "name": "Pinocchio Day",
-      "tagline": "When you wish upon a star, your dreams come true.",
-      "keyword": "pinocchio",
-      "logo": ""
-    },
-    "24": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "25": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "26": {
-      "name": "Tell a Fairy Tale Day",
-      "tagline": "Once upon a time...",
-      "keyword": "fairytale"
-    },
-    "27": {
-      "name": "Pokémon Day",
-      "tagline": "“Gotta Catch'em All“",
-      "keyword": "pokemon",
-      "logo": "https://1000logos.net/wp-content/uploads/2017/05/Pokemon-Logo-1998.png"
-    },
-    "28": {
-      "name": "Mardi Gras",
-      "tagline": "Laissez les bons temps rouler.",
-      "keyword": "mardi",
-      "logo": ""
-    },
-    "29": {
-      "name": "Superman's Birthday",
-      "tagline": "“Truth, justice, and the American way.“",
-      "keyword": "superman",
-      "logo": "https://1000logos.net/wp-content/uploads/2017/06/Superman-Logo.png"
-    }
-  },
-  "March": {
-    "1": {
-      "name": "Ron Howard's Birthday!",
-      "tagline": "Houston, we have a problem.",
-      "keyword": "ronhoward",
-      "logo": ""
-    },
-    "2": {
-      "name": "Dr. Seuss Day",
-      "tagline": "“Think and wonder. Wonder and think.”",
-      "keyword": "seuss",
-      "logo": "https://pngimg.com/uploads/winter/winter_PNG1.png"
-    },
-    "3": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "4": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "5": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "6": {
-      "name": "The Day of the Dude",
-      "tagline": "“I'm The Dude. ...“",
-      "keyword": "dude",
-      "logo": ""
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "International Women's Day",
-      "tagline": "She's everything.",
-      "keyword": "women"
-    },
-    "9": {
-      "name": "Barbie Day",
-      "tagline": "She's everything. He's just Ken.",
-      "keyword": "barbie",
-      "logo": ""
-    },
-    "10": {
-      "name": "Mario Day",
-      "tagline": "It's-a me, Mario!",
-      "keyword": "mario",
-      "logo": ""
-    },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "12": {
-      "name": "Alfred Hitchcock Day",
-      "tagline": "“Always make the audience suffer...”",
-      "keyword": "hitchcock",
-      "logo": "https://upload.wikimedia.org/wikipedia/fr/6/6b/Alfred_Hitchcock_pr%C3%A9sente.png"
-    },
-    "13": {
-      "name": "SpongeBob",
-      "tagline": "F is for friends who do stuff together.",
-      "keyword": "sponge",
-      "logo": ""
-    },
-    "14": {
-      "name": "Pi Day",
-      "tagline": "3.14159265358979...",
-      "keyword": "pi",
-      "logo": ""
-    },
-    "15": {
-      "name": "World Contact Day",
-      "tagline": "We are not alone.",
-      "keyword": "contact",
-      "logo": ""
-    },
-    "16": {
-      "name": "National Panda Day",
-      "tagline": "Skadoosh!",
-      "keyword": "panda"
-    },
-    "17": {
-      "name": "St. Patrick's Day",
-      "tagline": "Top o' the mornin' to ye!",
-      "keyword": "patrick"
-    },
-    "18": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "19": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "20": {
-      "name": "Spike Lee's Birthday!",
-      "tagline": "Do the right thing.",
-      "keyword": "spike",
-      "logo": ""
-    },
-    "21": {
-      "name": "World Puppetry Day",
-      "tagline": "It's not easy being green.",
-      "keyword": "puppet"
-    },
-    "22": {
-      "name": "Quentin Tarantino's Birthday!",
-      "tagline": "“If you just love movies enough, you can make a good one.”",
-      "keyword": "quentin",
-      "logo": "https://pngimg.com/uploads/clapperboard/clapperboard_PNG1.png"
-    },
-    "23": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "24": {
-      "name": "The Breakfast Club",
-      "tagline": "Dear Mr. Vernon, we accept the fact that we had to sacrifice a whole Saturday in detention.",
-      "keyword": "breakfast",
-      "logo": ""
-    },
-    "25": {
-      "name": "Tolkien Reading Day",
-      "tagline": "“One ring to rule them all.“",
-      "keyword": "lotr",
-      "logo": "https://www.pngall.com/wp-content/uploads/12/Lord-Of-The-Rings-Logo-PNG-Picture.png"
-    },
-    "26": {
-      "name": "Live Long and Prosper Day",
-      "tagline": "Live long and prosper.",
-      "keyword": "startrek",
-      "logo": ""
-    },
-    "27": {
-      "name": "World Theatre Day",
-      "tagline": "All the world's a stage.",
-      "keyword": "theatre"
-    },
-    "28": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "29": {
-      "name": "Smoke and Mirrors Day",
-      "tagline": "Now you see me...",
-      "keyword": "magic"
-    },
-    "30": {
-      "name": "National Doctors' Day",
-      "tagline": "The doctor will see you now.",
-      "keyword": "doctor"
-    },
-    "31": {
-      "name": "Chloé Zhao's Birthday!",
-      "tagline": "Home is a moving target.",
-      "keyword": "zhao",
-      "logo": ""
-    }
-  },
-  "April": {
-    "1": {
-      "name": "April Fools' Day",
-      "tagline": "Nothing is what it seems.",
-      "keyword": "fools"
-    },
-    "2": {
-      "name": "International Children's Book Day",
-      "tagline": "A story for every child.",
-      "keyword": "book"
-    },
-    "3": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "4": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "5": {
-      "name": "Star Trek First Contact Day",
-      "tagline": "“To Boldly Go...“",
-      "keyword": "startrek",
-      "logo": "https://assets.stickpng.com/images/613794434b96600004f67704.png"
-    },
-    "6": {
-      "name": "National Siamese Cat Day",
-      "tagline": "Curiosity killed the cat.",
-      "keyword": "cat"
-    },
-    "7": {
-      "name": "Francis Ford Coppola Birthday!",
-      "tagline": "I'm gonna make him an offer he can't refuse.",
-      "keyword": "coppola",
-      "logo": ""
-    },
-    "8": {
-      "name": "Empire Records",
-      "tagline": "Damn the man. Save the Empire.",
-      "keyword": "empire",
-      "logo": ""
-    },
-    "9": {
-      "name": "National Unicorn Day",
-      "tagline": "I believe in unicorns.",
-      "keyword": "unicorn"
-    },
-    "10": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "12": {
-      "name": "Yuri's Night",
-      "tagline": "To infinity and beyond!",
-      "keyword": "space"
-    },
-    "13": {
-      "name": "Plant Appreciation Day",
-      "tagline": "Feed me, Seymour!",
-      "keyword": "plant"
-    },
-    "14": {
-      "name": "Tremors Day",
-      "tagline": "Broke. It's broke.",
-      "keyword": "tremors",
-      "logo": ""
-    },
-    "15": {
-      "name": "Emma Thompson Birthday!",
-      "tagline": "Love actually is all around.",
-      "keyword": "thompson",
-      "logo": ""
-    },
-    "16": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "17": {
-      "name": "National Haiku Day",
-      "tagline": "Carpe diem.",
-      "keyword": "poetry"
-    },
-    "18": {
-      "name": "Superman Comic Day",
-      "tagline": "It's a bird... it's a plane... it's Superman!",
-      "keyword": "superman",
-      "logo": ""
-    },
-    "19": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "20": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "21": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "22": {
-      "name": "John Waters Birthday!",
-      "tagline": "Good taste is the enemy of art.",
-      "keyword": "waters",
-      "logo": ""
-    },
-    "23": {
-      "name": "Shakespeare Day",
-      "tagline": "“Non Sans Droict“",
-      "keyword": "othello",
-      "logo": "https://pngimg.com/uploads/crown/crown_PNG1.png"
-    },
-    "24": {
-      "name": "National Film Score Day",
-      "tagline": "Scores that carry the scene.",
-      "keyword": "score"
-    },
-    "25": {
-      "name": "Miss Congeniality",
-      "tagline": "I am beautiful no matter what they say.",
-      "keyword": "congeniality",
-      "logo": ""
-    },
-    "26": {
-      "name": "Alien Day",
-      "tagline": "“In space, no one can hear you scream.“",
-      "keyword": "aliens",
-      "logo": "https://image.tmdb.org/t/p/original/8VjEUUn7MS61ZzeeQTuo0otOCWC.png"
-    },
-    "27": {
-      "name": "Woody Woodpecker Day",
-      "tagline": "Ha-ha-ha-HA-ha!",
-      "keyword": "woody",
-      "logo": ""
-    },
-    "28": {
-      "name": "Superhero Day",
-      "tagline": "“I Can Do This All Day!“",
-      "keyword": "super",
-      "logo": "https://pngimg.com/uploads/wonder_woman/wonder_woman_PNG1.png"
-    },
-    "29": {
-      "name": "International Dance Day",
-      "tagline": "Nobody puts Baby in a corner.",
-      "keyword": "dance"
-    },
-    "30": {
-      "name": "Bugs Bunny Day",
-      "tagline": "Eh... what's up, doc?",
-      "keyword": "looney",
-      "logo": ""
-    }
-  },
-  "May": {
-    "1": {
-      "name": "Wes Anderson Birthday!",
-      "tagline": "“There's no story if there isn't some conflict“",
-      "keyword": "anderson",
-      "logo": "https://d21buns5ku92am.cloudfront.net/69538/images/510580-AWA%20Logo_Primary-1c01e3-large-1699008531.png"
-    },
-    "2": {
-      "name": "Harry Potter Day",
-      "tagline": "“Draco Dormiens Nunquam Titillandus“",
-      "keyword": "potter",
-      "logo": "https://pngimg.com/uploads/harry_potter/harry_potter_PNG1.png"
-    },
-    "3": {
-      "name": "World Press Freedom Day",
-      "tagline": "Follow the money.",
-      "keyword": "press"
-    },
-    "4": {
-      "name": "Intergalactic Star Wars Day",
-      "tagline": "“May the force be with you.“",
-      "keyword": "starwars",
-      "logo": "https://assets.stickpng.com/thumbs/602176580ad3230004b93c22.png"
-    },
-    "5": {
-      "name": "Revenge of the Fifth",
-      "tagline": "“May the force be with you.“",
-      "keyword": "starwars",
-      "logo": "https://assets.stickpng.com/thumbs/602176580ad3230004b93c22.png"
-    },
-    "6": {
-      "name": "Orson Welles Birthday!",
-      "tagline": "“We're born alone, we live alone, we die alone“",
-      "keyword": "welles",
-      "logo": "https://pngimg.com/uploads/clapperboard/clapperboard_PNG1.png"
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "VE Day",
-      "tagline": "In wartime, truth is so precious.",
-      "keyword": "war"
-    },
-    "9": {
-      "name": "Muppets Day",
-      "tagline": "“Keep believing, keep pretending“",
-      "keyword": "muppets",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/The_Muppets_2022_logo.png/1280px-The_Muppets_2022_logo.png"
-    },
-    "10": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "11": {
-      "name": "Twilight Zone Day",
-      "tagline": "“You are about to enter another dimension...“",
-      "keyword": "twilight",
-      "logo": "https://media.themoviedb.org/t/p/w500/4xJR8vKOczmaIYZ7BbWlEApqR0m.png"
-    },
-    "12": {
-      "name": "International Nurses Day",
-      "tagline": "Life is precious.",
-      "keyword": "nurse"
-    },
-    "13": {
-      "name": "Top Gun Day",
-      "tagline": "“I feel the need, the need for speed“",
-      "keyword": "mavrick",
-      "logo": "https://cdn2.steamgriddb.com/logo_thumb/5f0ee0d25d2941f09c7372ac0fd9c292.png"
-    },
-    "14": {
-      "name": "George Lucas / Sofia Coppola Birthday!",
-      "tagline": "May the Force be with you.",
-      "keyword": "lucas",
-      "logo": "https://www.shareicon.net/data/512x512/2016/07/10/119561_movie_512x512.png"
-    },
-    "15": {
-      "name": "Peace Officers Memorial Day",
-      "tagline": "Book 'em, Danno.",
-      "keyword": "cop"
-    },
-    "16": {
-      "name": "Classic Movie Day",
-      "tagline": "They don't make 'em like they used to.",
-      "keyword": "classic",
-      "logo": ""
-    },
-    "17": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "18": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "19": {
-      "name": "Chinonye Chukwu Birthday!",
-      "tagline": "Speak truth to power.",
-      "keyword": "chukwu",
-      "logo": "https://www.shareicon.net/data/512x512/2016/07/10/119561_movie_512x512.png"
-    },
-    "20": {
-      "name": "Be a Millionaire Day",
-      "tagline": "A million dollars.",
-      "keyword": "millionaire"
-    },
-    "21": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "22": {
-      "name": "Sherlock Holmes Day",
-      "tagline": "“The Game is Afoot!“",
-      "keyword": "watson",
-      "logo": "https://pngimg.com/uploads/smoking_pipe/smoking_pipe_PNG1.png"
-    },
-    "23": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "24": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "25": {
-      "name": "Towel Day",
-      "tagline": "Don't panic — hitch a ride.",
-      "keyword": "towel"
-    },
-    "26": {
-      "name": "Dracula Day",
-      "tagline": "“Fidelis et mortem“",
-      "keyword": "vampire",
-      "logo": "https://assets.stickpng.com/thumbs/59f876c13cec115efb36237e.png"
-    },
-    "27": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "28": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "29": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "30": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "31": {
-      "name": "Clint Eastwood Birthday!",
-      "tagline": "“Go ahead, make my day“",
-      "keyword": "eastwood",
-      "logo": "https://www.pngplay.com/wp-content/uploads/9/Clint-Eastwood-PNG-Photos.png"
-    }
-  },
-  "June": {
-    "1": {
-      "name": "Dinosaur  Day",
-      "tagline": "“Life finds a way.“",
-      "keyword": "jurassic",
-      "logo": "https://www.pngall.com/wp-content/uploads/13/Jurassic-Park-Logo-PNG.png"
-    },
-    "2": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "3": {
-      "name": "Wonder Woman Day",
-      "tagline": "I am Diana of Themyscira, daughter of Hippolyta.",
-      "keyword": "wonder",
-      "logo": ""
-    },
-    "4": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "5": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "6": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "Ghostbusters Day",
-      "tagline": "“Who You Gonna Call?“",
-      "keyword": "ghosts",
-      "logo": "https://images.fineartamerica.com/images/artworkimages/medium/3/ghostbusters-original-logo-harlem-nellie-transparent.png"
-    },
-    "9": {
-      "name": "Aaron Sorkin Birthday!",
-      "tagline": "Walk and talk.",
-      "keyword": "sorkin",
-      "logo": ""
-    },
-    "10": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "12": {
-      "name": "Superman Day",
-      "tagline": "“Truth, justice, and the American way.“",
-      "keyword": "superman",
-      "logo": "https://1000logos.net/wp-content/uploads/2017/06/Superman-Logo.png"
-    },
-    "13": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "14": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "15": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "16": {
-      "name": "Captain Picard Day",
-      "tagline": "Make it so.",
-      "keyword": "startrek",
-      "logo": ""
-    },
-    "17": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "18": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "19": {
-      "name": "Garfield the Cat Day",
-      "tagline": "I hate Mondays.",
-      "keyword": "garfield"
-    },
-    "20": {
-      "name": "National American Eagle Day",
-      "tagline": "Soaring blockbusters.",
-      "keyword": "eagle"
-    },
-    "21": {
-      "name": "Mermaid Day",
-      "tagline": "Part of your world.",
-      "keyword": "mermaid",
-      "logo": ""
-    },
-    "22": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "23": {
-      "name": "Sonic the Hedgehog",
-      "tagline": "Gotta go fast!",
-      "keyword": "sonic",
-      "logo": ""
-    },
-    "24": {
-      "name": "International Fairy Day",
-      "tagline": "Second star to the right.",
-      "keyword": "fairy"
-    },
-    "25": {
-      "name": "Sidney Lumet Birthday!",
-      "tagline": "It takes a great deal of courage to stand alone.",
-      "keyword": "lumet",
-      "logo": ""
-    },
-    "26": {
-      "name": "Paul Thomas Anderson Birthday!",
-      "tagline": "I drink your milkshake!",
-      "keyword": "pta",
-      "logo": ""
-    },
-    "27": {
-      "name": "J.J. Abrams Birthday!",
-      "tagline": "Live together, die alone.",
-      "keyword": "abrams",
-      "logo": ""
-    },
-    "28": {
-      "name": "Mel Brooks Birthday!",
-      "tagline": "It's good to be the king.",
-      "keyword": "brooks",
-      "logo": ""
-    },
-    "29": {
-      "name": "National Camera Day",
-      "tagline": "Lights, camera, action!",
-      "keyword": "camera"
-    },
-    "30": {
-      "name": "International Asteroid Day",
-      "tagline": "They said it couldn't happen.",
-      "keyword": "asteroid"
-    }
-  },
-  "July": {
-    "1": {
-      "name": "Indiana Jones Day!",
-      "tagline": "It belongs in a museum!",
-      "keyword": "indiana",
-      "logo": ""
-    },
-    "2": {
-      "name": "World UFO Day",
-      "tagline": "We are not alone.",
-      "keyword": "ufo"
-    },
-    "3": {
-      "name": "Alice in Wonderland Day",
-      "tagline": "We're all mad here.",
-      "keyword": "alice",
-      "logo": ""
-    },
-    "4": {
-      "name": "Independence Day",
-      "tagline": "Today, we celebrate our Independence Day!",
-      "keyword": "independence",
-      "logo": ""
-    },
-    "5": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "6": {
-      "name": "International Kissing Day",
-      "tagline": "You had me at hello.",
-      "keyword": "kiss"
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "National Video Game Day",
-      "tagline": "It's-a me, Mario!",
-      "keyword": "videogame"
-    },
-    "9": {
-      "name": "National Fashion Day",
-      "tagline": "A million girls would kill for that job.",
-      "keyword": "fashion"
-    },
-    "10": {
-      "name": "Ultraman",
-      "tagline": "Ultraman!",
-      "keyword": "ultraman",
-      "logo": ""
-    },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "12": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "13": {
-      "name": "Harry Potter",
-      "tagline": "The boy who lived.",
-      "keyword": "potter",
-      "logo": ""
-    },
-    "14": {
-      "name": "SpongeBob Day",
-      "tagline": "“Three hours later“",
-      "keyword": "sponge",
-      "logo": "https://assets.stickpng.com/images/608b038d0517f5000437cced.png"
-    },
-    "15": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "16": {
-      "name": "World Snake Day",
-      "tagline": "I've had it with these snakes.",
-      "keyword": "snake"
-    },
-    "17": {
-      "name": "National Emoji Day",
-      "tagline": "That's a real pickle.",
-      "keyword": "emoji"
-    },
-    "18": {
-      "name": "Joseph Russo Birthday!",
-      "tagline": "The Russos always have a plan.",
-      "keyword": "russo",
-      "logo": ""
-    },
-    "19": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "20": {
-      "name": "Moon Day",
-      "tagline": "One small step for film.",
-      "keyword": "moon"
-    },
-    "21": {
-      "name": "Lana Wachowski Birthday!",
-      "tagline": "There is no spoon.",
-      "keyword": "wachowski",
-      "logo": ""
-    },
-    "22": {
-      "name": "Rat Catcher's Day",
-      "tagline": "Anyone can cook.",
-      "keyword": "rat"
-    },
-    "23": {
-      "name": "Batman Day",
-      "tagline": "I'm Batman.",
-      "keyword": "batman",
-      "logo": ""
-    },
-    "24": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "25": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "26": {
-      "name": "Stanley Kubrick Birthday!",
-      "tagline": "I'm sorry, Dave. I'm afraid I can't do that.",
-      "keyword": "kubrick",
-      "logo": ""
-    },
-    "27": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "28": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "29": {
-      "name": "International Tiger Day",
-      "tagline": "The past can hurt.",
-      "keyword": "tiger"
-    },
-    "30": {
-      "name": "Christopher Nolan Birthday!",
-      "tagline": "Your mind is the scene of the crime.",
-      "keyword": "nolan",
-      "logo": ""
-    },
-    "31": {
-      "name": "Harry Potter Day",
-      "tagline": "“Draco Dormiens Nunquam Titillandus“",
-      "keyword": "potter",
-      "logo": "https://pngimg.com/uploads/harry_potter/harry_potter_PNG1.png"
-    }
-  },
-  "August": {
-    "1": {
-      "name": "Spiderman Day",
-      "tagline": "“with great power comes great responsibility“",
-      "keyword": "spider",
-      "logo": "https://www.pngall.com/wp-content/uploads/13/Spiderman-Logo-Transparent.png"
-    },
-    "2": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "3": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "4": {
-      "name": "Gerta Gerwig Birthday!",
-      "tagline": "I'd rather be a free spinster and paddle my own canoe.",
-      "keyword": "gerwig",
-      "logo": ""
-    },
-    "5": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "6": {
-      "name": "M. Night Shyamalan Birthday!",
-      "tagline": "I see dead people.",
-      "keyword": "shyamalan",
-      "logo": ""
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "International Cat Day",
-      "tagline": "Cats rule the internet.",
-      "keyword": "cat"
-    },
-    "9": {
-      "name": "Book Lovers Day",
-      "tagline": "So many books, so little time.",
-      "keyword": "book"
-    },
-    "10": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "12": {
-      "name": "World Elephant Day",
-      "tagline": "If it doesn't work, use more force.",
-      "keyword": "elephant"
-    },
-    "13": {
-      "name": "Alfred Hitchcock Birthday!",
-      "tagline": "There is no terror in the bang, only in the anticipation of it.",
-      "keyword": "hitchcock",
-      "logo": ""
-    },
-    "14": {
-      "name": "Financial Awareness Day",
-      "tagline": "Greed is good.",
-      "keyword": "finance"
-    },
-    "15": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "16": {
-      "name": "James Cameron Birthday!",
-      "tagline": "I'm the king of the world!",
-      "keyword": "cameron",
-      "logo": ""
-    },
-    "17": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "18": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "19": {
-      "name": "World Photography Day",
-      "tagline": "Every picture tells a story.",
-      "keyword": "photography"
-    },
-    "20": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "21": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "22": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "23": {
-      "name": "Lexi Alexander Birthday!",
-      "tagline": "Firm, firm, firm.",
-      "keyword": "alexander",
-      "logo": ""
-    },
-    "24": {
-      "name": "Ava DuVernay Birthday!",
-      "tagline": "We shall overcome.",
-      "keyword": "duvernay",
-      "logo": ""
-    },
-    "25": {
-      "name": "Tim Burton Birthday!",
-      "tagline": "Every day, once a day, give yourself a present.",
-      "keyword": "burton",
-      "logo": ""
-    },
-    "26": {
-      "name": "National Dog Day",
-      "tagline": "A dog is a man's best friend.",
-      "keyword": "dog"
-    },
-    "27": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "28": {
-      "name": "David Fincher Birthday!",
-      "tagline": "The first rule of Fight Club is you do not talk about Fight Club.",
-      "keyword": "fincher",
-      "logo": ""
-    },
-    "29": {
-      "name": "Power Rangers Day",
-      "tagline": "“Everyone gets to be a Ranger!”",
-      "keyword": "ranger",
-      "logo": "https://freepngimg.com/download/power_rangers/21068-1-power-rangers-transparent-image.png"
-    },
-    "30": {
-      "name": "Terminator Day",
-      "tagline": "I'll be back.",
-      "keyword": "terminator",
-      "logo": ""
-    },
-    "31": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    }
-  },
-  "September": {
-    "1": {
-      "name": "Harry Potter",
-      "tagline": "After all this time? Always.",
-      "keyword": "potter",
-      "logo": ""
-    },
-    "2": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "3": {
-      "name": "Skyscraper Day",
-      "tagline": "Yippee-ki-yay.",
-      "keyword": "skyscraper"
-    },
-    "4": {
-      "name": "Cars",
-      "tagline": "Ka-chow!",
-      "keyword": "cars",
-      "logo": ""
-    },
-    "5": {
-      "name": "Werner Herzog Birthday!",
-      "tagline": "The conquest of the useless.",
-      "keyword": "herzog",
-      "logo": ""
-    },
-    "6": {
-      "name": "Read a Book Day",
-      "tagline": "A reader lives a thousand lives.",
-      "keyword": "book"
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "Star Trek Day",
-      "tagline": "“To Boldly Go...“",
-      "keyword": "startrek",
-      "logo": "https://assets.stickpng.com/images/613794434b96600004f67704.png"
-    },
-    "9": {
-      "name": "Brooklyn Nine-Nine",
-      "tagline": "Nine-nine!",
-      "keyword": "nine",
-      "logo": ""
-    },
-    "10": {
-      "name": "Guy Ritchie Birthday!",
-      "tagline": "Now yous can't leave.",
-      "keyword": "ritchie",
-      "logo": ""
-    },
-    "11": {
-      "name": "Frasier Crane Day",
-      "tagline": "I'm listening.",
-      "keyword": "frasier",
-      "logo": ""
-    },
-    "12": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "13": {
-      "name": "Twilighters Day",
-      "tagline": "Say it. Out loud.",
-      "keyword": "twilight",
-      "logo": ""
-    },
-    "14": {
-      "name": "Supernatural Day",
-      "tagline": "Saving people, hunting things — the family business.",
-      "keyword": "supernatural",
-      "logo": ""
-    },
-    "15": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "16": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "17": {
-      "name": "Baz Luhrmann Birthday!",
-      "tagline": "The greatest thing you'll ever learn is just to love and be loved in return.",
-      "keyword": "luhrmann",
-      "logo": ""
-    },
-    "18": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "19": {
-      "name": "International Talk Like a Pirate Day",
-      "tagline": "Arrr, matey! Plunder the high seas of cinema.",
-      "keyword": "pirate"
-    },
-    "20": {
-      "name": "Batman Day",
-      "tagline": "“I am vengeance, I am the night, I am Batman!”",
-      "keyword": "batman",
-      "logo": "https://wallpapers.com/images/hd/batman-symbol-logo-ynnut5vuvms1d5ge.jpg"
-    },
-    "21": {
-      "name": "Ethan Coen Birthday!",
-      "tagline": "I'm the Dude. So that's what you call me.",
-      "keyword": "ecohen",
-      "logo": ""
-    },
-    "22": {
-      "name": "Hobbit Day",
-      "tagline": "Not all those who wander are lost.",
-      "keyword": "lotr",
-      "logo": "https://www.pngall.com/wp-content/uploads/12/Lord-Of-The-Rings-Logo-PNG-Picture.png"
-    },
-    "23": {
-      "name": "Lost",
-      "tagline": "We have to go back!",
-      "keyword": "lost",
-      "logo": ""
-    },
-    "24": {
-      "name": "National Punctuation Day",
-      "tagline": "Grammar you can watch.",
-      "keyword": "punctuation"
-    },
-    "25": {
-      "name": "Comic Book Day",
-      "tagline": "Bam! Pow... BOOM!",
-      "keyword": "super",
-      "logo": "https://pngimg.com/uploads/bat/bat_PNG1.png"
-    },
-    "26": {
-      "name": "The Last of Us",
-      "tagline": "When you're lost in the darkness, look for the light.",
-      "keyword": "lastofus",
-      "logo": ""
-    },
-    "27": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "28": {
-      "name": "Resident Evil",
-      "tagline": "Welcome to Raccoon City.",
-      "keyword": "resident",
-      "logo": ""
-    },
-    "29": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "30": {
-      "name": "Thunderbirds Day",
-      "tagline": "Thunderbirds are go!",
-      "keyword": "thunderbirds",
-      "logo": ""
-    }
-  },
-  "October": {
-    "1": {
-      "name": "The Umbrella Academy",
-      "tagline": "The world is ending. We've got 8 days.",
-      "keyword": "umbrella",
-      "logo": ""
-    },
-    "2": {
-      "name": "Willy Wonka Day",
-      "tagline": "“The Suspense Is Terrible. I Hope It’ll Last.”",
-      "keyword": "wonka",
-      "logo": "https://seeklogo.com/images/W/wonka-logo-AFC0443DD4-seeklogo.com.png"
-    },
-    "3": {
-      "name": "Mean Girls Day",
-      "tagline": "On Wednesdays we wear pink.",
-      "keyword": "meangirls",
-      "logo": ""
-    },
-    "4": {
-      "name": "World Animal Day",
-      "tagline": "That'll do, pig.",
-      "keyword": "animal"
-    },
-    "5": {
-      "name": "James Bond Day",
-      "tagline": "Bond. James Bond.",
-      "keyword": "bond",
-      "logo": ""
-    },
-    "6": {
-      "name": "Mad Hatter Day",
-      "tagline": "Have I gone mad? I'm afraid so, but the best people usually are.",
-      "keyword": "alice",
-      "logo": ""
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "9": {
-      "name": "Guillermo del Toro Birthday!",
-      "tagline": "There are no clean lines in real life.",
-      "keyword": "del toro",
-      "logo": ""
-    },
-    "10": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "12": {
-      "name": "Harry Potter Day",
-      "tagline": "“Draco Dormiens Nunquam Titillandus“",
-      "keyword": "potter",
-      "logo": "https://pngimg.com/uploads/harry_potter/harry_potter_PNG1.png"
-    },
-    "13": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "14": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "15": {
-      "name": "I Love Lucy Day",
-      "tagline": "Lucy, you got some 'splainin' to do!",
-      "keyword": "lucy",
-      "logo": ""
-    },
-    "16": {
-      "name": "National Boss's Day",
-      "tagline": "I'm the boss.",
-      "keyword": "boss"
-    },
-    "17": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "18": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "19": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "20": {
-      "name": "Danny Boyle / Anna Boden / Valerie Faris Birthday!",
-      "tagline": "Choose life.",
-      "keyword": "boyle",
-      "logo": ""
-    },
-    "21": {
-      "name": "Back to the Future Day",
-      "tagline": "“Great Scott!”",
-      "keyword": "future",
-      "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Back_to_the_Future_film_series_logo.png"
-    },
-    "22": {
-      "name": "Spike Jonze Birthday!",
-      "tagline": "Ever wanted to be someone else? Now you can.",
-      "keyword": "jonze",
-      "logo": ""
-    },
-    "23": {
-      "name": "Ang Lee Birthday!",
-      "tagline": "The most important thing is to find your own voice.",
-      "keyword": "ang",
-      "logo": ""
-    },
-    "24": {
-      "name": "Halloween Season",
-      "tagline": "Happy Hauntings",
-      "keyword": "horror",
-      "logo": "https://pngimg.com/uploads/halloween/halloween_PNG53.png"
-    },
-    "25": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "26": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "27": {
-      "name": "National Black Cat Day",
-      "tagline": "Bad luck or good luck, who knows.",
-      "keyword": "cat"
-    },
-    "28": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "29": {
-      "name": "National Cat Day",
-      "tagline": "Cats rule.",
-      "keyword": "cat"
-    },
-    "30": {
-      "name": "Peter Jackson Birthday!",
-      "tagline": "One ring to rule them all.",
-      "keyword": "jackson",
-      "logo": ""
-    },
-    "31": {
-      "name": "Halloween",
-      "keyword": "horror",
-      "logo": "https://pngimg.com/uploads/halloween/halloween_PNG53.png",
-      "tagline": "Trick or treat, smell my feet."
-    }
-  },
-  "November": {
-    "1": {
-      "name": "National Author's Day",
-      "tagline": "Stories that became screens.",
-      "keyword": "author"
-    },
-    "2": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "3": {
-      "name": "Godzilla",
-      "tagline": "Godzilla!",
-      "keyword": "godzilla",
-      "logo": ""
-    },
-    "4": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "5": {
-      "name": "Guy Fawkes Night",
-      "tagline": "Remember, remember, the fifth of November.",
-      "keyword": "fawkes"
-    },
-    "6": {
-      "name": "Halo Day",
-      "tagline": "Finish the fight.",
-      "keyword": "halo",
-      "logo": ""
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "National STEM Day",
-      "tagline": "Science rules.",
-      "keyword": "science"
-    },
-    "9": {
-      "name": "Sesame Street Day",
-      "tagline": "Sunny day, sweeping the clouds away.",
-      "keyword": "sesame",
-      "logo": ""
-    },
-    "10": {
-      "name": "James Bond's Birthday!",
-      "tagline": "Shaken, not stirred.",
-      "keyword": "bond",
-      "logo": ""
-    },
-    "11": {
-      "name": "Veterans Day",
-      "tagline": "“Honoring all who served”",
-      "keyword": "heros",
-      "logo": "https://images.vexels.com/media/users/3/207384/isolated/preview/d21b0f9e1fc67cc5579d05c9427eb2ec-veterans-day-usa-flat.png"
-    },
-    "12": {
-      "name": "National Pizza Day",
-      "tagline": "A slice of movie night.",
-      "keyword": "pizza"
-    },
-    "13": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "14": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "15": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "16": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "17": {
-      "name": "Martin Scorsese Birthday!",
-      "tagline": "As far back as I can remember, I always wanted to be a gangster.",
-      "keyword": "scorsese",
-      "logo": ""
-    },
-    "18": {
-      "name": "Mickey Mouse Day",
-      "tagline": "Oh boy!",
-      "keyword": "disney",
-      "logo": ""
-    },
-    "19": {
-      "name": "Jodie Foster / Charlie Kaufman Birthday!",
-      "tagline": "You are what you love, not what loves you.",
-      "keyword": "foster",
-      "logo": ""
-    },
-    "20": {
-      "name": "Princess Day",
-      "tagline": "A dream is a wish your heart makes.",
-      "keyword": "princess",
-      "logo": ""
-    },
-    "21": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "22": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "23": {
-      "name": "Doctor Who Day",
-      "tagline": "“Run!”",
-      "keyword": "tardis",
-      "logo": "https://seeklogo.com/images/D/doctor-who-logo-8F6B73CBDE-seeklogo.com.png"
-    },
-    "24": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "25": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "26": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "27": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "28": {
-      "name": "Kathryn Bigelow / Alfonso Cuarón Birthday!",
-      "tagline": "The rush of battle is a potent and often lethal addiction.",
-      "keyword": "bigelow",
-      "logo": ""
-    },
-    "29": {
-      "name": "Joel Coen",
-      "tagline": "That's just, like, your opinion, man.",
-      "keyword": "joel",
-      "logo": ""
-    },
-    "30": {
-      "name": "Ridley Scott / Woody Allen Birthday!",
-      "tagline": "In space, no one can hear you scream.",
-      "keyword": "ridley",
-      "logo": ""
-    }
-  },
-  "December": {
-    "1": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "2": {
-      "name": "National Fritters Day",
-      "tagline": "Crispy cinematic treats.",
-      "keyword": "fritters"
-    },
-    "3": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "4": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "5": {
-      "name": "Disney Day",
-      "tagline": "“Where Dreams Come True.“",
-      "keyword": "disney",
-      "logo": "https://static.vecteezy.com/system/resources/previews/022/636/382/original/disney-logo-disney-icon-transparent-free-png.png"
-    },
-    "6": {
-      "name": "Noel Clarke Birthday!",
-      "tagline": "The streets raised me.",
-      "keyword": "clarke",
-      "logo": ""
-    },
-    "7": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "8": {
-      "name": "Nancy Meyers Birthday!",
-      "tagline": "The kitchen is the heart of the home.",
-      "keyword": "meyers",
-      "logo": ""
-    },
-    "9": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "10": {
-      "name": "Kenneth Branagh Birthday!",
-      "tagline": "To be or not to be, that is the question.",
-      "keyword": "branagh",
-      "logo": ""
-    },
-    "11": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "12": {
-      "name": "Holiday Season",
-      "tagline": "“Tis the season“",
-      "keyword": "xmas",
-      "logo": "https://pngimg.com/uploads/christmas_tree/christmas_tree_PNG1.png"
-    },
-    "13": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "14": {
-      "name": "Monkey Day",
-      "tagline": "Get your stinking paws off me, you damned dirty ape.",
-      "keyword": "monkey"
-    },
-    "15": {
-      "name": "Bill of Rights Day",
-      "tagline": "Justice on the small screen.",
-      "keyword": "rights"
-    },
-    "16": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "17": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "18": {
-      "name": "Elf",
-      "tagline": "The best way to spread Christmas cheer is singing loud for all to hear.",
-      "keyword": "elf",
-      "logo": ""
-    },
-    "19": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "20": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "21": {
-      "name": "Winter Solstice",
-      "tagline": "Let it go.",
-      "keyword": "winter"
-    },
-    "22": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "23": {
-      "name": "Festivus",
-      "tagline": "Airing of grievances.",
-      "keyword": "festivus"
-    },
-    "24": {
-      "name": "Christmas Eve",
-      "tagline": "Merry Christmas, ya filthy animal.",
-      "keyword": "christmas"
-    },
-    "25": {
-      "name": "Christmas Movie Marathon Day",
-      "tagline": "“Tis the season“",
-      "keyword": "xmas",
-      "logo": "https://pngimg.com/uploads/christmas_tree/christmas_tree_PNG1.png"
-    },
-    "26": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "27": {
-      "name": "Visit the Zoo Day",
-      "tagline": "In the wild, you can't have a city.",
-      "keyword": "zoo"
-    },
-    "28": {
-      "name": "Marvel Day",
-      "tagline": "“Excelsior!”",
-      "keyword": "marvel",
-      "logo": "https://assets.stickpng.com/thumbs/585f9333cb11b227491c3581.png"
-    },
-    "29": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "30": {
-      "name": "",
-      "tagline": "",
-      "keyword": "",
-      "logo": ""
-    },
-    "31": {
-      "name": "New Years Anthologies",
-      "tagline": "“You're traveling through another dimension...“",
-      "keyword": "newyear",
-      "logo": "https://cdn-icons-png.flaticon.com/512/3763/3763123.png"
-    }
-  }
 }

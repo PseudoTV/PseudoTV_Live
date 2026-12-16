@@ -22,7 +22,11 @@ from variables import *
 from plugin    import Plugin
      
 @threadit
-def _run(sysARG: list, fitem: Optional[dict] = {}, nitem: Optional[dict] = {}):
+def _run(sysARG: list, fitem: Optional[dict] = None, nitem: Optional[dict] = None):
+    if nitem is None:
+        nitem = {}
+    if fitem is None:
+        fitem = {}
     with Globals.builtin.busy_dialog():
         mode                 = sysARG[1]
         params               = {}

@@ -107,7 +107,9 @@ class Instances(object):
         return True
         
         
-    def _set(self, instanceName: str = ADDON_NAME, settings: Dict[str, str] = {}, silent: Optional[bool] = None):
+    def _set(self, instanceName: str = ADDON_NAME, settings: Dict[str, str] = None, silent: Optional[bool] = None):
+        if settings is None:
+            settings = {}
         if self._save(self.getPVRInstancePath(instanceName),settings):
             Globals = sys.modules['variables'].Globals
             Globals.properties.setPropTimer('chkPVRRefresh')
@@ -171,7 +173,7 @@ class Instances(object):
             return None
             
             
-    def setSettings(self, instanceName: str = ADDON_NAME, settings: Dict[str, str] = {}, silent: Optional[bool] = None):
+    def setSettings(self, instanceName: str = ADDON_NAME, settings: Dict[str, str] = None, silent: Optional[bool] = None):
         """Kodi instance settings API w/direct write fallback.
         
         Uses the instance settings API from Kodi PR #23648 which adds
@@ -182,6 +184,8 @@ class Instances(object):
         
         Ref: https://github.com/xbmc/xbmc/pull/23648
         """
+        if settings is None:
+            settings = {}
         try:
             if silent is None: silent = self.settings.getSettingBool('Enable_Kodi_Access')
             addon = self._getPVRAddon()
@@ -512,19 +516,13 @@ class Instances(object):
 
 
     def _chkRemoteInstances(self, host: str = None) -> list:
-        """Cross-reference non-local pvr.iptvsimple instances with servers.json.
+        """Remove legacy non-local pvr.iptvsimple instance-settings-*.xml files.
 
-        pvr.iptvsimple instances pointing to a different host are either legitimate
-        remote PseudoTV servers (present in servers.json AND enabled) or stale
-        leftovers from an old machine IP. Enabled remotes are reported as
-        "remote instance online"; anything else has its instance settings file
-        deleted so it can't pollute Kodi's PVR or the local status (delServer).
+        Multi-room channels are now cached locally and served through the single
+        local pvr.iptvsimple instance, so any non-local instance-settings-*.xml
+        written by older versions is obsolete and deleted.
         """
-        remote = []
         try:
-            from multiroom import Multiroom
-            servers    = Multiroom().serverData.get('servers', {})
-            enabled_by_host = {s.get('host'): s for s in servers.values() if s.get('enabled')}
             local_host = (host or '').split('/')[-1]
             files = FileAccess.listdir(PVR_CLIENT_LOC)[1] if FileAccess.exists(PVR_CLIENT_LOC) else []
             for file in files:
@@ -533,25 +531,18 @@ class Instances(object):
                 try:
                     with FileAccess.open(path, 'r') as f: xml = f.read()
                     m_url  = _M3U_URL_RE.search(xml) or _M3U_PATH_RE.search(xml)
-                    m_name = _INSTANCE_NAME_RE.search(xml) or _INSTANCE_NAME2_RE.search(xml)
-                    url  = (m_url.group(1) or '').strip() if m_url else ''
-                    name = (m_name.group(1) or file) if m_name else file
-                    mh   = re.search(r'https?://([^/]+)', url)
+                    url    = (m_url.group(1) or '').strip() if m_url else ''
+                    mh     = re.search(r'https?://([^/]+)', url)
                     inst_host = mh.group(1) if mh else ''
                     if not inst_host or inst_host == local_host:
                         continue  # local instance or no url — leave untouched
-                    server = enabled_by_host.get(inst_host)
-                    if server:
-                        remote.append({'name': name, 'host': inst_host,
-                                       'online': server.get('online', False), 'enabled': True})
-                    else:
-                        FileAccess.delete(path)
-                        self.log(f"_chkRemoteInstances, removed stale pvr instance {file} -> {inst_host}", xbmc.LOGINFO)
+                    FileAccess.delete(path)
+                    self.log(f"_chkRemoteInstances, removed legacy remote pvr instance {file} -> {inst_host}", xbmc.LOGINFO)
                 except Exception as e:
                     self.log(f"_chkRemoteInstances, {file} failed: {e}", xbmc.LOGDEBUG)
         except Exception as e:
             self.log(f"_chkRemoteInstances, error: {e}", xbmc.LOGDEBUG)
-        return remote
+        return []
 
 
     def updatePVRStatus(self, host: str, friendly_name: str, wait: int=60) -> dict:
@@ -773,7 +764,7 @@ class Instances(object):
         # pvr_channel_ids are hex-only (e.g., '312e506f...'), load_epg keys have suffix (e.g., '312e506f...@PseudoTV_Live')
         # Strip suffix from EPG keys to normalize the comparison
         pvr_ids_set  = set(status['log'].get('pvr_channel_ids', []))
-        epg_ids_set  = {k.split('@')[0] for k in status['log'].get('load_epg', {}).get('channels', {}).keys()}
+        epg_ids_set  = {k.split('@')[0] for k in status['log'].get('load_epg', {}).get('channels', {})}
         status['m3u']['missing_epg'] = sorted(pvr_ids_set - epg_ids_set)
 
         # genres.xml existence — PVR needs this for genre text display

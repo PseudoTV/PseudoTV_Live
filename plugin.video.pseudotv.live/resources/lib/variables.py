@@ -159,7 +159,9 @@ class Globals:
     # Media / Artwork Helpers
     # =========================================================================
     @staticmethod  
-    def _getThumb(item: dict = {}, opt: int = 0) -> str: #unify thumbnail artwork
+    def _getThumb(item: dict = None, opt: int = 0) -> str: #unify thumbnail artwork
+        if item is None:
+            item = {}
         art  = None
         keys = THUMB_ART_ORDER[opt]
         for key in keys:
@@ -238,24 +240,36 @@ class Globals:
         return matches
         
     @staticmethod  
-    def _setDictLST(lst: list = []) -> list: #set lst of dicts then return
+    def _setDictLST(lst: list = None) -> list: #set lst of dicts then return
+        if lst is None:
+            lst = []
         return [FileAccess.loadJSON(s, skip_cache=True) for s in list(OrderedDict.fromkeys([FileAccess.dumpJSON(d) for d in lst]))]
     
     @staticmethod  
-    def _mergeDict(dict1: list = {},dict2: list = {},key: str = 'label') -> list:
+    def _mergeDict(dict1: list = None,dict2: list = None,key: str = 'label') -> list:
         # dict = [{ "key": ""}, {"key": ""}]
+        if dict2 is None:
+            dict2 = {}
+        if dict1 is None:
+            dict1 = {}
         return list({d[key]: d for d in dict1 + dict2}.values())
         
     @staticmethod  
-    def _mergeDictLST(dict1: dict = {},dict2: dict = {}) -> dict:
+    def _mergeDictLST(dict1: dict = None,dict2: dict = None) -> dict:
         # dict = { "key": [], "key": []}
+        if dict2 is None:
+            dict2 = {}
+        if dict1 is None:
+            dict1 = {}
         for k, v in list(dict2.items()):
             dict1.setdefault(k,[]).extend(v)
             Globals._setDictLST(dict1)
         return dict1
         
     @staticmethod  
-    def _lstSetDictLst(lst: dict = {}) -> dict:
+    def _lstSetDictLst(lst: dict = None) -> dict:
+        if lst is None:
+            lst = {}
         items = dict()
         for key, dictlst in list(lst.items()):
             if isinstance(dictlst, list): dictlst = Globals._setDictLST(dictlst)
@@ -269,7 +283,9 @@ class Globals:
         return {"added": [FileAccess.loadJSON(s, skip_cache=True) for s in set2 - set1], "removed": [FileAccess.loadJSON(s, skip_cache=True) for s in set1 - set2]}
             
     @staticmethod  
-    def _cleanGroups(citem: dict = {}) -> dict:
+    def _cleanGroups(citem: dict = None) -> dict:
+        if citem is None:
+            citem = {}
         if Globals.settings.getSetting('Enable_Grouping') == "true":
             #Default
             if ADDON_NAME not in citem.get('group',[]): citem.setdefault('group',[]).append(ADDON_NAME)
@@ -343,7 +359,9 @@ class Globals:
         return [_f for _f in ((path.split('stack://')[1]).split(' , ')) if _f]
 
     @staticmethod
-    def _isFiller(item: dict = {}) -> bool:
+    def _isFiller(item: dict = None) -> bool:
+        if item is None:
+            item = {}
         lowers = map(str.lower, ROLL_TYPES)
         genres = item.get('genre',[])
         if not isinstance(genres,list) and ' / ' in genres: genres = genres.split(' / ')
@@ -527,7 +545,11 @@ class Globals:
         return text.replace(":",'').strip()
 
     @staticmethod
-    def _combineDicts(dict1: dict = {}, dict2: dict = {}) -> dict:
+    def _combineDicts(dict1: dict = None, dict2: dict = None) -> dict:
+        if dict2 is None:
+            dict2 = {}
+        if dict1 is None:
+            dict1 = {}
         return {**dict1, **dict2}
         
     @staticmethod
@@ -608,19 +630,18 @@ class Globals:
     @staticmethod
     def _isCenterlized() -> bool:
         default = f'special://profile/addon_data/{ADDON_ID}/cache'
-        if Globals.settings.getSetting('User_Folder') == default: return True
-        return False
+        return Globals.settings.getSetting('User_Folder') == default
     
     @staticmethod
-    def _isShort(item: dict = {}, minDuration: Optional[int] = None) -> bool:
+    def _isShort(item: dict = None, minDuration: Optional[int] = None) -> bool:
+        if item is None:
+            item = {}
         if minDuration is None: minDuration = Globals.settings.getSettingInt('Seek_Tolerance')
-        if item.get('duration', minDuration) < minDuration: return True
-        else: return False
+        return item.get('duration', minDuration) < minDuration
    
     @staticmethod
     def _isEnding(progress: int = 100) -> bool:
-        if progress >= Globals.settings.getSettingInt('Seek_Threshold'): return True
-        else: return False
+        return progress >= Globals.settings.getSettingInt('Seek_Threshold')
 
     @staticmethod
     def _chkLogo(old: str, new: str = LOGO) -> str:

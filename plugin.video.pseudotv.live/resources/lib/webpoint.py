@@ -437,6 +437,18 @@ class WebPoint(object):
         except Exception: pass
         try:              health['m3u_age'] = round(now - os.path.getmtime(M3UFLEPATH), 1)
         except Exception: pass
+        try:
+            from multiroom import Multiroom
+            mr = Multiroom(service=self.service)
+            health['multiroom_cached'] = {
+                srv['name']: {
+                    'online' : srv.get('online', False),
+                    'updated': (Globals.settings.getCacheSetting(f'{MULTIROOM_CACHE_PREFIX}{srv["name"]}') or {}).get('updated'),
+                }
+                for srv in mr.getEnabled() if srv.get('name')
+            }
+        except Exception:
+            health['multiroom_cached'] = {}
         return health
 
 

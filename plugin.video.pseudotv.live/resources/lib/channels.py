@@ -21,6 +21,7 @@
 from typing import Any, Generator, Optional, Union
 
 from variables    import *
+from data.channel import Channel
 
 #todo create dataclasses for all jsons
 # https://pypi.org/project/dataclasses-json/
@@ -88,9 +89,7 @@ class Channels(object):
     def _verify(self, channels: Optional[list] = None) -> Generator[dict, None, None]:
         """Filter and yield only valid channel items with required fields."""
         if channels is None: channels = []
-        template_keys = {'catchup': '', 'changed': False, 'enable': True, 'favorite': False,
-                         'group': [], 'id': '', 'logo': '', 'name': '', 'number': 0,
-                         'path': [], 'radio': False, 'rules': {}, 'type': ''}
+        template_keys = Channel.defaults_dict()
         for idx, citem in enumerate(channels):
             if not citem.get('name') or not citem.get('id') or len(citem.get('path',[])) == 0:
                 self.log('[%s] _verify in-valid\n%s'%(citem.get('id'),citem))

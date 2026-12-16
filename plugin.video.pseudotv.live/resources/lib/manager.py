@@ -38,6 +38,8 @@ ACTION_MOVE_LEFT     = 1
 ACTION_MOVE_RIGHT    = 2
 ACTION_MOVE_UP       = 3
 ACTION_MOVE_DOWN     = 4
+ACTION_PAGE_UP       = 5
+ACTION_PAGE_DOWN     = 6
 ACTION_SELECT_ITEM   = 7
 ACTION_INVALID       = 999
 ACTION_SHOW_INFO     = [11,24,401]
@@ -283,7 +285,7 @@ class Manager(xbmcgui.WindowXMLDialog):
         self.log('fillChanList, focus = %s, channel = %s' % (focus, channel))
         self.togglechanList(reset=refresh)
         server_name = self.server.get('name', self.friendly)
-        with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+        with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
             lizLST = [self._buildChannelListItem(citem, server_name) for citem in channelList]
             self.chanList.addItems(lizLST)
             if focus is None: 
@@ -331,7 +333,7 @@ class Manager(xbmcgui.WindowXMLDialog):
 
     def togglechanList(self, state: bool = True, focus: int = 0, reset: bool = False):
         self.log('togglechanList, state = %s, focus = %s, reset = %s' % (state, focus, reset))
-        with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+        with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
             if state and hasattr(self.chanList, 'reset'): # channellist
                 if reset: 
                     self.setVisibility(self.chanList, False)
@@ -445,7 +447,9 @@ class Manager(xbmcgui.WindowXMLDialog):
                 if isinstance(color, str) and color: return color
         return Globals.settings.getSetting('ChannelBug_Color')
         
-    def buildChannelItem(self, citem: dict={}, focuskey: str='path'):
+    def buildChannelItem(self, citem: dict=None, focuskey: str='path'):
+        if citem is None:
+            citem = {}
         self.log('buildChannelItem, id = %s, focuskey = %s' % (citem.get('id'), focuskey))
         def __buildItem(key: str) -> Optional[xbmcgui.ListItem]:
             key   = key.lower()
@@ -518,19 +522,35 @@ class Manager(xbmcgui.WindowXMLDialog):
 
 
     def itemInput(self, channelListItem: xbmcgui.ListItem = xbmcgui.ListItem()) -> dict:
-        def __getName(citem: dict = {}, name: str = '') -> tuple:
+        def __getName(citem: dict = None, name: str = '') -> tuple:
+            if citem is None:
+                citem = {}
             return Globals.dialog.inputDialog(message=LANGUAGE(32079), default=name), citem
        
-        def __getPath(citem: dict = {}, paths: list = []) -> tuple:
+        def __getPath(citem: dict = None, paths: list = None) -> tuple:
+            if paths is None:
+                paths = []
+            if citem is None:
+                citem = {}
             return self.getPaths(citem, paths)
         
-        def __getRule(citem: dict = {}, rules: dict = {}) -> tuple:
+        def __getRule(citem: dict = None, rules: dict = None) -> tuple:
+            if rules is None:
+                rules = {}
+            if citem is None:
+                citem = {}
             return self.getRules(citem, rules)
             
-        def __getBool(citem: dict = {}, state: bool = False) -> tuple:
+        def __getBool(citem: dict = None, state: bool = False) -> tuple:
+            if citem is None:
+                citem = {}
             return not bool(state), citem
 
-        def __getGroups(citem: dict = {}, groups: list = []) -> tuple:
+        def __getGroups(citem: dict = None, groups: list = None) -> tuple:
+            if groups is None:
+                groups = []
+            if citem is None:
+                citem = {}
             groups  = list([_f for _f in groups if _f])
             ngroups = sorted([_f for _f in set(Globals.settings.getSetting('User_Groups').split('|') + GROUP_TYPES + groups) if _f])
             ngroups.insert(0, '-%s' % (LANGUAGE(30064)))
@@ -572,7 +592,11 @@ class Manager(xbmcgui.WindowXMLDialog):
             self.log('itemInput, Out value = %s, key = %s\ncitem = %s' % (retval, key, citem))
         return citem
    
-    def getPaths(self, citem: dict = {}, paths: list = []) -> tuple:
+    def getPaths(self, citem: dict = None, paths: list = None) -> tuple:
+        if paths is None:
+            paths = []
+        if citem is None:
+            citem = {}
         def __buildItem(path: str) -> xbmcgui.ListItem:
             idx = pathLST.index(path) + 1
             return Globals.listitems.buildMenuListItem('', path, url='|'.join([path]), icon=Globals._getDummyIcon(str(idx)), props={'citem': citem, 'idx': idx})
@@ -587,7 +611,7 @@ class Manager(xbmcgui.WindowXMLDialog):
         excLST = [10, 12, 21, 22] if citem.get('radio', False) else [11, 13, 21]
         
         while not self.monitor.abortRequested() and select is not None:
-            with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+            with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                 npath  = None
                 lizLST = poolit(__buildItem)(pathLST) if pathLST else []
                 lizLST.insert(0,Globals.listitems.buildMenuListItem(f'[COLOR=white][B]{LANGUAGE(34067)}[/B][/COLOR]', '', icon=Globals._getDummyIcon(str(len(pathLST) + 1)), props={'key': 'add', 'citem': citem, 'idx': 0}))
@@ -596,7 +620,7 @@ class Manager(xbmcgui.WindowXMLDialog):
                 
             select = Globals.dialog.selectDialog(lizLST, header=LANGUAGE(32086), preselect=lastOPT, multi=False)
             if select is not None:
-                with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+                with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                     key, path = lizLST[select].getProperty('key'), lizLST[select].getPath()
                     try:    
                         lastOPT = int(lizLST[select].getProperty('idx'))
@@ -622,7 +646,11 @@ class Manager(xbmcgui.WindowXMLDialog):
         return paths, citem
 
 
-    def getRules(self, citem: dict = {}, rules: dict = {}) -> tuple:
+    def getRules(self, citem: dict = None, rules: dict = None) -> tuple:
+        if rules is None:
+            rules = {}
+        if citem is None:
+            citem = {}
         def __buildItem(data: tuple) -> xbmcgui.ListItem:
             return Globals.listitems.buildMenuListItem(data[1].name, data[1].getTitle(), icon=Globals._getDummyIcon(str(data[1].myId)), props={'myId': data[1].myId, 'citem': citem, 'idx': list(ruleLST.keys()).index(data[0]) + 1}) 
         
@@ -639,7 +667,7 @@ class Manager(xbmcgui.WindowXMLDialog):
             lastIDX = None
             lastXID = None
             while not self.monitor.abortRequested() and select is not None:
-                with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+                with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                     nrule  = None
                     crules = self.rule.loadRules([citem], append=True).get(citem.get('id',''), {}) 
                     arules = [rule for key, rule in crules.items() if not ruleLST.get(key)] 
@@ -658,10 +686,10 @@ class Manager(xbmcgui.WindowXMLDialog):
                         lastIDX = None
                         
                     if key == 'add':
-                        with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+                        with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                             lizLST = [Globals.listitems.buildMenuListItem(rule.name, rule.description, icon=Globals._getDummyIcon(rule.myId), props={'idx': idx, 'myId': rule.myId, 'citem': citem}) for idx, rule in enumerate(arules) if rule.myId]
                         select = Globals.dialog.selectDialog(lizLST, header=LANGUAGE(32072), preselect=lastXID, multi=False)
-                        with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+                        with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                             try:    
                                 lastXID = int(lizLST[select].getProperty('idx'))
                             except Exception: 
@@ -673,7 +701,7 @@ class Manager(xbmcgui.WindowXMLDialog):
                         rules = ruleLST
                         break
                     elif ruleLST.get(myId):
-                        with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+                        with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                             retval = Globals.dialog.yesnoDialog(LANGUAGE(32175), customlabel=LANGUAGE(32176))
                             if retval in [1, 2]: 
                                 ruleLST.pop(myId, None)
@@ -685,11 +713,15 @@ class Manager(xbmcgui.WindowXMLDialog):
             return self.rule.dumpRules(rules), citem
 
 
-    def getRule(self, citem: dict = {}, rule: dict = {}) -> tuple:
+    def getRule(self, citem: dict = None, rule: dict = None) -> tuple:
+        if rule is None:
+            rule = {}
+        if citem is None:
+            citem = {}
         self.log('getRule, name = %s' % (rule.name))
         select = -1
         while not self.monitor.abortRequested() and select is not None:
-            with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+            with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                 lizLST = [Globals.listitems.buildMenuListItem('%s = %s' % (rule.optionLabels[idx], rule.optionValues[idx]), rule.optionDescriptions[idx], Globals._getDummyIcon(idx + 1), str(rule.myId), {'value': optionValue, 'idx': idx, 'myId': rule.myId, 'citem': citem}) for idx, optionValue in enumerate(rule.optionValues)]
             select = Globals.dialog.selectDialog(lizLST, header='%s %s - %s' % (LANGUAGE(32176), rule.myId, rule.name), multi=False)
             if select is not None:
@@ -700,14 +732,18 @@ class Manager(xbmcgui.WindowXMLDialog):
                     Globals.dialog.okDialog(LANGUAGE(32000))
         return rule, citem
         
-    def setID(self, citem: dict={}) -> dict:
+    def setID(self, citem: dict=None) -> dict:
+        if citem is None:
+            citem = {}
         if not citem.get('id') and citem.get('name') and citem.get('path') and citem.get('number'): 
             citem['id'] = Globals._getChannelID(citem['name'], citem['path'], citem['number'], Globals.settings.getMYUUID())
             self.log('setID, id = %s' % (citem['id']))
         return citem
        
-    def setName(self, path, citem: dict={}) -> dict:
-        with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+    def setName(self, path, citem: dict=None) -> dict:
+        if citem is None:
+            citem = {}
+        with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
             if citem.get('name'): 
                 return citem
             elif path.strip('/').endswith(('.xml', '.xsp')):            
@@ -720,12 +756,14 @@ class Manager(xbmcgui.WindowXMLDialog):
             return citem
 
 
-    def setLogo(self, name: Optional[str] = None, citem: dict = {}, force: bool = False) -> dict:
+    def setLogo(self, name: Optional[str] = None, citem: dict = None, force: bool = False) -> dict:
+        if citem is None:
+            citem = {}
         name = (name or citem.get('name'))
         if name:
             logo = '' if force else citem.get('logo')
             if not logo or logo in [LOGO, LOGO_COLOR, ICON]:
-                with self.toggleSpinner(condition=(Globals.properties.isRunning('Manager.toggleSpinner') == False)):
+                with self.toggleSpinner(condition=(not Globals.properties.isRunning('Manager.toggleSpinner'))):
                     # lookup=True: a cache read on a cold imageCache resolves to
                     # LOGO and stamps its ?v= fingerprint onto the channel (the
                     # ec480a6e poison) - actually resolve instead.
@@ -780,10 +818,12 @@ class Manager(xbmcgui.WindowXMLDialog):
             return paths
 
         def __vfs(path: str, citem: dict, cnt: int = 3) -> bool:
-            def __fileList(citem: dict, fileList: list = []) -> list:
+            def __fileList(citem: dict, fileList: list = None) -> list:
+                if fileList is None:
+                    fileList = []
                 return Globals.properties.preemptActivity(LANGUAGE(32268), Builder(service=self).buildVideo, *(citem,True))
 
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 if Globals._isRadio({'path':[path]}): return True
                 Globals.dialog.notificationDialog(LANGUAGE(32268))
                 tmpcitem = citem.copy()
@@ -868,7 +908,7 @@ class Manager(xbmcgui.WindowXMLDialog):
 
 
     def autoTune(self, start: int = 1):
-        with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+        with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
             try:
                 if Globals.dialog.yesnoDialog(LANGUAGE(32100)):   
                     Globals.settings.setAutotuned(True)
@@ -888,7 +928,7 @@ class Manager(xbmcgui.WindowXMLDialog):
         def __buildMenuItem(citem: dict) -> xbmcgui.ListItem:
             return Globals.listitems.buildMenuListItem(citem.get('name',''),citem.get('type',''),citem.get('logo',LOGO_COLOR),'|'.join(citem.get('path',[])),props={'citem':citem})
         try:
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 items = self.getLibrary()
                 types = [Globals.listitems.buildMenuListItem(type,icon=Globals._getDummyIcon(type)) for type in (list(items.keys()))]
             
@@ -898,13 +938,15 @@ class Manager(xbmcgui.WindowXMLDialog):
             lizLST   = poolit(__buildMenuItem)(items.get(type,[]))
             selected = Globals.dialog.selectDialog(lizLST, header=ADDON_NAME)
             if selected:
-                with self.toggleSpinner(lock=True, condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+                with self.toggleSpinner(lock=True, condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                     self.log(f'selectPredefined, type = {type}, start = {start}, lizLST = {len(lizLST)}, selected = {len(selected)}')
                     self._addChannels(start,  Globals._randomShuffle([FileAccess.loadJSON(liz.getProperty('citem')) for idx, liz in enumerate(lizLST) if idx in selected]))
         except Exception as e: self.log("selectPredefined, failed! %s"%(e), xbmc.LOGERROR)
         
             
-    def _addChannels(self, start: int = 1, items: list = []) -> bool:
+    def _addChannels(self, start: int = 1, items: list = None) -> bool:
+        if items is None:
+            items = []
         if start > 0 and items:
             self.log(f'_addChannels, start = {start}, items = {len(items)}')
             self.log(f'_addChannels, items = {[{"name":i.get("name"),"type":i.get("type"),"path":i.get("path")} for i in items[:5]]}')
@@ -968,7 +1010,7 @@ class Manager(xbmcgui.WindowXMLDialog):
                 return [], 0
             
         if not Globals.properties.isRunning('Manager.previewChannel'):
-            with Globals.properties.chkRunning('Manager.previewChannel'), self.toggleSpinner(lock=True,condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with Globals.properties.chkRunning('Manager.previewChannel'), self.toggleSpinner(lock=True,condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 lizLST = []
                 fileList, run_time = __fileList(citem)
                 if not isinstance(fileList, list) or not fileList: Globals.dialog.notificationDialog(LANGUAGE(32274))
@@ -982,7 +1024,7 @@ class Manager(xbmcgui.WindowXMLDialog):
     def getMontiorList(self) -> xbmcgui.ListItem:
         self.log('getMontiorList')
         try:
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 titles  = Globals.dialog.getInfoMonitor()
                 labels  = sorted(set([Globals._cleanLabel(value).title() for info in titles for key, value in list(info.items()) if value not in ['','..'] and key not in ['path','logo']]))
                 itemLST = [Globals.listitems.buildMenuListItem(label,icon=ICON) for label in labels]
@@ -1006,7 +1048,7 @@ class Manager(xbmcgui.WindowXMLDialog):
                 return Globals.listitems.buildMenuListItem('%s| %s'%(logos.index(logo)+1, os.path.splitext(os.path.basename(logo))[0].upper() if len(os.path.splitext(os.path.basename(logo))[0]) <= 4 else os.path.splitext(os.path.basename(logo))[0].title()), Globals._unquoteString(logo), logo, [logo])
                 
             Globals.dialog.notificationDialog(LANGUAGE(32140))
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 chname = channelData.get('name')
                 logos  = self.resources.selectLogo(channelData)
                 lizLST = []
@@ -1015,7 +1057,7 @@ class Manager(xbmcgui.WindowXMLDialog):
             if select is not None: return lizLST[select].getPath()
 
         def __browse() -> str:
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 chname = channelData.get('name')
                 retval = Globals.dialog.browseSources(type=1,heading='%s (%s)'%(LANGUAGE(32066).split('[CR]')[0],chname), default=channelData.get('icon',''), shares='files', mask=xbmc.getSupportedMedia('picture'), exclude=[12,13,14,15,16,17,21,22])
             dest = os.path.join(LOGO_LOC,'%s%s'%(chname,retval[-4:])).replace('\\','/')
@@ -1024,7 +1066,7 @@ class Manager(xbmcgui.WindowXMLDialog):
             return retval
             
         def __match() -> str:
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 return self.resources.getLogo(channelData, fallback=self.resources.getImageCache(channelData['name']), lookup=True)
 
         if not channelData.get('name'): return Globals.dialog.notificationDialog(LANGUAGE(32065))
@@ -1109,7 +1151,7 @@ class Manager(xbmcgui.WindowXMLDialog):
 
     def clearChannel(self, citem: dict, channelPOS: int, prompt: bool = True, open: bool = False):
         self.log('clearChannel, channelPOS = %s'%(citem.get('number', channelPOS + 1) - 1))
-        with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+        with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
             if prompt and not Globals.dialog.yesnoDialog('%s %s\n%s'%(LANGUAGE(30223),citem.get('number',-1),LANGUAGE(32073))): return citem
             self.madeItemchange = True
             tmpItem = self.newChannel.copy()
@@ -1128,7 +1170,7 @@ class Manager(xbmcgui.WindowXMLDialog):
             retval = int(retval)
             if (retval > 0 and retval <= CHANNEL_LIMIT) and retval != channelPOS + 1:
                 if Globals.dialog.yesnoDialog('%s %s %s from [B]%s[/B] to [B]%s[/B]?'%(LANGUAGE(32136),citem.get('name','Untitled'),LANGUAGE(32023),citem.get('number',0),retval)):
-                    with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+                    with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                         if retval in [channel.get('number') for channel in self.newChannels if channel.get('path')]: Globals.dialog.notificationDialog(LANGUAGE(32138))
                         else:
                             self.madeItemchange = True
@@ -1153,11 +1195,13 @@ class Manager(xbmcgui.WindowXMLDialog):
         self.close()
         
         
-    def saveChannelItems(self, citem: dict = {}, open: bool = False) -> dict:
+    def saveChannelItems(self, citem: dict = None, open: bool = False) -> dict:
+        if citem is None:
+            citem = {}
         self.log('saveChannelItems [%s], open = %s'%(citem.get('id'),open))
         if self.madeItemchange:
             self.madeChanges = True
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                 self.madeItemchange = False
                 citem['changed'] = True
                 chnum = citem.get('number', 0)
@@ -1193,7 +1237,7 @@ class Manager(xbmcgui.WindowXMLDialog):
         
         if self.madeChanges:
             if __yesno():
-                with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+                with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                     channels = __validateChannels(self.newChannels)
                     self.log("saveChanges, channels = %s"%(len(channels)))
                     if self.server: #remote save
@@ -1260,7 +1304,7 @@ class Manager(xbmcgui.WindowXMLDialog):
                 if actionId in ACTION_PREVIOUS_MENU:
                     if self.isLocked(): Globals.dialog.notificationDialog(LANGUAGE(32260))
                     else:
-                        with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+                        with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                             self.log('onAction: actionId = %s, locked = %s'%(actionId,self.isLocked()))
                             if   xbmcgui.getCurrentWindowDialogId() == 13001: Globals.builtin.executebuiltin('Action(Back)') #int, not str
                             elif self.isVisible(self.chanList): self.closeManager()
@@ -1268,6 +1312,12 @@ class Manager(xbmcgui.WindowXMLDialog):
                                 focusItems = self.getFocusItems()
                                 if self.isVisible(self.itemList):
                                     self.closeChannel(focusItems.get('citem'),focusItems.get('chpos', 0))
+                elif actionId in (ACTION_PAGE_UP, ACTION_PAGE_DOWN) and self.isVisible(self.chanList):
+                    pos = self.chanList.getSelectedPosition()
+                    step = -10 if actionId == ACTION_PAGE_UP else 10
+                    size = self.chanList.size()
+                    if size > 0:
+                        self.chanList.selectItem(max(0, min(size - 1, pos + step)))
         except Exception as e:
             # exceptions escaping a Kodi callback leave the spinner/lock stuck
             self.log('onAction failed: %s'%e, xbmc.LOGERROR)
@@ -1275,13 +1325,23 @@ class Manager(xbmcgui.WindowXMLDialog):
             
     def onFocus(self, controlId: int):
         self.log('onFocus: controlId = %s'%(controlId))
+        try:
+            ctrl = self.getControl(controlId)
+            if hasattr(ctrl, 'getSelectedItem'):
+                li = ctrl.getSelectedItem()
+                if li:
+                    desc = li.getProperty('description') or ''
+                    if desc:
+                        Globals.properties.setProperty('Manager.Help', desc)
+        except Exception:
+            pass
 
         
     def onClick(self, controlId: int):
         try:
             if (self.isLocked() or (time.time() - self.lastActionTime) < .5 and controlId not in [9000,9001,9002,9003,9004]): Globals.dialog.notificationDialog(LANGUAGE(32260))
             else:
-                with self.toggleSpinner(condition=Globals.properties.isRunning('Manager.toggleSpinner')==False):
+                with self.toggleSpinner(condition=not Globals.properties.isRunning('Manager.toggleSpinner')):
                     self.log('onClick: controlId = %s, locked = %s'%(controlId,self.isLocked()))
                     if controlId == 0: self.closeManager()
                     else:

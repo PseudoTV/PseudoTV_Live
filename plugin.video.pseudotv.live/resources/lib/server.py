@@ -29,7 +29,7 @@ from webpoint                  import ChannelManager, WebPoint
 from library                   import Library
 from resources                 import Resources
 from rules                     import RulesList
-from xmltvs                    import renderFilteredM3U, renderFilteredXMLTV, getFilteredGenres
+from xmltvs                    import renderFilteredM3U, renderFilteredXMLTV, getFilteredGenres, get_m3u_etag, get_xmltv_etag
 #todo proper REST API to handle server/client communication incl. sync/update triggers.
 #todo incorporate experimental webserver UI to master branch.
 
@@ -171,7 +171,7 @@ class MyHandler(BaseHTTPRequestHandler):
         return q
 
 
-    def _send(self, data: Any, path: str = '', code: int = 200, ctype: Optional[str] = None, compress: bool = False, cors: bool = False, gz: bool = False):
+    def _send(self, data: Any, path: str = '', code: int = 200, ctype: Optional[str] = None, compress: bool = False, cors: bool = False, gz: bool = False, etag: Optional[str] = None):
         if isinstance(data, str): data = data.encode(DEFAULT_ENCODING)
         if compress and not gz:
             data = gzip.compress(data, compresslevel=5)
@@ -186,6 +186,8 @@ class MyHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Content-Length", len(data))
         self.send_header("Content-type", ctype)
         if ctype in ('text/html', 'application/vnd.apple.mpegurl', 'application/xml'):
@@ -195,6 +197,16 @@ class MyHandler(BaseHTTPRequestHandler):
         if not getattr(self, '_head_only', False):
             self.wfile.write(data)
 
+
+    def _sendNotModified(self, etag: str, cors: bool = True):
+        self.send_response(304)
+        if cors:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.end_headers()
 
     def _sendJSON(self, obj: Any, code: int = 200, cors: bool = True):
         self._send(FileAccess.dumpJSON(obj, idnt=4).encode(DEFAULT_ENCODING), 'api.json', code=code, ctype='application/json', cors=cors)
@@ -412,6 +424,21 @@ class MyHandler(BaseHTTPRequestHandler):
                 cid = Globals._unquoteString(path.split('/api/channels/', 1)[1])
                 _publish({'type': 'channel.updated', 'id': cid})
             return self._sendJSON(payload, code)
+        if path == '/api/servers':
+            name = incoming.get('name')
+            enabled = incoming.get('enabled')
+            if not name or enabled is None:
+                return self._sendError(400, 'missing name or enabled')
+            from multiroom import Multiroom
+            mr = Multiroom(service=self.service)
+            servers = mr._getServers()
+            if name not in servers:
+                return self._sendError(404, 'unknown server: %s' % name)
+            servers[name]['enabled'] = bool(enabled)
+            ok = mr._setServers(servers)
+            if ok:
+                _publish({'type': 'servers.updated', 'name': name, 'enabled': bool(enabled)})
+            return self._sendJSON({'status': 'ok' if ok else 'error', 'servers': servers}, 200 if ok else 400)
         return self._sendError(404, 'unknown api: %s' % path)
 
 
@@ -460,6 +487,21 @@ class MyHandler(BaseHTTPRequestHandler):
         if path.startswith('/api/channels/'):
             payload, code = self.cm.channelCRUD('GET', path)
             return self._sendJSON(payload, code)
+        if path == '/api/servers':
+            name = incoming.get('name')
+            enabled = incoming.get('enabled')
+            if not name or enabled is None:
+                return self._sendError(400, 'missing name or enabled')
+            from multiroom import Multiroom
+            mr = Multiroom(service=self.service)
+            servers = mr._getServers()
+            if name not in servers:
+                return self._sendError(404, 'unknown server: %s' % name)
+            servers[name]['enabled'] = bool(enabled)
+            ok = mr._setServers(servers)
+            if ok:
+                _publish({'type': 'servers.updated', 'name': name, 'enabled': bool(enabled)})
+            return self._sendJSON({'status': 'ok' if ok else 'error', 'servers': servers}, 200 if ok else 400)
         return self._sendError(404, 'unknown api: %s' % path)
 
 
@@ -608,16 +650,26 @@ class MyHandler(BaseHTTPRequestHandler):
             # --- core feed files ---
             if path == '/favicon.ico': return self._sendFile(ICON_WEB, compress)
             if path.endswith(Globals.properties.getProcessID()):
-                if   M3UFLE.lower() in path:  return self._send(renderFilteredM3U(self.channels, self.runActions, compress), path, ctype='application/vnd.apple.mpegurl', gz=compress, cors=True)
-                elif XMLTVFLE.lower() in path:return self._send(renderFilteredXMLTV(self.channels, self.runActions, compress), path, ctype='application/xml', gz=compress, cors=True)
-                elif GENREFLE.lower() in path:return self._send(getFilteredGenres(), path, ctype='application/xml', compress=compress, cors=True)
-                elif SEASONFLE.lower()  in path: return self._send(FileAccess.dumpJSON(self.wp.seasonal().getSeasonsData()), path, ctype='application/json', compress=compress, cors=True)
-                elif HOLIDAYFLE.lower() in path: return self._send(FileAccess.dumpJSON(self.wp.seasonal().getHolidaysData()), path, ctype='application/json', compress=compress, cors=True)
-            if   path.endswith(f'/{M3UFLE.lower()}'):  return self._send(renderFilteredM3U(self.channels, self.runActions, compress), path, ctype='application/vnd.apple.mpegurl', gz=compress, cors=True)
-            elif path.endswith(f'/{XMLTVFLE.lower()}'):return self._send(renderFilteredXMLTV(self.channels, self.runActions, compress), path, ctype='application/xml', gz=compress, cors=True)
-            elif path.endswith(f'/{GENREFLE.lower()}'):return self._send(getFilteredGenres(), path, ctype='application/xml', compress=compress, cors=True)
-            elif path.endswith(f'/{SEASONFLE.lower()}'):return self._send(FileAccess.dumpJSON(self.wp.seasonal().getSeasonsData()), path, ctype='application/json', compress=compress, cors=True)
-            elif path.endswith(f'/{HOLIDAYFLE.lower()}'):return self._send(FileAccess.dumpJSON(self.wp.seasonal().getHolidaysData()), path, ctype='application/json', compress=compress, cors=True)
+                feed_path = path.rsplit('.', 1)[0] if '.' in path else path
+            else:
+                feed_path = path
+            inm = self.headers.get("If-None-Match", "")
+            if feed_path.endswith(f'/{M3UFLE.lower()}'):
+                etag = get_m3u_etag()
+                if inm and inm == etag:
+                    return self._sendNotModified(etag)
+                return self._send(renderFilteredM3U(self.channels, self.runActions, compress), path, ctype='application/vnd.apple.mpegurl', gz=compress, cors=True, etag=etag)
+            elif feed_path.endswith(f'/{XMLTVFLE.lower()}'):
+                etag = get_xmltv_etag()
+                if inm and inm == etag:
+                    return self._sendNotModified(etag)
+                return self._send(renderFilteredXMLTV(self.channels, self.runActions, compress), path, ctype='application/xml', gz=compress, cors=True, etag=etag)
+            elif feed_path.endswith(f'/{GENREFLE.lower()}'):
+                return self._send(getFilteredGenres(), path, ctype='application/xml', compress=compress, cors=True)
+            elif feed_path.endswith(f'/{SEASONFLE.lower()}'):
+                return self._send(FileAccess.dumpJSON(self.wp.seasonal().getSeasonsData()), path, ctype='application/json', compress=compress, cors=True)
+            elif feed_path.endswith(f'/{HOLIDAYFLE.lower()}'):
+                return self._send(FileAccess.dumpJSON(self.wp.seasonal().getHolidaysData()), path, ctype='application/json', compress=compress, cors=True)
             elif path.endswith(f'/{EXTERNALFEEDFLE.lower()}'): return self._sendFile(EXTERNALFEED, compress)
             elif path.startswith('/filelist/'):
                 key = path.replace('/filelist/', '')

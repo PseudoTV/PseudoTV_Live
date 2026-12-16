@@ -107,6 +107,6 @@ class Wizard(xbmcgui.WindowXMLDialog):
     def onClick(self, controlId: int):
         if (self.isLocked() or (time.time() - self.lastActionTime) < .5): Globals.dialog.notificationDialog(LANGUAGE(32260))
         else:
-            with self.toggleSpinner(condition=Globals.properties.isRunning('Wizard.toggleSpinner')==False):
+            with self.toggleSpinner(condition=not Globals.properties.isRunning('Wizard.toggleSpinner')):
                 self.log('onClick: controlId = %s, locked = %s'%(controlId,self.isLocked()))
                 if controlId == 0: self.onClose()

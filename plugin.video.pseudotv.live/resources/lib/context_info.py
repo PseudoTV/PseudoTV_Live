@@ -22,7 +22,11 @@ from variables    import *
 class Info(object):
 
 
-    def __init__(self, sysARG: dict={}, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict={}):
+    def __init__(self, sysARG: dict=None, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict=None):
+        if fitem is None:
+            fitem = {}
+        if sysARG is None:
+            sysARG = {}
         with Globals.builtin.busy_dialog():
             LOG('Info: __init__, sysARG = %s'%(sysARG))
             listitem = Globals.listitems.buildItemListItem(fitem,fitem.get('media','video'))
@@ -31,7 +35,11 @@ class Info(object):
 class Browse(object): #todo fix with proper container and window
 
 
-    def __init__(self, sysARG: dict={}, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict={}):
+    def __init__(self, sysARG: dict=None, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict=None):
+        if fitem is None:
+            fitem = {}
+        if sysARG is None:
+            sysARG = {}
         LOG('Browse: __init__, sysARG = %s'%(sysARG))
         Globals.dialog.notificationDialog(LANGUAGE(32020))
 
@@ -40,7 +48,11 @@ class Match(object):
     GLOBAL_SCRIPT  = 'script.globalsearch'
     EMBUARY_HELPER = 'script.embuary.helper'
     
-    def __init__(self, sysARG: dict={}, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict={}):
+    def __init__(self, sysARG: dict=None, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict=None):
+        if fitem is None:
+            fitem = {}
+        if sysARG is None:
+            sysARG = {}
         with Globals.builtin.busy_dialog():
             title  = Globals.builtin.getInfoLabel('ListItem.Title')
             name   = Globals.builtin.getInfoLabel('ListItem.EpisodeName')
