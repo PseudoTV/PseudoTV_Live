@@ -479,6 +479,8 @@ XMLTV_PROGRAMMES_KEY= 'xmltv.programmes'# [programme dicts]
 XMLTV_RECORDINGS_KEY= 'xmltv.recordings'# [recording dicts]
 XMLTV_META_KEY      = 'xmltv.meta'      # {'updated', 'version'} render-cache invalidation token
 GENRES_CACHE_KEY    = 'genres.data'     # rendered genres.xml bytes
+MULTIROOM_META_KEY  = 'multiroom.meta'  # {'updated', 'version'} remote-cache invalidation token
+MULTIROOM_CACHE_PREFIX = 'multiroom.cache.' # per-server cached remote M3U/XMLTV payload
 
 BONJOURFLE          = 'bonjour.json'    # Bonjour/Zeroconf service cache
 

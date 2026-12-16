@@ -24,7 +24,9 @@ from backup     import Backup
 from utilities  import Utilities
 
 @threadit
-def _open(fitem: Optional[dict] = {}):
+def _open(fitem: Optional[dict] = None):
+    if fitem is None:
+        fitem = {}
     LOG('Create: open')
     if not Globals.properties.isRunning('Create.open'):
         with Globals.properties.interruptActivity(), Globals.properties.chkRunning('Create.open'), Globals.builtin.busy_dialog(cancel=Globals.properties.isRunning('Manager'), lock=True):
@@ -37,7 +39,9 @@ def _open(fitem: Optional[dict] = {}):
     else: Globals.dialog.notificationDialog(LANGUAGE(32129).format(name=ADDON_NAME))
             
 @threadit  
-def _add(sysARG: list, listitem: Optional[dict] = {}):
+def _add(sysARG: list, listitem: Optional[dict] = None):
+    if listitem is None:
+        listitem = {}
     LOG('Create: add')
     if not listitem: listitem = xbmcgui.ListItem(offscreen=True)
     path = listitem.getPath()

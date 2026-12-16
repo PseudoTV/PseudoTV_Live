@@ -24,7 +24,11 @@ from xmltvs     import XMLTVS
 class Record(object):
 
 
-    def __init__(self, sysARG: dict={}, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict={}):
+    def __init__(self, sysARG: dict=None, listitem: xbmcgui.ListItem=xbmcgui.ListItem(), fitem: dict=None):
+        if fitem is None:
+            fitem = {}
+        if sysARG is None:
+            sysARG = {}
         with Globals.builtin.busy_dialog():
             LOG('Record: __init__, sysARG = %s, fitem = %s, path = %s'%(sysARG,fitem,listitem.getPath()))
             self.sysARG         = sysARG

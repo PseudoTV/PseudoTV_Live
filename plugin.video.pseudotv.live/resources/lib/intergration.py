@@ -98,10 +98,14 @@ class OpenRouter(object):
         LOG(f"{self.__class__.__name__}: {msg}", level)
 
 
-    def _request(self, url: str, params: dict = {}, payload: dict = {}, header: dict = HEADER, timeout: int = 15) -> Optional[dict]:
+    def _request(self, url: str, params: dict = None, payload: dict = None, header: dict = HEADER, timeout: int = 15) -> Optional[dict]:
         # No cacheit here: payload dicts are rebuilt per call, so id()-keyed
         # caching would never hit AND would store stale rows. jsonRPC.requestURL
         # already caches by MD5(url, params, payload, file) for life=15min.
+        if payload is None:
+            payload = {}
+        if params is None:
+            params = {}
         if Globals.settings.getSettingBool('Allow_Artificial_Intelligence'):
             req_header = BASE_HEADER.copy()
             if header: req_header.update(header)

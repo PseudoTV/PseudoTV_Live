@@ -260,7 +260,8 @@ class JSONRPC(object):
     _http_breaker_failures = 0
     _http_breaker_until   = 0.0
     _HTTP_BREAKER_THRESHOLD = 3
-    _HTTP_BREAKER_COOLDOWN  = 30  # seconds
+    _HTTP_BREAKER_COOLDOWN  = 30
+    _http_local             = threading.local()  # seconds
 
     def _httpJSONRPC(self, command: dict, timeout: Optional[int] = None) -> Optional[dict]:
         """POST a JSON-RPC command to the local web server (own thread).
@@ -275,7 +276,15 @@ class JSONRPC(object):
         if time.time() < JSONRPC._http_breaker_until:
             return None
 
-        url = self._webServerURL()
+        # Reentrancy guard: _webServerURL() -> getSetting() -> sendJSON() -> _httpJSONRPC()
+        # would recurse infinitely on a cold cache; fall back to in-process JSON-RPC.
+        if getattr(self._http_local, 'active', False):
+            return None
+        self._http_local.active = True
+        try:
+            url = self._webServerURL()
+        finally:
+            self._http_local.active = False
         if not url: return None
         if timeout is None: timeout = int(REAL_SETTINGS.getSetting('API_Timeout') or "10")
         try:

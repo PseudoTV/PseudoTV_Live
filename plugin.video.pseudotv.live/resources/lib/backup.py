@@ -137,13 +137,16 @@ class Backup(object):
 
 
     @staticmethod
-    def _selectRestore(msg: str, items: list = []) -> Optional[str]:
+    def _selectRestore(msg: str, items: Optional[Any] = None) -> Optional[str]:
+        if items is None:
+            items = {}
         def __buildMenuItem(item: dict): #build menu item
             return Globals.listitems.buildMenuListItem(item.get('name'),f'Channels ({item.get("channels",[])}) - Updated [{item.get("updated","Unknown")}]')
 
         with Globals.builtin.busy_dialog():
-            LOG(f'selectImports, imports = {len(imports)}')
-            lizLST = poolit(__buildMenuItem)(list(imports.values()))
+            vals = list(items.values()) if isinstance(items, dict) else list(items)
+            LOG(f'_selectRestore, items = {len(vals)}')
+            lizLST = poolit(__buildMenuItem)(vals)
             if len(lizLST) > 0 and not Globals.properties.isRunning('Backup.select'):
                 with Globals.properties.chkRunning('Backup.select'):
                     select = Globals.dialog.selectDialog(lizLST,f'{LANGUAGE(32067)} {msg}',multi=False)

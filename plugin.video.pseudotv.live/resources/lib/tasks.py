@@ -79,6 +79,7 @@ class Tasks(object):
         self.service._que(self.chkVersion       ,1)
         self.service._que(self.chkKodiSettings  ,1)
         self.service._que(self.chkDiscovery     ,1)
+        self.service._que(self.chkMultiroomSync ,2,15)
         self.service._que(self.chkQUES          ,1)
         self.service._que(self.chkLogoWarm      ,4)
         self.log('_client, initialized')
@@ -216,6 +217,16 @@ class Tasks(object):
             self.log('chkDiscovery flushSeasonalSync failed: %s' % e, xbmc.LOGDEBUG)
         self.log('chkDiscovery')
         self.service._que(self.chkDiscovery,1,300)#5MINS
+
+    def chkMultiroomSync(self):
+        """Periodically sync M3U/XMLTV data from online enabled multiroom peers."""
+        if Globals.settings.getSettingBool('Enable_Client') and not isMemPressure():
+            try:
+                if Multiroom(service=self.service).syncAll():
+                    Globals.properties.setPropTimer('chkPVRRefresh')
+            except Exception as e:
+                self.log('chkMultiroomSync failed: %s' % e, xbmc.LOGDEBUG)
+        self.service._que(self.chkMultiroomSync, 2, 900)  # 15 mins
          
 
     def chkCrash(self):
@@ -830,7 +841,7 @@ class Tasks(object):
         Globals.properties.setPendingRestart()
 
 
-    def chkSettingsChange(self, old_settings: dict = {}) -> dict:
+    def chkSettingsChange(self, old_settings: dict = None) -> dict:
         """Check for settings changes and trigger appropriate actions.
 
         Clean-start settings (_runCleanup) are restored once in Service.__init__
@@ -838,6 +849,8 @@ class Tasks(object):
         overwrite the user's just-made change.
         """
         #settings changed actions.
+        if old_settings is None:
+            old_settings = {}
         new_settings = Globals.settings.getCurrentSettings()
         for setting, old_value in list(old_settings.items()):
             new_value = new_settings.get(setting)

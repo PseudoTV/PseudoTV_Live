@@ -23,6 +23,7 @@ from typing      import Any, Generator, List, Tuple, Optional, Dict
 from variables   import *
 from channels    import Channels
 from fileaccess  import FileAccess
+from data.station import M3UStation
 
 def clearM3UCache():
     """Clear the M3U cache entry (utilities cleanup).
@@ -135,111 +136,119 @@ class M3U(object):
             finally:
                 if fle and hasattr(fle, 'close'): 
                     fle.close()
-            
-            chCount = 0
-            global_data = {}
-            seen_ids = set()
-            
-            for idx, line in enumerate(lines):
-                line = line.rstrip()
-                if not line:
-                    continue
-                
-                if line.startswith('#EXTM3U'):
-                    global_data = {k: pattern.search(line) for k, pattern in self._RE_GLOBAL.items()}
+            yield from self.parseLines(lines)
 
-                elif line.startswith('#EXTINF:'):
-                    chCount += 1
-                    match = {k: pattern.search(line) for k, pattern in self._RE_TAGS.items()}
-                    
-                    m_id = match['id'].group(1) if (match['id'] and match['id'].group(1)) else None
-                    if m_id:
-                        if m_id in seen_ids:
-                            self.log('_load, filtering duplicate %s' % m_id)
-                            continue
-                        seen_ids.add(m_id)
-                    
-                    mitem = self.getMitem()
-                    mitem.update({
-                        'number': chCount,
-                        'logo': LOGO,
-                        'catchup': ''
-                    })
-                    
-                    for key, value in match.items():
-                        if value is None:
-                            if global_data.get(key) is not None:
-                                self.log('_load, using #EXTM3U "%s" value for #EXTINF' % key)
-                                value = global_data[key]
-                            else: 
-                                continue
-                        
-                        val_str = value.group(1)
-                        if val_str is None:
-                            continue
-                            
-                        if key == 'logo':
-                            mitem[key] = val_str
-                        elif key == 'number':
-                            try:    
-                                mitem[key] = int(val_str)
-                            except Exception: 
-                                try:
-                                    mitem[key] = float(val_str)
-                                except Exception:
-                                    mitem[key] = chCount
-                        elif key == 'group':
-                            mitem[key] = [_f for _f in sorted(list(set(val_str.split(';')))) if _f]
-                        elif key in ['radio', 'favorite', 'realtime', 'media']:
-                            mitem[key] = val_str.lower() == 'true'
-                        else:
-                            mitem[key] = val_str
+    @classmethod
+    def parseText(cls, text: str) -> List[Dict[str, Any]]:
+        """Parse raw M3U text into a list of station dicts."""
+        return list(cls.parseLines((text or '').splitlines()))
 
-                    for nidx in range(idx + 1, len(lines)):
-                        nline = lines[nidx].rstrip()
-                        if not nline or nline.startswith('##'): 
-                            continue
-                        if nline.startswith('#EXTINF:'): 
-                            break
-                            
-                        if nline.startswith('#EXTGRP'):
-                            grop = self._RE_EXTGRP.search(nline)
-                            if grop:
-                                current_groups = mitem.get('group', [])
-                                current_groups.extend(grop.group(1).split(';'))
-                                mitem['group'] = sorted(list(set(current_groups)))
-                        elif nline.startswith('#KODIPROP:'):
-                            prop = self._RE_KODIPROP.search(nline)
-                            if prop: 
-                                mitem.setdefault('kodiprops', []).append(prop.group(1))
-                        elif nline.startswith('#EXTVLCOPT'):
-                            copt = self._RE_EXTVLCOPT.search(nline)
-                            if copt:  
-                                mitem.setdefault('extvlcopt', []).append(copt.group(1))
-                        elif nline.startswith('#WEBPROP'):
-                            web = self._RE_WEBPROP.search(nline)
-                            if web:  
-                                mitem.setdefault('webprops', []).append(web.group(1))
-                        elif nline.startswith('#EXT-X-PLAYLIST-TYPE'):
-                            xplay = self._RE_XPLAYLIST.search(nline)
-                            if xplay: 
-                                mitem['x-playlist-type'] = xplay.group(1)
-                        else: 
-                            mitem['url'] = nline
+    @classmethod
+    def parseLines(cls, lines: List[str]) -> Generator[Dict[str, Any], None, None]:
+        """Parse M3U lines into station dicts."""
+        chCount = 0
+        global_data = {}
+        seen_ids = set()
 
-                    mitem['name']     = (mitem.get('name') or mitem.get('label') or '')
-                    mitem['label']    = (mitem.get('label') or mitem.get('name') or '')
-                    mitem['favorite'] = (mitem.get('favorite') or False)
-                    
-                    if LANGUAGE(32019) in mitem.get('group', []) and not mitem['favorite']:
-                        mitem['favorite'] = True
-                    
-                    if not mitem.get('id') or not mitem.get('name') or not mitem.get('number'): 
-                        self.log('_load, SKIPPED MISSING META m3u item = %s' % mitem)
+        for idx, line in enumerate(lines):
+            line = line.rstrip()
+            if not line:
+                continue
+
+            if line.startswith('#EXTM3U'):
+                global_data = {k: pattern.search(line) for k, pattern in cls._RE_GLOBAL.items()}
+
+            elif line.startswith('#EXTINF:'):
+                chCount += 1
+                match = {k: pattern.search(line) for k, pattern in cls._RE_TAGS.items()}
+
+                m_id = match['id'].group(1) if (match['id'] and match['id'].group(1)) else None
+                if m_id:
+                    if m_id in seen_ids:
+                        LOG('M3U: _load, filtering duplicate %s' % m_id, xbmc.LOGDEBUG)
                         continue
-                        
-                    self.log('_load, m3u item = %s' % mitem)
-                    yield mitem
+                    seen_ids.add(m_id)
+
+                mitem = cls.getMitem()
+                mitem.update({
+                    'number': chCount,
+                    'logo': LOGO,
+                    'catchup': ''
+                })
+
+                for key, value in match.items():
+                    if value is None:
+                        if global_data.get(key) is not None:
+                            value = global_data[key]
+                        else:
+                            continue
+
+                    val_str = value.group(1)
+                    if val_str is None:
+                        continue
+
+                    if key == 'logo':
+                        mitem[key] = val_str
+                    elif key == 'number':
+                        try:
+                            mitem[key] = int(val_str)
+                        except Exception:
+                            try:
+                                mitem[key] = float(val_str)
+                            except Exception:
+                                mitem[key] = chCount
+                    elif key == 'group':
+                        mitem[key] = [_f for _f in sorted(list(set(val_str.split(';')))) if _f]
+                    elif key in ['radio', 'favorite', 'realtime', 'media']:
+                        mitem[key] = val_str.lower() == 'true'
+                    else:
+                        mitem[key] = val_str
+
+                for nidx in range(idx + 1, len(lines)):
+                    nline = lines[nidx].rstrip()
+                    if not nline or nline.startswith('##'):
+                        continue
+                    if nline.startswith('#EXTINF:'):
+                        break
+
+                    if nline.startswith('#EXTGRP'):
+                        grop = cls._RE_EXTGRP.search(nline)
+                        if grop:
+                            current_groups = mitem.get('group', [])
+                            current_groups.extend(grop.group(1).split(';'))
+                            mitem['group'] = sorted(list(set(current_groups)))
+                    elif nline.startswith('#KODIPROP:'):
+                        prop = cls._RE_KODIPROP.search(nline)
+                        if prop:
+                            mitem.setdefault('kodiprops', []).append(prop.group(1))
+                    elif nline.startswith('#EXTVLCOPT'):
+                        copt = cls._RE_EXTVLCOPT.search(nline)
+                        if copt:
+                            mitem.setdefault('extvlcopt', []).append(copt.group(1))
+                    elif nline.startswith('#WEBPROP'):
+                        web = cls._RE_WEBPROP.search(nline)
+                        if web:
+                            mitem.setdefault('webprops', []).append(web.group(1))
+                    elif nline.startswith('#EXT-X-PLAYLIST-TYPE'):
+                        xplay = cls._RE_XPLAYLIST.search(nline)
+                        if xplay:
+                            mitem['x-playlist-type'] = xplay.group(1)
+                    else:
+                        mitem['url'] = nline
+
+                mitem['name']     = (mitem.get('name') or mitem.get('label') or '')
+                mitem['label']    = (mitem.get('label') or mitem.get('name') or '')
+                mitem['favorite'] = (mitem.get('favorite') or False)
+
+                if LANGUAGE(32019) in mitem.get('group', []) and not mitem['favorite']:
+                    mitem['favorite'] = True
+
+                if not mitem.get('id') or not mitem.get('name') or not mitem.get('number'):
+                    LOG('M3U: _load, SKIPPED MISSING META m3u item = %s' % mitem, xbmc.LOGDEBUG)
+                    continue
+
+                LOG('M3U: _load, m3u item = %s' % mitem, xbmc.LOGDEBUG)
+                yield mitem
 
 
     def _save(self) -> bool:
@@ -432,34 +441,13 @@ class M3U(object):
     def getM3U(self) -> Dict[str, Any]:
         return self.M3UDATA
         
-    def getMitem(self) -> Dict[str, Any]:
-        return {"id"                : "",
-                "number"            : 0,
-                "name"              : "",
-                "logo"              : "",
-                "group"             : [],
-                "catchup"           : "vod",
-                "radio"             : False,
-                "favorite"          : False,
-                "realtime"          : False,
-                "media"             : "",
-                "label"             : "",
-                "url"               : "",
-                "tvg-shift"         : "",
-                "x-tvg-url"         : "",
-                "media-dir"         : "",
-                "media-size"        : "",
-                "media-type"        : "",
-                "catchup-source"    : "",
-                "catchup-days"      : "",
-                "catchup-correction": "",
-                "provider"          : ADDON_NAME,
-                "provider-type"     : "addon",
-                "provider-logo"     : LOGO_COLOR,
-                "provider-countries": Globals._getCountry(),
-                "provider-languages": Globals._getLanguage(),
-                "x-playlist-type"   : "",
-                "kodiprops"         : []}.copy()
+    def getMitem(self=None) -> Dict[str, Any]:
+        return M3UStation(
+            provider=ADDON_NAME,
+            provider_logo=LOGO_COLOR,
+            provider_countries=Globals._getCountry(),
+            provider_languages=Globals._getLanguage(),
+        ).to_dict()
             
     def getTZShift(self) -> float:
         self.log('getTZShift')

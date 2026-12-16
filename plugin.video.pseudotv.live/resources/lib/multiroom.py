@@ -124,44 +124,171 @@ class Multiroom(object):
         self.log("getRemote, remote = %s"%(remote))
         return self.jsonRPC.requestURL(remote, header={'Accept':'application/json'})
 
-        
-    def addServer(self, payload: dict = {}):
+    @staticmethod
+    def _bumpMultiroomVersion():
+        old_meta = Globals.settings.getCacheSetting(MULTIROOM_META_KEY) or {}
+        Globals.settings.setCacheSetting(
+            MULTIROOM_META_KEY,
+            {'updated': time.time(), 'version': (old_meta.get('version', 0) or 0) + 1},
+            life=-1,
+        )
+
+    def clearServerCache(self, name: str):
+        if name:
+            Globals.settings.clrCacheSetting(f'{MULTIROOM_CACHE_PREFIX}{name}')
+            self._bumpMultiroomVersion()
+
+    def syncServer(self, server: dict) -> bool:
+        """Fetch and cache M3U/XMLTV data from an online enabled remote server.
+
+        When the remote is offline or unreachable, existing cached data is
+        preserved untouched so channels remain playable/viewable locally.
+        """
+        if not isinstance(server, dict) or not server.get('enabled', False):
+            return False
+        name = server.get('name', '')
+        host = server.get('host', '')
+        if not name or not host:
+            return False
+        if host == Globals.properties.getRemoteHost() or name == Globals.properties.getFriendlyName():
+            return False
+
+        try:
+            m3u_resp = requests.get(f'http://{host}/{M3UFLE}', timeout=(5, 15))
+            xml_resp = requests.get(f'http://{host}/{XMLTVFLE}', timeout=(5, 15))
+            if m3u_resp.status_code != 200 or xml_resp.status_code != 200:
+                self.log(f'syncServer [{name}] HTTP {m3u_resp.status_code}/{xml_resp.status_code}, keeping cached data', xbmc.LOGDEBUG)
+                return False
+            m3u_text   = m3u_resp.text or ''
+            xmltv_text = xml_resp.text or ''
+        except Exception as e:
+            self.log(f'syncServer [{name}] unreachable ({e}), keeping cached data', xbmc.LOGDEBUG)
+            return False
+
+        data_hash = FileAccess._getMD5(m3u_text + '\n' + xmltv_text)
+        cache_key = f'{MULTIROOM_CACHE_PREFIX}{name}'
+        existing  = Globals.settings.getCacheSetting(cache_key) or {}
+        if existing.get('hash') == data_hash:
+            return False
+
+        import io, xmltv
+        from m3u import M3U
+        stations = M3U.parseText(m3u_text)
+        for st in stations:
+            st['provider']      = f'{ADDON_NAME} ({name})'
+            st['provider-type'] = 'iptv'
+        try:
+            channels   = xmltv.read_channels(io.StringIO(xmltv_text)) or []
+            programmes = xmltv.read_programmes(io.StringIO(xmltv_text)) or []
+        except Exception as e:
+            self.log(f'syncServer [{name}] XMLTV parse failed: {e}', xbmc.LOGWARNING)
+            return False
+
+        Globals.settings.setCacheSetting(
+            cache_key,
+            {'hash': data_hash, 'name': name, 'host': host,
+             'stations': stations, 'channels': channels, 'programmes': programmes,
+             'updated': time.time()},
+            life=-1,
+        )
+        self._bumpMultiroomVersion()
+        self.log(f'syncServer [{name}] cached {len(stations)} stations, {len(programmes)} programmes', xbmc.LOGINFO)
+        return True
+
+    def syncAll(self) -> bool:
+        """Sync all enabled online remote servers. Returns True if any updated."""
+        self_host = Globals.properties.getRemoteHost()
+        self_name = Globals.properties.getFriendlyName()
+        updated = False
+        for srv in self.getEnabled():
+            if srv.get('host') == self_host or srv.get('name') == self_name:
+                continue
+            if self.syncServer(srv):
+                updated = True
+        return updated
+
+    def getCachedRemoteData(self, local_ids: Optional[set] = None) -> tuple:
+        """Return (stations, channels, programmes) from cached enabled remotes.
+
+        Local channel IDs take priority; duplicate channel IDs across remotes
+        are ignored.
+        """
+        self_host = Globals.properties.getRemoteHost()
+        self_name = Globals.properties.getFriendlyName()
+        seen_ids  = set(local_ids or ())
+        out_stations, out_channels, out_programmes = [], [], []
+        for srv in self.getEnabled():
+            name = srv.get('name', '')
+            host = srv.get('host', '')
+            if not name or host == self_host or name == self_name:
+                continue
+            cached = Globals.settings.getCacheSetting(f'{MULTIROOM_CACHE_PREFIX}{name}') or {}
+            if not cached:
+                continue
+            srv_ids = set()
+            for st in cached.get('stations', []):
+                cid = st.get('id')
+                if not cid or cid in seen_ids:
+                    continue
+                seen_ids.add(cid)
+                srv_ids.add(cid)
+                st_copy = dict(st)
+                st_copy['provider']      = f'{ADDON_NAME} ({name})'
+                st_copy['provider-type'] = 'iptv'
+                out_stations.append(st_copy)
+            if not srv_ids:
+                continue
+            out_channels.extend(ch for ch in cached.get('channels', []) if ch.get('id') in srv_ids)
+            out_programmes.extend(p for p in cached.get('programmes', []) if p.get('channel') in srv_ids)
+        return out_stations, out_channels, out_programmes
+
+    def addServer(self, payload: dict = None):
+        if payload is None:
+            payload = {}
         if isinstance(payload,dict) and payload.get('name') and payload.get('host'):
+            name = payload.get('name')
+            host = payload.get('host')
+            if name == Globals.properties.getFriendlyName() and host != Globals.properties.getRemoteHost():
+                self.log('addServer, ignoring duplicate friendly name %s (%s)' % (name, host), xbmc.LOGWARNING)
+                return
             payload['online'] = True
             servers = self.serverData.get('servers',{})
-            server  = servers.get(payload.get('name'),{})
+            server  = servers.get(name,{})
             if not server:
                 #New Instance
-                servers[payload['name']] = payload
+                servers[name] = payload
                 self.log('addServer, adding server = %s'%(payload))
-                if payload.get('host') != Globals.properties.getRemoteHost(): 
-                    if Globals.settings.getSettingBool('Auto_Allow_Servers') or Globals.dialog.yesnoDialog('[B]%s:[/B] %s\n%s'%(LANGUAGE(32047),payload.get('name'),LANGUAGE(30129))):
+                if host != Globals.properties.getRemoteHost():
+                    if Globals.settings.getSettingBool('Auto_Allow_Servers') or Globals.dialog.yesnoDialog('[B]%s:[/B] %s\n%s'%(LANGUAGE(32047),name,LANGUAGE(30129))):
                         payload['enabled'] = True
-                        Globals.settings.setPVRRemote(payload.get('host'),payload.get('name')) #add Remote IPTV Simple config
+                        if hasattr(self.service, '_que'): self.service._que(self.syncServer, 2, 0, 0, payload)
                     else: payload['enabled'] = False
                 else: payload['enabled'] = True
             else:
                 #Existing Instance
-                instancePath = Globals.settings.instances.hasPVRInstance(server.get('name'))
                 payload['enabled'] = server.get('enabled',False)
-                if instancePath is None or (payload.get('md5') != server.get('md5',str(random.random()))):#something changed!
+                has_cache = bool(Globals.settings.getCacheSetting(f'{MULTIROOM_CACHE_PREFIX}{name}'))
+                if not has_cache or (payload.get('md5') != server.get('md5',str(random.random()))):#something changed!
                     if payload['enabled']:
                         if payload['online'] != server.get('online',False): self._toastServer(payload, payload['online'])
-                        Globals.settings.setPVRRemote(payload.get('host'),payload.get('name')) #update Remote IPTV Simple config
-                        
+                        if hasattr(self.service, '_que'): self.service._que(self.syncServer, 2, 0, 0, payload)
+
                         if payload.get('settings') != server.get('settings'):
                             [Globals.settings.hasAddon(id) for _,addons in list(payload.get('settings',{}).items()) for id in addons if id.startswith(('resource','plugin'))]
-                            
+
                         if payload.get('resume') != server.get('resume'):
                             [self.getRemote(url) for url in payload.get('resume',[])]
-                            
-                    else: FileAccess.delete(instancePath) #del IPTV Simple config
-                    servers[payload['name']] = payload
+
+                    else:
+                        self.clearServerCache(name)
+                    servers[name] = payload
                     self.log('addServer, updating server = %s'%(payload))
             self._setServers(servers)
 
 
-    def _delServer(self, servers: dict = {}):
+    def _delServer(self, servers: dict = None):
+        if servers is None:
+            servers = {}
         self.log('_delServer')
         def __buildMenuItem(payload):
             idx = list(servers.values()).index(payload)
@@ -175,8 +302,12 @@ class Multiroom(object):
         if not selects is None:
             with Globals.builtin.busy_dialog():
                 keys = list(servers.keys())
+                removed = [k for i, k in enumerate(keys) if i in selects]
                 remaining = {k: servers[k] for i, k in enumerate(keys) if i not in selects}
+                for name in removed:
+                    self.clearServerCache(name)
                 if self._setServers(remaining):
+                    if removed: Globals.properties.setPropTimer('chkPVRRefresh')
                     return Globals.dialog.notificationDialog(LANGUAGE(30046))
 
 
@@ -205,20 +336,21 @@ class Multiroom(object):
                             with Globals.builtin.busy_dialog():
                                 if   idx == 0: continue
                                 elif idx in selects:
-                                    if not servers[liz.getLabel()].get('enabled',False):
+                                    name = liz.getLabel()
+                                    if not servers[name].get('enabled',False):
                                         changed = True
-                                        servers[liz.getLabel()]['enabled'] = True
-                                        Globals.dialog.notificationDialog(LANGUAGE(30099).format(name=liz.getLabel()))
-                                    if not Globals.settings.instances.hasPVRInstance(liz.getLabel()): 
-                                        if Globals.settings.setPVRRemote(servers[liz.getLabel()].get('host'),liz.getLabel()):
-                                            Globals.properties.setPropTimer('chkPVRRefresh')#refresh pvr guide
+                                        servers[name]['enabled'] = True
+                                        Globals.dialog.notificationDialog(LANGUAGE(30099).format(name=name))
+                                        if hasattr(self.service, '_que'): self.service._que(self.syncServer, 2, 0, 0, servers[name])
+                                        Globals.properties.setPropTimer('chkPVRRefresh')
                                 else:
-                                    if servers[liz.getLabel()].get('enabled',False):
+                                    name = liz.getLabel()
+                                    if servers[name].get('enabled',False):
                                         changed = True
-                                        servers[liz.getLabel()]['enabled'] = False
-                                        Globals.dialog.notificationDialog(LANGUAGE(30100).format(name=liz.getLabel()))
-                                    try: FileAccess.delete(Globals.settings.instances.hasPVRInstance(liz.getLabel()))
-                                    except Exception as e: self.log('delete PVR instance failed: %s' % e, xbmc.LOGDEBUG)
+                                        servers[name]['enabled'] = False
+                                        Globals.dialog.notificationDialog(LANGUAGE(30100).format(name=name))
+                                        self.clearServerCache(name)
+                                        Globals.properties.setPropTimer('chkPVRRefresh')
                         if changed: self._setServers(servers)
 
 
@@ -323,7 +455,15 @@ class PeerEvents(Thread):
     def _dispatch(self, event: dict):
         etype = (event or {}).get('type', '')
         if etype in ('channels.saved', 'channel.updated'):
-            # peer rewrote its guide: same nudge addServer sends after a change
+            # peer rewrote its guide: sync its cached data and nudge PVR refresh
+            svc = getattr(self, 'service', None)
+            if hasattr(svc, '_que'):
+                try:
+                    mr = Multiroom(service=svc)
+                    srv = mr.serverData.get('servers', {}).get(self.name)
+                    if srv: svc._que(mr.syncServer, 2, 0, 0, srv)
+                except Exception as e:
+                    self.log('_dispatch syncServer failed: %s' % e, xbmc.LOGDEBUG)
             Globals.properties.setPropTimer('chkPVRRefresh')
         elif etype in ('settings.updated', 'action'):
             self._refreshPayload()

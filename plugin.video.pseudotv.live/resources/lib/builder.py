@@ -43,8 +43,7 @@ def _shouldProbe(item: Any, accurate: bool, vfs: tuple) -> bool:
     if item.get('filetype') == 'directory': return False
     fle = item.get('file', '') or ''
     if not fle or fle.startswith('stack://') or fle.lower().startswith(vfs): return False
-    if (item.get('duration') or item.get('runtime') or 0) > 0 and not accurate: return False
-    return True
+    return not ((item.get('duration') or item.get('runtime') or 0) > 0 and not accurate)
 
 
 class Builder(object):
@@ -140,6 +139,26 @@ class Builder(object):
 
     def log(self, msg: str, level: int = xbmc.LOGDEBUG):
         LOG(f"{self.__class__.__name__}: {msg}", level)
+
+    def _clone_for_channel(self) -> 'Builder':
+        """Create an isolated shallow clone for thread-safe per-channel builds."""
+        import copy
+        clone = copy.copy(self)
+        clone.pErrors  = []
+        clone.filter   = dict(self.filter)
+        clone.sort     = dict(self.sort)
+        clone.limits   = dict(self.limits)
+        clone.query    = dict(self.query)
+        clone.loopback = None
+        return clone
+
+    def _buildChannelFiles(self, citem: dict) -> Any:
+        """Build raw fileList for one channel using an isolated clone."""
+        self.runActions(RULES_ACTION_CHANNEL_START, citem, inherited=self)
+        try:
+            return self.buildMusic(citem) if citem.get('radio', False) else self.buildVideo(citem)
+        finally:
+            self.runActions(RULES_ACTION_CHANNEL_STOP, citem, inherited=self)
 
     def probeTrailers(self, items: list) -> None:
         """Parallelize YouTube trailer duration probes on _probe_pool.
@@ -270,6 +289,28 @@ class Builder(object):
 
                     build_start = time.time()
                     BUILD_BUDGET = 600  # 10 minute build budget — re-queues remaining channels
+
+                    # On desktop-class systems (not memory-capped), pre-fetch channel
+                    # fileLists in parallel across isolated per-channel clones.
+                    prefetched = {}
+                    if not IS_MEMORY_CAPPED and not preview and len(channels) > 1:
+                        def _needs_prefetch(ch):
+                            rs = all_stop_times.get(ch.get('id'), fallback_epoch)
+                            ep = float(datetime.datetime.strptime(rs, DTFORMAT).timestamp()) if isinstance(rs, str) else float(rs)
+                            return (ep <= now + (MIN_GUIDEDAYS * 86400) or ch.get('changed', False)) and ep > 0
+
+                        targets = [ch for ch in channels if _needs_prefetch(ch)]
+                        if len(targets) > 1:
+                            try:
+                                with DaemonThreadPoolExecutor(max_workers=min(4, THREAD_WORKERS)) as p_pool:
+                                    futs = {ch.get('id'): p_pool.submit(self._clone_for_channel()._buildChannelFiles, dict(ch)) for ch in targets if ch.get('id')}
+                                    for cid, fut in futs.items():
+                                        try:
+                                            prefetched[cid] = fut.result(timeout=BUILD_BUDGET)
+                                        except Exception as e:
+                                            self.log(f"[{cid}] buildChannels, parallel prefetch failed: {e}", xbmc.LOGWARNING)
+                            except Exception as e:
+                                self.log(f"buildChannels, parallel prefetch pool failed: {e}", xbmc.LOGWARNING)
 
                     for idx, citem in enumerate(channels):
                         try:
@@ -418,8 +459,13 @@ class Builder(object):
 
                             ch_updated = False
                             if (_update or _changed) and start_epoch > 0:
-                                self.runActions(RULES_ACTION_CHANNEL_START, citem, inherited=self)
-                                fileList = self.buildMusic(citem) if citem.get('radio', False) else self.buildVideo(citem)
+                                cid = citem.get('id')
+                                if cid in prefetched:
+                                    fileList = prefetched.pop(cid)
+                                    self.runActions(RULES_ACTION_CHANNEL_START, citem, inherited=self)
+                                else:
+                                    self.runActions(RULES_ACTION_CHANNEL_START, citem, inherited=self)
+                                    fileList = self.buildMusic(citem) if citem.get('radio', False) else self.buildVideo(citem)
                                 
                                 if fileList is None:
                                     self.log(f"[{citem.get('id')}] buildChannels, suspended, requeueing remaining")

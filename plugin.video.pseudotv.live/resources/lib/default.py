@@ -20,7 +20,9 @@
 from variables  import *
 from plugin     import Plugin
 
-def _run(mode: str, sysInfo: dict = {}):
+def _run(mode: str, sysInfo: dict = None):
+    if sysInfo is None:
+        sysInfo = {}
     LOG(f'Default: _run, mode = {mode}, sysInfo = {sysInfo}')
     Plugin(mode, sysInfo)
     

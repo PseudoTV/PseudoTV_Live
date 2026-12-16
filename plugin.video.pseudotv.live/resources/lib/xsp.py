@@ -37,19 +37,16 @@ class XSP(object):
     
     
     def isNode(self, path: str) -> bool:
-        if path.lower().endswith('.xml'): return True
-        return False
+        return bool(path.lower().endswith('.xml'))
     
 
 
     def isXSP(self, path: str) -> bool:
-        if path.lower().endswith('.xsp'): return True
-        return False
+        return bool(path.lower().endswith('.xsp'))
         
     
     def isDXSP(self, path: str) -> bool:
-        if 'db://' in path.lower() and '?xsp=' in path.lower(): return True
-        return False
+        return bool('db://' in path.lower() and '?xsp=' in path.lower())
         
         
     def getName(self, fle: str) -> str:
@@ -114,18 +111,19 @@ class XSP(object):
                 if type.lower() == "tvshows":
                     sort = _parseOrder(dom)
 
-                    paths = []
-                    for rule in dom.getElementsByTagName("rule"):
-                        if rule.getAttribute("field").lower() == "title" and rule.getAttribute("operator").lower() in ["is", "contains"]:
-                            for value in rule.getElementsByTagName("value"):
-                                if value.firstChild:
-                                    paths.append('videodb://tvshows/titles/-1/-1/-1/?xsp=%s'%(FileAccess.dumpJSON(_createDXSP(value.firstChild.data, sort, rule.getAttribute("operator")))))
+                    paths = [
+                        'videodb://tvshows/titles/-1/-1/-1/?xsp=%s' % (FileAccess.dumpJSON(_createDXSP(value.firstChild.data, sort, rule.getAttribute("operator"))))
+                        for rule in dom.getElementsByTagName("rule")
+                        if rule.getAttribute("field").lower() == "title" and rule.getAttribute("operator").lower() in ["is", "contains"]
+                        for value in rule.getElementsByTagName("value") if value.firstChild
+                    ]
                     
                     if len(paths) == 0:   
                         items = self.jsonRPC.getDirectory({"directory":file,"media":"video"},True,ADDON_VERSION,datetime.timedelta(minutes=15))[0]
-                        for item in items:
-                            if item.get('filetype') == 'directory' and item.get('label'):
-                                paths.append('videodb://tvshows/titles/-1/-1/-1/?xsp=%s'%(FileAccess.dumpJSON(_createDXSP(item.get('label'), sort))))
+                        paths.extend(
+                            'videodb://tvshows/titles/-1/-1/-1/?xsp=%s' % (FileAccess.dumpJSON(_createDXSP(item.get('label'), sort)))
+                            for item in items if item.get('filetype') == 'directory' and item.get('label')
+                        )
                     
                     self.log("[%s] parseXSP [%s], type = %s, sort = %s, paths = %s"%(id,file, type, sort, '\n'.join(paths)))
                     if len(paths) > 0: return paths
@@ -140,10 +138,7 @@ class XSP(object):
                         try:
                             field    = rule.getAttribute("field")
                             operator = rule.getAttribute("operator")
-                            values   = []
-                            for value in rule.getElementsByTagName("value"):
-                                if value.firstChild:
-                                    values.append(Globals._unescapeString(value.firstChild.data))
+                            values   = [Globals._unescapeString(value.firstChild.data) for value in rule.getElementsByTagName("value") if value.firstChild]
                             if field and operator and values:
                                 rules["and"].append({"field":field,"operator":operator,"value":values if len(values) > 1 else values[0]})
                         except Exception as e: self.log("[%s] parseXSP, rule parse failed: %s"%(id,e), xbmc.LOGDEBUG)

@@ -441,26 +441,9 @@ class Settings(object):
             self.log('[%s] setPVRLocal, %s settings = %s'%(PVR_CLIENT_ID, instanceName, nsettings))
             return self.instances.setSettings(instanceName, settings)
        
-    def setPVRRemote(self, host: str, instanceName: str = ADDON_NAME, cache: bool = False):
-        settings  = self.instances.getSettings(instanceName)
-        nsettings = {'kodi_addon_instance_name'   : '%s - %s'%(ADDON_NAME,instanceName),
-                     'kodi_addon_instance_enabled':'true',
-                     'm3uPathType'                :'1',
-                     'm3uUrl'                     :'http://%s/%s'%(host,M3UFLE),
-                     'm3uCache'                   :'%s'%(str(cache).lower()),
-                     'epgPathType'                :'1',
-                     'epgUrl'                     :'http://%s/%s'%(host,XMLTVFLE),
-                     'epgCache'                   :'%s'%(str(cache).lower()),
-                     'genresPathType'             :'1',
-                     'genresUrl'                  :'http://%s/%s'%(host,GENREFLE),
-                     'logoPathType'               :'1',
-                     'logoBaseUrl'                :'http://%s/logos'%(host)}
-        settings.update(nsettings)
-        if self.chkPVRChanges(instanceName, settings.copy()):
-            self.log('[%s] setPVRRemote, %s settings = %s'%(PVR_CLIENT_ID, instanceName, nsettings))
-            return self.instances.setSettings(instanceName, settings)
-
-    def chkPVRChanges(self, instanceName: str = ADDON_NAME, nsettings: dict = {}, prompt: Optional[bool] = None) -> bool:
+    def chkPVRChanges(self, instanceName: str = ADDON_NAME, nsettings: dict = None, prompt: Optional[bool] = None) -> bool:
+        if nsettings is None:
+            nsettings = {}
         if prompt is None: prompt = not bool(self.getSettingBool('Enable_Kodi_Access'))
         changes = []
         if self.instances.hasPVRInstance(instanceName):
@@ -485,7 +468,9 @@ class Settings(object):
         settings = ['User_Folder', 'Debug_Enable', 'TCP_PORT', 'Enable_Autotune', 'Enable_Kodi_Access']
         return dict([(setting,self.getSetting(setting)) for setting in settings])
               
-    def restoreSettings(self, settings: dict = {}) -> bool:
+    def restoreSettings(self, settings: dict = None) -> bool:
+        if settings is None:
+            settings = {}
         return any(self.setSetting(k,v) for k,v in list(settings.items()))
 
     def getFileCRC(self, file: str) -> bool:
@@ -1197,7 +1182,13 @@ class ListItems(object):
             return listitem
         except Exception as e: LOG("ListItems: buildItemListItem, failed!\n%s\n%s"%(e,item), xbmc.LOGERROR)
             
-    def buildMenuListItem(self, label: str = "", label2: str = "", icon: str = ICON, url: str = "", info: dict = {}, art: dict = {}, props: dict = {}, offscreen: bool = False, media: str = 'video') -> xbmcgui.ListItem:
+    def buildMenuListItem(self, label: str = "", label2: str = "", icon: str = ICON, url: str = "", info: dict = None, art: dict = None, props: dict = None, offscreen: bool = False, media: str = 'video') -> xbmcgui.ListItem:
+        if props is None:
+            props = {}
+        if art is None:
+            art = {}
+        if info is None:
+            info = {}
         if not art: art = {'thumb':icon,'logo':icon,'icon':icon}
         listitem = self.getListItem(label, label2, url, offscreen=offscreen)
         listitem.setIsFolder(True)
@@ -1629,7 +1620,9 @@ class Dialog(object):
     def setInfoMonitor(self, items: list) -> Any:
         return self.properties.setEXTProperty('%s.montiorList'%(ADDON_ID),{'info':list(_globals()._setDictLST(items))})
 
-    def colorDialog(self, colorlist: list = [], preselect: str = "", colorfile: str = "", heading: str = ADDON_NAME) -> Any:
+    def colorDialog(self, colorlist: list = None, preselect: str = "", colorfile: str = "", heading: str = ADDON_NAME) -> Any:
+        if colorlist is None:
+            colorlist = []
         return self.dialog.colorpicker(heading, preselect, colorfile, colorlist)
     
     def _closeOkDialog(self):
@@ -1924,7 +1917,7 @@ class Dialog(object):
     def selectDialog(self, items: list, header: str = ADDON_NAME, preselect: Optional[Any] = None, useDetails: bool = True, autoclose: int = SELECT_DELAY, multi: bool = True, custom: bool = False) -> Optional[Union[int, list]]:
         self.log('selectDialog, items = %s, header = %s, preselect = %s, useDetails = %s, autoclose = %s, multi = %s, custom = %s'%(len(items),header,preselect,useDetails,autoclose,multi,custom))
         if custom: return self.customSelect(items, header, preselect, useDetails, autoclose, multi)
-        elif multi == True:
+        elif multi:
             if not preselect: preselect = [-1]
             with self._dialog_lock:
                 select = self.dialog.multiselect(header, items, (autoclose*1000), preselect, useDetails)
@@ -1963,14 +1956,18 @@ class Dialog(object):
         except Exception as e: self.log("importSTRM, failed! %s\n%s"%(e,strm), xbmc.LOGERROR)
              
                
-    def _resourcePath(self, id: list = [], content: str = 'videos', ftype: str = '') -> str:
+    def _resourcePath(self, id: list = None, content: str = 'videos', ftype: str = '') -> str:
+        if id is None:
+            id = []
         if not id: id = self.browseResources(id, content, ftype, multi=False)
         path = 'special://home/addons/%s/resources/'%(id)
         self.log("_resourcePath [%s], content = %s, ftype = %s, path = %s"%(id, content, ftype,path))
         return path
         
-    def browseResources(self, ids: list = [], content: str = 'videos', ftype: str = '', multi: bool = True) -> Optional[Union[str, list]]:
+    def browseResources(self, ids: list = None, content: str = 'videos', ftype: str = '', multi: bool = True) -> Optional[Union[str, list]]:
         #todo when no resources avail take user to Image Collections repo.
+        if ids is None:
+            ids = []
         self.log("browseResources, ids = %s, content = %s, ftype = %s, multi = %s"%(ids, content, ftype, multi))
         #todo selectDialog content and ftype.
         def __buildMenuItem(resource: dict) -> xbmcgui.ListItem:
@@ -1988,7 +1985,11 @@ class Dialog(object):
         elif not isinstance(selects,list): return lizLST[selects].getPath()
         else:                              return [lizLST[select].getPath() for select in selects]
 
-    def browseSources(self, type: int = 0, heading: str = ADDON_NAME, default: str = '', shares: str = '', mask: str = '', useThumbs: bool = True, treatAsFolder: bool = False, multi: bool = False, monitor: bool = False, include: list = [], exclude: list = []) -> Optional[str]:
+    def browseSources(self, type: int = 0, heading: str = ADDON_NAME, default: str = '', shares: str = '', mask: str = '', useThumbs: bool = True, treatAsFolder: bool = False, multi: bool = False, monitor: bool = False, include: list = None, exclude: list = None) -> Optional[str]:
+        if exclude is None:
+            exclude = []
+        if include is None:
+            include = []
         self.log('browseSources, type = %s, heading= %s, shares= %s, useThumbs= %s, treatAsFolder= %s, default= %s, mask= %s, include= %s, exclude= %s'%(type,heading,shares,useThumbs,treatAsFolder,default,mask,len(include),exclude))
         def __buildMenuItem(option: dict) -> xbmcgui.ListItem:
             return self.listitems.buildMenuListItem(option['label'],option['label2'],_globals()._getDummyIcon(str(option['idx'])))
@@ -2036,13 +2037,17 @@ class Dialog(object):
         # https://xbmc.github.io/docs.kodi.tv/master/kodi-base/d6/de8/group__python___dialog.html#gafa1e339e5a98ae4ea4e3d3bb3e1d028c
         self.toggleInfoMonitor(monitor)
         with self._dialog_lock:
-            if multi == True and type > 0:  retval = self.dialog.browseMultiple(type, heading, shares, mask, useThumbs, treatAsFolder, default)
+            if multi and type > 0:  retval = self.dialog.browseMultiple(type, heading, shares, mask, useThumbs, treatAsFolder, default)
             else:                           retval = self.dialog.browseSingle(type, heading, shares, mask, useThumbs, treatAsFolder, default)
         self.toggleInfoMonitor(False)
         if not retval is None and retval != default:
             return retval
        
-    def multiBrowse(self, paths: list = [], header: str = ADDON_NAME, exclude: list = [], monitor: bool = True) -> list:
+    def multiBrowse(self, paths: list = None, header: str = ADDON_NAME, exclude: list = None, monitor: bool = True) -> list:
+        if exclude is None:
+            exclude = []
+        if paths is None:
+            paths = []
         self.log('multiBrowse, IN paths = %s'%(paths))
         def __buildListItem(item: str) -> xbmcgui.ListItem:
             idx = pathLST.index(item)
@@ -2091,8 +2096,7 @@ class Dialog(object):
             enumSEL = self.selectDialog(list(sorted([l.title() for l in enumLST])),header="Select Media Type",preselect=(enumLST.index(params.get('type','')) if params.get('type') else -1),useDetails=False, multi=False)
             if not enumSEL is None:
                 params['type'] = enumLST[enumSEL]
-                if params['type'] in MUSIC_TYPES: db = 'musicdb'
-                else:                             db = 'videodb'
+                db = 'musicdb' if params['type'] in MUSIC_TYPES else 'videodb'
                 
                 if   params['type'] == 'episodes':                         path = f"{db}://tvshows//titles/-1/-1/-1/"
                 elif params['type'] in ['movies','tvshows','musicvideos']: path = f"{db}://{params['type']}/titles/"
@@ -2100,19 +2104,27 @@ class Dialog(object):
                 else:                                                      path = ''
             return path, params
             
-        def __order(params: dict = {}) -> Optional[str]:
+        def __order(params: dict = None) -> Optional[str]:
+            if params is None:
+                params = {}
             enums   = self.jsonRPC.getEnums("List.Sort",type="order") 
             enumLST = list(sorted([_f for _f in enums if _f]))
             enumSEL = self.selectDialog(list(sorted([l.title() for l in enumLST])),header="Select order",preselect=enumLST.index(params.get('order',{}).get('direction','ascending')),useDetails=False, multi=False)
             if not enumSEL is None: return enumLST[enumSEL]
             
-        def __method(params: dict = {}) -> Optional[str]:
+        def __method(params: dict = None) -> Optional[str]:
+            if params is None:
+                params = {}
             enums   = self.jsonRPC.getEnums("List.Sort",type="method") 
             enumLST = list(sorted([_f for _f in enums if _f]))
             enumSEL = self.selectDialog(list(sorted([l.title() for l in enumLST])),header="Select method",preselect=enumLST.index(params.get('order',{}).get('method','random')),useDetails=False, multi=False)
             if not enumSEL is None: return enumLST[enumSEL]
             
-        def __field(params: dict = {}, rule: dict = {}) -> Optional[str]:
+        def __field(params: dict = None, rule: dict = None) -> Optional[str]:
+            if rule is None:
+                rule = {}
+            if params is None:
+                params = {}
             if   params.get('type') == 'songs':       enums = self.jsonRPC.getEnums("List.Filter.Fields.Songs"   , type='items')
             elif params.get('type') == 'albums':      enums = self.jsonRPC.getEnums("List.Filter.Fields.Albums"  , type='items')
             elif params.get('type') == 'artists':     enums = self.jsonRPC.getEnums("List.Filter.Fields.Artists" , type='items')
@@ -2126,7 +2138,11 @@ class Dialog(object):
             enumSEL = self.selectDialog(list(sorted([l.title() for l in enumLST])),header="Select Filter",preselect=(enumLST.index(rule.get('field')) if rule.get('field') else -1),useDetails=False, multi=False)
             if not enumSEL is None: return enumLST[enumSEL]
 
-        def __operator(params: dict = {}, rule: dict = {}) -> Optional[str]:
+        def __operator(params: dict = None, rule: dict = None) -> Optional[str]:
+            if rule is None:
+                rule = {}
+            if params is None:
+                params = {}
             enumLST = sorted(self.jsonRPC.getEnums("List.Filter.Operators"))
             date_fields = ['lastplayed','dateadded','datemodified','datenew','airdate','time']
             if rule.get("field") not in date_fields:
@@ -2135,10 +2151,18 @@ class Dialog(object):
             enumSEL = self.selectDialog(list(sorted([l.title() for l in enumLST])),header="Select Operator",preselect=(enumLST.index(rule.get('operator')) if rule.get('operator') else -1),useDetails=False, multi=False)
             if not enumSEL is None: return enumLST[enumSEL]
 
-        def __value(params: dict = {}, rule: dict = {}) -> Optional[list]:
+        def __value(params: dict = None, rule: dict = None) -> Optional[list]:
+            if rule is None:
+                rule = {}
+            if params is None:
+                params = {}
             return self.getValue(params, rule)
             
-        def __getRule(params: dict = {}, rule: dict = {"field":"","operator":"","value":[]}) -> Optional[dict]:
+        def __getRule(params: dict = None, rule: dict = None) -> Optional[dict]:
+            if rule is None:
+                rule = {"field": "", "operator": "", "value": []}
+            if params is None:
+                params = {}
             enumSEL = -1
             while not self.monitor.abortRequested() and not enumSEL is None:
                 enumLST = [self.listitems.buildMenuListItem(key.title(),str(value),icon=_globals()._getDummyIcon(_globals()._getAbbr(key.title())),props={'key':key,'value':value}) for key, value in list(rule.items())]
@@ -2146,7 +2170,9 @@ class Dialog(object):
                 if not enumSEL is None: rule.update({enumLST[enumSEL].getProperty('key'):({"field":__field,"operator":__operator,"value":__value}[enumLST[enumSEL].getProperty('key')])(params,rule)})
             return rule if rule.get('field') else None
             
-        def __getRules(params: dict = {}) -> dict:
+        def __getRules(params: dict = None) -> dict:
+            if params is None:
+                params = {}
             enumSEL = -1
             eparams = params.copy()
             while not self.monitor.abortRequested() and not enumSEL is None:
@@ -2183,7 +2209,9 @@ class Dialog(object):
                                     ruleLST.pop(int(andLST[CONSEL].getProperty('idx')))
             return params
 
-        def __getOrder(params: dict = {}) -> dict:
+        def __getOrder(params: dict = None) -> dict:
+            if params is None:
+                params = {}
             enumSEL = -1
             while not self.monitor.abortRequested() and not enumSEL is None:
                 enumLST = [self.listitems.buildMenuListItem(key.title(),str(value).title(),icon=_globals()._getDummyIcon(_globals()._getAbbr(key.title()))) for key, value in list(params.get('order',{}).items())]
@@ -2218,7 +2246,11 @@ class Dialog(object):
             self.log('buildDXSP, returning %s'%(url))
             return url
 
-    def getValue(self, params: dict = {}, rule: dict = {}) -> Optional[list]:
+    def getValue(self, params: dict = None, rule: dict = None) -> Optional[list]:
+        if rule is None:
+            rule = {}
+        if params is None:
+            params = {}
         def __getInput() -> str:  return self.inputDialog("Enter Value\nSeparate by ',' ex. Action,Comedy",','.join([_globals()._unquoteString(value) for value in rule.get('value',[])]))
         def __getBrowse() -> str: return self.browseSources(default='|'.join([_globals()._unquoteString(value) for value in rule.get('value',[])]))
         enumLST = sorted(['Enter', 'Browse'])

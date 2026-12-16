@@ -33,10 +33,7 @@ class OpenCV:
             cap = cv2.VideoCapture(FileAccess.translatePath(filename))
             frame_count = cap.get(cv2.CAP_PROP_FRAME_COUNT)
             fps = cap.get(cv2.CAP_PROP_FPS)
-            if frame_count > 0 and fps > 0:
-                dur = int(frame_count / fps)
-            else:
-                dur = 0
+            dur = int(frame_count / fps) if frame_count > 0 and fps > 0 else 0
             LOG('OpenCV: Duration is %s seconds'%(dur))
             return dur
         except ImportError:

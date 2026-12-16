@@ -113,7 +113,9 @@ class Library(object):
         return items
         
         
-    def setLibrary(self, type: str, items: list = []) -> bool:
+    def setLibrary(self, type: str, items: list = None) -> bool:
+        if items is None:
+            items = []
         self.log('setLibrary, type = %s, items = %s'%(type,len(items)))
         items = self._normalizeLogos(items)  # persist stable /logos/{name} URLs
         existing = self.libraryDATA.get('library', {}).get(type, [])
@@ -214,11 +216,13 @@ class Library(object):
          
     @cacheit(expiration=datetime.timedelta(hours=MAX_GUIDEDAYS))
     def getMixedGenres(self) -> list:
-        MixedGenreList = []
         tvGenres    = self.getTVGenres()
-        movieGenres = self.getMovieGenres()
-        for tv in [tv for tv in tvGenres for movie in movieGenres if tv.get('name','').lower() == movie.get('name','').lower()]:
-            MixedGenreList.append({'name':tv.get('name'),'type':"Mixed Genres",'path':self.predefined.createGenreMixedPlaylist(tv.get('name')),'logo':tv.get('logo')})
+        movieNames  = {m.get('name', '').lower() for m in self.getMovieGenres() if m.get('name')}
+        MixedGenreList = [
+            {'name': tv.get('name'), 'type': "Mixed Genres",
+             'path': self.predefined.createGenreMixedPlaylist(tv.get('name')), 'logo': tv.get('logo')}
+            for tv in tvGenres if tv.get('name', '').lower() in movieNames
+        ]
         self.log('getMixedGenres, genres = %s' % (len(MixedGenreList)))
         return sorted(MixedGenreList,key=itemgetter('name'))
     
@@ -456,7 +460,9 @@ class Library(object):
         return self.libraryDATA.get('whitelist',[])
         
         
-    def setWhiteList(self, data: list = []) -> bool:
+    def setWhiteList(self, data: list = None) -> bool:
+        if data is None:
+            data = []
         self.libraryDATA['whitelist'] = sorted(set(data))
         return self._save()
         
@@ -466,7 +472,9 @@ class Library(object):
         return self.libraryDATA.get('blacklist',[])
     
         
-    def setBlackList(self, data: list = []) -> bool:
+    def setBlackList(self, data: list = None) -> bool:
+        if data is None:
+            data = []
         self.libraryDATA['blacklist'] = sorted(set(data))
         return self._save()
         

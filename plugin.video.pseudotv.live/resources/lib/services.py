@@ -307,6 +307,11 @@ class Player(xbmc.Player):
                                "updated" : {'instance': Globals.properties.getFriendlyName(), 'time': Globals._getUTCstamp()} }
                     self.playingItem.setdefault('resume',{}).update(resume)
                     self.log(f"_onCheckpoint, {resume}")
+                    for start, stop, action in (self.playingItem.get('_edl') or ()):
+                        if action in (0, 3) and start <= resume['position'] < (stop - 2):
+                            self.log(f"_onCheckpoint, EDL skip {start} -> {stop} (action={action})")
+                            self.seekTime(stop)
+                            break
 
 
     def _onPlaying(self):
@@ -876,8 +881,7 @@ class Service(object):
 
 
     def _isPlaying(self) -> bool: #assert isPseudoTV Playing/User allows background tasks while playing.
-        if self.player.isPlaying() and not getattr(self.player, 'runWhilePlaying', False): return True
-        return False    
+        return bool(self.player.isPlaying() and not getattr(self.player, 'runWhilePlaying', False))    
 
 
     def hasQueued(self) -> bool:
