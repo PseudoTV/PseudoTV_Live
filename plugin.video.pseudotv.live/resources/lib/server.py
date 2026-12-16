@@ -404,13 +404,15 @@ class MyHandler(BaseHTTPRequestHandler):
             p, code = self.wp.manageBackups('POST', incoming)
             return self._sendJSON(p, code)
         if path == '/api/seasons':
+            if self.wp.isStaleSeasonal('seasons', incoming): return self._sendJSON({'status': 'stale'}, 200)
             ok = self.wp.seasonal().setSeasonsData(incoming.get('payload', incoming))
-            if ok: self.wp.syncSeasonalToRemotes('seasons', incoming.get('payload', incoming))
+            if ok: self.wp.syncSeasonalToRemotes('seasons', incoming.get('payload', incoming), incoming)
             _publish({'type': 'seasons.saved'})
             return self._sendJSON({'status': 'ok' if ok else 'error'}, 200 if ok else 400)
         if path == '/api/holidays':
+            if self.wp.isStaleSeasonal('holidays', incoming): return self._sendJSON({'status': 'stale'}, 200)
             ok = self.wp.seasonal().setHolidaysData(incoming.get('payload', incoming))
-            if ok: self.wp.syncSeasonalToRemotes('holidays', incoming.get('payload', incoming))
+            if ok: self.wp.syncSeasonalToRemotes('holidays', incoming.get('payload', incoming), incoming)
             _publish({'type': 'holidays.saved'})
             return self._sendJSON({'status': 'ok' if ok else 'error'}, 200 if ok else 400)
         if path == '/api/channel/validate':

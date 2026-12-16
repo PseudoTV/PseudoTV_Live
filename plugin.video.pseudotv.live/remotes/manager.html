@@ -410,7 +410,6 @@
         <div id="btn-seasons" class="tab" onclick="navigateTab('seasons')">Seasons</div>
         <div id="btn-settings" class="tab" onclick="navigateTab('settings')">Settings</div>
         <div id="btn-imports" class="tab" onclick="navigateTab('imports')">Imports</div>
-        <div id="btn-backups" class="tab" onclick="navigateTab('backups')">Backups</div>
         <div id="btn-groups" class="tab" onclick="navigateTab('groups')">Groups</div>
     </div>
 
@@ -604,20 +603,11 @@
         <div id="tab-imports" class="tab-content">
             <div id="importsStatus" class="status-line"></div>
             <div class="debug-panel">
-                <div class="debug-header"><div class="frame-title">Importable Channel Files</div></div>
-                <div class="debug-body" id="importsBody"></div>
-            </div>
-        </div>
-
-        <!-- ============ BACKUPS ============ -->
-        <div id="tab-backups" class="tab-content">
-            <div id="backupsStatus" class="status-line"></div>
-            <div class="debug-panel">
                 <div class="debug-header">
-                    <div class="frame-title">Channel Backups</div>
+                    <div class="frame-title">Importable Channel Files</div>
                     <button type="button" class="btn-action" onclick="createBackup()">Backup Now</button>
                 </div>
-                <div class="debug-body" id="backupsBody"></div>
+                <div class="debug-body" id="importsBody"></div>
             </div>
         </div>
 
@@ -1934,7 +1924,6 @@
         if (t === 'seasons') loadSeasons();
         if (t === 'settings') loadSettings();
         if (t === 'imports') loadImports();
-        if (t === 'backups') loadBackups();
         if (t === 'groups') loadGroups();
     }
 
@@ -2053,14 +2042,42 @@
             document.getElementById('importsBody').innerHTML = importsList.length
                 ? importsList.map((n, i) => {
                     const f = importsData[n] || {};
-                    const nCh = Array.isArray(f.channels) ? f.channels.length : 0;
-                    return `<div class="field-row" style="justify-content:space-between;margin-bottom:8px">
-                        <div style="font-size:0.75rem"><b>${esc(n)}</b>
-                            <span style="opacity:0.6">&nbsp;${nCh} channel(s) &middot; ${esc(String(f.updated || 'unknown date'))}</span>
+                    const chs = Array.isArray(f.channels) ? f.channels : [];
+                    const rows = chs.map(c => {
+                        const p = Array.isArray(c.path) ? c.path.join(' | ') : (c.path || '');
+                        const g = Array.isArray(c.group) ? c.group.join(', ') : (c.group || '');
+                        return `<tr style="border-top:1px solid rgba(255,255,255,0.06)">
+                            <td style="padding:4px 8px;opacity:0.75">${esc(String(c.number ?? ''))}</td>
+                            <td style="padding:4px 8px"><b>${esc(c.name || '')}</b></td>
+                            <td style="padding:4px 8px;opacity:0.8">${esc(c.type || '')}</td>
+                            <td style="padding:4px 8px;opacity:0.75">${esc(g)}</td>
+                            <td style="padding:4px 8px;opacity:0.65;word-break:break-all">${esc(p)}</td>
+                        </tr>`;
+                    }).join('');
+                    return `<details style="margin-bottom:10px;border:1px solid rgba(255,255,255,0.1);border-radius:6px;padding:6px 10px">
+                        <summary style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:10px">
+                            <div style="font-size:0.78rem"><b>${esc(n)}</b>
+                                <span style="opacity:0.6">&nbsp;${chs.length} channel(s) &middot; ${esc(String(f.updated || 'unknown date'))}</span>
+                            </div>
+                            <button type="button" class="btn-action" onclick="event.preventDefault();event.stopPropagation();importFile(${i})">Import</button>
+                        </summary>
+                        <div style="margin-top:8px;overflow-x:auto">
+                            ${chs.length
+                                ? `<table style="width:100%;border-collapse:collapse;font-size:0.72rem;text-align:left">
+                                    <thead><tr style="opacity:0.6">
+                                        <th style="padding:4px 8px">#</th>
+                                        <th style="padding:4px 8px">Name</th>
+                                        <th style="padding:4px 8px">Type</th>
+                                        <th style="padding:4px 8px">Groups</th>
+                                        <th style="padding:4px 8px">Path</th>
+                                    </tr></thead>
+                                    <tbody>${rows}</tbody>
+                                   </table>`
+                                : '<div style="opacity:0.6;font-size:0.72rem">No channels in this file.</div>'}
                         </div>
-                        <button type="button" class="btn-action" onclick="importFile(${i})">Import</button></div>`;
+                    </details>`;
                 }).join('')
-                : '<div style="opacity:0.6">Nothing to import. Create a backup first.</div>';
+                : '<div style="opacity:0.6">Nothing to import. Use Backup Now to create one.</div>';
         } catch (e) {
             document.getElementById('importsStatus').innerText = 'Imports unavailable: ' + e.message;
         } finally { setBusy(false); }
@@ -2082,36 +2099,11 @@
         finally { setBusy(false); }
     }
 
-    // ---- backups ------------------------------------------------------------
-    async function loadBackups() {
-        if (!activeInstance) return;
-        setBusy(true, 'LOADING BACKUPS...');
-        try {
-            const d = await getAPI('/api/backups') || {};
-            const list = d.backups || [];
-            document.getElementById('backupsStatus').innerText =
-                `${list.length} backup(s) stored on ${activeInstance.name}`;
-            document.getElementById('backupsBody').innerHTML = list.length
-                ? list.map((b, i) => {
-                    const chs = Array.isArray(b) ? b : [];
-                    const first = chs[0] ? `${chs[0].number}. ${chs[0].name}` : '';
-                    const last  = chs.length ? chs[chs.length - 1] : null;
-                    return `<div class="field-row" style="justify-content:space-between;margin-bottom:8px">
-                        <div style="font-size:0.75rem"><b>Backup ${i + 1}</b>
-                            <span style="opacity:0.6">&nbsp;${chs.length} channel(s)${first ? ' &middot; ' + esc(first) : ''}${last ? ' &hellip; ' + esc(`${last.number}. ${last.name}`) : ''}</span>
-                        </div></div>`;
-                }).join('')
-                : '<div style="opacity:0.6">No backups yet. Use Backup Now to create one.</div>';
-        } catch (e) {
-            document.getElementById('backupsStatus').innerText = 'Backups unavailable: ' + e.message;
-        } finally { setBusy(false); }
-    }
-
     async function createBackup() {
         setBusy(true, 'CREATING BACKUP...');
         try {
             const r = await postAPI('/api/backups', {});
-            if (r.ok && r.data.status === 'ok') { alert('Backup created'); loadBackups(); }
+            if (r.ok && r.data.status === 'ok') { alert('Backup created'); loadImports(); }
             else alert('Backup failed: ' + (r.data.error || r.data.status || 'unknown'));
         } catch (e) { alert('Backup error: ' + e.message); }
         finally { setBusy(false); }
