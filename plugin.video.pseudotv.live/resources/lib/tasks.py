@@ -39,7 +39,7 @@ _TRAILER_PROBE_POOL = None
 def _trailerProbePool():
     global _TRAILER_PROBE_POOL
     if _TRAILER_PROBE_POOL is None:
-        _TRAILER_PROBE_POOL = DaemonThreadPoolExecutor(max_workers=min(8, CPU_COUNT))
+        _TRAILER_PROBE_POOL = DaemonThreadPoolExecutor(max_workers=min(THREAD_WORKERS, CPU_COUNT))
     return _TRAILER_PROBE_POOL
 
 
