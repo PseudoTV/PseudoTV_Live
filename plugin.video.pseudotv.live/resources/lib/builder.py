@@ -573,7 +573,7 @@ class Builder(object):
             if IS_CONSTRAINED_SOC:
                 import gc
                 gc.collect()
-                trim_malloc()
+                trimMalloc()
         return preview_results if preview else None
 
 
