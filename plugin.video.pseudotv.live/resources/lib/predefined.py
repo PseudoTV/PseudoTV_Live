@@ -1,126 +1,103 @@
-#   Copyright (C) 2026 Lunatixz
-#
-#
-# This file is part of PseudoTV Live.
-#
-# PseudoTV Live is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
-#
-# PseudoTV Live is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+"""Predefined & seasonal channel templates for PseudoTV Live MEM Edition."""
 
-# -*- coding: utf-8 -*--
+from __future__ import annotations
 
-from variables import *
+import datetime
+from typing import Any
 
-_SHOW_YEAR_RE = re.compile(r'(.*) \((.*)\)', re.IGNORECASE)
+from .constants import SRC_LIBRARY, SRC_SEASONAL
+from .mem_store import ChannelConfig
 
-class Predefined(object):
-    @staticmethod
-    def getTemplete() -> dict:
-        return {"type":"","rules":{"and":[],"or":[]},"order":{"direction":"ascending","method":"random","ignorearticle":True,"useartistsortname":True}}
+SEASONAL_WINDOWS = [
+    # (name, month, day_start, day_end, keywords)
+    ("Halloween", 10, 15, 31, ["Horror", "Thriller"]),
+    ("Thanksgiving", 11, 20, 30, ["Family", "Comedy"]),
+    ("Holiday", 12, 1, 26, ["Family", "Fantasy"]),
+    ("New Year", 12, 27, 31, ["Music", "Comedy"]),
+    ("Valentine", 2, 10, 15, ["Romance", "Comedy"]),
+]
 
 
-    @staticmethod
-    def createRECOMMENDED(type: str) -> list:
-        return []
-        
+def build_predefined_channels(
+    movie_genres: list[str] | None = None,
+    tv_genres: list[str] | None = None,
+) -> list[ChannelConfig]:
+    """Generate default/predefined channels from Kodi library genres."""
+    chans: list[ChannelConfig] = [
+        ChannelConfig(
+            id="ptv_1",
+            number=1.0,
+            name="Movies",
+            source_type=SRC_LIBRARY,
+            source_paths=["movies"],
+            groups=["Movies"],
+            rules={"order": "random", "deduplicate": True},
+        ),
+        ChannelConfig(
+            id="ptv_2",
+            number=2.0,
+            name="TV Shows",
+            source_type=SRC_LIBRARY,
+            source_paths=["episodes"],
+            groups=["TV"],
+            rules={"order": "interleave", "deduplicate": True},
+        ),
+        ChannelConfig(
+            id="ptv_3",
+            number=3.0,
+            name="Music Videos",
+            source_type=SRC_LIBRARY,
+            source_paths=["musicvideos"],
+            groups=["Music"],
+            rules={"order": "random", "deduplicate": True},
+        ),
+    ]
 
-    @staticmethod
-    def createMixedRecent() -> list:
-        param = Predefined.getTemplete()
-        tv = Predefined.getTemplete() # fresh template - param.copy() shares the order dict
-        tv["order"]["method"] = "episode"
-        return ['videodb://recentlyaddedepisodes/?xsp=%s'%(FileAccess.dumpJSON(tv)),
-                'videodb://recentlyaddedmovies/?xsp=%s'%(FileAccess.dumpJSON(param))]
-        
-        
-    @staticmethod
-    def createMusicRecent() -> list:
-        param = Predefined.getTemplete()
-        param["order"]["method"] = "dateadded"
-        param["order"]["direction"] = "descending"
-        return ['musicdb://songs/?xsp=%s'%(FileAccess.dumpJSON(param))]
-        
-        
-    @staticmethod
-    def createNetworkPlaylist(network: str, method: str='episode') -> list:
-        param = Predefined.getTemplete()
-        param["type"] = "episodes"
-        param["order"]["method"] = method
-        param.setdefault("rules",{}).setdefault("and",[]).append({"field":"studio","operator":"contains","value":[Globals._quoteString(network)]})
-        return ['videodb://tvshows/studios/-1/-1/-1/?xsp=%s'%(FileAccess.dumpJSON(param))]
+    num = 10.0
+    for g in (movie_genres or [])[:10]:
+        chans.append(
+            ChannelConfig(
+                id=f"ptv_{int(num)}",
+                number=num,
+                name=f"{g} Movies",
+                source_type=SRC_LIBRARY,
+                source_paths=[f"videodb://movies/genres/{g}/"],
+                groups=["Movies", g],
+                rules={"order": "random", "deduplicate": True},
+            )
+        )
+        num += 1.0
 
+    for g in (tv_genres or [])[:10]:
+        chans.append(
+            ChannelConfig(
+                id=f"ptv_{int(num)}",
+                number=num,
+                name=f"{g} TV",
+                source_type=SRC_LIBRARY,
+                source_paths=[f"videodb://tvshows/genres/{g}/"],
+                groups=["TV", g],
+                rules={"order": "interleave", "deduplicate": True},
+            )
+        )
+        num += 1.0
 
-    @staticmethod
-    def createShowPlaylist(show: str, method: str='episode') -> list:
-        param = Predefined.getTemplete()
-        param["type"] = "episodes"
-        param["order"]["method"] = method
-        try:
-            match = _SHOW_YEAR_RE.search(show)
-            year, title = int(match.group(2)), match.group(1)
-            param.setdefault("rules",{}).setdefault("and",[]).extend([{"field":"year","operator":"is","value":[year]},{"field":"tvshow","operator":"is","value":[Globals._quoteString(title)]}])
-        except Exception:
-            param.setdefault("rules",{}).setdefault("and",[]).append({"field":"tvshow","operator":"is","value":[Globals._quoteString(show)]})
-        return ['videodb://tvshows/titles/-1/-1/-1/?xsp=%s'%(FileAccess.dumpJSON(param))]
-
-
-    @staticmethod
-    def createTVGenrePlaylist(genre: str, method: str='episode') -> list:
-        param = Predefined.getTemplete()
-        param["type"] = "episodes"
-        param["order"]["method"] = method
-        param.setdefault("rules",{}).setdefault("and",[]).append({"field":"genre","operator":"contains","value":[Globals._quoteString(genre)]})
-        return ['videodb://tvshows/genres/-1/-1/-1/?xsp=%s'%(FileAccess.dumpJSON(param))]
-
-
-    @staticmethod
-    def createMovieGenrePlaylist(genre: str, method: str='random') -> list:
-        param = Predefined.getTemplete()
-        param["type"] = "movies"
-        param["order"]["method"] = method
-        param.setdefault("rules",{}).setdefault("and",[]).append({"field":"genre","operator":"contains","value":[Globals._quoteString(genre)]})
-        return ['videodb://movies/genres/-1/-1/-1/?xsp=%s'%(FileAccess.dumpJSON(param))]
-
-
-    @staticmethod
-    def createStudioPlaylist(studio: str, method: str='random') -> list:
-        param = Predefined.getTemplete()
-        param["type"] = "movies"
-        param["order"]["method"] = method
-        param.setdefault("rules",{}).setdefault("and",[]).append({"field":"studio","operator":"contains","value":[Globals._quoteString(studio)]})
-        return ['videodb://movies/studios/-1/-1/-1/?xsp=%s'%(FileAccess.dumpJSON(param))]
+    return chans
 
 
-    @staticmethod
-    def createMusicGenrePlaylist(genre: str, method: str='random') -> list:
-        param = Predefined.getTemplete()
-        param["type"] = "music"
-        param["order"]["method"] = method
-        param.setdefault("rules",{}).setdefault("and",[]).append({"field":"genre","operator":"contains","value":[Globals._quoteString(genre)]})
-        return ['musicdb://songs/?xsp=%s'%(FileAccess.dumpJSON(param))]
-
-
-    @staticmethod
-    def createGenreMixedPlaylist(genre: str) -> list:
-        mixed = Predefined.createTVGenrePlaylist(genre)
-        mixed.extend(Predefined.createMovieGenrePlaylist(genre))
-        return mixed
-        
-        
-    @staticmethod
-    def createSeasonal() -> list:
-        return ["{Seasonal}"]
-        
-        
-    @staticmethod
-    def createProvisional(value: str) -> list:
-        return ["{%s}"%(value)]
+def get_active_seasonal_channel(today: datetime.date | None = None) -> ChannelConfig | None:
+    """Return a seasonal ChannelConfig if today falls inside a holiday window."""
+    d = today or datetime.date.today()
+    for name, month, d_start, d_end, genres in SEASONAL_WINDOWS:
+        if d.month == month and d_start <= d.day <= d_end:
+            return ChannelConfig(
+                id="ptv_seasonal",
+                number=999.0,
+                name=f"{name} Channel",
+                source_type=SRC_SEASONAL,
+                source_paths=["movies"],
+                groups=["Seasonal", name],
+                rules={"order": "random", "deduplicate": True},
+                extra={"seasonal_genres": genres, "holiday": name},
+            )
+    return None
