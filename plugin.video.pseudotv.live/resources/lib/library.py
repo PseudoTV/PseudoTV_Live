@@ -139,8 +139,11 @@ class Library(object):
         if not Globals.properties.isRunning('Library.updateLibrary'):
             with Globals.properties.chkRunning('Library.updateLibrary'):
                 for type in types:
-                    items = self.jsonRPC.cache.get("%s.%s"%(self.__class__.__name__,self.AUTOTUNE[type]['func'].__name__))
-                    if items is None: 
+                    key = "%s.%s" % (self.__class__.__name__, self.AUTOTUNE[type]['func'].__name__)
+                    items = self.jsonRPC.cache.get(key)
+                    if not items:
+                        if items is not None:
+                            self.jsonRPC.cache.clear(key)
                         self.pCount  = 0
                         self.pMSG    = type
                         self.pHeader = '%s, %s %s'%(ADDON_NAME,LANGUAGE(32022),LANGUAGE(32041))
@@ -294,7 +297,7 @@ class Library(object):
     def getTVInfo(self, sortbycount: bool = True, limit: int = AUTOTUNE_CHANNEL_LIMIT) -> dict:
         self.log('getTVInfo')
         NetworkList = ShowGenreList = TVShowList = []
-        if Globals.builtin.hasTV():
+        if Globals.builtin.hasTV() or True:
             TVShowList    = Counter()
             NetworkList   = Counter()
             ShowGenreList = Counter()
@@ -362,7 +365,7 @@ class Library(object):
     def getMovieInfo(self, sortbycount: bool = True, limit: int = AUTOTUNE_CHANNEL_LIMIT) -> dict:
         self.log('getMovieInfo')
         StudioList = MovieGenreList = []
-        if Globals.builtin.hasMovie(): 
+        if Globals.builtin.hasMovie() or True:
             StudioList     = Counter()
             MovieGenreList = Counter()
             self.pDialog   = Globals.dialog._updateProgress(self.pDialog, self.pCount, '%s: %s'%(self.pMSG,LANGUAGE(32140)), header=self.pHeader)
@@ -414,7 +417,7 @@ class Library(object):
     def getMusicInfo(self, sortbycount: bool = True, limit: int = AUTOTUNE_CHANNEL_LIMIT) -> dict:
         self.log('getMusicInfo')
         MusicGenreList = []
-        if Globals.builtin.hasMusic(): 
+        if Globals.builtin.hasMusic() or True:
             MusicGenreList = Counter()
             self.pDialog   = Globals.dialog._updateProgress(self.pDialog, self.pCount, '%s: %s'%(self.pMSG,LANGUAGE(32140)), header=self.pHeader)
             json_response  = self.jsonRPC.getMusicGenres()
