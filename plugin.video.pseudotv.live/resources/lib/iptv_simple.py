@@ -1,12 +1,37 @@
-"""IPTV Simple PVR integration for PseudoTV Live MEM Edition."""
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""IPTV Simple PVR multi-instance integration & stale-PVR guard for PseudoTV Live."""
 
 from __future__ import annotations
 
+import glob
 import os
+import re
+import time
 import xml.etree.ElementTree as ET
+from typing import Any
 
-from .constants import ADDON_NAME, IPTV_SIMPLE_ID
-from .kodi_compat import IN_KODI, execute_builtin, log, translate_path
+from .constants import ADDON_NAME, GENREFLE, IPTV_SIMPLE_ID, M3UFLE, XMLTVFLE
+from .kodi_compat import IN_KODI, execute_builtin, get_info_bool, get_setting_bool, log, translate_path
+from .kodi_rpc import KodiRPC
+from .mem_store import MemStore
 
 try:
     import xbmcaddon
@@ -14,69 +39,319 @@ except ImportError:
     xbmcaddon = None
 
 
-def configure_iptv_simple(base_url: str, instance_num: int = 1) -> bool:
-    """Point pvr.iptvsimple at the in-memory HTTP proxy URLs."""
-    m3u_url = f"{base_url}/m3u"
-    xmltv_url = f"{base_url}/xmltv"
-    genres_url = f"{base_url}/genres"
+def _desired_iptv_settings(base_url: str) -> dict[str, str]:
+    return {
+        "kodi_addon_instance_name": ADDON_NAME,
+        "kodi_addon_instance_enabled": "true",
+        "m3uPathType": "1",
+        "m3uUrl": f"{base_url}/{M3UFLE}",
+        "m3uCache": "false",
+        "m3uRefreshMode": "1",
+        "m3uRefreshIntervalMins": "15",
+        "epgPathType": "1",
+        "epgUrl": f"{base_url}/{XMLTVFLE}",
+        "epgCache": "false",
+        "genresPathType": "1",
+        "genresUrl": f"{base_url}/{GENREFLE}",
+        "useEpgGenreText": "false",
+        "epgIgnoreCaseForChannelIds": "true",
+        "tvGroupMode": "0",
+        "tvChannelGroupsOnly": "false",
+        "radioGroupMode": "0",
+        "radioChannelGroupsOnly": "false",
+        "catchupEnabled": "true",
+        "allChannelsCatchupMode": "0",
+        "catchupPlayEpgAsLive": "false",
+        "catchupOnlyOnFinishedProgrammes": "false",
+        "mediaEnabled": "true",
+        "mediaVODAsRecordings": "true",
+    }
+
+
+def _find_ptvl_instance_xml(pvr_dir: str) -> str:
+    """Locate an existing PseudoTV Live instance-settings-N.xml or pick next free slot."""
+    os.makedirs(pvr_dir, exist_ok=True)
+    files = sorted(glob.glob(os.path.join(pvr_dir, "instance-settings-*.xml")))
+    max_idx = 0
+    for fpath in files:
+        base = os.path.basename(fpath)
+        num_part = base.replace("instance-settings-", "").replace(".xml", "")
+        if num_part.isdigit():
+            max_idx = max(max_idx, int(num_part))
+        try:
+            tree = ET.parse(fpath)
+            for el in tree.getroot().findall("setting"):
+                sid = el.attrib.get("id", "")
+                txt = (el.text or "").strip()
+                if sid == "kodi_addon_instance_name" and ADDON_NAME.lower() in txt.lower():
+                    return fpath
+                if sid == "m3uUrl" and M3UFLE in txt:
+                    return fpath
+        except Exception:
+            continue
+    next_idx = 1 if max_idx == 0 else (max_idx + 1)
+    return os.path.join(pvr_dir, f"instance-settings-{next_idx}.xml")
+
+
+def configure_iptv_simple(base_url: str) -> bool:
+    """Point pvr.iptvsimple at the in-memory HTTP proxy URLs without clobbering other instances."""
+    desired = _desired_iptv_settings(base_url)
+    changed = False
 
     if IN_KODI and xbmcaddon is not None:
         try:
             iptv = xbmcaddon.Addon(IPTV_SIMPLE_ID)
-            changed = False
-            desired = {
-                "m3uPathType": "1",
-                "m3uUrl": m3u_url,
-                "m3uCache": "false",
-                "epgPathType": "1",
-                "epgUrl": xmltv_url,
-                "epgCache": "false",
-                "genresPathType": "1",
-                "genresUrl": genres_url,
-                "useEpgGenreText": "true",
-                "epgIgnoreCaseForChannelIds": "true",
-            }
             for k, v in desired.items():
+                if k.startswith("kodi_addon_instance_"):
+                    continue
                 if iptv.getSetting(k) != v:
                     iptv.setSetting(k, v)
                     changed = True
-            if changed:
-                log(f"Updated {IPTV_SIMPLE_ID} settings -> {base_url}")
-            return changed
         except Exception as exc:
-            log(f"Failed to configure {IPTV_SIMPLE_ID} via xbmcaddon: {exc}", 1)
+            log(f"Direct {IPTV_SIMPLE_ID} API update skipped: {exc}", -1)
 
-    # Fallback: update instance-settings XML if present
-    cfg_path = translate_path(
-        f"special://profile/addon_data/{IPTV_SIMPLE_ID}/instance-settings-{instance_num}.xml"
-    )
-    if os.path.exists(cfg_path):
+    pvr_dir = translate_path(f"special://profile/addon_data/{IPTV_SIMPLE_ID}")
+    if os.path.isdir(pvr_dir):
+        cfg_path = _find_ptvl_instance_xml(pvr_dir)
         try:
-            tree = ET.parse(cfg_path)
-            root = tree.getroot()
-            updates = {
-                "kodi_addon_instance_name": ADDON_NAME,
-                "m3uPathType": "1",
-                "m3uUrl": m3u_url,
-                "epgPathType": "1",
-                "epgUrl": xmltv_url,
-                "genresPathType": "1",
-                "genresUrl": genres_url,
-            }
-            for elem in root.findall("setting"):
-                sid = elem.attrib.get("id")
-                if sid in updates:
-                    elem.text = updates[sid]
-            tree.write(cfg_path, encoding="utf-8", xml_declaration=True)
-            return True
+            if os.path.isfile(cfg_path):
+                tree = ET.parse(cfg_path)
+                root = tree.getroot()
+            else:
+                root = ET.Element("settings", {"version": "2"})
+                tree = ET.ElementTree(root)
+
+            existing = {el.attrib.get("id"): el for el in root.findall("setting")}
+            for k, v in desired.items():
+                el = existing.get(k)
+                if el is None:
+                    el = ET.SubElement(root, "setting", {"id": k, "default": "true"})
+                    el.text = v
+                    changed = True
+                elif (el.text or "").strip() != v:
+                    el.text = v
+                    changed = True
+
+            if changed:
+                tree.write(cfg_path, encoding="utf-8", xml_declaration=True)
+                log(f"Wrote IPTV Simple instance config: {cfg_path}")
         except Exception as exc:
             log(f"Failed to update {cfg_path}: {exc}", 1)
+
+    if IN_KODI and get_setting_bool("Enable_Grouping", True):
+        try:
+            res = KodiRPC.call("Settings.GetSettingValue", {"setting": "pvrmanager.syncchannelgroups"})
+            if res.get("value") is False:
+                KodiRPC.call(
+                    "Settings.SetSettingValue",
+                    {"setting": "pvrmanager.syncchannelgroups", "value": True},
+                )
+                changed = True
+                log("Enabled Kodi pvrmanager.syncchannelgroups for EPG group filtering")
+        except Exception as exc:
+            log(f"Could not verify pvrmanager.syncchannelgroups: {exc}", -1)
+
+    return changed
+
+
+def check_stale_pvr_guard(store_channel_count: int) -> bool:
+    """Detect if Kodi PVR UI holds stale channels when MEM store is empty, and trigger reset."""
+    if store_channel_count == 0 and get_info_bool("Pvr.HasTVChannels"):
+        log("Stale PVR channels detected with empty MemStore; triggering PVR refresh")
+        reload_iptv_simple()
+        return True
     return False
 
 
 def reload_iptv_simple() -> None:
-    """Trigger Kodi PVR / IPTV Simple refresh."""
+    """Toggle pvr.iptvsimple with clean teardown delay so Kodi re-reads updated settings."""
     if IN_KODI:
-        execute_builtin("PVR.SearchMissingChannelIcons")
+        KodiRPC.call("Addons.SetAddonEnabled", {"addonid": IPTV_SIMPLE_ID, "enabled": False})
+        time.sleep(0.75)
+        KodiRPC.call("Addons.SetAddonEnabled", {"addonid": IPTV_SIMPLE_ID, "enabled": True})
+        time.sleep(0.25)
         execute_builtin("StartPVRManager")
+        KodiRPC.clear_cache()
     log("Triggered IPTV Simple reload", -1)
+
+
+_PVR_ERR_RE = re.compile(r"<pvr\.iptvsimple>:.*(?:unable to connect|Unable to load|Failed|error)", re.I)
+_PVR_GENRE_RE = re.compile(r"LoadGenres\s*-\s*Loaded\s+(\d+)\s+genres", re.I)
+
+
+def scan_pvr_log_tail(max_tail_bytes: int = 65536) -> dict[str, Any]:
+    """Read only the tail of kodi.log (<=64KB) for pvr.iptvsimple errors and genre count."""
+    log_path = translate_path("special://logpath/kodi.log")
+    if not os.path.isfile(log_path):
+        return {"errors": [], "genres_loaded": None}
+    try:
+        size = os.path.getsize(log_path)
+        with open(log_path, "rb") as fh:
+            if size > max_tail_bytes:
+                fh.seek(size - max_tail_bytes)
+            tail = fh.read().decode("utf-8", errors="replace")
+    except OSError:
+        return {"errors": [], "genres_loaded": None}
+
+    errors: list[str] = []
+    genres_loaded: int | None = None
+    for line in tail.splitlines():
+        if "pvr.iptvsimple" not in line:
+            continue
+        if _PVR_ERR_RE.search(line):
+            errors.append(line[-180:].strip())
+        gm = _PVR_GENRE_RE.search(line)
+        if gm:
+            genres_loaded = int(gm.group(1))
+    return {"errors": errors[-5:], "genres_loaded": genres_loaded}
+
+
+class PVRSyncMonitor:
+    """Verifies Kodi PVR & EPG state against MemStore + HTTP proxy telemetry."""
+
+    def __init__(self, reload_cooldown_sec: int = 120) -> None:
+        self.reload_cooldown_sec = reload_cooldown_sec
+        self._last_reload_ts: float = 0.0
+        self.last_report: dict[str, Any] = {"state": "starting", "in_sync": False}
+
+    @staticmethod
+    def get_kodi_pvr_state(store: MemStore) -> dict[str, Any]:
+        if not IN_KODI:
+            return {
+                "has_tv": False,
+                "kodi_channels": 0,
+                "sample_epg_match": False,
+                "kodi_now_title": "",
+            }
+        has_tv = get_info_bool("Pvr.HasTVChannels")
+        tv_res = KodiRPC.call(
+            "PVR.GetChannels",
+            {"channelgroupid": "alltv", "properties": ["channel", "channelnumber"], "limits": {"start": 0, "end": 500}},
+        )
+        radio_res = KodiRPC.call(
+            "PVR.GetChannels",
+            {"channelgroupid": "allradio", "properties": ["channel", "channelnumber"], "limits": {"start": 0, "end": 500}},
+        )
+        tv_chans = tv_res.get("channels") or []
+        radio_chans = radio_res.get("channels") or []
+        pvr_chans = tv_chans + radio_chans
+        sample_match = False
+        kodi_now_title = ""
+
+        if tv_chans:
+            first_pvr = tv_chans[0]
+            b_res = KodiRPC.call(
+                "PVR.GetBroadcasts",
+                {
+                    "channelid": int(first_pvr["channelid"]),
+                    "properties": ["title", "starttime", "endtime"],
+                    "limits": {"start": 0, "end": 3},
+                },
+            )
+            bcasts = b_res.get("broadcasts") or []
+            if bcasts:
+                kodi_now_title = str(bcasts[0].get("title", ""))
+                # Match against MemStore channel by name or number
+                f_name = str(first_pvr.get("label") or first_pvr.get("channel") or "").lower()
+                for cfg in store.list_channels(enabled_only=True):
+                    if cfg.name.lower() == f_name or int(cfg.number) == int(first_pvr.get("channelnumber", -1)):
+                        np = store.get_now_playing(cfg.id)
+                        if np and np.get("title") and np["title"].lower() == kodi_now_title.lower():
+                            sample_match = True
+                        break
+
+        return {
+            "has_tv": has_tv,
+            "kodi_channels": len(pvr_chans),
+            "sample_epg_match": sample_match,
+            "kodi_now_title": kodi_now_title,
+        }
+
+    def evaluate(
+        self,
+        store: MemStore,
+        telemetry: dict[str, Any],
+        base_url: str,
+        kodi_state: dict[str, Any] | None = None,
+        log_scan: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Compare MemStore + proxy ETag telemetry + Kodi PVR state."""
+        enabled = [
+            c
+            for c in store.list_channels(enabled_only=True)
+            if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_m3u")
+        ]
+        expected_count = len(enabled)
+
+        _, cur_m3u_etag = store.get_m3u(base_url=base_url)
+        _, cur_xml_etag = store.get_xmltv(base_url=base_url)
+        m3u_etag_match = bool(telemetry.get("m3u_last_etag")) and telemetry.get("m3u_last_etag") == cur_m3u_etag
+        xml_etag_match = bool(telemetry.get("xmltv_last_etag")) and telemetry.get("xmltv_last_etag") == cur_xml_etag
+
+        kstate = kodi_state if kodi_state is not None else self.get_kodi_pvr_state(store)
+        lscan = log_scan if log_scan is not None else scan_pvr_log_tail()
+        errs = lscan.get("errors") or []
+
+        if expected_count == 0 and kstate.get("has_tv"):
+            state = "stale_pvr"
+            in_sync = False
+        elif expected_count == 0:
+            state = "empty"
+            in_sync = True
+        elif errs and not m3u_etag_match and kstate.get("kodi_channels", 0) == 0:
+            state = "connection_error"
+            in_sync = False
+        elif IN_KODI and kstate["kodi_channels"] < expected_count and (not m3u_etag_match or kstate["kodi_channels"] == 0):
+            state = "m3u_mismatch"
+            in_sync = False
+        elif not xml_etag_match:
+            state = "epg_pending"
+            in_sync = False
+        elif IN_KODI and kstate["kodi_channels"] > 0 and not kstate["kodi_now_title"]:
+            state = "epg_pending"
+            in_sync = False
+        else:
+            state = "synced"
+            in_sync = True
+
+        report = {
+            "state": state,
+            "in_sync": in_sync,
+            "store_channels": expected_count,
+            "kodi_channels": kstate.get("kodi_channels", 0),
+            "m3u_etag_match": m3u_etag_match,
+            "xmltv_etag_match": xml_etag_match,
+            "sample_epg_match": kstate.get("sample_epg_match", False),
+            "m3u_last_fetch": telemetry.get("m3u_last_fetch", 0),
+            "xmltv_last_fetch": telemetry.get("xmltv_last_fetch", 0),
+            "genres_loaded": lscan.get("genres_loaded"),
+            "recent_errors": errs,
+            "checked_at": int(time.time()),
+        }
+        self.last_report = report
+        return report
+
+    def reconcile(
+        self,
+        store: MemStore,
+        telemetry: dict[str, Any],
+        base_url: str,
+        auto_reload: bool = True,
+    ) -> dict[str, Any]:
+        """Evaluate sync and trigger cooldown-guarded IPTV Simple reload if out of sync."""
+        report = self.evaluate(store, telemetry, base_url)
+        if auto_reload and not report["in_sync"] and report["state"] in ("stale_pvr", "m3u_mismatch", "connection_error"):
+            if IN_KODI:
+                try:
+                    import xbmc  # type: ignore
+
+                    if xbmc.Player().isPlaying():
+                        return report
+                except Exception:
+                    pass
+            now = time.monotonic()
+            if (now - self._last_reload_ts) >= self.reload_cooldown_sec:
+                self._last_reload_ts = now
+                log(f"PVRSyncMonitor triggering reload (state={report['state']}, kodi={report['kodi_channels']}, store={report['store_channels']})")
+                reload_iptv_simple()
+        return report

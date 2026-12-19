@@ -1,51 +1,171 @@
-"""Batched Kodi JSON-RPC client for PseudoTV Live MEM Edition."""
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""Batched Kodi JSON-RPC client for PseudoTV Live."""
 
 from __future__ import annotations
 
 import itertools
+import json
+import threading
+import time
 from typing import Any
 
 from .constants import DEFAULT_PAGE_LIMIT
-from .kodi_compat import execute_jsonrpc
+from .kodi_compat import execute_jsonrpc, log
 
 _REQ_COUNTER = itertools.count(1)
+_SAFE_FILE_FIELDS = [
+    "title",
+    "file",
+    "runtime",
+    "duration",
+    "plot",
+    "genre",
+    "year",
+    "mpaa",
+    "art",
+    "thumbnail",
+    "playcount",
+    "showtitle",
+    "season",
+    "episode",
+]
 
 
 class KodiRPC:
-    """Fast, batched JSON-RPC helper."""
+    """Fast, server-filtered JSON-RPC helper with single-flight read coalescing."""
 
-    @staticmethod
-    def call(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        payload: dict[str, Any] = {
-            "jsonrpc": "2.0",
-            "id": next(_REQ_COUNTER),
-            "method": method,
-        }
-        if params:
-            payload["params"] = params
-        resp = execute_jsonrpc(payload)
-        return resp.get("result", {}) if isinstance(resp, dict) else {}
+    _file_fields_cache: list[str] | None = None
+    _cache_lock = threading.Lock()
+    _read_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+    _inflight: dict[str, threading.Event] = {}
+    _CACHE_TTL_SEC = 15.0
+    _READ_PREFIXES = (
+        "VideoLibrary.Get",
+        "AudioLibrary.Get",
+        "Files.Get",
+        "PVR.Get",
+    )
 
     @classmethod
-    def get_movies(cls, limit: int = DEFAULT_PAGE_LIMIT, start: int = 0) -> list[dict[str, Any]]:
+    def clear_cache(cls) -> None:
+        with cls._cache_lock:
+            cls._read_cache.clear()
+
+    @classmethod
+    def call(cls, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        is_read = method.startswith(cls._READ_PREFIXES)
+        cache_key = ""
+        if is_read:
+            cache_key = f"{method}:{json.dumps(params or {}, sort_keys=True)}"
+            while True:
+                with cls._cache_lock:
+                    hit = cls._read_cache.get(cache_key)
+                    if hit is not None and (time.monotonic() - hit[0]) < cls._CACHE_TTL_SEC:
+                        return hit[1]
+                    evt = cls._inflight.get(cache_key)
+                    if evt is None:
+                        evt = threading.Event()
+                        cls._inflight[cache_key] = evt
+                        break
+                evt.wait(timeout=10.0)
+
+        try:
+            payload: dict[str, Any] = {
+                "jsonrpc": "2.0",
+                "id": next(_REQ_COUNTER),
+                "method": method,
+            }
+            if params:
+                payload["params"] = params
+            resp = execute_jsonrpc(payload)
+            if isinstance(resp, dict) and resp.get("error"):
+                log(f"JSONRPC {method} error: {resp['error']}", 1)
+                result: dict[str, Any] = {}
+            else:
+                result = resp.get("result", {}) if isinstance(resp, dict) else {}
+            if is_read and result:
+                with cls._cache_lock:
+                    if len(cls._read_cache) > 256:
+                        cls._read_cache.clear()
+                    cls._read_cache[cache_key] = (time.monotonic(), result)
+            return result
+        finally:
+            if is_read and cache_key:
+                with cls._cache_lock:
+                    done_evt = cls._inflight.pop(cache_key, None)
+                if done_evt is not None:
+                    done_evt.set()
+
+    @classmethod
+    def get_file_fields(cls) -> list[str]:
+        """Discover valid List.Fields.Files from Kodi (excluding slow streamdetails)."""
+        if cls._file_fields_cache is not None:
+            return cls._file_fields_cache
         res = cls.call(
-            "VideoLibrary.GetMovies",
-            {
-                "properties": [
-                    "title",
-                    "runtime",
-                    "plot",
-                    "genre",
-                    "year",
-                    "mpaa",
-                    "file",
-                    "art",
-                    "playcount",
-                ],
-                "limits": {"start": start, "end": start + limit},
-            },
+            "JSONRPC.Introspect",
+            {"filter": {"id": "List.Fields.Files", "type": "type"}},
         )
-        return res.get("movies", [])
+        items = (
+            res.get("types", {})
+            .get("List.Fields.Files", {})
+            .get("items", {})
+            .get("enums")
+        )
+        if isinstance(items, list) and items:
+            cls._file_fields_cache = [f for f in items if f != "streamdetails"]
+            return cls._file_fields_cache
+        cls._file_fields_cache = ["title", "file", "runtime", "duration", "plot", "genre", "year", "art", "playcount", "showtitle", "season", "episode"]
+        return cls._file_fields_cache
+
+    @classmethod
+    def get_movies(
+        cls,
+        limit: int = DEFAULT_PAGE_LIMIT,
+        start: int = 0,
+        kodi_filter: dict[str, Any] | None = None,
+        sort: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {
+            "properties": [
+                "title",
+                "runtime",
+                "plot",
+                "genre",
+                "studio",
+                "year",
+                "mpaa",
+                "file",
+                "art",
+                "playcount",
+                "dateadded",
+                "uniqueid",
+                "rating",
+            ],
+            "limits": {"start": start, "end": start + limit},
+        }
+        if kodi_filter:
+            params["filter"] = kodi_filter
+        if sort:
+            params["sort"] = sort
+        return cls.call("VideoLibrary.GetMovies", params).get("movies", [])
 
     @classmethod
     def get_episodes(
@@ -53,6 +173,8 @@ class KodiRPC:
         tvshowid: int | None = None,
         limit: int = DEFAULT_PAGE_LIMIT,
         start: int = 0,
+        kodi_filter: dict[str, Any] | None = None,
+        sort: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
             "properties": [
@@ -66,24 +188,44 @@ class KodiRPC:
                 "art",
                 "playcount",
                 "firstaired",
+                "dateadded",
             ],
             "limits": {"start": start, "end": start + limit},
         }
         if tvshowid is not None:
             params["tvshowid"] = tvshowid
-        res = cls.call("VideoLibrary.GetEpisodes", params)
-        return res.get("episodes", [])
+        if kodi_filter:
+            params["filter"] = kodi_filter
+        if sort:
+            params["sort"] = sort
+        return cls.call("VideoLibrary.GetEpisodes", params).get("episodes", [])
 
     @classmethod
     def get_tvshows(cls, limit: int = DEFAULT_PAGE_LIMIT, start: int = 0) -> list[dict[str, Any]]:
         res = cls.call(
             "VideoLibrary.GetTVShows",
             {
-                "properties": ["title", "genre", "year", "mpaa", "art", "plot"],
+                "properties": ["title", "genre", "studio", "year", "mpaa", "art", "plot", "uniqueid", "rating"],
                 "limits": {"start": start, "end": start + limit},
             },
         )
         return res.get("tvshows", [])
+
+    @classmethod
+    def get_tvshow_genres_map(cls) -> dict[str, str]:
+        """Return {showtitle_lower: 'Genre1 / Genre2'} cached across episode normalizations."""
+        shows = cls.get_tvshows(limit=1000)
+        mapping: dict[str, str] = {}
+        for sh in shows:
+            title = str(sh.get("title") or "").strip().lower()
+            genres = sh.get("genre") or []
+            if isinstance(genres, (list, tuple)):
+                g_str = " / ".join(str(g).strip() for g in genres if str(g).strip())
+            else:
+                g_str = str(genres).strip()
+            if title and g_str:
+                mapping[title] = g_str
+        return mapping
 
     @classmethod
     def get_music_videos(cls, limit: int = DEFAULT_PAGE_LIMIT, start: int = 0) -> list[dict[str, Any]]:
@@ -97,15 +239,19 @@ class KodiRPC:
         return res.get("musicvideos", [])
 
     @classmethod
-    def get_songs(cls, limit: int = DEFAULT_PAGE_LIMIT, start: int = 0) -> list[dict[str, Any]]:
-        res = cls.call(
-            "AudioLibrary.GetSongs",
-            {
-                "properties": ["title", "artist", "album", "genre", "duration", "file", "thumbnail", "year"],
-                "limits": {"start": start, "end": start + limit},
-            },
-        )
-        return res.get("songs", [])
+    def get_songs(
+        cls,
+        limit: int = DEFAULT_PAGE_LIMIT,
+        start: int = 0,
+        kodi_filter: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {
+            "properties": ["title", "artist", "album", "genre", "duration", "file", "thumbnail", "year"],
+            "limits": {"start": start, "end": start + limit},
+        }
+        if kodi_filter:
+            params["filter"] = kodi_filter
+        return cls.call("AudioLibrary.GetSongs", params).get("songs", [])
 
     @classmethod
     def get_directory(
@@ -119,30 +265,11 @@ class KodiRPC:
             {
                 "directory": directory,
                 "media": media,
-                "properties": [
-                    "title",
-                    "showtitle",
-                    "season",
-                    "episode",
-                    "runtime",
-                    "duration",
-                    "plot",
-                    "genre",
-                    "year",
-                    "mpaa",
-                    "file",
-                    "art",
-                    "playcount",
-                ],
-                "limits": {"start": 0, "end": limit},
+                "properties": cls.get_file_fields(),
             },
         )
-        return res.get("files", [])
-
-    @classmethod
-    def get_sources(cls, media: str = "video") -> list[dict[str, Any]]:
-        res = cls.call("Files.GetSources", {"media": media})
-        return res.get("sources", [])
+        items = res.get("files") or res.get("filedetails") or []
+        return items[:limit] if limit > 0 else items
 
     @classmethod
     def get_movie_genres(cls) -> list[dict[str, Any]]:
@@ -151,3 +278,50 @@ class KodiRPC:
     @classmethod
     def get_tv_genres(cls) -> list[dict[str, Any]]:
         return cls.call("VideoLibrary.GetGenres", {"type": "tvshow"}).get("genres", [])
+
+    @classmethod
+    def get_music_genres(cls) -> list[dict[str, Any]]:
+        return cls.call("AudioLibrary.GetGenres").get("genres", [])
+
+    @classmethod
+    def get_tvshow_title_by_id(cls, tvshow_id: int) -> str:
+        res = cls.call(
+            "VideoLibrary.GetTVShowDetails",
+            {"tvshowid": int(tvshow_id), "properties": ["title"]},
+        )
+        return res.get("tvshowdetails", {}).get("title", "")
+
+    @classmethod
+    def get_addons(cls, content: str = "video") -> list[dict[str, Any]]:
+        from .constants import ADDON_ID
+
+        by_id: dict[str, dict[str, Any]] = {}
+        res = cls.call(
+            "Addons.GetAddons",
+            {
+                "type": "xbmc.python.pluginsource",
+                "content": content,
+                "enabled": True,
+                "properties": ["name", "thumbnail", "summary"],
+            },
+        )
+        for a in res.get("addons", []):
+            aid = a.get("addonid")
+            if aid and aid != ADDON_ID:
+                by_id[aid] = a
+
+        # Fallback: catch plugins that omit content metadata or list pluginsource as secondary extension
+        prefix = "plugin.audio." if content in ("audio", "music") else "plugin.video."
+        all_res = cls.call(
+            "Addons.GetAddons",
+            {
+                "enabled": True,
+                "properties": ["name", "thumbnail", "summary"],
+            },
+        )
+        for a in all_res.get("addons", []):
+            aid = a.get("addonid", "")
+            if aid.startswith(prefix) and aid != ADDON_ID and aid not in by_id:
+                by_id[aid] = a
+
+        return sorted(by_id.values(), key=lambda x: str(x.get("name") or x.get("addonid", "")).lower())

@@ -1,36 +1,89 @@
-"""Pseudo-live playback resolution and plugin URL router."""
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""Pseudo-live playback, Future Show options, Timers, VOD, DVR, Playlist, PIN lock, and Multiroom routing."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import random
+import re
 import sys
+import threading
 import time
+import urllib.error
 import urllib.request
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qsl, unquote
 
+from .autonext import consume_override
 from .constants import (
+    ADDON_ID,
     DEFAULT_PROXY_HOST,
     DEFAULT_PROXY_PORT,
     DEFAULT_SEEK_THRESHOLD,
     DEFAULT_SEEK_TOLERANCE,
     FLAG_LIVE,
+    PROP_ACTIVE_CHANNEL,
+    PROP_LIVE_DIRECT_CHAIN,
+    PROP_LIVE_MODE,
+    PROP_LIVE_PROG_START,
+    PROP_LIVE_SEEK_TARGET,
+    RADIO_ITEM_LIMIT,
 )
 from .kodi_compat import (
     IN_KODI,
+    execute_builtin,
+    get_info_bool,
+    get_info_label,
     get_property,
+    get_setting,
+    get_setting_bool,
     get_setting_int,
     log,
     notify,
+    set_property,
 )
-from .mem_store import MemStore
+from .mem_store import _PLOT_ITEM_RE, MemStore, decode_item_token, decode_plot_meta
 
 try:
+    import xbmc
     import xbmcgui
     import xbmcplugin
 except ImportError:
+    xbmc = None
     xbmcgui = None
     xbmcplugin = None
+
+_PLACEHOLDER_RE = re.compile(r"[&?]?(?:vid|now|start|duration|stop)=\{[^}]*\}")
+
+
+def get_active_proxy_base_url() -> str:
+    """Return remote primary proxy URL in Multiroom client mode, else local proxy URL."""
+    if get_setting_bool("Enable_Client", False):
+        rem = (get_property("remote_server_url") or get_setting("Remote_Server_URL", "")).strip().rstrip("/")
+        if rem.startswith(("http://", "https://")):
+            return rem
+    prop_port = get_property("proxy_port")
+    port = int(prop_port) if prop_port.isdigit() else DEFAULT_PROXY_PORT
+    return f"http://{DEFAULT_PROXY_HOST}:{port}"
 
 
 def compute_seek_offset(
@@ -59,36 +112,141 @@ def compute_seek_offset(
 
 def fetch_now_playing_from_proxy(
     channel_id: str,
-    host: str = DEFAULT_PROXY_HOST,
-    port: int | None = None,
+    base_url: str | None = None,
 ) -> dict[str, Any] | None:
-    """Fetch current programme for channel_id from the running in-memory HTTP proxy."""
-    if port is None:
-        prop_port = get_property("proxy_port")
-        port = int(prop_port) if prop_port.isdigit() else DEFAULT_PROXY_PORT
-
-    url = f"http://{host}:{port}/now/{channel_id}"
+    base = base_url or get_active_proxy_base_url()
     try:
-        with urllib.request.urlopen(url, timeout=3) as resp:
+        with urllib.request.urlopen(f"{base}/now/{channel_id}", timeout=4) as resp:
             return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            err_body = json.loads(exc.read().decode("utf-8", "replace"))
+            detail = str(err_body.get("message") or err_body.get("error") or "")
+        except Exception:
+            pass
+        log(f"Playback lookup for {channel_id} returned HTTP {exc.code}: {detail or exc.reason}", 1)
+        return {"_error": detail or f"Nothing scheduled right now for channel {channel_id}."}
     except Exception as exc:
-        log(f"Proxy /now/{channel_id} lookup failed: {exc}", 1)
+        log(f"Proxy /now/{channel_id} unreachable: {exc}", 1)
+        return {"_error": f"PseudoTV Live service proxy is unreachable ({exc})."}
+
+
+def fetch_upnext_from_proxy(
+    channel_id: str,
+    base_url: str | None = None,
+    at_ts: int | None = None,
+    max_next: int = 4,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    base = base_url or get_active_proxy_base_url()
+    qs_parts = []
+    if at_ts is not None:
+        qs_parts.append(f"at={int(at_ts)}")
+    if max_next != 4:
+        qs_parts.append(f"max={int(max_next)}")
+    suffix = ("?" + "&".join(qs_parts)) if qs_parts else ""
+    try:
+        with urllib.request.urlopen(f"{base}/upnext/{channel_id}{suffix}", timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data.get("current"), data.get("upnext", [])
+    except Exception as exc:
+        log(f"Proxy /upnext/{channel_id} lookup failed: {exc}", 1)
+        return None, []
+
+
+def fetch_lineup_from_proxy(
+    channel_id: str,
+    base_url: str | None = None,
+    limit: int = RADIO_ITEM_LIMIT,
+) -> list[dict[str, Any]]:
+    base = base_url or get_active_proxy_base_url()
+    try:
+        with urllib.request.urlopen(f"{base}/lineup/{channel_id}?limit={int(limit)}", timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data.get("items", [])
+    except Exception as exc:
+        log(f"Proxy /lineup/{channel_id} lookup failed: {exc}", 1)
+        return []
+
+
+def fetch_channel_config_from_proxy(channel_id: str) -> dict[str, Any] | None:
+    base = get_active_proxy_base_url()
+    try:
+        with urllib.request.urlopen(f"{base}/api/channels/{channel_id}", timeout=3) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
         return None
+
+
+def schedule_timer_via_proxy(timer_payload: dict[str, Any]) -> bool:
+    base = get_active_proxy_base_url()
+    body = json.dumps(timer_payload).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base}/api/timers",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        urllib.request.urlopen(req, timeout=5).read()
+        return True
+    except Exception as exc:
+        log(f"Schedule timer failed: {exc}", 1)
+        return False
+
+
+def resolve_vid_param(vid_raw: str) -> str:
+    """Resolve vid parameter (either compact base64+zlib catchup-id token or URL-encoded path)."""
+    if not vid_raw or vid_raw in ("-1", "{catchup-id}"):
+        return ""
+    decoded = decode_item_token(vid_raw)
+    if decoded.get("p"):
+        return str(decoded["p"])
+    return unquote(vid_raw)
 
 
 def resolve_channel_play(
     channel_id: str,
     store: MemStore | None = None,
     now_ts: int | None = None,
+    force_vod_path: str = "",
+    explicit_seek: int | None = None,
+    explicit_title: str = "",
 ) -> dict[str, Any] | None:
-    """Resolve playable path and seek offset for a channel."""
-    prog = store.get_now_playing(channel_id, now_ts=now_ts) if store else fetch_now_playing_from_proxy(channel_id)
+    """Resolve playable path and seek offset for live, VOD catchup, future VOD, or DVR playback."""
+    if force_vod_path:
+        clean_plot = _PLOT_ITEM_RE.sub("", get_info_label("ListItem.Plot") or "").strip()
+        return {
+            "path": force_vod_path,
+            "title": explicit_title or get_info_label("ListItem.Title") or force_vod_path,
+            "subtitle": get_info_label("ListItem.EpisodeName") or "",
+            "plot": clean_plot,
+            "icon": get_info_label("ListItem.Art(thumb)") or get_info_label("ListItem.Icon") or "",
+            "duration": 0,
+            "seek_seconds": max(0, int(explicit_seek or 0)),
+            "programme": {"path": force_vod_path},
+        }
+
+    prog = (
+        store.get_now_playing(channel_id, now_ts=now_ts)
+        if store
+        else fetch_now_playing_from_proxy(channel_id)
+    )
+    if isinstance(prog, dict) and prog.get("_error"):
+        return {"_error": prog["_error"]}
     if not prog or not prog.get("path"):
         return None
+    if str(prog["path"]).startswith(("videodb://", "musicdb://", "library://")):
+        return {"_error": f"Channel '{channel_id}' resolved to a library folder instead of a media file — rebuild the guide."}
 
     tol = get_setting_int("Seek_Tolerance", DEFAULT_SEEK_TOLERANCE)
     thresh = get_setting_int("Seek_Threshold", DEFAULT_SEEK_THRESHOLD)
-    seek_sec = compute_seek_offset(prog, now_ts=now_ts, tolerance_sec=tol, threshold_pct=thresh)
+    base_offset = max(0, int(prog.get("start_offset") or 0))
+    seek_sec = (
+        max(0, explicit_seek)
+        if explicit_seek is not None
+        else compute_seek_offset(prog, now_ts=now_ts, tolerance_sec=tol, threshold_pct=thresh)
+    ) + base_offset
     return {
         "path": prog["path"],
         "title": prog.get("title", ""),
@@ -101,32 +259,209 @@ def resolve_channel_play(
     }
 
 
+def _check_pin_lock(channel_id: str) -> bool:
+    """Return True if unlocked or user enters matching PIN; False if PIN check fails."""
+    if not (IN_KODI and xbmcgui is not None) or not channel_id:
+        return True
+    ch = fetch_channel_config_from_proxy(channel_id)
+    if not ch:
+        return True
+    pin = str((ch.get("rules") or {}).get("pin_lock", "")).strip()
+    if not pin:
+        return True
+    entered = xbmcgui.Dialog().numeric(0, f"Enter PIN for {ch.get('name', channel_id)}")
+    if str(entered).strip() != pin:
+        notify("PseudoTV Live", "Incorrect Channel PIN")
+        return False
+    return True
+
+
+def _build_kodi_listitem(resolved: dict[str, Any]):
+    li = xbmcgui.ListItem(label=resolved["title"], path=resolved["path"])
+    li.setProperty("IsPlayable", "true")
+    if resolved["seek_seconds"] > 0:
+        li.setProperty("StartOffset", str(resolved["seek_seconds"]))
+    if resolved.get("icon"):
+        li.setArt({"thumb": resolved["icon"], "icon": resolved["icon"], "poster": resolved["icon"]})
+    try:
+        vtag = li.getVideoInfoTag()
+        vtag.setTitle(resolved["title"])
+        if resolved.get("subtitle"):
+            try:
+                vtag.setEpisodeName(resolved["subtitle"])
+            except AttributeError:
+                pass
+        if resolved.get("plot"):
+            vtag.setPlot(resolved["plot"])
+        if resolved.get("duration"):
+            vtag.setDuration(int(resolved["duration"]))
+        if resolved["seek_seconds"] > 0:
+            try:
+                vtag.setResumePoint(float(resolved["seek_seconds"]), float(resolved.get("duration") or 0))
+            except AttributeError:
+                li.setProperty("ResumeTime", str(resolved["seek_seconds"]))
+                if resolved.get("duration"):
+                    li.setProperty("TotalTime", str(resolved["duration"]))
+    except AttributeError:
+        if resolved["seek_seconds"] > 0:
+            li.setProperty("ResumeTime", str(resolved["seek_seconds"]))
+            if resolved.get("duration"):
+                li.setProperty("TotalTime", str(resolved["duration"]))
+    return li
+
+
+def parse_plugin_query(raw_query: str) -> dict[str, str]:
+    """Clean .pvr suffix and unresolved IPTV Simple catchup placeholders from plugin query."""
+    cleaned = raw_query
+    if cleaned.endswith(".pvr"):
+        cleaned = cleaned[:-4]
+    cleaned = _PLACEHOLDER_RE.sub("", cleaned)
+    cleaned = cleaned.lstrip("?&")
+    cleaned = re.sub(r"[&?]+", "&", cleaned)
+    params = dict(parse_qsl(cleaned))
+    for k in ("chid", "channel", "stop", "duration", "start"):
+        if params.get(k, "").endswith(".pvr"):
+            params[k] = params[k][:-4]
+    return params
+
+
+def _launch_vod_detached(
+    channel_id: str,
+    resolved: dict[str, Any],
+    handle: int = -1,
+    delay_sec: float = 0.25,
+) -> None:
+    """Stop active playback, break Kodi PVR channel bind, and launch VOD from start."""
+    if channel_id:
+        set_property(PROP_ACTIVE_CHANNEL, channel_id)
+    set_property(PROP_LIVE_SEEK_TARGET, "0")
+    set_property(PROP_LIVE_MODE, "vod")
+    set_property(PROP_LIVE_PROG_START, "0")
+    set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+    if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
+        xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+    if IN_KODI and xbmc is not None and xbmcgui is not None:
+        player = xbmc.Player()
+        if hasattr(player, "isPlaying") and player.isPlaying():
+            player.stop()
+            for _ in range(10):
+                if not player.isPlaying():
+                    break
+                time.sleep(0.2)
+        li = _build_kodi_listitem(resolved)
+        path = resolved["path"]
+        if handle >= 0 and delay_sec > 0:
+            threading.Timer(delay_sec, lambda: xbmc.Player().play(path, li)).start()
+        else:
+            player.play(path, li)
+
+
+def play_continuous_playlist(
+    channel_id: str,
+    first_path: str = "",
+    first_title: str = "",
+) -> None:
+    """Queue selected or live programme + upcoming schedule into Kodi video playlist."""
+    curr, upnext = fetch_upnext_from_proxy(channel_id)
+    first_resolved = (
+        resolve_channel_play(channel_id, force_vod_path=first_path, explicit_seek=0, explicit_title=first_title)
+        if first_path
+        else resolve_channel_play(channel_id)
+    )
+    if not first_resolved and not curr:
+        notify("PseudoTV Live", f"Nothing scheduled for {channel_id}")
+        return
+
+    if IN_KODI and xbmc and xbmcgui and first_resolved:
+        pl = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+        pl.clear()
+        pl.add(first_resolved["path"], _build_kodi_listitem(first_resolved))
+        for nxt in upnext:
+            if nxt.get("path") and nxt["path"] != first_resolved["path"]:
+                n_res = {
+                    "path": nxt["path"],
+                    "title": nxt.get("title", ""),
+                    "plot": nxt.get("plot", ""),
+                    "icon": nxt.get("icon", ""),
+                    "duration": nxt.get("duration", 0),
+                    "seek_seconds": 0,
+                }
+                pl.add(nxt["path"], _build_kodi_listitem(n_res))
+        set_property(PROP_ACTIVE_CHANNEL, channel_id)
+        set_property(PROP_LIVE_MODE, "playlist")
+        set_property(PROP_LIVE_PROG_START, "0")
+        set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+        xbmc.Player().play(pl)
+
+
+def _build_kodi_music_listitem(track: dict[str, Any]):
+    title = str(track.get("title") or track.get("path") or "")
+    li = xbmcgui.ListItem(label=title, path=track["path"])
+    li.setProperty("IsPlayable", "true")
+    if track.get("icon"):
+        li.setArt({"thumb": track["icon"], "icon": track["icon"]})
+    try:
+        mtag = li.getMusicInfoTag()
+        mtag.setTitle(title)
+        sub = str(track.get("subtitle") or "")
+        if " - " in sub:
+            mtag.setArtist(sub.split(" - ", 1)[0].strip())
+        elif sub:
+            mtag.setArtist(sub)
+        if track.get("duration"):
+            mtag.setDuration(int(track["duration"]))
+    except AttributeError:
+        pass
+    return li
+
+
+def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT) -> None:
+    """Queue radio station tracks into Kodi PLAYLIST_MUSIC (shuffled), matching nightly playRadio."""
+    items = fetch_lineup_from_proxy(channel_id, limit=limit)
+    if not items:
+        curr, upnext = fetch_upnext_from_proxy(channel_id, max_next=20)
+        items = ([curr] if curr else []) + list(upnext or [])
+    playable = [it for it in items if it and it.get("path")]
+    if not playable:
+        notify("PseudoTV Live", f"No tracks available for radio station {channel_id}")
+        return
+
+    shuffled = list(playable)
+    random.shuffle(shuffled)
+    if IN_KODI and xbmc and xbmcgui:
+        pl = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
+        pl.clear()
+        for trk in shuffled[:limit]:
+            pl.add(trk["path"], _build_kodi_music_listitem(trk))
+        pl.shuffle()
+        set_property(PROP_ACTIVE_CHANNEL, channel_id)
+        set_property(PROP_LIVE_MODE, "playlist")
+        set_property(PROP_LIVE_PROG_START, "0")
+        set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+        xbmc.Player().play(pl)
+
+
 def handle_plugin_call(argv: list[str] | None = None) -> None:
-    """Entry point for plugin://plugin.video.pseudotv.live/."""
+    """Entry point for plugin://plugin.video.pseudotv.live/ across all modes."""
     args = argv or sys.argv
     handle = int(args[1]) if len(args) > 1 and args[1].lstrip("-").isdigit() else -1
-    query = args[2].lstrip("?") if len(args) > 2 else ""
-    params = parse_qs(query)
-    mode = params.get("mode", ["menu"])[0]
-    channel_id = params.get("channel", [""])[0]
+    raw_query = args[2] if len(args) > 2 else ""
+    params = parse_plugin_query(raw_query)
 
-    if mode == "play" and channel_id:
-        resolved = resolve_channel_play(channel_id)
-        if not resolved:
-            notify("PseudoTV Live MEM", f"Nothing scheduled for {channel_id}")
-            if IN_KODI and xbmcplugin and handle >= 0:
-                xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
-            return
+    mode = params.get("mode", "")
+    channel_id = params.get("chid") or params.get("channel") or ""
 
-        if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
-            li = xbmcgui.ListItem(label=resolved["title"], path=resolved["path"])
-            li.setProperty("IsPlayable", "true")
-            if resolved["seek_seconds"] > 0:
-                li.setProperty("StartOffset", str(resolved["seek_seconds"]))
-                li.setProperty("ResumeTime", str(resolved["seek_seconds"]))
-            if resolved["icon"]:
-                li.setArt({"thumb": resolved["icon"], "icon": resolved["icon"]})
-            xbmcplugin.setResolvedUrl(handle, True, li)
+    plot_meta = decode_plot_meta(get_info_label("ListItem.Plot"))
+    if not channel_id and plot_meta.get("c"):
+        channel_id = str(plot_meta["c"])
+
+    if not mode:
+        if IN_KODI and xbmcplugin and handle >= 0:
+            xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+        if get_info_bool("Pvr.HasTVChannels"):
+            execute_builtin("ActivateWindow(TVGuide)")
+        else:
+            execute_builtin(f"Addon.OpenSettings({ADDON_ID})")
         return
 
     if mode == "manager":
@@ -134,13 +469,132 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
         open_manager()
         return
 
-    # Default directory listing in Kodi
-    if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
-        li = xbmcgui.ListItem(label="Open Channel Manager")
-        xbmcplugin.addDirectoryItem(
-            handle,
-            "plugin://plugin.video.pseudotv.live/?mode=manager",
-            li,
-            isFolder=False,
+    # One-shot internal auto-next override (already PIN-authorized during channel tune)
+    if mode in ("play", "live", "tv", "radio", "resume") and channel_id:
+        override = consume_override(channel_id)
+        if override and IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
+            set_property(PROP_ACTIVE_CHANNEL, channel_id)
+            set_property(PROP_LIVE_SEEK_TARGET, str(max(0, int(override.get("seek_seconds") or 0))))
+            set_property(PROP_LIVE_MODE, "live")
+            set_property(PROP_LIVE_PROG_START, str(int((override.get("programme") or {}).get("start") or 0)))
+            set_property(PROP_LIVE_DIRECT_CHAIN, "1" if override.get("direct") else "0")
+            xbmcplugin.setResolvedUrl(handle, True, _build_kodi_listitem(override))
+            return
+
+    if channel_id and not _check_pin_lock(channel_id):
+        if IN_KODI and xbmcplugin and handle >= 0:
+            xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+        return
+
+    # Continuous Radio / Music Playlist mode (matches nightly playRadio using PLAYLIST_MUSIC)
+    if mode == "radio" and channel_id:
+        if IN_KODI and xbmcplugin and handle >= 0:
+            xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+        play_radio_playlist(channel_id)
+        return
+
+    # Continuous Playlist / Broadcast mode (works from EPG context menu even with no chid in URL!)
+    if mode in ("playlist", "broadcast"):
+        if IN_KODI and xbmcplugin and handle >= 0:
+            xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+        if channel_id:
+            play_continuous_playlist(
+                channel_id,
+                first_path=str(plot_meta.get("f", "")),
+                first_title=str(plot_meta.get("t", "")),
+            )
+        return
+
+    # VOD Catchup, Future-Item On-Demand & DVR playback (plays clicked item from start)
+    if mode in ("vod", "dvr"):
+        vid_path = resolve_vid_param(params.get("vid", "")) or str(plot_meta.get("f", ""))
+        title = unquote(params.get("title", "")) or str(plot_meta.get("t", "")) or get_info_label("ListItem.Title")
+        seek_val = int(params["seek"]) if (mode == "dvr" and params.get("seek", "").isdigit()) else 0
+        resolved = (
+            resolve_channel_play(channel_id, force_vod_path=vid_path, explicit_seek=seek_val, explicit_title=title)
+            if vid_path
+            else resolve_channel_play(channel_id, explicit_seek=0)
         )
-        xbmcplugin.endOfDirectory(handle)
+        if not resolved:
+            notify("PseudoTV Live", "Requested VOD/DVR item unavailable")
+            if IN_KODI and xbmcplugin and handle >= 0:
+                xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+            return
+        if not resolved.get("duration") and params.get("duration", "").isdigit():
+            resolved["duration"] = int(params["duration"])
+        if mode == "vod":
+            _launch_vod_detached(channel_id, resolved, handle=handle)
+            return
+        if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
+            set_property(PROP_ACTIVE_CHANNEL, channel_id)
+            set_property(PROP_LIVE_SEEK_TARGET, str(max(0, int(resolved.get("seek_seconds") or 0))))
+            set_property(PROP_LIVE_MODE, mode)
+            set_property(PROP_LIVE_PROG_START, "0")
+            set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+            xbmcplugin.setResolvedUrl(handle, True, _build_kodi_listitem(resolved))
+        return
+
+    # Live / TV / Radio / Play / Resume (also handles past/future EPG cell VOD via catchup-id or ListItem.Plot)
+    if mode in ("play", "live", "tv", "radio", "resume") and channel_id:
+        live_vid_path = resolve_vid_param(params.get("vid", ""))
+        clicked_path = str(plot_meta.get("f", "") or "")
+        clicked_chid = str(plot_meta.get("c", "") or "")
+        vid_path = live_vid_path or clicked_path
+        try:
+            p_start = int(params.get("start") or 0)
+        except ValueError:
+            p_start = 0
+        try:
+            p_dur = int(params.get("duration") or 0)
+        except ValueError:
+            p_dur = 0
+        try:
+            p_stop = int(params.get("stop") or 0) or ((p_start + p_dur) if (p_start > 0 and p_dur > 0) else 0)
+        except ValueError:
+            p_stop = 0
+        now_epoch = int(time.time())
+        is_outside_live_window = p_start > 0 and p_stop > 0 and not (p_start <= now_epoch < p_stop)
+        is_other_epg_cell = bool(
+            (p_start == 0 or p_stop == 0)
+            and clicked_path
+            and live_vid_path
+            and clicked_path != live_vid_path
+            and (not clicked_chid or clicked_chid == channel_id)
+        )
+        if (vid_path and is_outside_live_window) or is_other_epg_cell:
+            play_target = clicked_path if is_other_epg_cell else vid_path
+            vod_title = unquote(params.get("title", "")) or str(plot_meta.get("t", "")) or get_info_label("ListItem.Title")
+            resolved = resolve_channel_play(
+                channel_id, force_vod_path=play_target, explicit_seek=0, explicit_title=vod_title
+            )
+            if resolved:
+                if not resolved.get("duration") and p_dur > 0:
+                    resolved["duration"] = p_dur
+                _launch_vod_detached(channel_id, resolved, handle=handle)
+                return
+
+        if mode in ("live", "tv") and get_setting_int("Playback_Method", 0) == 1:
+            if IN_KODI and xbmcplugin and handle >= 0:
+                xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+            play_continuous_playlist(channel_id)
+            return
+        resolved = resolve_channel_play(channel_id)
+        if not resolved and plot_meta.get("f"):
+            resolved = resolve_channel_play(
+                channel_id, force_vod_path=str(plot_meta["f"]), explicit_seek=0
+            )
+        if not resolved or resolved.get("_error"):
+            err_msg = (resolved or {}).get("_error") or f"Nothing scheduled right now for {params.get('name') or channel_id}. Rebuild guide if empty."
+            log(f"Channel playback unavailable ({channel_id}): {err_msg}", 1)
+            notify("PseudoTV Live", err_msg)
+            if IN_KODI and xbmcplugin and handle >= 0:
+                xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
+            return
+        if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
+            set_property(PROP_ACTIVE_CHANNEL, channel_id)
+            set_property(PROP_LIVE_SEEK_TARGET, str(max(0, int(resolved.get("seek_seconds") or 0))))
+            set_property(PROP_LIVE_MODE, "live")
+            set_property(PROP_LIVE_PROG_START, str(int((resolved.get("programme") or {}).get("start") or 0)))
+            set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+            xbmcplugin.setResolvedUrl(handle, True, _build_kodi_listitem(resolved))
+        return

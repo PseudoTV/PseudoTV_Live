@@ -1,11 +1,11 @@
-<?xml version="1.0" ?>
+<?xml version='1.0' encoding='utf-8'?>
 <settings version="1">
     <section id="plugin.video.pseudotv.live">
         <category id="channels" label="30108" help="">
             <group id="1">
                 <setting id="Update_Status" type="string" label="32033" help="33033">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -15,7 +15,7 @@
                         </dependency>
                     </dependencies>
                     <control type="button" format="action">
-                        <data/>
+                        <data />
                     </control>
                 </setting>
             </group>
@@ -23,7 +23,7 @@
                 <setting id="Enable_Autotune" type="boolean" label="30230" help="33230">
                     <level>0</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Open_Manager" type="string" label="30107" help="33237">
                     <level>1</level>
@@ -32,7 +32,7 @@
                     </constraints>
                     <dependencies>
                         <dependency type="visible">
-							<condition operator="is" setting="Enable_Autotune">false</condition>
+                            <condition operator="is" setting="Enable_Autotune">false</condition>
                         </dependency>
                     </dependencies>
                     <control type="button" format="action">
@@ -48,10 +48,10 @@
                     </constraints>
                     <dependencies>
                         <dependency type="visible">
-							<and>
-								<condition operator="is" setting="Enable_Autotune">false</condition>
-								<condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Enabled_Servers),true)</condition>
-							</and>
+                            <and>
+                                <condition operator="is" setting="Enable_Autotune">false</condition>
+                                <condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Enabled_Servers),true)</condition>
+                            </and>
                         </dependency>
                     </dependencies>
                     <control type="button" format="action">
@@ -66,7 +66,10 @@
                     </constraints>
                     <dependencies>
                         <dependency type="visible">
-                            <condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Channels),true)</condition>
+                            <and>
+                                <condition operator="is" setting="Enable_Autotune">false</condition>
+                                <condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Channels),true)</condition>
+                            </and>
                         </dependency>
                     </dependencies>
                     <control type="button" format="action">
@@ -76,13 +79,16 @@
                 </setting>
                 <setting id="Import_Channels" type="string" label="32107" help="33238" parent="Backup_Channels">
                     <level>2</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
                     <dependencies>
                         <dependency type="visible">
-                            <condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Backup),true)</condition>
+                            <and>
+                                <condition operator="is" setting="Enable_Autotune">false</condition>
+                                <condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Backup),true)</condition>
+                            </and>
                         </dependency>
                     </dependencies>
                     <control type="button" format="action">
@@ -94,7 +100,7 @@
             <group id="3" label="30160">
                 <setting id="Launch_SmartplaylistEditor" type="string" label="30138" help="33138" parent="33138">
                     <level>1</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -123,7 +129,7 @@
                 </setting>
                 <setting id="Launch_LiveSettings" type="string" label="30157" help="33157">
                     <level>1</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -151,7 +157,7 @@
                     </control>
                 </setting>
             </group>
-		</category>
+        </category>
         <category id="options" label="30010" help="">
             <group id="1" label="30011">
                 <setting id="User_Folder" type="path" label="30012" help="33012">
@@ -190,36 +196,17 @@
                             <option label="30067">1</option>
                         </options>
                     </constraints>
-                    <control type="spinner" format="string"/>
-                </setting>
-                <setting id="Idle_Timer" type="integer" label="30078" help="33078">
-                    <level>0</level>
-                    <default>0</default>
-                    <constraints>
-                        <options>
-                            <option label="30021">0</option>
-                            <option label="30080">1</option>
-                            <option label="30081">2</option>
-                            <option label="30082">3</option>
-                            <option label="30083">4</option>
-                        </options>
-                    </constraints>
-                    <control type="spinner" format="string"/>
-                </setting>
-                <setting id="Enable_Recommended" type="boolean" label="30105" help="33105">
-                    <level>2</level>
-                    <default>true</default>
-                    <control type="toggle"/>
+                    <control type="spinner" format="string" />
                 </setting>
                 <setting id="Nearest_Holiday" type="boolean" label="30068" help="33068">
                     <level>2</level>
                     <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Build_Filler_Folders" type="boolean" label="30140" help="33140">
                     <level>3</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                     <dependencies>
                         <dependency type="enable">
                             <condition operator="is" setting="Enable_Fillers">true</condition>
@@ -229,40 +216,22 @@
                 <setting id="Enable_Grouping" type="boolean" label="30063" help="33063">
                     <level>2</level>
                     <default>true</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="Enable_Changed" type="boolean" label="30214" help="33214">
-                    <level>2</level>
-                    <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Clean_Recordings" type="boolean" label="30149" help="33149">
                     <level>3</level>
                     <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Run_While_Playing" type="boolean" label="32150" help="33150">
                     <level>3</level>
                     <default>true</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="Notify_While_Playing" type="boolean" label="30212" help="33212">
-                    <level>3</level>
-                    <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Enable_Client" type="boolean" label="30213" help="33213">
                     <level>3</level>
                     <default>false</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="Youtube_Cookies" type="string" label="30500" help="33065">
-                    <level>3</level>
-                    <default>special://profile/addon_data/plugin.video.pseudotv.live/www.youtube.com_cookies.txt</default>
-                    <constraints>
-                        <allowempty>true</allowempty>
-                    </constraints>
-                    <control type="edit" format="string"/>
+                    <control type="toggle" />
                 </setting>
             </group>
             <group id="3" label="33036">
@@ -305,6 +274,14 @@
                         <popup>false</popup>
                     </control>
                 </setting>
+                <setting id="Youtube_Cookies" type="string" label="30500" help="33065">
+                    <level>3</level>
+                    <default>special://profile/addon_data/plugin.video.pseudotv.live/www.youtube.com_cookies.txt</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string" />
+                </setting>
             </group>
         </category>
         <category id="globals" label="30041" help="33041">
@@ -318,7 +295,12 @@
                             <option label="30060">1</option>
                         </options>
                     </constraints>
-                    <control type="spinner" format="string"/>
+                    <control type="spinner" format="string" />
+                </setting>
+                <setting id="Enable_Auto_Next" type="boolean" label="34195" help="34196">
+                    <level>1</level>
+                    <default>true</default>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Seek_Tolerance" type="integer" label="30061" help="33061">
                     <level>2</level>
@@ -347,7 +329,7 @@
                 <setting id="Disable_Trakt" type="boolean" label="30131" help="33131">
                     <level>1</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                     <dependencies>
                         <dependency type="visible">
                             <and>
@@ -360,14 +342,14 @@
                 <setting id="Rollback_Watched" type="boolean" label="30132" help="33132">
                     <level>1</level>
                     <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
             </group>
             <group id="2" label="30048">
                 <setting id="Overlay_Enable" type="boolean" label="30042" help="33042">
                     <level>1</level>
                     <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="OnNext_Mode" type="integer" label="30045" help="33045" parent="Overlay_Enable">
                     <level>2</level>
@@ -386,7 +368,7 @@
                             <condition operator="is" setting="Overlay_Enable">true</condition>
                         </dependency>
                     </dependencies>
-                    <control type="spinner" format="string"/>
+                    <control type="spinner" format="string" />
                 </setting>
                 <setting id="OnNext_Position_XY" type="string" label="32229" help="33229" parent="OnNext_Mode">
                     <level>3</level>
@@ -418,7 +400,12 @@
                             </and>
                         </dependency>
                     </dependencies>
-                    <control type="toggle"/>
+                    <control type="toggle" />
+                </setting>
+                <setting id="Enable_Skip_Intro" type="boolean" label="34189" help="34190">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Replay_Percentage" type="integer" label="30153" help="33153" parent="Overlay_Enable">
                     <level>2</level>
@@ -447,7 +434,7 @@
                             </and>
                         </dependency>
                     </dependencies>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="ChannelBug_Transparency" type="integer" label="30209" help="33209" parent="Enable_ChannelBug">
                     <level>3</level>
@@ -472,7 +459,7 @@
                 <setting id="ChannelBug_Color" type="string" label="30044" help="33044" parent="Enable_ChannelBug">
                     <level>2</level>
                     <default>FFFFFFFF</default>
-                    <control type="colorbutton"/>
+                    <control type="colorbutton" />
                     <dependencies>
                         <dependency type="visible">
                             <and>
@@ -496,7 +483,7 @@
                             </and>
                         </dependency>
                     </dependencies>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Channel_Bug_Position_XY" type="string" label="30112" help="33112" parent="Enable_ChannelBug">
                     <level>3</level>
@@ -531,18 +518,6 @@
                         <popup>false</popup>
                     </control>
                 </setting>
-                <setting id="Recursive_Depth" type="integer" label="30224" help="33224">
-                    <level>3</level>
-                    <default>1</default>
-                    <constraints>
-                        <minimum>1</minimum>
-                        <step>1</step>
-                        <maximum>25</maximum>
-                    </constraints>
-                    <control type="slider" format="integer">
-                        <popup>false</popup>
-                    </control>
-                </setting>
                 <setting id="Duration_Type" type="integer" label="30049" help="33049">
                     <level>3</level>
                     <default>0</default>
@@ -552,7 +527,7 @@
                             <option label="30051">1</option>
                         </options>
                     </constraints>
-                    <control type="spinner" format="string"/>
+                    <control type="spinner" format="string" />
                 </setting>
                 <setting id="Store_Duration" type="boolean" label="30052" help="33052" parent="Duration_Type">
                     <level>3</level>
@@ -562,32 +537,39 @@
                             <condition operator="is" setting="Duration_Type">1</condition>
                         </dependency>
                     </dependencies>
-                    <control type="toggle"/>
+                    <control type="toggle" />
+                </setting>
+                <setting id="Store_Duration_Mode" type="integer" label="Duration Storage Target" help="34183" parent="Store_Duration">
+                    <level>2</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="Local Database (Fast)">0</option>
+                            <option label="Kodi Library Metadata (Queue)">1</option>
+                            <option label="Both">2</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string" />
                 </setting>
                 <setting id="Enable_Fillers" type="boolean" label="30056" help="33056">
                     <level>1</level>
                     <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Enable_Extras" type="boolean" label="30053" help="33053">
                     <level>1</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Enable_Strms" type="boolean" label="30054" help="33054">
                     <level>1</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Enable_3D" type="boolean" label="30055" help="33055">
                     <level>1</level>
                     <default>false</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="Enable_Details" type="boolean" label="30225" help="33225">
-                    <level>1</level>
-                    <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Interleave_Set" type="integer" label="30179" help="33179">
                     <level>3</level>
@@ -600,16 +582,6 @@
                     <control type="slider" format="integer">
                         <popup>false</popup>
                     </control>
-                </setting>
-                <setting id="Interleave_Repeat" type="boolean" label="30211" help="33211" parent="Interleave_Set">
-                    <level>1</level>
-                    <default>true</default>
-                    <control type="toggle"/>
-                    <dependencies>
-                        <dependency type="visible">
-                            <condition operator="gt" setting="Interleave_Set">0</condition>
-                        </dependency>
-                    </dependencies>
                 </setting>
                 <setting id="Enable_Even" type="integer" label="30121" help="33121">
                     <level>2</level>
@@ -634,7 +606,7 @@
                             </and>
                         </dependency>
                     </dependencies>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Enable_Even_Force_Random" type="boolean" label="30182" help="33183" parent="Enable_Even">
                     <level>2</level>
@@ -647,7 +619,7 @@
                             </and>
                         </dependency>
                     </dependencies>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
             </group>
         </category>
@@ -667,7 +639,7 @@
                             <condition operator="is" setting="Enable_Fillers">true</condition>
                         </dependency>
                     </dependencies>
-                    <control type="spinner" format="string"/>
+                    <control type="spinner" format="string" />
                 </setting>
                 <setting id="Random_Pre_Chance" type="integer" label="30139" help="33139" parent="Enable_Preroll">
                     <level>3</level>
@@ -739,7 +711,7 @@
                             <condition operator="is" setting="Enable_Fillers">true</condition>
                         </dependency>
                     </dependencies>
-                    <control type="spinner" format="string"/>
+                    <control type="spinner" format="string" />
                 </setting>
                 <setting id="Random_Post_Chance" type="integer" label="30134" help="33240" parent="Enable_Postroll">
                     <level>3</level>
@@ -758,9 +730,31 @@
                         <popup>false</popup>
                     </control>
                 </setting>
+                <setting id="Enable_Midroll" type="boolean" label="34191" help="34192">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="Midroll_Min_Minutes" type="integer" label="34193" help="34194" parent="Enable_Midroll">
+                    <level>2</level>
+                    <default>45</default>
+                    <constraints>
+                        <minimum>5</minimum>
+                        <step>5</step>
+                        <maximum>240</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="is" setting="Enable_Midroll">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
                 <setting id="Resource_Adverts" type="list[addon]" label="30030" help="34053" parent="Enable_Postroll">
                     <level>2</level>
-                    <default></default>
+                    <default />
                     <constraints>
                         <addontype>kodi.resource.images</addontype>
                     </constraints>
@@ -777,7 +771,7 @@
                 </setting>
                 <setting id="Resource_Trailers" type="list[addon]" label="30031" help="34054" parent="Enable_Postroll">
                     <level>2</level>
-                    <default></default>
+                    <default />
                     <constraints>
                         <addontype>kodi.resource.images</addontype>
                     </constraints>
@@ -795,24 +789,13 @@
                 <setting id="Include_Trailers_KODI" type="boolean" label="30126" help="33126" parent="Enable_Postroll">
                     <level>2</level>
                     <default>true</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                     <dependencies>
                         <dependency type="enable">
                             <condition operator="!is" setting="Enable_Postroll">0</condition>
                         </dependency>
                     </dependencies>
                 </setting>
-                <setting id="Include_Extras_KODI" type="boolean" label="30233" help="33233" parent="Enable_Postroll">
-                    <level>2</level>
-                    <default>true</default>
-                    <control type="toggle"/>
-                    <dependencies>
-                        <dependency type="enable">
-                            <condition operator="!is" setting="Enable_Postroll">0</condition>
-                        </dependency>
-                    </dependencies>
-                </setting>
-				
             </group>
         </category>
         <category id="sharing" label="30092" help="33092">
@@ -824,7 +807,7 @@
                         <allowempty>true</allowempty>
                     </constraints>
                     <control type="button" format="action">
-                        <data/>
+                        <data />
                     </control>
                 </setting>
                 <setting id="TCP_PORT" type="integer" label="30098" help="33098" parent="Remote_Status">
@@ -844,46 +827,46 @@
                 </setting>
                 <setting id="Remote_NAME" type="string" label="30203" help="34062">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <enable>false</enable>
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
                     <control type="edit" format="string">
-                        <heading/>
+                        <heading />
                     </control>
                 </setting>
                 <setting id="Remote_M3U" type="string" label="30094" help="34063">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <enable>false</enable>
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
                     <control type="edit" format="string">
-                        <heading/>
+                        <heading />
                     </control>
                 </setting>
                 <setting id="Remote_XMLTV" type="string" label="30095" help="34064">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <enable>false</enable>
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
                     <control type="edit" format="string">
-                        <heading/>
+                        <heading />
                     </control>
                 </setting>
                 <setting id="Remote_GENRE" type="string" label="30096" help="34065">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <enable>false</enable>
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
                     <control type="edit" format="string">
-                        <heading/>
+                        <heading />
                     </control>
                 </setting>
             </group>
@@ -901,7 +884,7 @@
                 </setting>
                 <setting id="Select_server" type="string" label="32048" help="33048" parent="ZeroConf_Status">
                     <level>2</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -918,22 +901,9 @@
                         <close>true</close>
                     </control>
                 </setting>
-                <setting id="Auto_Allow_Servers" type="boolean" label="33050" help="34050" parent="ZeroConf_Status">
-                    <level>2</level>
-                    <default>true</default>
-                    <dependencies>
-                        <dependency type="enable">
-                            <condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Servers),true)</condition>
-                        </dependency>
-                        <dependency type="visible">
-                            <condition on="property" name="InfoBool">String.Contains(Window(10000).Property(plugin.video.pseudotv.live.has.Servers),true)</condition>
-                        </dependency>
-                    </dependencies>
-                    <control type="toggle"/>
-                </setting>
                 <setting id="Show_ZeroConf_QR" type="action" label="32217" parent="ZeroConf_Status" help="34066">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -952,78 +922,78 @@
                 </setting>
             </group>
         </category>
-		<category id="integration" label="30215" help="">
+        <category id="integration" label="30215" help="">
             <group id="1" label="30216">
                 <setting id="Allow_Artificial_Intelligence" type="boolean" label="30219" help="33219">
                     <level>2</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Open_Router_APIKEY" type="string" label="30217" help="34055" parent="Allow_Artificial_Intelligence">
                     <level>2</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
                     <dependencies>
                         <dependency type="visible">
-							<condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
+                            <condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
                         </dependency>
                     </dependencies>
                     <control type="edit" format="string">
-                        <heading/>
-						<hidden>true</hidden>
+                        <heading />
+                        <hidden>true</hidden>
                     </control>
                 </setting>
-				<setting id="Generative_Contextual_Model" type="string" label="30232" help="34056" parent="Allow_Artificial_Intelligence">
-					<level>2</level>
-					<default>google/gemma-4-26b-a4b-it:free</default>
-					<constraints>
-						<allowempty>false</allowempty>
-					</constraints>
+                <setting id="Generative_Contextual_Model" type="string" label="30232" help="34056" parent="Allow_Artificial_Intelligence">
+                    <level>2</level>
+                    <default>google/gemma-4-26b-a4b-it:free</default>
+                    <constraints>
+                        <allowempty>false</allowempty>
+                    </constraints>
                     <dependencies>
                         <dependency type="visible">
-							<and>
-								<condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
-							</and>
+                            <and>
+                                <condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
+                            </and>
                         </dependency>
                     </dependencies>
-					<control type="button" format="action">
-						<data>RunScript(special://home/addons/plugin.video.pseudotv.live/resources/lib/intergration.py, getContextModels)</data>
-						<close>true</close>
-					</control>
-				</setting>
+                    <control type="button" format="action">
+                        <data>RunScript(special://home/addons/plugin.video.pseudotv.live/resources/lib/intergration.py, getContextModels)</data>
+                        <close>true</close>
+                    </control>
+                </setting>
                 <setting id="Enable_Generative_Artwork" type="boolean" label="30218" help="34057" parent="Allow_Artificial_Intelligence">
                     <level>2</level>
                     <default>false</default>
                     <dependencies>
                         <dependency type="visible">
-							<and>
-								<condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
-							</and>
+                            <and>
+                                <condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
+                            </and>
                         </dependency>
                     </dependencies>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
-				<setting id="Generative_Image_Model" type="string" label="30231" help="34058" parent="Enable_Generative_Artwork">
-					<level>2</level>
-					<default>google/gemini-3.1-flash-lite-image</default>
-					<constraints>
-						<allowempty>false</allowempty>
-					</constraints>
+                <setting id="Generative_Image_Model" type="string" label="30231" help="34058" parent="Enable_Generative_Artwork">
+                    <level>2</level>
+                    <default>google/gemini-3.1-flash-lite-image</default>
+                    <constraints>
+                        <allowempty>false</allowempty>
+                    </constraints>
                     <dependencies>
-						<dependency type="visible">
-							<and>
-								<condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
-								<condition operator="is" setting="Enable_Generative_Artwork">true</condition>
-							</and>
-						</dependency>
+                        <dependency type="visible">
+                            <and>
+                                <condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
+                                <condition operator="is" setting="Enable_Generative_Artwork">true</condition>
+                            </and>
+                        </dependency>
                     </dependencies>
-					<control type="button" format="action">
-						<data>RunScript(special://home/addons/plugin.video.pseudotv.live/resources/lib/intergration.py, getImageModels)</data>
-						<close>true</close>
-					</control>
-				</setting>
+                    <control type="button" format="action">
+                        <data>RunScript(special://home/addons/plugin.video.pseudotv.live/resources/lib/intergration.py, getImageModels)</data>
+                        <close>true</close>
+                    </control>
+                </setting>
                 <setting id="Generative_Image_Style" type="string" label="30220" help="33220" parent="Enable_Generative_Artwork">
                     <level>3</level>
                     <default>"Design a clearlogo for this channel: a distinctive, uncluttered logo built around a bold, iconic typeface that reads instantly at small sizes and overlays cleanly on video with minimal visual impact."</default>
@@ -1032,16 +1002,54 @@
                     </constraints>
                     <dependencies>
                         <dependency type="visible">
-							<and>
-								<condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
-								<condition operator="is" setting="Enable_Generative_Artwork">true</condition>
-							</and>
+                            <and>
+                                <condition operator="is" setting="Allow_Artificial_Intelligence">true</condition>
+                                <condition operator="is" setting="Enable_Generative_Artwork">true</condition>
+                            </and>
                         </dependency>
                     </dependencies>
                     <control type="edit" format="string">
-                        <heading/>
-						<hidden>false</hidden>
+                        <heading />
+                        <hidden>false</hidden>
                     </control>
+                </setting>
+                <setting id="Trakt_Client_ID" type="string" label="Trakt Client ID" help="34184">
+                    <level>1</level>
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string" />
+                </setting>
+                <setting id="Trakt_Username" type="string" label="Trakt Username" help="34185">
+                    <level>1</level>
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string" />
+                </setting>
+                <setting id="Trakt_Client_Secret" type="string" label="Trakt Client Secret" help="34186">
+                    <level>2</level>
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <hidden>true</hidden>
+                    </control>
+                </setting>
+                <setting id="Trakt_Access_Token" type="string" label="Trakt Access Token" help="34187">
+                    <level>4</level>
+                    <default />
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <control type="edit" format="string"><hidden>true</hidden></control>
+                </setting>
+                <setting id="Trakt_Refresh_Token" type="string" label="Trakt Refresh Token" help="34188">
+                    <level>4</level>
+                    <default />
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <control type="edit" format="string"><hidden>true</hidden></control>
                 </setting>
             </group>
         </category>
@@ -1049,7 +1057,7 @@
             <group id="1" label="30106">
                 <setting id="Utility_MENU" type="action" label="32126" help="34059">
                     <level>3</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1062,7 +1070,7 @@
             <group id="2" label="30088">
                 <setting id="Show_Welcome_QR" type="action" label="32353" help="33241">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1073,7 +1081,7 @@
                 </setting>
                 <setting id="Show_Changelog" type="action" label="30090" help="34060">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1084,7 +1092,7 @@
                 </setting>
                 <setting id="Show_Support_QR" type="action" label="30159" help="33159">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1095,7 +1103,7 @@
                 </setting>
                 <setting id="Show_Wiki_QR" type="action" label="30168" help="33168">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1106,7 +1114,7 @@
                 </setting>
                 <setting id="Show_Remote_UI" type="action" label="30165" help="33165">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1127,32 +1135,11 @@
                 <setting id="Debug_Enable" type="boolean" label="30001" help="33001">
                     <level>0</level>
                     <default>true</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="Debug_Level" type="integer" label="30002" help="33002" parent="Debug_Enable">
-                    <level>3</level>
-                    <default>0</default>
-                    <constraints>
-                        <options>
-                            <option label="30003">0</option>
-                            <option label="30004">1</option>
-                            <option label="30005">2</option>
-                            <option label="30006">3</option>
-                            <option label="30007">4</option>
-                        </options>
-                    </constraints>
-                    <dependencies>
-                        <dependency type="visible">
-                            <and>
-                                <condition operator="is" setting="Debug_Enable">true</condition>
-                            </and>
-                        </dependency>
-                    </dependencies>
-                    <control type="spinner" format="string"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Run_Logger" type="action" label="30009" help="33009" parent="Debug_Enable">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1170,7 +1157,7 @@
                 </setting>
                 <setting id="Debug_Snapshot" type="action" label="30166" help="33166" parent="Debug_Enable">
                     <level>0</level>
-                    <default/>
+                    <default />
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -1188,20 +1175,10 @@
                 </setting>
             </group>
             <group id="4" label="30111">
-				<setting id="Enable_Kodi_Access" type="boolean" label="30074" help="33074">
-                    <level>3</level>
-                    <default>true</default>
-                    <control type="toggle"/>
-                </setting>
-				<setting id="Debug_Keep_Enable" type="boolean" label="32267" help="33267">
-                    <level>3</level>
-                    <default>false</default>
-                    <control type="toggle"/>
-                </setting>
                 <setting id="Enable_PVR_RELOAD" type="boolean" label="30155" help="33155">
                     <level>3</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                     <dependencies>
                         <dependency type="enable">
                             <and>
@@ -1214,53 +1191,12 @@
                 <setting id="Disable_Cache" type="boolean" label="30084" help="33084">
                     <level>3</level>
                     <default>false</default>
-                    <control type="toggle"/>
+                    <control type="toggle" />
                 </setting>
                 <setting id="Enable_File_Export" type="boolean" label="34180" help="34181">
                     <level>2</level>
                     <default>false</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="Enable_Executor" type="boolean" label="30198" help="33198">
-                    <level>3</level>
-                    <default>false</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="Playback_Timeout" type="integer" label="30222" help="33222">
-                    <level>3</level>
-                    <default>90</default>
-                    <constraints>
-                        <minimum>30</minimum>
-                        <step>15</step>
-                        <maximum>120</maximum>
-                    </constraints>
-                    <control type="slider" format="integer">
-                        <popup>false</popup>
-                    </control>
-                </setting>
-                <setting id="API_Delay" type="integer" label="30110" help="33111">
-                    <level>3</level>
-                    <default>2</default>
-                    <constraints>
-                        <minimum>0</minimum>
-                        <step>1</step>
-                        <maximum>30</maximum>
-                    </constraints>
-                    <control type="slider" format="integer">
-                        <popup>false</popup>
-                    </control>
-                </setting>
-                <setting id="API_Timeout" type="integer" label="30201" help="33201">
-                    <level>3</level>
-                    <default>90</default>
-                    <constraints>
-                        <minimum>15</minimum>
-                        <step>1</step>
-                        <maximum>120</maximum>
-                    </constraints>
-                    <control type="slider" format="integer">
-                        <popup>false</popup>
-                    </control>
+                    <control type="toggle" />
                 </setting>
             </group>
         </category>

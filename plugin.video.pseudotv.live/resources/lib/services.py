@@ -1,68 +1,451 @@
-"""Background service coordinator for PseudoTV Live MEM Edition."""
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""Background service coordinator for PseudoTV Live."""
 
 from __future__ import annotations
 
+import gzip
+import hashlib
+import gc
+import os
+import threading
 import time
+from typing import Any
+from urllib.parse import quote
 
+from .autonext import (
+    AUTONEXT_DELAY_SEC,
+    PVRChannelMapper,
+    build_override_payload,
+    compute_next_seek,
+    resolve_next_programme,
+    write_override,
+)
 from .autotune import run_autotune
 from .builder import ChannelBuilder
-from .constants import DEFAULT_PROXY_BIND, DEFAULT_PROXY_PORT, FLUSH_INTERVAL_SEC
+from .constants import (
+    ADDON_ID,
+    DEFAULT_ENABLE_AUTO_NEXT,
+    DEFAULT_PROXY_BIND,
+    DEFAULT_PROXY_PORT,
+    DEFAULT_SEEK_THRESHOLD,
+    DEFAULT_SEEK_TOLERANCE,
+    FLUSH_INTERVAL_SEC,
+    GENREFLE,
+    M3UFLE,
+    XMLTVFLE,
+)
 from .db import MemDatabase
-from .iptv_simple import configure_iptv_simple, reload_iptv_simple
+from .duration_parser import set_duration_db
+from .fillers import FillerPool
+from .seasonal import set_seasonal_db
+from .trakt import set_trakt_db
+from .iptv_simple import (
+    PVRSyncMonitor,
+    check_stale_pvr_guard,
+    configure_iptv_simple,
+    reload_iptv_simple,
+)
 from .kodi_compat import (
+    BackgroundProgress,
+    IN_KODI,
+    get_addon_data_dir,
     get_monitor,
+    get_setting,
     get_setting_bool,
     get_setting_int,
     log,
+    notify,
     set_property,
+    set_setting,
 )
+from .kodi_rpc import KodiRPC
 from .mem_store import MemStore
-from .multiroom import MultiroomSync
+from .multiroom import MultiroomSync, detect_lan_ip, publish_remote_feed_settings
+from .overlay import MemPlayer, OverlayController
+from .playback import fetch_upnext_from_proxy
 from .proxy import MemProxyServer
+
+try:
+    import xbmc
+except ImportError:
+    xbmc = None
+
+
+def _read_mem_available_kb() -> int | None:
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1])
+    except OSError:
+        pass
+    return None
 
 
 class MemService:
-    """Lifecycle manager for MemStore, SQLite WAL persistence, HTTP Proxy, and Builder."""
+    """Lifecycle manager for MemStore, SQLite WAL, Proxy, Fillers, Timers, Multiroom & Builder."""
 
     def __init__(self, db_path: str | None = None, proxy_port: int | None = None) -> None:
         self.store = MemStore()
         self.db = MemDatabase(db_path=db_path)
-        self.builder = ChannelBuilder(self.store, self.db)
-        port = proxy_port if proxy_port is not None else get_setting_int("Proxy_Port", DEFAULT_PROXY_PORT)
+        self.store.attach_db(self.db)
+        set_duration_db(self.db)
+        set_seasonal_db(self.db)
+        set_trakt_db(self.db)
+        self.fillers = FillerPool(db=self.db)
+        self.builder = ChannelBuilder(self.store, self.db, filler_pool=self.fillers)
+        self.overlay = OverlayController()
+        self._pvr_mapper = PVRChannelMapper()
+        self._autonext_lock = threading.Lock()
+        self._autonext_timer: threading.Timer | None = None
+        self.player = MemPlayer(
+            overlay=self.overlay,
+            on_bookmark=self.db.save_bookmark,
+            resolve_channel=self._resolve_channel_meta,
+            on_playback_ended=self._handle_playback_ended,
+        )
+        if proxy_port is not None:
+            port = proxy_port
+        else:
+            port = (
+                get_setting_int("TCP_PORT", 0)
+                or get_setting_int("Proxy_Port", 0)
+                or DEFAULT_PROXY_PORT
+            )
+        self.multiroom = MultiroomSync(proxy_port=port)
+        self.pvr_monitor = PVRSyncMonitor()
         self.proxy = MemProxyServer(
             self.store,
             host=DEFAULT_PROXY_BIND,
             port=port,
             on_rebuild=self._handle_rebuild,
+            on_autotune=self._handle_autotune,
             on_flush=lambda: self.db.flush(self.store),
+            on_pvr_reload=reload_iptv_simple,
+            on_reset=self._handle_clean_start,
+            multiroom=self.multiroom,
+            db=self.db,
         )
-        self.multiroom: MultiroomSync | None = None
+        self.proxy.pvr_monitor = self.pvr_monitor
+
+    def _resolve_channel_meta(self, key: str) -> tuple[str, str, str, dict[str, Any]]:
+        """Resolve (channel_id, channel_name, logo_url, rules) by ID or PVR channel name."""
+        if not key:
+            return "", "", "", {}
+        cfg = self.store.get_channel(key)
+        if cfg is None:
+            k_low = key.lower()
+            for cand in self.store.list_channels():
+                if cand.name.lower() == k_low:
+                    cfg = cand
+                    break
+        if cfg is None:
+            return "", key, "", {}
+        logo = (
+            cfg.rules.get("logo_override")
+            or cfg.logo
+            or f"{self.proxy.base_url()}/logos/{quote(cfg.name)}.png?v=2"
+        )
+        return cfg.id, cfg.name, logo, dict(cfg.rules or {})
+
+    def _export_feeds_if_enabled(self) -> None:
+        if not get_setting_bool("Enable_File_Export", False):
+            return
+        export_dir = os.path.join(get_addon_data_dir(), "export")
+        os.makedirs(export_dir, exist_ok=True)
+        base = self.proxy.base_url()
+        for fname, gz_bytes in (
+            (M3UFLE, self.store.get_m3u(base_url=base)[0]),
+            (XMLTVFLE, self.store.get_xmltv(base_url=base)[0]),
+            (GENREFLE, self.store.get_genres()[0]),
+        ):
+            try:
+                with open(os.path.join(export_dir, fname), "wb") as fh:
+                    fh.write(gzip.decompress(gz_bytes))
+            except OSError as exc:
+                log(f"Export {fname} failed: {exc}", 1)
+
+    def _update_status_settings(self) -> None:
+        ch_cnt = len(self.store.channels)
+        sync_state = self.pvr_monitor.last_report.get("state", "starting")
+        set_setting("Update_Status", f"Active ({ch_cnt} ch · PVR: {sync_state})")
+        zc_on = get_setting_bool("Enable_ZeroConf", True)
+        peer_cnt = len(self.multiroom.peers)
+        set_setting("ZeroConf_Status", f"{'Active' if zc_on else 'Off'} ({peer_cnt} peers)")
 
     def _handle_rebuild(self, channel_id: str | None = None) -> None:
         if channel_id:
             cfg = self.store.get_channel(channel_id)
             if cfg:
-                self.builder.build_channel(cfg, force_refresh=True)
+                with BackgroundProgress("PseudoTV Live", f"Rebuilding {cfg.name}...", delay_sec=0.0) as prog:
+                    prog.update(35, message=f"Rebuilding {cfg.name}...")
+                    self.builder.build_channel(cfg, force_refresh=True)
+                    prog.update(100, message=f"{cfg.name} rebuilt")
         else:
             self.builder.build_all(force_refresh=True, flush=False)
+        self._export_feeds_if_enabled()
+        self._update_status_settings()
+        notify("PseudoTV Live", f"Guide rebuilt ({len(self.store.channels)} channels)")
+
+    def _on_multiroom_event(self, peer_url: str, ev: dict[str, Any]) -> None:
+        if ev.get("type") == "seasonal_updated":
+            from .multiroom import MultiroomSync
+
+            MultiroomSync.sync_seasonal_from_peer(peer_url, self.db)
+            return
+        if ev.get("type") in ("cache_updated", "guide_rebuilt"):
+            from .multiroom import MultiroomSync
+
+            MultiroomSync.sync_media_caches_from_peer(peer_url, self.db)
+        reload_iptv_simple()
+
+    def _handle_autotune(self) -> None:
+        run_autotune(self.store)
+        self.builder.build_all(force_refresh=True, flush=False)
+        notify("PseudoTV Live", f"Autotune complete ({len(self.store.channels)} channels)")
+
+    def _handle_clean_start(self) -> None:
+        import shutil
+        from .kodi_compat import get_addon_data_dir, set_setting
+
+        self.multiroom.stop_sse_follower()
+        self.store.clear_all()
+        self.db.wipe_all()
+        data_dir = get_addon_data_dir()
+        for sub in ("ai_logos", "export"):
+            target = os.path.join(data_dir, sub)
+            if os.path.isdir(target):
+                shutil.rmtree(target, ignore_errors=True)
+        set_property("has.Channels", "false")
+        set_property("remote_server_url", "")
+        set_setting("Enable_Client", False)
+        set_setting("Remote_Server_URL", "")
+        configure_iptv_simple(self.proxy.base_url())
+        reload_iptv_simple()
+        self._update_status_settings()
+
+    def _process_due_timers(self) -> None:
+        due = self.store.pop_due_timers()
+        if not due:
+            return
+        added_rec = False
+        for tmr in due:
+            ttype = tmr.get("type", "watch")
+            title = tmr.get("title", "Program")
+            chid = tmr.get("channel_id", "")
+            ch_name = tmr.get("channel_name") or chid
+            if ttype == "record":
+                rid = "rec_" + hashlib.md5(f"{title}:{tmr.get('path','')}".encode("utf-8")).hexdigest()[:12]
+                self.store.add_recording(
+                    rid,
+                    {
+                        "id": rid,
+                        "title": title,
+                        "path": tmr.get("path", ""),
+                        "duration": int(tmr.get("duration", 1800)),
+                        "added_at": int(time.time()),
+                    },
+                )
+                added_rec = True
+                notify("PseudoTV Live", f"Recorded to DVR: {title}")
+            else:
+                notify("PseudoTV Live", f"Starting Now on {ch_name}: {title}")
+                if IN_KODI and xbmc is not None and chid:
+                    xbmc.Player().play(f"plugin://{ADDON_ID}/?mode=live&chid={quote(chid)}")
+
+        self.db.flush(self.store)
+        if added_rec:
+            reload_iptv_simple()
+
+    def _handle_playback_ended(self, ctx: dict[str, Any]) -> None:
+        if not get_setting_bool("Enable_Auto_Next", DEFAULT_ENABLE_AUTO_NEXT):
+            return
+        with self._autonext_lock:
+            if self._autonext_timer is not None:
+                self._autonext_timer.cancel()
+            t = threading.Timer(AUTONEXT_DELAY_SEC, self._advance_after_playback, args=(ctx,))
+            t.daemon = True
+            self._autonext_timer = t
+            t.start()
+
+    def _advance_after_playback(self, ctx: dict[str, Any]) -> None:
+        if self.player is None or self.player.play_gen != ctx.get("gen"):
+            return
+        if IN_KODI and xbmc is not None:
+            try:
+                if xbmc.Player().isPlaying():
+                    return
+            except Exception:
+                pass
+        chid = str(ctx.get("chid") or "")
+        if not chid:
+            return
+
+        prog_start = int(ctx.get("prog_start") or 0)
+        now_ts = int(time.time())
+        if get_setting_bool("Enable_Client", False):
+            curr_start, up_start = (
+                fetch_upnext_from_proxy(chid, at_ts=prog_start, max_next=3) if prog_start > 0 else (None, [])
+            )
+            curr_now, up_now = fetch_upnext_from_proxy(chid, at_ts=now_ts, max_next=3)
+        else:
+            curr_start, up_start = (
+                self.store.get_playing_and_upnext(chid, now_ts=prog_start, max_next=3) if prog_start > 0 else (None, [])
+            )
+            curr_now, up_now = self.store.get_playing_and_upnext(chid, now_ts=now_ts, max_next=3)
+
+        next_prog = resolve_next_programme(
+            curr_start,
+            up_start,
+            curr_now,
+            up_now,
+            played_file=str(ctx.get("file") or ""),
+            prog_start=prog_start,
+        )
+        if not next_prog:
+            log(f"AutoNext: no playable successor scheduled for {chid}", -1)
+            return
+
+        tol = get_setting_int("Seek_Tolerance", DEFAULT_SEEK_TOLERANCE)
+        thresh = get_setting_int("Seek_Threshold", DEFAULT_SEEK_THRESHOLD)
+        seek_sec = compute_next_seek(next_prog, now_ts=now_ts, tolerance_sec=tol, threshold_pct=thresh)
+
+        if not ctx.get("direct_chain"):
+            pvr_id = self._pvr_mapper.resolve(
+                chid,
+                str(ctx.get("ch_name") or ""),
+                self.store,
+                is_radio=bool(ctx.get("is_radio")),
+            )
+            if pvr_id is not None:
+                write_override(build_override_payload(chid, next_prog, seek_seconds=seek_sec, direct=False))
+                res = KodiRPC.call("Player.Open", {"item": {"channelid": pvr_id}})
+                if res:
+                    log(f"AutoNext: retuned PVR channel {pvr_id} ({chid}) -> {next_prog.get('title', '')}", -1)
+                    return
+
+        write_override(build_override_payload(chid, next_prog, seek_seconds=seek_sec, direct=True))
+        if IN_KODI and xbmc is not None:
+            xbmc.Player().play(f"plugin://{ADDON_ID}/?mode=live&chid={quote(chid)}")
+            log(f"AutoNext: direct chain {chid} -> {next_prog.get('title', '')}", -1)
 
     def start(self) -> int:
         t0 = time.monotonic()
-        loaded = self.db.hydrate(self.store)
-        port = self.proxy.start()
-        set_property("proxy_port", str(port))
+        with BackgroundProgress("PseudoTV Live", "Starting service...", delay_sec=0.0) as prog:
+            prog.update(10, message="Loading channels from database...")
+            loaded = self.db.hydrate(self.store)
+            if get_setting_bool("Clean_Recordings", False) and self.store.recordings:
+                cutoff = int(time.time()) - 14 * 86400
+                for rid, rec in list(self.store.recordings.items()):
+                    if int(rec.get("added_at", 0)) < cutoff:
+                        self.store.remove_recording(rid)
 
-        base_url = self.proxy.base_url()
-        if configure_iptv_simple(base_url):
-            reload_iptv_simple()
+            prog.update(30, message=f"Loaded {loaded} channels; starting proxy...")
+            port = self.proxy.start()
+            self.multiroom.proxy_port = port
+            set_property("proxy_port", str(port))
+            set_property("has.Channels", "true" if loaded > 0 else "false")
 
-        if loaded == 0 and get_setting_bool("Enable_Autotune", True):
-            run_autotune(self.store)
-            self.builder.build_all(force_refresh=True, flush=True)
+            lan_url = f"http://{detect_lan_ip()}:{port}"
+            is_client = get_setting_bool("Enable_Client", False)
+            remote_url = get_setting("Remote_Server_URL", "").strip().rstrip("/")
 
-        if get_setting_bool("Enable_Client", False):
-            self.multiroom = MultiroomSync(proxy_port=port)
-            self.multiroom.start_beacon()
+            if is_client and remote_url.startswith(("http://", "https://")):
+                # Multiroom Client Mode: point IPTV Simple & playback directly at primary proxy!
+                prog.update(70, message=f"Linking to remote server {remote_url}...")
+                set_property("remote_server_url", remote_url)
+                publish_remote_feed_settings(
+                    remote_url,
+                    status_label="Multiroom Client",
+                    instance_name=self.multiroom.instance_name,
+                )
+                if configure_iptv_simple(remote_url):
+                    reload_iptv_simple()
+                self.multiroom.start_beacon()
+                Remote_url_active = remote_url
+                self.multiroom.start_sse_follower(
+                    remote_url,
+                    on_remote_update=lambda ev: self._on_multiroom_event(Remote_url_active, ev),
+                )
+                prog.update(100, message="Multiroom client ready")
+                elapsed_ms = int((time.monotonic() - t0) * 1000)
+                notify("PseudoTV Live", f"Linked to Multiroom server ({remote_url})")
+                log(f"MemService started in Multiroom Client mode -> {remote_url} ({elapsed_ms}ms)")
+                return port
+
+            # Standalone / Primary Host Mode
+            publish_remote_feed_settings(
+                lan_url,
+                status_label="Online",
+                instance_name=self.multiroom.instance_name,
+            )
+            base_url = self.proxy.base_url()
+            pvr_changed = configure_iptv_simple(base_url)
+
+            if loaded == 0 and get_setting_bool("Enable_Autotune", True):
+                prog.update(45, message="Running Autotune library scan...")
+                run_autotune(self.store)
+                self.db.flush(self.store)
+                self.builder.build_all(force_refresh=True, flush=True, days=1)
+                set_property("has.Channels", "true" if len(self.store.channels) > 0 else "false")
+                pvr_changed = True
+                threading.Thread(
+                    target=self.fillers.populate_from_kodi,
+                    name="ptvl-fillers",
+                    daemon=True,
+                ).start()
+            elif loaded > 0:
+                def _deferred_verify() -> None:
+                    if get_monitor().waitForAbort(15.0):
+                        return
+                    try:
+                        self.builder.build_all(force_refresh=False, flush=True)
+                    except Exception as exc:
+                        log(f"Deferred schedule verify error: {exc}", 1)
+                    try:
+                        self.fillers.populate_from_kodi()
+                    except Exception:
+                        pass
+
+                threading.Thread(
+                    target=_deferred_verify,
+                    name="ptvl-verify",
+                    daemon=True,
+                ).start()
+
+            if pvr_changed and get_setting_bool("Enable_PVR_RELOAD", True):
+                prog.update(85, message="Syncing channels with Kodi PVR...")
+                reload_iptv_simple()
+            else:
+                check_stale_pvr_guard(len(self.store.channels))
+
+            if IN_KODI and get_setting_bool("Enable_ZeroConf", True):
+                self.multiroom.start_beacon()
+                MultiroomSync.push_media_caches_to_peers(self.multiroom.list_peers(), self.db)
+
+            self._export_feeds_if_enabled()
+            self._update_status_settings()
+            ch_count = len(self.store.channels)
+            prog.update(100, message=f"Ready ({ch_count} channels)")
+            notify("PseudoTV Live", f"Ready — {ch_count} channels online")
 
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         log(f"MemService started in {elapsed_ms}ms (channels={len(self.store.channels)}, port={port})")
@@ -72,29 +455,73 @@ class MemService:
         self.start()
         monitor = get_monitor()
         last_flush = time.monotonic()
+        last_topup = time.monotonic()
+        last_mem_chk = time.monotonic()
 
         while not monitor.abortRequested():
-            if monitor.waitForAbort(1.0):
+            if monitor.waitForAbort(2.0):
                 break
+            self.player.check_progress(self.store.get_playing_and_upnext)
+            self._process_due_timers()
             now = time.monotonic()
+            if now - last_mem_chk >= 10.0:
+                last_mem_chk = now
+                avail_kb = _read_mem_available_kb()
+                if avail_kb is not None and avail_kb < 280_000:
+                    self.store.evict_cold_blobs(
+                        max_ram_bytes=512 * 1024,
+                        cold_age_sec=0.0,
+                        evict_lineups_after_sec=0.0,
+                    )
+                    self.proxy.logos.clear_cache()
+                    gc.collect()
             if now - last_flush >= FLUSH_INTERVAL_SEC:
                 try:
+                    self.store.compact_strings()
                     flushed = self.db.flush(self.store)
                     if flushed:
                         log(f"Periodic WAL flush: {flushed} channels", -1)
+                    self.store.evict_cold_blobs()
+                    if not get_setting_bool("Enable_Client", False):
+                        self.pvr_monitor.reconcile(
+                            self.store,
+                            self.proxy.pvr_telemetry,
+                            self.proxy.base_url(),
+                            auto_reload=get_setting_bool("Enable_PVR_RELOAD", True),
+                        )
+                        self._update_status_settings()
                 except Exception as exc:
                     log(f"Periodic WAL flush error: {exc}", 1)
                 last_flush = now
 
+            if now - last_topup >= 900 and not get_setting_bool("Enable_Client", False):
+                if get_setting_bool("Run_While_Playing", True) or not (IN_KODI and xbmc and xbmc.Player().isPlaying()):
+                    try:
+                        self.builder.build_all(force_refresh=False, flush=True)
+                    except Exception as exc:
+                        log(f"Periodic schedule top-up error: {exc}", 1)
+                last_topup = now
+
         self.stop()
 
     def stop(self) -> None:
-        if self.multiroom:
-            self.multiroom.stop()
+        with self._autonext_lock:
+            if self._autonext_timer is not None:
+                self._autonext_timer.cancel()
+                self._autonext_timer = None
+        self.overlay.hide()
+        self.multiroom.stop()
+        if getattr(self, "pvr_monitor", None) is not None:
+            try:
+                self.pvr_monitor.stop()
+            except Exception:
+                pass
+        self.proxy.stop()
+        self.player = None
         try:
             self.db.flush(self.store)
         except Exception as exc:
             log(f"Shutdown flush error: {exc}", 1)
-        self.proxy.stop()
         self.db.close()
+        gc.collect()
         log("MemService stopped cleanly")

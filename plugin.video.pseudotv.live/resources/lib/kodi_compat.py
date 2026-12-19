@@ -1,3 +1,22 @@
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
 """Lightweight Kodi compatibility layer with pure-Python test fallbacks."""
 
 import os
@@ -5,6 +24,7 @@ import json
 import time
 import logging
 import tempfile
+import threading
 from pathlib import Path
 
 from .constants import ADDON_ID
@@ -43,9 +63,16 @@ _FALLBACK_PROPS: dict[str, str] = {}
 
 
 def log(msg: str, level: int = 0) -> None:
-    """Log message to Kodi log or Python logger."""
+    """Log message to Kodi log or Python logger (honours Debug_Enable)."""
     if IN_KODI:
-        xbmc_level = xbmc.LOGINFO if level == 0 else (xbmc.LOGDEBUG if level < 0 else xbmc.LOGERROR)
+        if level < 0 and get_setting_bool("Debug_Enable", False):
+            xbmc_level = xbmc.LOGINFO
+        elif level == 0:
+            xbmc_level = xbmc.LOGINFO
+        elif level < 0:
+            xbmc_level = xbmc.LOGDEBUG
+        else:
+            xbmc_level = xbmc.LOGERROR
         xbmc.log(f"[{ADDON_ID}] {msg}", xbmc_level)
     else:
         if level > 0:
@@ -76,8 +103,11 @@ def translate_path(path: str) -> str:
 def get_addon_data_dir() -> str:
     """Return writable addon_data directory."""
     if IN_KODI:
-        addon = xbmcaddon.Addon(ADDON_ID)
-        path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+        try:
+            addon = xbmcaddon.Addon(ADDON_ID)
+            path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+        except RuntimeError:
+            path = os.path.join(tempfile.gettempdir(), "pseudotv_mem_data", ADDON_ID)
     else:
         path = os.path.join(tempfile.gettempdir(), "pseudotv_mem_data", ADDON_ID)
     os.makedirs(path, exist_ok=True)
@@ -87,14 +117,20 @@ def get_addon_data_dir() -> str:
 def get_addon_path() -> str:
     """Return addon installation root directory."""
     if IN_KODI:
-        return xbmcvfs.translatePath(xbmcaddon.Addon(ADDON_ID).getAddonInfo("path"))
+        try:
+            return xbmcvfs.translatePath(xbmcaddon.Addon(ADDON_ID).getAddonInfo("path"))
+        except RuntimeError:
+            pass
     return str(Path(__file__).resolve().parents[2])
 
 
 def get_setting(key: str, default: str = "") -> str:
     if IN_KODI:
-        val = xbmcaddon.Addon(ADDON_ID).getSetting(key)
-        return val if val != "" else default
+        try:
+            val = xbmcaddon.Addon(ADDON_ID).getSetting(key)
+            return val if val != "" else default
+        except RuntimeError:
+            return default
     return _FALLBACK_SETTINGS.get(key, default)
 
 
@@ -117,7 +153,10 @@ def get_setting_int(key: str, default: int = 0) -> int:
 
 def set_setting(key: str, value) -> None:
     if IN_KODI:
-        xbmcaddon.Addon(ADDON_ID).setSetting(key, str(value))
+        try:
+            xbmcaddon.Addon(ADDON_ID).setSetting(key, str(value))
+        except RuntimeError:
+            pass
     else:
         _FALLBACK_SETTINGS.set(key, str(value))
 
@@ -168,11 +207,151 @@ def execute_jsonrpc(payload: dict) -> dict:
     return {"jsonrpc": "2.0", "id": payload.get("id", 1), "result": {}}
 
 
-def notify(heading: str, message: str, time_ms: int = 4000) -> None:
+_LAST_NOTIFY: tuple[float, str] = (0.0, "")
+_NOTIFY_LOCK = threading.Lock()
+
+NOTIFY_STYLES: dict[str, tuple[str, int]] = {
+    "info": ("FF5DADE2", 3500),
+    "success": ("FF2EA043", 3500),
+    "warn": ("FFF5B041", 4500),
+    "error": ("FFE74C3C", 5500),
+    "ai": ("FFBB8FCE", 4000),
+    "dvr": ("FF48C9B0", 4000),
+}
+
+
+def _infer_notify_level(heading: str, message: str) -> str:
+    low_h = (heading or "").lower()
+    low_m = (message or "").lower()
+    if any(w in low_m for w in ("failed", "error", "unavailable", "incorrect")):
+        return "error"
+    if any(w in low_m for w in ("no ", "cannot", "warning", "empty")):
+        return "warn"
+    if "ai" in low_h or "openrouter" in low_m:
+        return "ai"
+    if any(w in low_m for w in ("record", "timer", "dvr", "watch reminder")):
+        return "dvr"
+    if any(w in low_m for w in ("ready", "saved", "created", "added", "complete", "rebuilt", "linked", "imported", "reset")):
+        return "success"
+    return "info"
+
+
+def notify(
+    heading: str,
+    message: str,
+    time_ms: int = 0,
+    icon: str = "",
+    force: bool = False,
+    level: str = "",
+) -> None:
+    global _LAST_NOTIFY
+    if not force and not get_setting_bool("Enable_Notifications", True):
+        return
+    lvl = level if level in NOTIFY_STYLES else _infer_notify_level(heading, message)
+    color, default_ms = NOTIFY_STYLES[lvl]
+    dur_ms = time_ms if time_ms > 0 else default_ms
+
+    now = time.monotonic()
+    key = f"{lvl}:{heading}:{message}"
+    with _NOTIFY_LOCK:
+        if _LAST_NOTIFY[1] == key and (now - _LAST_NOTIFY[0]) < 2.5:
+            return
+        _LAST_NOTIFY = (now, key)
+
     if IN_KODI:
-        xbmcgui.Dialog().notification(heading, message, time=time_ms)
+        if not icon:
+            cand = os.path.join(get_addon_path(), "resources", "skins", "default", "media", "logo.png")
+            if os.path.isfile(cand):
+                icon = cand
+        is_brand = (heading or "").strip().lower() in ("pseudotv", "pseudotv live")
+        colored_head = heading if is_brand else f"[COLOR {color}][B]{heading}[/B][/COLOR]"
+        colored_msg = f"[COLOR {color}]●[/COLOR] {message}"
+        xbmcgui.Dialog().notification(
+            colored_head,
+            colored_msg,
+            icon=icon,
+            time=dur_ms,
+            sound=(lvl == "error"),
+        )
     else:
-        log(f"NOTIFY [{heading}]: {message}")
+        log(f"NOTIFY [{lvl.upper()}] [{heading}]: {message}")
+
+
+def notify_info(heading: str, message: str, **kwargs) -> None:
+    notify(heading, message, level="info", **kwargs)
+
+
+def notify_success(heading: str, message: str, **kwargs) -> None:
+    notify(heading, message, level="success", **kwargs)
+
+
+def notify_warn(heading: str, message: str, **kwargs) -> None:
+    notify(heading, message, level="warn", **kwargs)
+
+
+def notify_error(heading: str, message: str, **kwargs) -> None:
+    notify(heading, message, level="error", **kwargs)
+
+
+class BackgroundProgress:
+    """Non-blocking Kodi DialogProgressBG wrapper with optional lazy delay to avoid flicker."""
+
+    def __init__(self, heading: str = "PseudoTV Live", message: str = "", delay_sec: float = 0.0) -> None:
+        self.heading = heading
+        self.initial_message = message
+        self.delay_sec = max(0.0, float(delay_sec))
+        self._t0 = time.monotonic()
+        self._dlg = None
+        self._created = False
+        self._closed = False
+        if self.delay_sec == 0.0:
+            self._ensure_created(message)
+
+    def _ensure_created(self, message: str = "") -> None:
+        if self._created or self._closed or not IN_KODI:
+            return
+        try:
+            dlg = xbmcgui.DialogProgressBG()
+            dlg.create(self.heading, message or self.initial_message)
+            self._dlg = dlg
+            self._created = True
+        except Exception:
+            self._dlg = None
+
+    def update(self, percent: int, heading: str | None = None, message: str = "") -> None:
+        if self._closed or not IN_KODI:
+            return
+        if not self._created:
+            if (time.monotonic() - self._t0) < self.delay_sec:
+                return
+            self._ensure_created(message)
+        if self._dlg is None:
+            return
+        pct = max(0, min(100, int(percent)))
+        try:
+            if heading is not None:
+                self._dlg.update(pct, heading, message)
+            else:
+                self._dlg.update(pct, self.heading, message)
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if self._dlg is not None:
+            try:
+                self._dlg.close()
+            except Exception:
+                pass
+            self._dlg = None
+
+    def __enter__(self) -> "BackgroundProgress":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
 
 
 def get_monitor():

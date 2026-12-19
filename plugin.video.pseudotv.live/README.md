@@ -7,9 +7,13 @@
 ## What is it?
 
 PseudoTV Live transforms your Kodi Library and Sources (Plugins, UPnP, etc…) into
-**linear broadcast-style television** — complete with configurable channels,
-advanced channel rules, an EPG guide, timeshift/catchup, and multi-room sync.
-The interface is provided by Kodi via the IPTV Simple PVR backend.
+**linear broadcast-style television** — configurable channels, advanced channel
+rules, a rolling EPG with catch-up, PVR auto-next, and multi-room sync. The
+interface is provided by Kodi via the IPTV Simple PVR backend, and everything is
+managed from **Channel Studio**, the built-in web editor.
+
+This build is the **MEM branch** (`0.9.0+mem`): a ground-up rework around an
+in-memory guide engine and a single-page web UI.
 
 ## What it isn't!
 
@@ -20,51 +24,81 @@ live streams. Users are required to supply media through their own Kodi library.
 
 ## Features
 
+### In-memory guide engine
+- Channels, EPG, string tables and caches live in RAM with SQLite persistence;
+  M3U, XMLTV and genres are served gzip'd with ETags instead of written to disk.
+- Incremental background builds that pause and re-queue under memory pressure —
+  safe on low-RAM boxes like the Shield.
+- Compact, zlib-quantized metadata storage keeps guide memory small.
+
+### Channel Studio (web UI)
+- Single-page editor at `http://<host>:50001/` — nine tabs: **Channels**,
+  **Live EPG Guide**, **DVR & Timers**, **Settings**, **Seasonal Calendar**,
+  **Multiroom Proxy**, **Backup & RAM**, **Wiki & Help**, **About**.
+- Open it from Kodi with the **Channel Manager** button (QR code) or the context
+  menu; scan from your phone or open on any LAN browser.
+- Instance tabs with live status dots (🟢 online / ⚪ offline / 🔴 error) for
+  this box and every discovered peer.
+- **Delete All** / **Clean Start** for a fast reset, full backup export/import,
+  and a live RAM/cache breakdown.
+- Built-in searchable **wiki** and official links in the **About** tab.
+- Active tab, settings sub-tab and wiki page are restored after a refresh.
+
 ### Linear TV from your own library
-- Turns movies, TV shows, music, playlists, and smart playlists into always-on
-  channels with a real TV guide.
-- Auto-generated **EPG (XMLTV)** with artwork, genres, ratings, and plot synopses.
-- Per-channel **numbering, grouping, favorites, and radio** support.
+- Movies, TV shows, music, playlists and smart playlists (XSP) become always-on
+  channels with numbering, groups, favourites and radio support.
+- **Auto-Tune** builds a complete lineup from your library (networks, genres,
+  studios, music genres, seasonal, recommended) with progress feedback.
+- Auto-generated **EPG (XMLTV)** with artwork, DVB genre colours, ratings and
+  plot synopses; season/episode data included.
 
-### Advanced Channel Rules
-- A rich rules engine (`rules.py`, ~2,200 lines) for building and curating
-  channel lineups: filters, ordering, filler injection, bumper/rating/advert
-  placement, season/episode rounding, and playback resume.
-- **Auto-Tune**: one-click generation of a complete channel list from your
-  library (TV networks, TV/movie genres, studios, music genres, recommended,
-  seasonal, services).
+### EPG playback & Auto-Next
+- Selecting **any past or future programme** in the guide plays it **from the
+  start** as a PVR broadcast (catch-up VOD) — the OSD shows *that* programme's
+  title, art and plot, not what is currently airing.
+- **Auto-Next**: when a show ends, the next scheduled programme starts
+  automatically (PseudoTV callback + Kodi native EPG-tag chaining), with an
+  **OnNext** preview overlay (text/artwork/OSD/UpNext modes).
+- **EDL support**: auto skip-intro and mid-roll breaks (global or per-channel).
+- Radio channels play through Kodi's music-playlist path.
 
-### EPG Guide & Playback
-- Full 24/7 guide with **now-playing** rows, placeholder rows for no-guide
-  channels, and **catchup/VOD** support.
-- **Timeshift**, resume, and PVR recording integration.
+### Channel rules
+- Named per-channel rules (no legacy numbered rule IDs) for content filters,
+  ordering/interleave, scheduling windows (`active_hours`, `days_of_week`,
+  grid alignment), PIN locks, overlays, fillers and guide presentation — edited
+  directly in Channel Studio. See the wiki [Rules](https://github.com/PseudoTV/PseudoTV_Live/wiki/Rules) page.
 
-### Multi-Room (Multi-Instance)
-- Discover other PseudoTV Live instances on your LAN via **zeroconf/bonjour**.
-- Share channel data, seasonal/holiday content, and server status between rooms.
-- Enabled remote instances are cached locally and served through your single local IPTV Simple instance (so remote channels and EPG stay available even when a peer goes offline).
-- **Requirement:** Each instance must use a unique **Friendly Name** and a central/universal media path — duplicate friendly names are not allowed and will be ignored.
+### Media pipeline
+- Missing runtimes are parsed from file headers or yt-dlp, **fingerprint-cached**
+  (survives renames), and optionally written back to the Kodi library through a
+  low-priority queue.
+- **YouTube**: silent yt-dlp calls, yt-dlp discovery on every platform, an
+  in-process `script.module.youtube.dl` fallback, and a YouTube duration parser;
+  paste a `cookies.txt` in Channel Studio settings.
+- Trailers carry year/genre/resolution/network/studio/MPAA metadata so fillers
+  pair with the right era and channel.
 
-### Built-in Web UI
-- A self-hosted HTTP manager (channel editor, EPG grid, library browser,
-  seasonal/holiday calendar, system info, PVR status, logs, backups/imports).
-- Serve M3U, XMLTV, genres, and logos to any PVR client or browser.
+### Fillers
+- MPAA rating cards, bumpers, adverts and trailers woven between programmes,
+  with a FillerPool report and era/genre-matched trailer pairing.
 
-### Seasonal & Holiday Content
-- Calendar-based holiday programming and library rules (episodes & movies
-  keyed by keyword), with a **3-way merge** so shipped defaults update without
-  clobbering your customizations.
+### Trakt & AI (optional)
+- **Trakt device-code auth**: scan the QR / click once on your phone — no
+  typing. Smart Picks browses public Trakt lists (and your own lists with a
+  Client ID) to create channels in one click.
+- **OpenRouter AI** channel builder and artwork fallback (bring-your-own-key).
 
-### AI-Generated Artwork (optional)
-- Optional **OpenRouter AI image generation** for channel logos, with a curated
-  fallback model chain and **BYOK** (bring-your-own-key) support.
+### Multi-room (multi-instance)
+- LAN discovery (ZeroConf/Bonjour) with peer **status dots** and **share
+  verification** (central MySQL Kodi library or shared network paths required).
+- Peer M3U/XMLTV/genres are appended under friendly-name groups so peers show
+  up in your EPG; artwork/logo/duration caches sync between online instances.
+- Requirement: each instance needs a **unique Instance Name** and universal
+  media paths — duplicates are ignored.
 
-### Fillers, Ratings, Bumpers, Adverts & Trailers
-- MPAA ratings cards, bumpers, adverts, and trailers woven into channels.
-- Optional resource addons provide the media (see Resources below).
-
-### Overlays & Extras
-- Channel bug / overlay, on-info overlays, OSD timers, and idle handling.
+### Overlays & extras
+- Channel bug (with transparency/position controls), OnNext overlay, info-on-
+  tune OSD, replay prompt, PIN locks, vignette/MST3K effects, idle timer.
 
 ---
 
@@ -90,20 +124,24 @@ PseudoTV Live ships with and/or depends on the following optional resource addon
 ## Install
 
 Install from the **PseudoTV Repository** (`repository.pseudotv`), or sideload the
-addon zip. After install, enable the addon and run **Auto-Tune** (or import your
-own channel set) from the Channel Manager.
+addon zip. After install, enable the addon — PseudoTV configures IPTV Simple's
+M3U/XMLTV/genre URLs itself.
 
 ---
 
 ## Quick Start
 
 1. Install and enable PseudoTV Live + IPTV Simple Client.
-2. Open **PseudoTV Live** → Channel Manager.
-3. Choose **Auto-Tune** to build channels from your library, or create channels
-   manually (library paths, playlists, smart playlists).
-4. Return to Kodi's **Live TV** section — your channels and EPG appear there.
-5. Optional: open the **web UI** (`http://<host>:50001/manager.html`) for the
-   full manager, EPG grid, seasonal calendar, and system diagnostics.
+2. Turn on **Autotune Channels** (Settings → Channels) for a ready-made lineup,
+   or leave it off and build by hand.
+3. Press **Channel Manager** → scan the QR → **Channel Studio** opens in your
+   browser (or go straight to `http://<host>:50001/`).
+4. Create channels (**+ Create with AI**, **Smart Picks & Trakt**, or manual
+   paths + rules) and Save.
+5. Return to Kodi's **Live TV** — your channels and EPG appear there. Select a
+   past programme to watch it from the start; let a show end to see Auto-Next.
+
+Full walkthrough: the wiki's [Getting Started](https://github.com/PseudoTV/PseudoTV_Live/wiki/Getting-Started) page.
 
 ---
 
@@ -111,26 +149,22 @@ own channel set) from the Channel Manager.
 
 | Category | What you can set |
 |----------|------------------|
-| Channels | Autotune, channel manager, default channel set, import/export |
-| Options  | Grouping, favorites, clean recordings, recommended content |
-| Global   | TCP port, host/name, PVR reload, Kodi access, debug |
-| Fillers  | Bumpers, ratings, adverts, trailers, filler folders |
-| Multi-room | Server discovery, auto-allow, remote sync |
-| Integrations | OpenRouter AI artwork, generative model, web UI |
+| Channels | Autotune, Channel Studio launcher, channel list, backup/restore, PVR/IPTV Simple launchers |
+| Options | Shared cache folder, artwork packs, EPG art, guide horizon, build behaviour, playlist-change detection |
+| Global | Playback method, seek, overlays (channel bug/OnNext), durations + storage target, skip intro, interleave defaults |
+| Fillers | Pre/post-roll, resource packs, EDL mid-rolls, random chances |
+| Multi-room | Server status/port, instance info, ZeroConf discovery, server picker |
+| Integrations | OpenRouter AI models/artwork, Trakt client ID/username (device auth in Channel Studio) |
+| Miscellaneous | Utilities menu, QR links, debug logging, log/snapshot submit, PVR refresh, static file export, API pacing |
 
 ---
 
-[Changelog](https://github.com/PseudoTV/PseudoTV_Live/raw/master/plugin.video.pseudotv.live/changelog.txt)
+## Documentation
 
-[Wiki: Github](https://github.com/PseudoTV/PseudoTV_Live/wiki)
-
-[Forum: Kodi](https://forum.kodi.tv/showthread.php?tid=355549)
-
-[Discussion: Kodi](https://forum.kodi.tv/showthread.php?tid=346803)
-
-[Discussion: Github](https://github.com/PseudoTV/PseudoTV_Live/discussions)
-
-[Discussion: Reddit](https://www.reddit.com/r/PseudoTV/)
+- [Wiki home](https://github.com/PseudoTV/PseudoTV_Live/wiki) — Getting Started, Settings, Rules, Channel Studio, Fillers, Playback & Auto-Next
+- [Changelog](https://github.com/PseudoTV/PseudoTV_Live/raw/master/plugin.video.pseudotv.live/changelog.txt)
+- [Kodi forum support thread](https://forum.kodi.tv/showthread.php?tid=355549)
+- [GitHub Discussions](https://github.com/PseudoTV/PseudoTV_Live/discussions) · [Reddit](https://www.reddit.com/r/PseudoTV/)
 
 [![License](https://img.shields.io/github/license/PseudoTV/PseudoTV_Live?style=flat-square)](https://github.com/PseudoTV/PseudoTV_Live/blob/master/LICENSE)
 [![Codacy Badge](https://img.shields.io/codacy/grade/efcc007bd689449f8cf89569ac6a311b.svg?style=flat-square)](https://www.codacy.com/app/PseudoTV/PseudoTV_Live/dashboard)
@@ -159,7 +193,7 @@ A huge thank you to our generous sponsors who help keep PseudoTV Live developmen
 ### License
 
 * [GNU GPL v3](http://www.gnu.org/licenses/gpl.html)
-* Copyright 2009-2025
+* Copyright 2009-2026
 
 ### Community
 

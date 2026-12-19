@@ -1439,3 +1439,81 @@ msgstr "[B]¡Bienvenido a {name}![/B][CR][CR]PseudoTV Live convierte las pelícu
 msgctxt "#33247"
 msgid "System memory is running low. Please restart Kodi to prevent a crash."
 msgstr "La memoria del sistema está quedándose baja. Reinicia Kodi para evitar un fallo."
+
+msgctxt "#33235"
+msgid "Target number of future EPG days built for each channel.
+[B]Default:[/B] [B][COLOR=white]3[/COLOR][/B]"
+msgstr "Número de días futuros de EPG que se generan para cada canal.\n[B]Predeterminado:[/B] [B][COLOR=white]3[/COLOR][/B]"
+
+msgctxt "#30108"
+msgid "Channels"
+msgstr "Canales"
+
+msgctxt "#34194"
+msgid "Minimum programme runtime in minutes required before EDL mid-roll breaks are inserted.\n[B]Default:[/B] [B][COLOR=white]45[/COLOR][/B] - recommended: 30-60 minutes."
+msgstr "Duración mínima del programa en minutos requerida antes de insertar cortes comerciales (mid-roll) con EDL.\n[B]Predeterminado:[/B] [B][COLOR=white]45[/COLOR][/B] - recomendado: 30-60 minutos."
+
+msgctxt "#34192"
+msgid "Split long programmes at .edl commercial markers (type 3) to insert mid-roll fillers.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON when fillers and .edl markers are present."
+msgstr "Dividir programas largos en marcadores comerciales .edl (tipo 3) para insertar rellenos mid-roll.\n[B]Predeterminado:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recomendado: ON cuando haya rellenos y marcadores .edl."
+
+msgctxt "#34190"
+msgid "Skip intro/cut segments defined in matching .edl sidecar files near programme start.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON if your media includes .edl markers."
+msgstr "Omitir intros/cortes definidos en archivos .edl secundarios coincidentes cerca del inicio del programa.\n[B]Predeterminado:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recomendado: ON si tu contenido incluye marcadores .edl."
+
+msgctxt "#34187"
+msgid "Stored OAuth access token managed automatically by Trakt device authorization.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; do not edit by hand."
+msgstr "Token de acceso OAuth almacenado y gestionado automáticamente por la autorización de dispositivo de Trakt.\n[B]Predeterminado:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; no editar a mano."
+
+msgctxt "#34185"
+msgid "Trakt username used to list your public custom lists, watchlist, and favorites.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - auto-filled when linking via QR or Authorize Device."
+msgstr "Nombre de usuario de Trakt usado para listar tus listas personalizadas públicas, lista de seguimiento y favoritos.\n[B]Predeterminado:[/B] [B][COLOR=white]Empty[/COLOR][/B] - se rellena automáticamente al vincular mediante QR o Authorize Device."
+
+msgctxt "#33234"
+msgid "Minimum future EPG days kept ahead before topping up the guide.
+[B]Default:[/B] [B][COLOR=white]1[/COLOR][/B]"
+msgstr "Días futuros mínimos de EPG que se mantienen antes de rellenar la guía.\n[B]Predeterminado:[/B] [B][COLOR=white]1[/COLOR][/B]"
+
+msgctxt "#34186"
+msgid "Optional custom Trakt App Client Secret (only needed if you supply your own app ID).\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recommended: leave blank for built-in device auth."
+msgstr "Client Secret personalizado de la app de Trakt (opcional; solo necesario si proporcionas tu propio ID de app).\n[B]Predeterminado:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recomendado: dejar en blanco para la autorización de dispositivo integrada."
+
+msgctxt "#34184"
+msgid "Optional custom Trakt App Client ID; leave blank to use the built-in device-auth key.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recommended: leave blank unless using your own app."
+msgstr "Client ID personalizado de la app de Trakt (opcional); deja en blanco para usar la clave de autorización de dispositivo integrada.\n[B]Predeterminado:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recomendado: dejar en blanco salvo que uses tu propia app."
+
+msgctxt "#33236"
+msgid "Seconds the channel info overlay stays visible.\n[B]Default:[/B] [B][COLOR=white]5[/COLOR][/B]"
+msgstr "Segundos que permanece visible la superposición de información del canal.\n[B]Predeterminado:[/B] [B][COLOR=white]5[/COLOR][/B]"
+
+msgctxt "#34183"
+msgid "Save parsed runtimes to the local database, Kodi library metadata, or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B] - recommended: Local Database or Both."
+msgstr "Guardar las duraciones analizadas en la base de datos local, en los metadatos de la biblioteca de Kodi, o en ambas.\n[B]Predeterminado:[/B] [B][COLOR=white]Local Database[/COLOR][/B] - recomendado: Local Database o Both."
+
+msgctxt "#34191"
+msgid "Insert EDL Mid-Roll Breaks"
+msgstr "Insertar cortes comerciales mid-roll (EDL)"
+
+msgctxt "#30107"
+msgid "Channel Manager"
+msgstr "Gestor de canales"
+
+msgctxt "#34189"
+msgid "Auto-Skip Intro (EDL)"
+msgstr "Omitir intro automáticamente (EDL)"
+
+msgctxt "#34193"
+msgid "Mid-Roll Min Duration (min)"
+msgstr "Duración mín. del mid-roll (min)"
+
+msgctxt "#34188"
+msgid "Stored OAuth refresh token used to renew Trakt access automatically.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; do not edit by hand."
+msgstr "Token de actualización OAuth almacenado para renovar el acceso a Trakt automáticamente.\n[B]Predeterminado:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; no editar a mano."
+
+msgctxt "#34195"
+msgid "Auto-Play Next Programme"
+msgstr "Reproducción automática del siguiente programa"
+
+msgctxt "#34196"
+msgid "Automatically tune to the next scheduled programme when the current show finishes on a live channel.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B] - recommended: ON for continuous TV playback."
+msgstr "Sintoniza automáticamente el siguiente programa programado cuando el programa actual termina en un canal en vivo.\n[B]Predeterminado:[/B] [B][COLOR=white]ACTIVADO[/COLOR][/B] - recomendado: ACTIVADO para una reproducción de TV continua."

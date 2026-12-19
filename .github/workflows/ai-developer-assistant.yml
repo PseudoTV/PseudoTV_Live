@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - nightly
+      - MEM
   pull_request:
   workflow_dispatch:
 
@@ -241,7 +242,7 @@ jobs:
       - name: Run Pytest
         id: pytest
         run: |
-          pytest -q --tb=short plugin.video.pseudotv.live/tests > pytest-raw.txt 2>&1 || true
+          (cd plugin.video.pseudotv.live && python -m pytest -q --tb=short) > pytest-raw.txt 2>&1 || true
           SUMMARY=$(grep -E "passed|failed|error" pytest-raw.txt | tail -1 | tr -d '\r')
           echo "summary=${SUMMARY:-completed}" >> "$GITHUB_OUTPUT"
           if grep -qE "failed|ERROR" pytest-raw.txt; then

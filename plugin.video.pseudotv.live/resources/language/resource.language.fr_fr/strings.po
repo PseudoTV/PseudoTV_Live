@@ -1439,3 +1439,81 @@ msgstr "[B]Bienvenue sur {name} ![/B][CR][CR]PseudoTV Live transforme les films,
 msgctxt "#33247"
 msgid "System memory is running low. Please restart Kodi to prevent a crash."
 msgstr "La mémoire système est insuffisante. Veuillez redémarrer Kodi pour éviter un plantage."
+
+msgctxt "#33235"
+msgid "Target number of future EPG days built for each channel.
+[B]Default:[/B] [B][COLOR=white]3[/COLOR][/B]"
+msgstr "Nombre de jours d'EPG futurs à construire pour chaque chaîne.\n[B]Défaut :[/B] [B][COLOR=white]3[/COLOR][/B]"
+
+msgctxt "#30108"
+msgid "Channels"
+msgstr "Chaînes"
+
+msgctxt "#34194"
+msgid "Minimum programme runtime in minutes required before EDL mid-roll breaks are inserted.\n[B]Default:[/B] [B][COLOR=white]45[/COLOR][/B] - recommended: 30-60 minutes."
+msgstr "Durée de programme minimale en minutes requise avant l'insertion des coupures EDL en milieu de programme.\n[B]Défaut :[/B] [B][COLOR=white]45[/COLOR][/B] - recommandé : 30 à 60 minutes."
+
+msgctxt "#34192"
+msgid "Split long programmes at .edl commercial markers (type 3) to insert mid-roll fillers.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON when fillers and .edl markers are present."
+msgstr "Scinder les programmes longs aux marqueurs commerciaux .edl (type 3) pour insérer des écrans de remplissage en milieu de programme.\n[B]Défaut :[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommandé : ON si des remplisseurs et des marqueurs .edl sont présents."
+
+msgctxt "#34190"
+msgid "Skip intro/cut segments defined in matching .edl sidecar files near programme start.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON if your media includes .edl markers."
+msgstr "Ignorer les segments d'intro/coupure définis dans les fichiers .edl associés proches du début du programme.\n[B]Défaut :[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommandé : ON si votre média contient des marqueurs .edl."
+
+msgctxt "#34187"
+msgid "Stored OAuth access token managed automatically by Trakt device authorization.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; do not edit by hand."
+msgstr "Jeton d'accès OAuth stocké, géré automatiquement par l'autorisation d'appareil Trakt.\n[B]Défaut :[/B] [B][COLOR=white]Vide[/COLOR][/B] - [COLOR=orange][B]Géré automatiquement[/B][/COLOR] ; ne pas modifier manuellement."
+
+msgctxt "#34185"
+msgid "Trakt username used to list your public custom lists, watchlist, and favorites.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - auto-filled when linking via QR or Authorize Device."
+msgstr "Nom d'utilisateur Trakt utilisé pour lister vos listes personnalisées publiques, votre watchlist et vos favoris.\n[B]Défaut :[/B] [B][COLOR=white]Vide[/COLOR][/B] - rempli automatiquement lors du lien via QR ou Autoriser l'appareil."
+
+msgctxt "#33234"
+msgid "Minimum future EPG days kept ahead before topping up the guide.
+[B]Default:[/B] [B][COLOR=white]1[/COLOR][/B]"
+msgstr "Nombre minimum de jours d'EPG futurs à conserver avant de compléter le guide.\n[B]Défaut :[/B] [B][COLOR=white]1[/COLOR][/B]"
+
+msgctxt "#34186"
+msgid "Optional custom Trakt App Client Secret (only needed if you supply your own app ID).\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recommended: leave blank for built-in device auth."
+msgstr "Secret client d'application Trakt personnalisé (facultatif, uniquement si vous fournez votre propre ID d'app).\n[B]Défaut :[/B] [B][COLOR=white]Vide[/COLOR][/B] - recommandé : laisser vide pour l'authentification d'appareil intégrée."
+
+msgctxt "#34184"
+msgid "Optional custom Trakt App Client ID; leave blank to use the built-in device-auth key.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recommended: leave blank unless using your own app."
+msgstr "ID client d'application Trakt personnalisé (facultatif) ; laisser vide pour utiliser la clé d'authentification d'appareil intégrée.\n[B]Défaut :[/B] [B][COLOR=white]Vide[/COLOR][/B] - recommandé : laisser vide sauf si vous utilisez votre propre app."
+
+msgctxt "#33236"
+msgid "Seconds the channel info overlay stays visible.\n[B]Default:[/B] [B][COLOR=white]5[/COLOR][/B]"
+msgstr "Pendant lequel l'affichage des informations de la chaîne reste visible.\n[B]Défaut :[/B] [B][COLOR=white]5[/COLOR][/B]"
+
+msgctxt "#34183"
+msgid "Save parsed runtimes to the local database, Kodi library metadata, or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B] - recommended: Local Database or Both."
+msgstr "Enregistrer les durées analysées dans la base de données locale, les métadonnées de la médiathèque Kodi, ou les deux.\n[B]Défaut :[/B] [B][COLOR=white]Base de données locale[/COLOR][/B] - recommandé : Base de données locale ou Les deux."
+
+msgctxt "#34191"
+msgid "Insert EDL Mid-Roll Breaks"
+msgstr "Insérer les coupures EDL en milieu de programme"
+
+msgctxt "#30107"
+msgid "Channel Manager"
+msgstr "Gestionnaire de chaînes"
+
+msgctxt "#34189"
+msgid "Auto-Skip Intro (EDL)"
+msgstr "Ignorer automatiquement l'intro (EDL)"
+
+msgctxt "#34193"
+msgid "Mid-Roll Min Duration (min)"
+msgstr "Durée min. des coupures milieu (min)"
+
+msgctxt "#34188"
+msgid "Stored OAuth refresh token used to renew Trakt access automatically.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; do not edit by hand."
+msgstr "Jeton de rafraîchissement OAuth stocké, utilisé pour renouveler automatiquement l'accès Trakt.\n[B]Défaut :[/B] [B][COLOR=white]Vide[/COLOR][/B] - [COLOR=orange][B]Géré automatiquement[/B][/COLOR] ; ne pas modifier manuellement."
+
+msgctxt "#34195"
+msgid "Auto-Play Next Programme"
+msgstr "Lecture automatique du programme suivant"
+
+msgctxt "#34196"
+msgid "Automatically tune to the next scheduled programme when the current show finishes on a live channel.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B] - recommended: ON for continuous TV playback."
+msgstr "Bascule automatiquement sur le programme suivant prévu lorsque l'émission en cours se termine sur un canal en direct.\n[B]Par défaut :[/B] [B][COLOR=white]ON[/COLOR][/B] - recommandé : ON pour une lecture TV continue."

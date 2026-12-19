@@ -1,4 +1,23 @@
-"""Core constants for PseudoTV Live MEM Edition."""
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""Core constants for PseudoTV Live."""
 
 ADDON_ID = "plugin.video.pseudotv.live"
 ADDON_NAME = "PseudoTV Live"
@@ -7,7 +26,7 @@ IPTV_SIMPLE_ID = "pvr.iptvsimple"
 
 DEFAULT_PROXY_HOST = "127.0.0.1"
 DEFAULT_PROXY_BIND = "0.0.0.0"
-DEFAULT_PROXY_PORT = 49152
+DEFAULT_PROXY_PORT = 50001
 
 DB_FILENAME = "pseudotv_mem.db"
 DB_SCHEMA_VERSION = 2
@@ -27,7 +46,16 @@ DEFAULT_MAX_DAYS = 3
 MIN_EPG_DURATION = 10800  # 3 hours minimum guide horizon before top-up
 DEFAULT_SEEK_TOLERANCE = 15
 DEFAULT_SEEK_THRESHOLD = 85
+DEFAULT_ENABLE_AUTO_NEXT = True
 DEFAULT_PAGE_LIMIT = 250
+
+# Window(10000) property keys for playback & auto-next handoff
+PROP_ACTIVE_CHANNEL = "active_channel"
+PROP_LIVE_SEEK_TARGET = "live.seek_target"
+PROP_LIVE_MODE = "live.mode"
+PROP_LIVE_PROG_START = "live.prog_start"
+PROP_LIVE_DIRECT_CHAIN = "live.direct_chain"
+PROP_AUTONEXT_OVERRIDE = "pstvl.autonext"
 RADIO_ITEM_LIMIT = 250
 CHANNEL_LIMIT = 999
 AUTOTUNE_CHANNEL_LIMIT = 25
@@ -62,6 +90,7 @@ SRC_IPTV = "iptv"
 SRC_PREDEFINED = "predefined"
 SRC_SEASONAL = "seasonal"
 SRC_PLAYLIST = "playlist"
+SRC_TRAKT = "trakt"
 
 AUTOTUNE_TYPES = [
     "Playlists",
@@ -124,3 +153,9 @@ GENRE_COLORS = {
 # Multiroom discovery
 DISCOVERY_PORT = 49153
 DISCOVERY_MAGIC = b"PTVL_MEM_PEER_V1"
+
+# Unified EPG artwork search order: 0=landscape/episode, 1=poster/movie
+THUMB_ART_ORDER = {
+    0: ("landscape", "fanart", "thumb", "thumbnail", "poster", "clearlogo", "logo", "logos", "clearart", "keyart", "icon"),
+    1: ("poster", "clearlogo", "logo", "logos", "clearart", "keyart", "landscape", "fanart", "thumb", "thumbnail", "icon"),
+}

@@ -1,18 +1,30 @@
-"""Kodi native & Web Channel Manager UI helpers for PseudoTV Live MEM Edition."""
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""Channel Studio QR launcher for PseudoTV Live."""
 
 from __future__ import annotations
 
-import json
-import urllib.request
-from typing import Any
+from urllib.parse import quote
 
 from .constants import DEFAULT_PROXY_HOST, DEFAULT_PROXY_PORT
 from .kodi_compat import IN_KODI, get_property, log, notify
-
-try:
-    import xbmcgui
-except ImportError:
-    xbmcgui = None
 
 
 def get_proxy_base_url() -> str:
@@ -21,31 +33,25 @@ def get_proxy_base_url() -> str:
     return f"http://{DEFAULT_PROXY_HOST}:{port}"
 
 
-def open_manager() -> None:
-    """Open interactive Kodi Channel Manager or display Web Manager URL."""
-    base_url = get_proxy_base_url()
-    if not IN_KODI or xbmcgui is None:
-        log(f"Channel Manager available at {base_url}/manager")
+def open_manager(focus_channel_id: str = "") -> None:
+    """Display the Channel Studio QR code & LAN URL dialog."""
+    from .utilities import get_lan_base_url, show_qr_dialog
+
+    lan_url = get_lan_base_url()
+    target = f"{lan_url}/manager.html"
+    if focus_channel_id:
+        target = f"{target}#ch={quote(focus_channel_id)}"
+
+    if not IN_KODI:
+        log(f"Channel Studio available at {target}")
         return
 
     try:
-        with urllib.request.urlopen(f"{base_url}/api/channels", timeout=3) as resp:
-            data: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
-        channels = data.get("channels", [])
-        labels = [
-            f"{c['number']} - {c['name']} ({c.get('now_playing') or 'Idle'})"
-            for c in channels
-        ]
-        labels.append(f"[Web Manager: {base_url}/manager]")
-        labels.append("[Rebuild All Channels]")
-
-        idx = xbmcgui.Dialog().select("PseudoTV Live MEM — Channels", labels)
-        if idx == len(labels) - 1:
-            req = urllib.request.Request(f"{base_url}/api/rebuild", data=b"{}", method="POST")
-            urllib.request.urlopen(req, timeout=10).read()
-            notify("PseudoTV Live MEM", "Rebuilt all channels")
-        elif idx == len(labels) - 2:
-            xbmcgui.Dialog().ok("Web Channel Manager", f"Open in browser:\n{base_url}/manager")
+        show_qr_dialog(
+            "Channel Studio",
+            target,
+            "Scan with your phone or open in any browser to manage channels:",
+        )
     except Exception as exc:
-        log(f"Manager error: {exc}", 1)
-        notify("PseudoTV Live MEM", f"Manager unavailable ({base_url})")
+        log(f"Channel Studio QR dialog error: {exc}", 1)
+        notify("PseudoTV Live", f"Channel Studio: {target}")

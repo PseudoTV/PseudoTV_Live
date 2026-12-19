@@ -1,5 +1,5 @@
 ![PseudoTV Live](https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/plugin.video.pseudotv.live/resources/images/fanart.jpg)
-[![PseudoTV Live](https://opengraph.githubassets.com/b515e27858c045536f54116a571f79bda90cde077f4a9e87af8908cb0801b6a2/PseudoTV/PseudoTV_Live)](https://opengraph.githubassets.com/b515e27858c045536f54116a571f79bda90cde077f4a9e87af8908cb0801b6a2/PseudoTV/PseudoTV_Live)
+[![PseudoTV Live](https://opengraph.githubassets.com/b515e27858c045536f54116a571f79bda90cde077f4a9e87af8908cb0801b6a2/PseudoTV/PseudoTV_Live)](https://github.com/PseudoTV/PseudoTV_Live)
 
 # PseudoTV Live for Kodi™
 
@@ -7,11 +7,21 @@
 
 ## What is it?
 
-PseudoTV Live transforms your Kodi Library and Sources (Plugins, UPnP, etc...) into linear TV similar to broadcast television, complete with configurable channels & Advanced channel rules. Interface provided by Kodi via IPTV Simple PVR Backend.
+PseudoTV Live transforms your Kodi Library and Sources (Plugins, UPnP, etc...) into linear TV similar to broadcast television, complete with configurable channels & advanced channel rules. Interface provided by Kodi via IPTV Simple PVR Backend.
+
+This repository's **MEM branch** is a ground-up rework of the project around an in-memory core and the browser-based **Channel Studio**:
+
+- **In-memory guide engine** — channels, EPG and caches live in RAM (SQLite-backed), served gzip'd with ETags; builds are incremental and pause under memory pressure.
+- **Channel Studio** — a single-page web editor at `http://<host>:50001/` with tabs for channels, live EPG, DVR/timers, settings, seasons, multiroom, backups, a built-in wiki and project links; open it from Kodi via QR code. Instance tabs show live 🟢/⚪/🔴 status dots.
+- **EPG catch-up VOD** — selecting any past *or future* programme in the guide plays it from the beginning as a PVR broadcast, with the OSD showing that programme's own metadata.
+- **Auto-Next** — the next scheduled show starts automatically when the current one ends, with an OnNext preview overlay, EDL skip-intro and EDL mid-roll breaks.
+- **Durations that stick** — missing runtimes are parsed (file headers / yt-dlp), fingerprint-cached, and optionally written back to your Kodi library.
+- **Trakt without typing** — device-code authorization by QR; Smart Picks browses public and your own Trakt lists.
+- **Multi-room** — LAN discovery, peer status dots, share verification (central DB / shared paths) and cache exchange between instances.
 
 ## What it isn't!
 
-PseudoTV Live is not an IPTV service, it does not provide content or support live streams. Users are required to supply media via Kodi library. 
+PseudoTV Live is not an IPTV service, it does not provide content or support live streams. Users are required to supply media via Kodi library.
 
 ---
 
@@ -54,7 +64,7 @@ A huge thank you to our generous sponsors who help keep PseudoTV Live developmen
 ### License
 
 * [GNU GPL v3](http://www.gnu.org/licenses/gpl.html)
-* Copyright 2009-2025
+* Copyright 2009-2026
 
 ### Community
 

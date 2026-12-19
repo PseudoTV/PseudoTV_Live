@@ -1,4 +1,58 @@
-### NOTICE: The nightly branch is in alpha; things will break! ####
+### NOTICE: The MEM branch is a ground-up rework of PseudoTV Live (in-memory core + Channel Studio web UI); things will break! Report issues on the Kodi forum thread. ####
+v.0.9.0+mem
+--- Core architecture ---
+- Added In-memory guide engine (MemStore): channels, EPG, strings and caches live in RAM with SQLite persistence; M3U/XMLTV/genres are served gzip'd with ETags instead of written to disk.
+- Added StringTable interning with zlib quantization for guide metadata, cutting guide memory and build churn.
+- Refactored Service entrypoint rewritten around a new MemService singleton, simplifying startup, restart and shutdown handling.
+- Refactored Autotune rewritten as a functional API (run_autotune) using MemStore, KodiRPC and predefined-channel builders; discovers smart playlists (XSP) in video and music folders, ranks studio/network channels by library frequency, and can append the nearest/active seasonal channel.
+- Refactored Modules converted to package-relative imports; new resources/lib/__init__.py exposes __version__.
+- Removed Support for Python 2 compatibility modules (script.module.six, script.module.kodi-six); script.module.infotagger is now an optional dependency.
+- Removed Legacy numbered rules engine (rule IDs 100-1200) in favour of named per-channel rule keys edited in Channel Studio.
+- Removed Legacy in-Kodi Channel Manager window; the Channel Manager button now opens the Channel Studio QR launcher.
+--- Channel Studio (web UI) ---
+- Added Single-page Channel Studio served at / with nine tabs: Channels, Live EPG Guide, DVR & Timers, Settings, Seasonal Calendar, Multiroom Proxy, Backup & RAM, Wiki & Help, About.
+- Added Instance tabs with live status dots (green online / grey offline / red error) for this box and every discovered peer, including a configured Remote Server URL.
+- Added Wiki & Help tab rendering the bundled markdown wiki with search, internal links and Kodi forum / GitHub links; a GitHub Actions workflow keeps the GitHub Wiki in sync.
+- Added About tab and site footer with official icon links (website, YouTube, GitHub, Reddit, Discord, Bluesky, Kodi forum).
+- Added Nightly-style WORKING... spinner overlay on load; active tab, settings sub-tab and wiki page are restored after a refresh.
+- Added Delete All (Channels tab) and Clean Start (Backup & RAM) for a fast clean slate.
+- Added Full backup export/import (channels + custom seasons + duration cache) and a live RAM/cache breakdown bar.
+- Added YouTube cookies.txt copy/paste box in Fillers & Media settings.
+- Added Settings tab parity with the Kodi settings dialog (General, Playback & Overlays, Fillers & Media, Multiroom, AI & Trakt, Diagnostics).
+- Fixed Wiki tab rendered nothing because the markdown helpers called an undefined escape function.
+- Fixed Wiki tables and long URLs overflowed their cards; tables now scroll in a wrapper and long text wraps inside margins.
+--- Guide & playback ---
+- Added EPG catch-up VOD: selecting any past or future programme in the guide plays it from the start as a detached PVR broadcast (catchup-days="-1", catchupOnlyOnFinishedProgrammes=false), with the OSD showing that programme's metadata instead of what is live.
+- Added PVR auto-next: the next scheduled programme starts automatically when the current show ends (autonext.py callback plus Kodi native EPG-tag chaining), with the OnNext overlay previewing what's next.
+- Added Auto-Skip Intro (EDL) and EDL mid-roll breaks, both global and per-channel.
+- Added Radio channels play through PLAYLIST_MUSIC so Kodi treats them as audio.
+- Added Duration Storage Target (local DB / Kodi library / both) writing parsed runtimes back through a low-priority queue.
+- Fixed Channel bug and next-up overlays stacked up across rapid channel changes.
+- Fixed Live tunes could detach into the VOD path when the clicked EPG cell differed from the now-playing cell (ResolvePath "not playable").
+- Fixed Starting VOD while a live channel played left the player bound to PVR; the live stream is now stopped before the detached launch.
+- Fixed EPG guide showed missing genre colours on some channels (DVB base-code genre mapping).
+- Fixed m3u/xmltv mem-cache eviction no longer interrupts playback by refreshing IPTV Simple mid-watch.
+- Fixed Playback errors log clearer, actionable messages instead of raw tracebacks.
+--- Media pipeline ---
+- Added Duration parser: unverified/zero runtimes are parsed from file headers or yt-dlp, fingerprint-cached in durations.db so renames keep their durations, with cache stats surfaced in the UI.
+- Added YouTube support: silent yt-dlp calls, yt-dlp discovery on every platform, an in-process script.module.youtube.dl fallback, and a YouTube duration parser used when no runtime metadata exists.
+- Added Trailer metadata parsing (year, genre, resolution, network, studio, MPAA) so trailers pair with channels by era, genre, network, studio and resolution.
+- Added FillerPool populated counts logged for diagnostics; trailers matched by era and genre.
+- Optimized Parallel duration/trailer probing, a shared probe pool, incremental EPG updates, and background tasks that yield during playback.
+- Optimized Channel builds pause and re-queue when memory is low; a single shared DB connection eliminates "database is locked" errors mid-build.
+- Optimized Corrupt cache.db is renamed to .bak and recreated instead of running cache-less silently.
+--- Integrations & multiroom ---
+- Added Trakt device-code authorization: scan a QR or click once on your phone, no typing; Smart Picks browses public and (with a Client ID) your own Trakt lists to create channels in one click.
+- Added Peer status probing with share verification (central Kodi MySQL library or shared network paths) and peer m3u/xmltv/genres appended under friendly-name groups so peers appear in the EPG.
+- Added Cache exchange between online instances (AI artwork, logo, duration caches) so peers stay in sync.
+- Improved Multiroom discovery includes a configured Remote Server URL when not found on the LAN.
+- Improved ZeroConf discovery and server picker with auto-allow on trusted networks.
+--- Docs & settings ---
+- Added In-addon Wiki & Help (bundled markdown) with Getting Started, Fillers, Playback & Auto-Next, and rewritten Settings, Rules and Channel Studio pages, synced to the GitHub Wiki.
+- Improved Every setting gained help text with defaults and recommendations; new settings cover skip-intro, EDL mid-rolls, duration storage target and Trakt.
+- Tweaked Version 0.9.0+mem.
+
+--- History (pre-MEM branches) ---
 v.0.8.0+nightly
 - Removed Pseudotv Live Web Interface addon
 - Improved Channel build time budget (10 min limit) to prevent runaway builds on low-power devices

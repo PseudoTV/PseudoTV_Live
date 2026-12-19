@@ -4,42 +4,48 @@
 
 ![PseudoTV Live](https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/plugin.video.pseudotv.live/resources/images/fanart.jpg)
 
-![](https://opengraph.githubassets.com/b515e27858c045536f54116a571f79bda90cde077f4a9e87af8908cb0801b6a2/PseudoTV/PseudoTV_Live)
+[Website](https://www.pseudotvlive.com) · [YouTube](https://www.youtube.com/@PseudoTVLive) · [Discussions](https://github.com/PseudoTV/PseudoTV_Live/discussions) · [Reddit](https://www.reddit.com/r/PseudoTV) · [Discord](https://discord.com/channels/726310663605190662/726310664032878602) · [Bluesky](https://bsky.app/profile/pseudotv.com) · [Kodi Forum support thread](https://forum.kodi.tv/showthread.php?tid=355549)
 
-[Website](https://www.pseudotvlive.com) · [YouTube](https://www.youtube.com/@PseudoTVLive) · [Discussions](https://github.com/PseudoTV/PseudoTV_Live/discussions) · [Reddit](https://www.reddit.com/r/PseudoTV) · [Discord](https://discord.com/channels/726310663605190662/726310664032878602) · [Bluesky](https://bsky.app/profile/pseudotv.com) · [Instagram](https://www.instagram.com/pseudotv) · [Kodi Forum](https://forum.kodi.tv/forumdisplay.php?fid=231)
+## What it does
+
+- **Virtual channels** — Autotune samples your library into a ready-made lineup, or build channels by hand from folders, smart playlists, plugin paths and more.
+- **Live guide (EPG)** — a rolling XMLTV guide served to `pvr.iptvsimple`, with genre colours, catch-up (play any past/future programme from the start), and channel logos.
+- **Channel Studio** — a full channel editor in any browser on your LAN (phone, tablet, PC): channels, rules, EPG, DVR, seasons, backups, settings.
+- **Rules** — per-channel control over ordering, interleaving, filters, scheduling, fillers and playback behaviour (see [Rules](Rules)).
+- **Fillers** — bumpers, MPAA rating cards, adverts and trailers inserted between programmes (see [Fillers](Fillers)).
+- **Auto-Next** — when a show ends the next scheduled programme starts automatically (see [Playback & Auto-Next](Playback-and-Next-Show)).
+- **Multi-room** — several Kodi boxes share one lineup over LAN discovery, with a central MySQL library or shared paths.
+- **Seasonal channels** — holiday-themed channels that rotate to the nearest upcoming holiday.
+- **DVR** — save programmes to PseudoTV's own recordings list, schedule watch/record timers.
+
+## Quick start
+
+1. **Install** PseudoTV Live plus `pvr.iptvsimple` (IPTV Simple Client) — see [Getting Started](Getting-Started).
+2. Open **Settings → Channels** and turn on **Autotune Channels** (or leave it off and build channels yourself in Channel Studio).
+3. PseudoTV configures IPTV Simple automatically (M3U/XMLTV/genre URLs on `http://<host>:50001`). Open **Settings → Channels → PVR & Live TV Settings** if you want to verify.
+4. Open the Kodi TV guide — your channels appear with a live EPG. Flip channels like normal TV.
+5. Press **Channel Manager** in settings (or the context menu) to scan the QR code and open **Channel Studio** in a browser for full editing.
 
 ## Documentation
 
-### Start here
-
 | Page | What it covers |
 |---|---|
-| [Getting Started](Getting-Started) | Install, first run, and building your first lineup |
-| [Setup](Setup) | Connecting PseudoTV to IPTV Simple and the PVR guide |
-| [Fillers](Fillers) | Bumpers, ratings, adverts and trailers between programmes |
-| [FAQ](FAQ) | Common questions and answers |
-| [Settings](Settings) | Every setting, grouped by section, with defaults and dependencies |
-
-### Building channels
-
-| Page | What it covers |
-|---|---|
-| [Channel Manager](Channel-Manager) | The in-Kodi editor for adding and editing channels |
-| [Web Channel Manager](Web-Channel-Manager) | Managing channels from a browser on any device |
+| [Getting Started](Getting-Started) | Install, first run, IPTV Simple wiring, first lineup |
+| [Settings](Settings) | Every setting with defaults, dependencies and tips (Kodi dialog + Web Studio tab) |
 | [Rules](Rules) | Every per-channel rule: what it does, its options, and when it runs |
-
-### Reference
-
-| Page | What it covers |
-|---|---|
-| [Development](Development) | Working on the addon itself |
-| [Support](Support) | Where to get help and how to report a problem |
+| [Channel Studio](Web-Channel-Manager) | The browser editor: tabs, channels, guide, DVR, seasons, backups |
+| [Channel Studio (from Kodi)](Channel-Manager) | QR launcher and context-menu entry points inside Kodi |
+| [Fillers](Fillers) | Bumpers, ratings, adverts, trailers and EDL mid-rolls |
+| [Playback & Auto-Next](Playback-and-Next-Show) | How playback works, catch-up VOD, auto-next, skip intro, troubleshooting |
+| [Kodi PVR & IPTV Simple Knowledge](Kodi-PVR-and-IPTV-Simple-Knowledge) | Developer reference: Kodi PVR, JSON-RPC and `pvr.iptvsimple` internals |
 
 ## The short version
 
-1. **Autotune** builds a starting lineup from your video library, or open the **Channel Manager** and build one by hand.
-2. Rules shape each channel — sort order, duration, fillers, filters, scheduling and playback behaviour.
+1. **Autotune** builds a starting lineup from your video library, or open **Channel Studio** and build one by hand.
+2. **Rules** shape each channel — sort order, duration, filters, scheduling, fillers and playback behaviour.
 3. PseudoTV keeps building the guide in the background and serves it to IPTV Simple.
-4. Flip channels in Kodi, or manage everything from a browser with the **Web Channel Manager**.
+4. Flip channels in Kodi, or manage everything from a browser with **Channel Studio**.
 
-Two levels of configuration apply to every channel: **global** defaults set on the Settings page, and **per-channel** rules set in either manager. The per-channel rule always wins. That distinction is explained on [Settings](Settings) and in full on [Rules](Rules).
+Two levels of configuration apply to every channel: **global** defaults set in Settings, and **per-channel** rules set in Channel Studio. The per-channel rule always wins. That distinction is explained on [Settings](Settings) and in full on [Rules](Rules).
+
+> **Multi-room note:** Each PseudoTV Live instance on your network must have a unique **Instance Name** and use universal/centralised media paths (a central MySQL Kodi library or shared network sources). Duplicate instance names are not allowed; any duplicate instance or colliding channel ID is ignored. See [Channel Studio](Web-Channel-Manager) → Multiroom.

@@ -1,9 +1,28 @@
-"""SQLite WAL persistence layer for PseudoTV Live MEM Edition.
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""SQLite WAL persistence layer for PseudoTV Live.
 
 Acts as non-volatile backing store for MemStore's volatile packed memory:
-- On startup: hydrates StringTable and pre-compressed channel/EPG blobs in milliseconds.
-- During runtime / shutdown: flushes only dirty channels + StringTable in a single WAL transaction.
-- Also caches Kodi JSON-RPC library query results (zlib-compressed) for incremental builds.
+- On startup: hydrates StringTable, recordings, and pre-compressed channel/EPG blobs in milliseconds.
+- During runtime / shutdown: flushes only dirty channels + StringTable + recordings in a single WAL transaction.
+- Also stores compressed Kodi library query caches and playback resume bookmarks.
 """
 
 from __future__ import annotations
@@ -67,10 +86,31 @@ class MemDatabase:
                     content_hash TEXT NOT NULL,
                     updated_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS recordings (
+                    id TEXT PRIMARY KEY,
+                    rec_blob BLOB NOT NULL,
+                    added_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS timers (
+                    id TEXT PRIMARY KEY,
+                    timer_blob BLOB NOT NULL,
+                    start_ts INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS play_ledger (
+                    channel_id TEXT PRIMARY KEY,
+                    media_path TEXT NOT NULL,
+                    position_sec INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS library_cache (
                     source_key TEXT PRIMARY KEY,
                     items_blob BLOB NOT NULL,
                     content_hash TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS duration_cache (
+                    path_md5 TEXT PRIMARY KEY,
+                    duration INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS kv_state (
@@ -78,12 +118,48 @@ class MemDatabase:
                     value TEXT NOT NULL,
                     updated_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS trailer_catalog (
+                    path TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    genres_json TEXT NOT NULL,
+                    studios_json TEXT NOT NULL,
+                    network TEXT NOT NULL DEFAULT '',
+                    mpaa TEXT NOT NULL DEFAULT '',
+                    resolution TEXT NOT NULL DEFAULT '',
+                    year INTEGER NOT NULL DEFAULT 0,
+                    duration INTEGER NOT NULL DEFAULT 120,
+                    icon TEXT NOT NULL DEFAULT '',
+                    updated_at INTEGER NOT NULL
+                );
                 """
             )
+            try:
+                self._conn.execute("ALTER TABLE trailer_catalog ADD COLUMN year INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError:
+                pass
             self._conn.execute(
                 "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)",
                 ("schema_version", str(DB_SCHEMA_VERSION).encode("utf-8")),
             )
+            self._conn.commit()
+
+    def wipe_all(self) -> None:
+        """Delete all persisted channels, schedules, recordings, timers, and caches."""
+        tables = (
+            "meta",
+            "channels",
+            "channel_data",
+            "recordings",
+            "timers",
+            "play_ledger",
+            "library_cache",
+            "duration_cache",
+            "kv_state",
+            "trailer_catalog",
+        )
+        with self._lock:
+            for tbl in tables:
+                self._conn.execute(f"DELETE FROM {tbl}")
             self._conn.commit()
 
     def close(self) -> None:
@@ -95,13 +171,23 @@ class MemDatabase:
             self._conn.close()
 
     def hydrate(self, store: MemStore) -> int:
-        """Load StringTable and compressed channel blobs into MemStore."""
+        """Load StringTable, recordings, and compressed channel blobs into MemStore."""
         with self._lock:
             row = self._conn.execute(
                 "SELECT value FROM meta WHERE key = 'string_table'"
             ).fetchone()
             if row and row["value"]:
                 store.strings = StringTable.load(bytes(row["value"]))
+
+            rec_rows = self._conn.execute("SELECT id, rec_blob FROM recordings").fetchall()
+            for rr in rec_rows:
+                rec_dict = json.loads(zlib.decompress(bytes(rr["rec_blob"])).decode("utf-8"))
+                store.add_recording(str(rr["id"]), rec_dict, mark_dirty=False)
+
+            tmr_rows = self._conn.execute("SELECT id, timer_blob FROM timers").fetchall()
+            for tr in tmr_rows:
+                tmr_dict = json.loads(zlib.decompress(bytes(tr["timer_blob"])).decode("utf-8"))
+                store.add_timer(str(tr["id"]), tmr_dict, mark_dirty=False)
 
             chan_rows = self._conn.execute(
                 """
@@ -130,7 +216,7 @@ class MemDatabase:
             return loaded
 
     def flush(self, store: MemStore, force_all: bool = False) -> int:
-        """Persist dirty (or all) channels + StringTable atomically."""
+        """Persist dirty (or all) channels + StringTable + recordings atomically."""
         dirty, deleted, meta_dirty = store.drain_dirty()
         if force_all:
             dirty = set(store.channels.keys())
@@ -154,6 +240,28 @@ class MemDatabase:
                         "INSERT OR REPLACE INTO meta(key, value) VALUES ('last_flush', ?)",
                         (str(now).encode("utf-8"),),
                     )
+                    # Sync DVR recordings snapshot
+                    cur.execute("DELETE FROM recordings;")
+                    for rec in store.list_recordings():
+                        rid = str(rec["id"])
+                        rblob = zlib.compress(
+                            json.dumps(rec, separators=(",", ":")).encode("utf-8"), level=6
+                        )
+                        cur.execute(
+                            "INSERT INTO recordings(id, rec_blob, added_at) VALUES (?, ?, ?)",
+                            (rid, sqlite3.Binary(rblob), int(rec.get("added_at", now))),
+                        )
+                    # Sync Scheduled Timers snapshot
+                    cur.execute("DELETE FROM timers;")
+                    for tmr in store.list_timers():
+                        tid = str(tmr["id"])
+                        tblob = zlib.compress(
+                            json.dumps(tmr, separators=(",", ":")).encode("utf-8"), level=6
+                        )
+                        cur.execute(
+                            "INSERT INTO timers(id, timer_blob, start_ts) VALUES (?, ?, ?)",
+                            (tid, sqlite3.Binary(tblob), int(tmr.get("start", now))),
+                        )
 
                 for cid in deleted:
                     cur.execute("DELETE FROM channels WHERE id = ?", (cid,))
@@ -168,8 +276,8 @@ class MemDatabase:
                         json.dumps(cfg.to_dict(), separators=(",", ":")).encode("utf-8"),
                         level=6,
                     )
-                    lineup_blob = store.lineup_blobs.get(cid, b"")
-                    epg_blob = store.epg_blobs.get(cid, b"")
+                    lineup_blob = store.lineup_blobs.get(cid)
+                    epg_blob = store.epg_blobs.get(cid)
                     chash = store.channel_hashes.get(cid, "")
 
                     cur.execute(
@@ -179,19 +287,42 @@ class MemDatabase:
                         """,
                         (cid, cfg.number, cfg.name, sqlite3.Binary(cfg_blob), now),
                     )
-                    cur.execute(
-                        """
-                        INSERT OR REPLACE INTO channel_data(id, lineup_blob, epg_blob, content_hash, updated_at)
-                        VALUES (?, ?, ?, ?, ?)
-                        """,
-                        (
-                            cid,
-                            sqlite3.Binary(lineup_blob),
-                            sqlite3.Binary(epg_blob),
-                            chash,
-                            now,
-                        ),
-                    )
+                    if lineup_blob is not None and epg_blob is not None:
+                        cur.execute(
+                            """
+                            INSERT OR REPLACE INTO channel_data(id, lineup_blob, epg_blob, content_hash, updated_at)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                            (
+                                cid,
+                                sqlite3.Binary(lineup_blob),
+                                sqlite3.Binary(epg_blob),
+                                chash,
+                                now,
+                            ),
+                        )
+                    else:
+                        existing = cur.execute(
+                            "SELECT lineup_blob, epg_blob FROM channel_data WHERE id = ?",
+                            (cid,),
+                        ).fetchone()
+                        final_lineup = (
+                            sqlite3.Binary(lineup_blob)
+                            if lineup_blob is not None
+                            else (existing["lineup_blob"] if existing else sqlite3.Binary(b""))
+                        )
+                        final_epg = (
+                            sqlite3.Binary(epg_blob)
+                            if epg_blob is not None
+                            else (existing["epg_blob"] if existing else sqlite3.Binary(b""))
+                        )
+                        cur.execute(
+                            """
+                            INSERT OR REPLACE INTO channel_data(id, lineup_blob, epg_blob, content_hash, updated_at)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                            (cid, final_lineup, final_epg, chash, now),
+                        )
                     written += 1
 
                 self._conn.commit()
@@ -199,6 +330,45 @@ class MemDatabase:
             except Exception:
                 self._conn.rollback()
                 raise
+
+    def load_channel_blob(self, channel_id: str, kind: str) -> bytes:
+        """Load a single cold lineup_blob or epg_blob from SQLite for transparent page-in."""
+        col = "lineup_blob" if kind == "lineup" else "epg_blob"
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {col} FROM channel_data WHERE id = ?",
+                (channel_id,),
+            ).fetchone()
+        if not row:
+            return b""
+        return bytes(row[col] or b"")
+
+    # --- Play ledger (resume / pause bookmarks) ---
+
+    def save_bookmark(self, channel_id: str, media_path: str, position_sec: int) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO play_ledger(channel_id, media_path, position_sec, updated_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (channel_id, media_path, max(0, int(position_sec)), int(time.time())),
+            )
+            self._conn.commit()
+
+    def get_bookmark(self, channel_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT media_path, position_sec, updated_at FROM play_ledger WHERE channel_id = ?",
+                (channel_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "media_path": str(row["media_path"]),
+            "position_sec": int(row["position_sec"]),
+            "updated_at": int(row["updated_at"]),
+        }
 
     # --- Library query cache ---
 
@@ -234,6 +404,125 @@ class MemDatabase:
         raw = zlib.decompress(bytes(row["items_blob"]))
         return json.loads(raw.decode("utf-8")), str(row["content_hash"])
 
+    def clear_library_cache(self) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM library_cache;")
+            self._conn.commit()
+
+    # --- Parsed / Player-measured Duration cache ---
+
+    def save_cached_duration(self, path: str, duration_sec: int) -> None:
+        if not path or duration_sec <= 0:
+            return
+        key = hashlib.md5(path.encode("utf-8", errors="replace")).hexdigest()
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO duration_cache(path_md5, duration, updated_at) VALUES (?, ?, ?)",
+                (key, int(duration_sec), int(time.time())),
+            )
+            self._conn.commit()
+
+    def get_cached_duration(self, path: str) -> int:
+        if not path:
+            return 0
+        key = hashlib.md5(path.encode("utf-8", errors="replace")).hexdigest()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT duration FROM duration_cache WHERE path_md5 = ?", (key,)
+            ).fetchone()
+        return int(row["duration"]) if row else 0
+
+    def dump_durations(self) -> dict[str, int]:
+        """Return all {path_md5: duration_sec} entries from duration_cache."""
+        with self._lock:
+            rows = self._conn.execute("SELECT path_md5, duration FROM duration_cache").fetchall()
+        return {str(r["path_md5"]): int(r["duration"]) for r in rows}
+
+    def restore_durations(self, durations: dict[str, Any]) -> int:
+        """Bulk-restore {path_md5: duration_sec} entries into duration_cache."""
+        if not durations:
+            return 0
+        now = int(time.time())
+        rows = [(str(k), int(v), now) for k, v in durations.items() if k and int(v) > 0]
+        with self._lock:
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO duration_cache(path_md5, duration, updated_at) VALUES (?, ?, ?)",
+                rows,
+            )
+            self._conn.commit()
+        return len(rows)
+
+    def get_custom_seasons(self) -> dict[str, dict[str, Any]]:
+        val = self.get_kv("custom_seasons", {})
+        return val if isinstance(val, dict) else {}
+
+    def save_custom_seasons(self, seasons: dict[str, dict[str, Any]]) -> None:
+        self.set_kv("custom_seasons", seasons)
+
+    def save_trailers(self, trailers: list[dict[str, Any]]) -> int:
+        """Persist trailer catalog entries (with genre, studio, network, mpaa, resolution)."""
+        if not trailers:
+            return 0
+        now = int(time.time())
+        rows = []
+        for t in trailers:
+            path = str(t.get("path") or "").strip()
+            if not path:
+                continue
+            rows.append(
+                (
+                    path,
+                    str(t.get("title") or "Trailer"),
+                    json.dumps(list(t.get("genres") or [])),
+                    json.dumps(list(t.get("studios") or [])),
+                    str(t.get("network") or ""),
+                    str(t.get("mpaa") or ""),
+                    str(t.get("resolution") or ""),
+                    int(t.get("year") or 0),
+                    int(t.get("duration") or 120),
+                    str(t.get("icon") or ""),
+                    now,
+                )
+            )
+        if not rows:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                """
+                INSERT OR REPLACE INTO trailer_catalog(
+                    path, title, genres_json, studios_json, network, mpaa, resolution, year, duration, icon, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows,
+            )
+            self._conn.commit()
+        return len(rows)
+
+    def list_trailers(self) -> list[dict[str, Any]]:
+        """Load persisted trailer catalog entries from SQLite."""
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM trailer_catalog ORDER BY title").fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            genres = json.loads(r["genres_json"])
+            studios = json.loads(r["studios_json"])
+            out.append(
+                {
+                    "path": r["path"],
+                    "title": r["title"],
+                    "genres": genres,
+                    "genre": genres[0] if genres else "Trailer",
+                    "studios": studios,
+                    "network": r["network"],
+                    "mpaa": r["mpaa"],
+                    "resolution": r["resolution"],
+                    "year": int(r["year"] or 0) if "year" in r.keys() else 0,
+                    "duration": int(r["duration"] or 120),
+                    "icon": r["icon"],
+                }
+            )
+        return out
+
     # --- Generic KV state ---
 
     def set_kv(self, key: str, value: Any) -> None:
@@ -257,3 +546,17 @@ class MemDatabase:
             return json.loads(val)
         except (json.JSONDecodeError, TypeError):
             return val
+
+    def cache_counts(self) -> dict[str, int]:
+        """Return lightweight row counts for cached durations, trailers, library queries, and Trakt lists."""
+        with self._lock:
+            dur_cnt = int(self._conn.execute("SELECT COUNT(*) FROM duration_cache").fetchone()[0])
+            tr_cnt = int(self._conn.execute("SELECT COUNT(*) FROM trailer_catalog").fetchone()[0])
+            lib_cnt = int(self._conn.execute("SELECT COUNT(*) FROM library_cache").fetchone()[0])
+            trakt_cnt = int(self._conn.execute("SELECT COUNT(*) FROM kv_state WHERE key LIKE 'trakt:%'").fetchone()[0])
+        return {
+            "durations_cached": dur_cnt,
+            "trailers_cataloged": tr_cnt,
+            "library_cached": lib_cnt,
+            "trakt_cached": trakt_cnt,
+        }

@@ -1,113 +1,3026 @@
-"""In-memory HTTP proxy server for IPTV Simple, playback, Web Manager, and Multiroom."""
+#   Copyright (C) 2026 Lunatixz
+#
+#
+# This file is part of PseudoTV Live.
+#
+# PseudoTV Live is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# PseudoTV Live is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with PseudoTV Live.  If not, see <http://www.gnu.org/licenses/>.
+# -*- coding: utf-8 -*-
+
+"""In-memory HTTP proxy server & Multi-Tab Web Channel Studio for PseudoTV Live."""
 
 from __future__ import annotations
 
+from collections import Counter
 import gzip
+import hashlib
 import json
+import os
+import platform
+import queue
+import socket
 import threading
 import time
+import urllib.error
+import urllib.request
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlparse
 
-from .constants import ADDON_VERSION, DEFAULT_PROXY_BIND, DEFAULT_PROXY_PORT
-from .kodi_compat import log
-from .mem_store import ChannelConfig, MemStore
+from .backup import build_full_backup_payload, restore_full_backup_payload
+from .constants import (
+    ADDON_VERSION,
+    DEFAULT_PROXY_BIND,
+    DEFAULT_PROXY_PORT,
+    GENREFLE,
+    M3UFLE,
+    MANAGERFLE,
+    PROVIDERFLE,
+    RADIOGROUPFLE,
+    TVGROUPFLE,
+    XMLTVFLE,
+)
+from .kodi_compat import (
+    IN_KODI,
+    get_addon_data_dir,
+    get_addon_path,
+    get_info_label,
+    get_setting,
+    get_setting_bool,
+    get_setting_int,
+    log,
+    set_setting,
+    translate_path,
+)
+from .kodi_rpc import KodiRPC
+from .logos import LogoResolver
+from .mem_store import ChannelConfig, MemStore, _GENRE_ALIASES, _match_dvb_base_code
+from .predefined import (
+    make_movie_genre_xsp,
+    make_movie_studio_xsp,
+    make_music_genre_xsp,
+    make_network_xsp,
+    make_show_xsp,
+    make_tv_genre_xsp,
+)
+from .rules import apply_rules
+from .seasonal import (
+    _load_holiday_query_spec,
+    delete_custom_season,
+    fetch_seasonal_items_for_theme,
+    get_custom_seasons,
+    get_month_calendar,
+    get_seasonal_calendar_preview,
+    upsert_custom_season,
+)
+from .source_browser import describe_path, parse_and_normalize_path
+from .sources import fetch_source_items
+from .xsp import load_xsp_file
 
 _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>PseudoTV Live MEM Manager</title>
+<title>PseudoTV Live | Manager</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #11161d; color: #e6edf3; margin: 0; padding: 20px; }
-  h1 { margin: 0 0 8px; font-size: 1.4rem; }
-  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-  .card { background: #1b222c; border: 1px solid #2d3748; border-radius: 8px; padding: 10px 14px; }
-  table { width: 100%; border-collapse: collapse; background: #1b222c; border-radius: 8px; overflow: hidden; }
-  th, td { padding: 10px 12px; border-bottom: 1px solid #2d3748; text-align: left; }
-  th { background: #222b38; font-size: 0.85rem; text-transform: uppercase; color: #9fb0c7; }
-  button { background: #2f81f7; color: #fff; border: 0; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
-  button.danger { background: #da3633; }
-  .row-actions { display: flex; gap: 8px; }
-  form { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
-  input, select { background: #0d1117; color: #e6edf3; border: 1px solid #30363d; padding: 6px 10px; border-radius: 6px; }
+  :root { --bg-dark:#002b4d; --bg-light:#005a92; --panel:rgba(0,18,36,0.62); --input-bg:#123d61; --border:rgba(255,255,255,0.22); --accent:#5dade2; --green:#27ae60; --red:#e74c3c; --text:#ffffff; --muted:rgba(255,255,255,0.65); --epg-bg:#00182b; --epg-prog:#003b64; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: linear-gradient(135deg, rgba(0,40,72,0.52), rgba(0,18,36,0.72)), url('https://github.com/PseudoTV/PseudoTV_Artwork/blob/master/PseudoTV%20Live/Flat/pstvlBackground.png?raw=true') center/cover fixed no-repeat, url('/media/background.jpg') center/cover fixed no-repeat; background-color: #031526; color: var(--text); margin: 0; padding: 0; min-height: 100vh; }
+  .banner { text-align: center; padding: 16px 16px 6px; }
+  .banner img { max-height: 54px; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55)); }
+  header { max-width: 1400px; margin: 0 auto; padding: 8px 22px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  header h1 { margin: 0; font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  .pill { background: rgba(93,173,226,0.18); color: var(--accent); border: 1px solid var(--accent); padding: 2px 10px; border-radius: 12px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.5px; }
+  .tabs { max-width: 1400px; margin: 0 auto; display: flex; gap: 5px; padding: 0 22px; overflow-x: auto; }
+  .tab { padding: 10px 18px; border-radius: 8px 8px 0 0; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap; background: rgba(0,0,0,0.35); border: 1px solid var(--border); border-bottom: none; transition: background .15s, color .15s; }
+  .tab:hover { color: var(--text); background: rgba(0,0,0,0.48); }
+  .tab.active { background: var(--panel); color: var(--text); border-top: 2px solid var(--accent); }
+  .inst-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
+  .inst-tab { background: rgba(0,0,0,0.34); border: 1px solid var(--border); color: var(--muted); border-radius: 16px; padding: 5px 12px; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .inst-tab:hover { color: var(--text); border-color: var(--accent); }
+  .inst-tab.active { background: rgba(93,173,226,0.22); border-color: var(--accent); color: #fff; }
+  .inst-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .inst-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .inst-dot.offline { background: #7f8c8d; }
+  .inst-dot.error { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  main { padding: 20px 22px 48px; max-width: 1400px; margin: 0 auto; }
+  .shell { background: var(--panel); backdrop-filter: blur(14px); border: 1px solid var(--border); border-radius: 0 12px 12px 12px; padding: 20px; box-shadow: 0 18px 44px rgba(0,0,0,0.55); }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat-card { background: linear-gradient(145deg, rgba(0,38,68,0.68), rgba(0,18,36,0.72)); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 3px; }
+  .stat-k { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); font-weight: 700; }
+  .stat-v { font-size: 1.05rem; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat-sub { font-size: 0.74rem; color: var(--muted); }
+  .warn-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: rgba(245,176,65,0.14); border: 1px solid rgba(245,176,65,0.5); color: #fdebd0; border-radius: 8px; padding: 9px 13px; margin-bottom: 14px; font-size: 0.82rem; line-height: 1.4; }
+  .card { background: rgba(0,0,0,0.28); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 0.86rem; }
+  .card b { color: var(--accent); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  input, select, textarea { background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 8px 11px; border-radius: 6px; font-size: 0.88rem; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  input::placeholder { color: rgba(255,255,255,0.48); }
+  button { background: var(--green); color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.84rem; transition: opacity .15s; }
+  button:hover { opacity: 0.9; }
+  button.sec { background: rgba(0,0,0,0.38); border: 1px solid var(--border); color: var(--text); }
+  button.blue { background: var(--accent); color: #001a2d; }
+  button.danger { background: var(--red); }
+  table { width: 100%; border-collapse: collapse; background: rgba(0,0,0,0.22); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  th, td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; font-size: 0.87rem; vertical-align: middle; }
+  th { background: rgba(0,0,0,0.35); font-size: 0.74rem; text-transform: uppercase; color: var(--accent); letter-spacing: 0.6px; }
+  tr:hover td { background: rgba(93,173,226,0.06); }
+  .logo-sm { width: 42px; height: 30px; object-fit: contain; vertical-align: middle; margin-right: 10px; background: rgba(0,0,0,0.25); border-radius: 4px; padding: 2px; }
+  .badge { background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; color: var(--muted); }
+  .badge.err { background: rgba(231,76,60,0.25); border-color: var(--red); color: #ff9f96; }
+  .epg-row { display: flex; align-items: stretch; border-bottom: 1px solid rgba(255,255,255,0.1); background: var(--epg-bg); }
+  .epg-ch { width: 195px; flex-shrink: 0; padding: 10px; border-right: 1px solid var(--border); font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; background: rgba(0,0,0,0.28); }
+  .epg-track { display: flex; flex: 1; overflow-x: auto; gap: 5px; padding: 6px; }
+  .epg-cell { background: var(--epg-prog); border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 7px 10px; min-width: 155px; cursor: pointer; overflow: hidden; border-left: 4px solid rgba(255,255,255,0.22); }
+  .epg-cell:hover { border-color: var(--accent); filter: brightness(1.15); }
+  .epg-cell.unavail { background: rgba(231,76,60,0.2); border-color: var(--red); border-left-color: var(--red); }
+  .epg-cell[data-gid="0x10"] { background: #1d4e89; border-left-color: #5dade2; }
+  .epg-cell[data-gid="0x20"] { background: #145a5a; border-left-color: #48c9b0; }
+  .epg-cell[data-gid="0x30"] { background: #5b2c6f; border-left-color: #bb8fce; }
+  .epg-cell[data-gid="0x40"] { background: #1e6b3a; border-left-color: #58d68d; }
+  .epg-cell[data-gid="0x50"] { background: #875a12; border-left-color: #f5b041; }
+  .epg-cell[data-gid="0x60"] { background: #7b245c; border-left-color: #f1948a; }
+  .epg-cell[data-gid="0x70"] { background: #4a3569; border-left-color: #a569bd; }
+  .epg-cell[data-gid="0x80"] { background: #3b5343; border-left-color: #82e0aa; }
+  .epg-cell[data-gid="0x90"] { background: #1b4f72; border-left-color: #5499c7; }
+  .epg-cell[data-gid="0xA0"] { background: #6e4e1e; border-left-color: #eb984e; }
+  .epg-cell[data-gid="0xB0"] { background: #7b241c; border-left-color: #f1948a; }
+  .epg-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; font-size: 0.74rem; }
+  .epg-leg-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.12); color: var(--muted); }
+  .epg-leg-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .epg-det-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.14); margin-bottom: 14px; flex-wrap: wrap; }
+  .epg-det-ch { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 0.9rem; }
+  .epg-det-body { display: grid; grid-template-columns: 170px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 600px) { .epg-det-body { grid-template-columns: 1fr; } }
+  .epg-det-thumb { width: 100%; max-height: 240px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,0.45); box-shadow: 0 8px 20px rgba(0,0,0,0.45); }
+  .epg-det-title { margin: 0 0 4px; font-size: 1.2rem; font-weight: 700; color: #fff; }
+  .epg-det-sub { font-size: 0.88rem; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
+  .epg-det-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .epg-det-plot { font-size: 0.86rem; line-height: 1.48; color: rgba(255,255,255,0.88); background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 10px 12px; max-height: 150px; overflow-y: auto; }
+  .epg-det-msg { margin-top: 10px; padding: 8px 11px; border-radius: 6px; font-size: 0.83rem; display: none; background: rgba(39,174,96,0.22); border: 1px solid var(--green); color: #d4f7e0; }
+  .epg-t { font-weight: 600; font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .epg-m { color: var(--muted); font-size: 0.74rem; margin-top: 3px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal-bg.open { display: flex; }
+  .modal { background: linear-gradient(180deg, #003b66 0%, #00203a 100%); border: 1px solid var(--accent); border-radius: 10px; width: 100%; max-width: 700px; max-height: 90vh; overflow-y: auto; padding: 20px 22px; box-shadow: 0 22px 54px rgba(0,0,0,0.75); }
+  .modal h2 { margin: 0 0 14px; font-size: 1.1rem; color: var(--accent); }
+  .lib-tree { max-height: 210px; overflow-y: auto; background: rgba(0,0,0,0.26); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+  .lib-grp { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 2px 0; }
+  .lib-grp:last-child { border-bottom: none; }
+  .lib-grp summary { cursor: pointer; padding: 5px 6px; font-size: 0.82rem; font-weight: 600; color: var(--accent); user-select: none; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  .lib-grp summary::before { content: '▸ '; font-size: 0.78rem; margin-right: 4px; }
+  .lib-grp[open] summary::before { content: '▾ '; }
+  .lib-grp summary span.cnt { color: var(--muted); font-weight: 400; font-size: 0.74rem; }
+  .lib-items { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 6px 8px 14px; }
+  .lib-item { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); color: var(--text); border-radius: 5px; padding: 4px 9px; font-size: 0.78rem; cursor: pointer; text-align: left; }
+  .lib-item:hover { border-color: var(--accent); background: rgba(93,173,226,0.2); }
+  .tag-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 38px; padding: 7px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; align-items: center; }
+  .path-tag { display: inline-flex; align-items: center; gap: 6px; background: rgba(93,173,226,0.16); border: 1px solid var(--accent); color: var(--text); border-radius: 14px; padding: 3px 10px; font-size: 0.78rem; max-width: 100%; }
+  .path-tag .tag-num { color: var(--accent); font-weight: 700; }
+  .path-tag .tag-txt { font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+  .path-tag .tag-x { background: transparent; border: 0; color: var(--muted); padding: 0 2px; font-size: 0.95rem; line-height: 1; cursor: pointer; }
+  .path-tag .tag-x:hover { color: var(--red); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .field label { font-size: 0.73rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .codebox { background: rgba(0,0,0,0.45); border: 1px solid var(--border); padding: 9px 11px; border-radius: 6px; font-family: monospace; font-size: 0.82rem; word-break: break-all; }
+  .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .kv-item { background: rgba(0,0,0,0.34); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; padding: 8px 10px; }
+  .kv-item .k { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .kv-item .v { font-size: 0.92rem; font-weight: 600; color: var(--text); margin-top: 2px; word-break: break-word; }
+  .ram-bar { height: 10px; border-radius: 6px; background: rgba(0,0,0,0.45); overflow: hidden; display: flex; margin: 10px 0 6px; border: 1px solid rgba(255,255,255,0.12); }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .cal-head { text-align: center; font-size: 0.75rem; font-weight: 700; color: var(--accent); padding: 6px 0; text-transform: uppercase; }
+  .cal-cell { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 7px 8px; min-height: 78px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; transition: border-color .15s; }
+  .cal-cell:hover { border-color: var(--accent); background: rgba(93,173,226,0.12); }
+  .cal-cell.dim { opacity: 0.42; }
+  .cal-cell.custom { border-color: var(--green); background: rgba(46,160,67,0.16); }
+  .cal-cell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+  .cal-date { font-size: 0.76rem; font-weight: 700; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+  .cal-icon { width: 28px; height: 28px; object-fit: contain; border-radius: 4px; background: rgba(0,0,0,0.25); padding: 2px; flex-shrink: 0; }
+  .cal-name { font-size: 0.78rem; font-weight: 600; color: var(--text); margin-top: 4px; line-height: 1.25; }
+  .cal-kw { font-size: 0.68rem; color: var(--accent); margin-top: 3px; }
+  .wiki-layout { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
+  .wiki-layout > * { min-width: 0; }
+  @media (max-width: 860px) { .wiki-layout { grid-template-columns: 1fr; } }
+  .wiki-nav { display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow-y: auto; }
+  .wiki-nav-cat { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.7px; color: var(--accent); font-weight: 700; margin: 10px 4px 4px; }
+  .wiki-nav-item { text-align: left; background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 8px 10px; cursor: pointer; color: var(--text); transition: border-color .15s, background .15s; overflow-wrap: anywhere; }
+  .wiki-nav-item:hover { border-color: var(--accent); background: rgba(93,173,226,0.12); }
+  .wiki-nav-item.active { border-color: var(--accent); background: rgba(93,173,226,0.2); }
+  .wiki-nav-item .wn-t { font-size: 0.85rem; font-weight: 600; display: block; }
+  .wiki-nav-item .wn-s { font-size: 0.72rem; color: var(--muted); display: block; margin-top: 2px; line-height: 1.3; }
+  .wiki-md { font-size: 0.89rem; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; max-width: 100%; }
+  .wiki-md h1, .wiki-md h2, .wiki-md h3, .wiki-md h4 { color: #fff; margin: 18px 0 8px; line-height: 1.3; }
+  .wiki-md h1 { font-size: 1.4rem; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-top: 4px; }
+  .wiki-md h2 { font-size: 1.15rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px; color: var(--accent); }
+  .wiki-md h3 { font-size: 1rem; color: #cde6fa; }
+  .wiki-md p { margin: 8px 0; }
+  .wiki-md ul, .wiki-md ol { margin: 8px 0; padding-left: 22px; }
+  .wiki-md li { margin: 4px 0; }
+  .wiki-md code { background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.12); padding: 1px 5px; border-radius: 4px; font-family: monospace; font-size: 0.83em; color: #9cdcfe; overflow-wrap: anywhere; }
+  .wiki-md pre { background: rgba(0,0,0,0.55); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; overflow-x: auto; margin: 10px 0; }
+  .wiki-md pre code { background: transparent; border: 0; padding: 0; color: #e6edf3; font-size: 0.81rem; }
+  .wiki-md table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.83rem; }
+  .wiki-md .tbl-wrap { overflow-x: auto; max-width: 100%; margin: 10px 0; border-radius: 7px; }
+  .wiki-md .tbl-wrap table { margin: 0; }
+  .wiki-md img { max-width: 100%; height: auto; border-radius: 6px; }
+  .wiki-md th, .wiki-md td { border: 1px solid rgba(255,255,255,0.14); padding: 6px 9px; text-align: left; }
+  .wiki-md th { background: rgba(93,173,226,0.15); color: #fff; font-weight: 600; }
+  .wiki-md blockquote { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: rgba(93,173,226,0.09); border-radius: 0 6px 6px 0; color: #d6e4f0; }
+  .wiki-md a { color: var(--accent); text-decoration: none; }
+  .wiki-md a:hover { text-decoration: underline; }
+  .wiki-md hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
+  .about-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .about-card { display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,0.34); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; text-decoration: none; color: var(--text); transition: border-color .15s, transform .15s, background .15s; }
+  .about-card:hover { border-color: var(--accent); background: rgba(93,173,226,0.14); transform: translateY(-2px); }
+  .about-card img { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; border-radius: 6px; }
+  .about-card .ac-title { font-weight: 700; font-size: 0.92rem; color: #fff; display: block; }
+  .about-card .ac-sub { font-size: 0.76rem; color: var(--muted); display: block; margin-top: 2px; }
+  .site-footer { max-width: 1400px; margin: 14px auto 24px; padding: 14px 22px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid rgba(255,255,255,0.1); color: var(--muted); font-size: 0.8rem; }
+  .footer-icons { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .footer-icons a { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; background: rgba(0,0,0,0.32); border: 1px solid rgba(255,255,255,0.1); transition: border-color .15s, transform .15s, background .15s; }
+  .footer-icons a:hover { border-color: var(--accent); background: rgba(93,173,226,0.18); transform: translateY(-2px); }
+  .footer-icons img { width: 22px; height: 22px; object-fit: contain; }
+  .toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 90; display: flex; flex-direction: column; gap: 8px; max-width: 360px; pointer-events: none; }
+  .toast { pointer-events: auto; background: rgba(0,22,42,0.95); border: 1px solid var(--border); border-left: 4px solid var(--accent); color: var(--text); border-radius: 8px; padding: 10px 14px; font-size: 0.84rem; box-shadow: 0 10px 26px rgba(0,0,0,0.55); display: flex; align-items: center; gap: 8px; animation: fadeIn .15s ease-out; }
+  .toast.success { border-left-color: var(--green); }
+  .toast.warn { border-left-color: #f5b041; }
+  .toast.error { border-left-color: var(--red); }
+  .toast.ai { border-left-color: #bb8fce; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes ptvSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  #busy { position: fixed; inset: 0; z-index: 9999; background: rgba(3, 21, 38, 0.92); backdrop-filter: blur(4px); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .2s ease-out; }
+  #busy.hidden { opacity: 0; pointer-events: none; }
+  #busy img { width: 72px; height: 72px; animation: ptvSpin 1.1s linear infinite; }
+  #busy p { margin-top: 14px; font-weight: 700; letter-spacing: 1.2px; color: var(--accent); font-size: 0.9rem; }
 </style>
 </head>
 <body>
-  <h1>PseudoTV Live MEM — In-Memory Manager</h1>
+<div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p>WORKING...</p></div>
+<div class="banner"><img src="/media/splashtext.png" alt="PseudoTV Live" onerror="this.style.display='none'" /></div>
+<header>
+  <h1>Channel Studio <span class="pill">Manager</span></h1>
+  <div class="toolbar" style="margin:0">
+    <button class="blue" onclick="openEditor()">+ New Channel</button>
+    <button class="sec" onclick="runAutotune()">Autotune</button>
+    <button class="sec" onclick="rebuildAll()">Rebuild Guide</button>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-tab="channels" onclick="switchTab('channels', this)">Channels</div>
+  <div class="tab" data-tab="guide" onclick="switchTab('guide', this)">Live EPG Guide</div>
+  <div class="tab" data-tab="dvr" onclick="switchTab('dvr', this)">DVR &amp; Timers</div>
+  <div class="tab" data-tab="settings" onclick="switchTab('settings', this)">Settings</div>
+  <div class="tab" data-tab="seasonal" onclick="switchTab('seasonal', this)">Seasonal Calendar</div>
+  <div class="tab" data-tab="multiroom" onclick="switchTab('multiroom', this)">Multiroom Proxy</div>
+  <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">Backup &amp; RAM</div>
+  <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Wiki &amp; Help</div>
+  <div class="tab" data-tab="about" onclick="switchTab('about', this)">About</div>
+</div>
+
+<main>
+  <div class="shell">
+  <div class="inst-tabs" id="instanceTabs"></div>
+  <div id="activePeerBanner" class="badge" style="display:none;margin-bottom:10px;padding:5px 10px;border-color:var(--accent);color:var(--accent)"></div>
   <div class="stats" id="stats"></div>
-  <form id="addForm">
-    <input name="number" type="number" step="0.1" placeholder="Ch #" required style="width:80px" />
-    <input name="name" placeholder="Channel Name" required />
-    <select name="source_type">
-      <option value="library">Library</option>
-      <option value="xsp">Smart Playlist (XSP)</option>
-      <option value="plugin">Plugin</option>
-      <option value="iptv">IPTV</option>
-    </select>
-    <input name="source_path" placeholder="Source path / query" style="min-width:240px" />
-    <input name="groups" placeholder="Groups (comma-sep)" value="PseudoTV" />
-    <button type="submit">Add Channel</button>
-    <button type="button" onclick="rebuildAll()">Rebuild All</button>
-  </form>
-  <table>
-    <thead><tr><th>#</th><th>Name</th><th>Source</th><th>Groups</th><th>Now Playing</th><th>Actions</th></tr></thead>
-    <tbody id="chBody"></tbody>
-  </table>
+  <div id="cacheWarnBanner" class="warn-banner"></div>
+
+  <!-- CHANNELS TAB -->
+  <section id="pane-channels" class="pane active">
+    <div class="toolbar">
+      <input id="searchBox" placeholder="Filter channels by name, group, or #..." oninput="renderChannels()" style="min-width:260px" />
+      <button class="blue" onclick="createAiChannel()">+ Create with AI</button>
+      <button class="sec" onclick="openSmartPicks()">Smart Picks &amp; Trakt</button>
+      <button class="danger" onclick="clearAllChannels()" style="margin-left:auto" title="Delete all channels to start clean">Delete All</button>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>Channel</th><th>Groups</th><th>Rules &amp; Sources</th><th>Now Playing</th><th>Actions</th></tr></thead>
+      <tbody id="chBody"></tbody>
+    </table>
+  </section>
+
+  <!-- GUIDE TAB -->
+  <section id="pane-guide" class="pane">
+    <div class="toolbar">
+      <select id="guideGroupFilter" onchange="renderGuideGrid()" style="min-width:160px"><option value="">All Groups</option></select>
+      <input id="guideSearch" placeholder="Filter guide channels or shows..." oninput="renderGuideGrid()" style="min-width:220px" />
+      <button class="sec" onclick="loadGuide()">Refresh Guide</button>
+      <span style="color:var(--muted);font-size:0.82rem">Click any show to Record DVR or Schedule Timer.</span>
+    </div>
+    <div class="epg-legend">
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#1d4e89"></i>Movie / Drama</span>
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#5b2c6f"></i>Show / Comedy</span>
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#1e6b3a"></i>Sports</span>
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#875a12"></i>Kids</span>
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#7b245c"></i>Music</span>
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#3b5343"></i>Doc</span>
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#145a5a"></i>News</span>
+      <span class="epg-leg-chip"><i class="epg-leg-dot" style="background:#7b241c"></i>Seasonal</span>
+    </div>
+    <div id="guideGrid" style="border:1px solid var(--border);border-radius:8px;overflow:hidden"></div>
+  </section>
+
+  <!-- DVR & TIMERS TAB -->
+  <section id="pane-dvr" class="pane">
+    <h3>DVR Recordings <span class="badge">M3U VOD / Recordings</span></h3>
+    <table style="margin-bottom:20px">
+      <thead><tr><th>Title</th><th>Path</th><th>Resume Seek</th><th>Duration</th><th>Action</th></tr></thead>
+      <tbody id="recBody"></tbody>
+    </table>
+    <h3>Scheduled Watch &amp; Record Timers</h3>
+    <table>
+      <thead><tr><th>Type</th><th>Channel</th><th>Title</th><th>Airs At</th><th>Action</th></tr></thead>
+      <tbody id="tmrBody"></tbody>
+    </table>
+  </section>
+
+  <!-- MULTIROOM TAB -->
+  <section id="pane-multiroom" class="pane">
+    <div class="card" style="margin-bottom:16px">
+      <h3 style="margin-top:0">Direct Proxy URLs (IPTV Simple &amp; Multiroom Clients)</h3>
+      <p style="color:var(--muted);font-size:0.86rem">Point any LAN Kodi / IPTV Simple client directly at these URLs to stream M3U, XMLTV, and Genre Colors straight from this server's RAM:</p>
+      <div class="field"><label>M3U Playlist URL</label><div class="codebox" id="urlM3u"></div></div>
+      <div class="field"><label>XMLTV EPG URL</label><div class="codebox" id="urlXml"></div></div>
+      <div class="field"><label>DVB Genres XML URL</label><div class="codebox" id="urlGen"></div></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Link This Box as a Multiroom Client</h3>
+      <div class="toolbar">
+        <input id="peerUrlInput" placeholder="http://192.168.0.51:50001" style="min-width:260px" />
+        <button class="blue" onclick="linkPeer()">Link Direct to Remote Server</button>
+        <button class="sec" onclick="unlinkPeer()">Use Local Standalone</button>
+      </div>
+      <div id="peerList"></div>
+    </div>
+  </section>
+
+  <!-- SEASONAL CALENDAR TAB -->
+  <section id="pane-seasonal" class="pane">
+    <div class="toolbar" style="justify-content:space-between">
+      <div class="toolbar" style="margin:0">
+        <button class="sec" onclick="stepSeasonMonth(-1)">◀ Prev</button>
+        <b id="seasonMonthLabel" style="font-size:1.05rem;min-width:150px;text-align:center;color:var(--accent)"></b>
+        <button class="sec" onclick="stepSeasonMonth(1)">Next ▶</button>
+      </div>
+      <button class="blue" onclick="openSeasonEditor()">+ Add Custom Season</button>
+    </div>
+    <div id="seasonMonthGrid" class="cal-grid" style="margin-bottom:14px"></div>
+    <div id="seasonEditBox" class="card" style="display:none">
+      <h3 id="seTitle" style="margin-top:0">Edit Seasonal Entry</h3>
+      <div class="grid2">
+        <div class="field"><label>Date Key (MM-DD recurring or YYYY-MM-DD)</label><input id="seKey" placeholder="12-25 or 2026-12-25" /></div>
+        <div class="field"><label>Theme Name</label><input id="seName" placeholder="e.g. Cozy Christmas Eve" /></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Search Keyword</label><input id="seKeyword" placeholder="e.g. Christmas" /></div>
+        <div class="field"><label>Genres (comma-separated)</label><input id="seGenres" placeholder="Family, Holiday, Comedy" /></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Tagline / EPG Description</label><input id="seTagline" placeholder="Holiday classics all day..." /></div>
+        <div class="field">
+          <label>Logo URL (optional)</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="seLogo" style="flex:1" oninput="updateSeasonLogoPreview(this.value)" placeholder="https://... or /logos/..." />
+            <img id="seLogoPreview" class="cal-icon" style="display:none;width:36px;height:36px" alt="" onerror="this.style.display='none'" />
+          </div>
+        </div>
+      </div>
+      <div class="card" style="background:rgba(0,0,0,0.22);margin-bottom:10px">
+        <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.5px;font-weight:700;display:block;margin-bottom:8px">Library Filter Rules (What Plays on This Day)</label>
+        <div id="seRuleList" class="tag-list" style="margin-bottom:10px"></div>
+        <div class="toolbar" style="margin-bottom:6px">
+          <select id="sfMedia">
+            <option value="both">Movies &amp; TV</option>
+            <option value="movies">Movies Only</option>
+            <option value="episodes">TV Episodes Only</option>
+          </select>
+          <select id="sfField">
+            <option value="title">Title</option>
+            <option value="tvshow">TV Show</option>
+            <option value="plot">Plot / Description</option>
+            <option value="genre">Genre</option>
+            <option value="studio">Studio / Network</option>
+            <option value="tag">Tag</option>
+            <option value="year">Year</option>
+          </select>
+          <select id="sfOp">
+            <option value="contains">contains</option>
+            <option value="is">equals</option>
+            <option value="greaterthan">after (&gt;)</option>
+            <option value="lessthan">before (&lt;)</option>
+          </select>
+          <input id="sfVals" placeholder="Keywords (comma-separated, e.g. Christmas, Elf)" style="flex:1;min-width:190px" onkeydown="if(event.key==='Enter'){event.preventDefault();addSeasonFilterRule();}" />
+          <select id="sfSort"><option value="random">Sort: Random</option><option value="episode">Sort: Episode</option><option value="year">Sort: Year</option></select>
+          <button type="button" class="sec" onclick="addSeasonFilterRule()">+ Add Rule</button>
+          <button type="button" class="blue" onclick="testSeasonFilter()">Test Library Match</button>
+        </div>
+        <div id="seTestOut" class="codebox" style="display:none;margin-top:8px"></div>
+      </div>
+      <div class="toolbar" style="justify-content:flex-end;margin:0">
+        <button class="danger" id="seDelBtn" onclick="deleteSeasonEntry()">Delete Override</button>
+        <button class="sec" onclick="document.getElementById('seasonEditBox').style.display='none'">Cancel</button>
+        <button onclick="saveSeasonEntry()">Save &amp; Sync to Network</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- BACKUP & RAM TAB -->
+  <section id="pane-backup" class="pane">
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">Channel Backup (Channels &amp; DVR)</h3>
+        <div class="toolbar">
+          <button class="blue" onclick="window.open('/api/export')">Download Channels JSON</button>
+          <input type="file" id="importFile" accept=".json" onchange="importJson(event)" />
+        </div>
+        <h3>Full System Dump (Channels + Custom Seasons + Durations)</h3>
+        <div class="toolbar">
+          <button onclick="window.open('/api/export/full')">Download Full Backup</button>
+          <input type="file" id="importFullFile" accept=".json" onchange="importFullJson(event)" />
+        </div>
+        <div class="toolbar" style="margin-bottom:0">
+          <button class="danger" onclick="cleanStartReset()">Clean Start (Reset Channels &amp; PVR)</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Host &amp; Environment</h3>
+        <div id="sysDetails" class="kv-grid" style="margin-bottom:14px"></div>
+        <h3 style="margin-top:0">Store &amp; Cache Breakdown</h3>
+        <div id="ramBar" class="ram-bar"></div>
+        <div id="ramLegend" class="epg-legend" style="margin-bottom:10px"></div>
+        <div id="ramDetails" class="kv-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS TAB -->
+  <section id="pane-settings" class="pane">
+    <div class="toolbar" style="justify-content:space-between">
+      <div style="color:var(--muted);font-size:0.86rem">Configure settings for the currently selected Kodi instance above.</div>
+      <div class="toolbar" style="margin:0">
+        <button class="sec" onclick="loadSettings()">Reload</button>
+        <button onclick="saveSettings()">Save Settings</button>
+      </div>
+    </div>
+    <div class="inst-tabs" id="settingsSubTabs" style="margin-bottom:14px">
+      <button type="button" class="inst-tab active" data-sub="general" onclick="switchSettingsSub('general', this)">General</button>
+      <button type="button" class="inst-tab" data-sub="playback" onclick="switchSettingsSub('playback', this)">Playback &amp; Overlays</button>
+      <button type="button" class="inst-tab" data-sub="fillers" onclick="switchSettingsSub('fillers', this)">Fillers &amp; Media</button>
+      <button type="button" class="inst-tab" data-sub="multiroom" onclick="switchSettingsSub('multiroom', this)">Multiroom</button>
+      <button type="button" class="inst-tab" data-sub="ai" onclick="switchSettingsSub('ai', this)">AI &amp; Trakt</button>
+      <button type="button" class="inst-tab" data-sub="diag" onclick="switchSettingsSub('diag', this)">Diagnostics</button>
+    </div>
+
+    <div id="set-sub-general" class="set-sub">
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">General &amp; Guide</h3>
+          <div class="field"><label>Friendly Instance Name</label><input id="set_Remote_NAME" placeholder="KSG-Desktop" /></div>
+          <div class="field"><label>User Folder</label><input id="set_User_Folder" placeholder="special://userdata/addon_data/..." /></div>
+          <div class="field"><label>Logo Resource Addons (pipe-separated)</label><input id="set_Resource_Logos" placeholder="resource.images.pseudotv.logos|..." /></div>
+          <div class="grid2">
+            <div class="field"><label>Min Guide Days</label><input id="set_Min_Days" type="number" min="1" max="14" /></div>
+            <div class="field"><label>Max Guide Days</label><input id="set_Max_Days" type="number" min="1" max="14" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>EPG Artwork Style</label><select id="set_EPG_Artwork"><option value="0">Landscape / Fanart</option><option value="1">Poster / Clearlogo</option></select></div>
+            <div class="field"><label>OSD / OnNext Timer (s)</label><input id="set_OSD_Timer" type="number" min="5" max="120" /></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Behavior &amp; Discovery</h3>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+            <label><input type="checkbox" id="set_Enable_Autotune" /> Enable Autotune Discovery</label>
+            <label><input type="checkbox" id="set_Enable_Grouping" /> Enable EPG Channel Groups</label>
+            <label><input type="checkbox" id="set_Nearest_Holiday" /> Nearest Holiday Fallback (Seasonal)</label>
+            <label><input type="checkbox" id="set_Build_Filler_Folders" /> Auto-Create Filler Folders</label>
+            <label><input type="checkbox" id="set_Enable_PVR_RELOAD" /> Auto-Reload IPTV Simple on Changes</label>
+            <label><input type="checkbox" id="set_Run_While_Playing" /> Build Guide While Playing</label>
+            <label><input type="checkbox" id="set_Clean_Recordings" /> Auto-Prune Old Recordings (14d)</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="set-sub-playback" class="set-sub" style="display:none">
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">Playback &amp; Seek</h3>
+          <div class="field"><label>Playback Method</label><select id="set_Playback_Method"><option value="0">Playlist (Default)</option><option value="1">PVR / Live</option><option value="2">VOD</option></select></div>
+          <div class="grid2">
+            <div class="field"><label>Seek Tolerance (s)</label><input id="set_Seek_Tolerance" type="number" min="0" max="600" /></div>
+            <div class="field"><label>Seek Threshold (%)</label><input id="set_Seek_Threshold" type="number" min="50" max="100" /></div>
+          </div>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+            <label><input type="checkbox" id="set_Enable_Auto_Next" /> Auto-Play Next Programme on Channel End</label>
+            <label><input type="checkbox" id="set_Disable_Trakt" /> Disable Trakt Scrobbling</label>
+            <label><input type="checkbox" id="set_Rollback_Watched" /> Rollback Watched Status</label>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Overlays &amp; Channel Bug</h3>
+          <div class="grid2">
+            <div class="field"><label>OnNext Mode</label><select id="set_OnNext_Mode"><option value="0">Off</option><option value="1">Info Banner</option><option value="2">Popup</option><option value="3">Play</option></select></div>
+            <div class="field"><label>Replay Prompt (%)</label><input id="set_Replay_Percentage" type="number" min="0" max="100" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>Channel Bug Transparency (%)</label><input id="set_ChannelBug_Transparency" type="number" min="0" max="95" /></div>
+            <div class="field"><label>Channel Bug Color (Hex)</label><input id="set_ChannelBug_Color" placeholder="FFFFFFFF" /></div>
+          </div>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+            <label><input type="checkbox" id="set_Overlay_Enable" /> Enable Channel Overlays</label>
+            <label><input type="checkbox" id="set_Enable_ChannelBug" /> Show Channel Bug Logo</label>
+            <label><input type="checkbox" id="set_Force_Diffuse" /> Force Channel Bug Diffuse Color</label>
+            <label><input type="checkbox" id="set_Enable_OnInfo" /> Show Info Overlay on Tune</label>
+            <label><input type="checkbox" id="set_Enable_Skip_Intro" /> Auto-Skip Intro (EDL Sidecars)</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="set-sub-fillers" class="set-sub" style="display:none">
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">Media &amp; Durations</h3>
+          <div class="grid2">
+            <div class="field"><label>Page Limit</label><input id="set_Page_Limit" type="number" min="25" max="1000" /></div>
+            <div class="field"><label>Duration Source</label><select id="set_Duration_Type"><option value="0">Kodi Metadata (Fast)</option><option value="1">Parse Actual Runtime / Headers</option></select></div>
+          </div>
+          <div class="field"><label>Duration Storage Target</label><select id="set_Store_Duration_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select></div>
+          <div class="field"><label>YouTube Cookies File</label><input id="set_Youtube_Cookies" placeholder="Path to cookies.txt" /></div>
+          <div class="field">
+            <label>YouTube Cookies Contents (Netscape cookies.txt — Copy / Paste)</label>
+            <textarea id="ytCookieContent" rows="3" style="width:100%;font-family:monospace;font-size:0.78rem" placeholder="# Netscape HTTP Cookie File — paste exported youtube.com cookies.txt here"></textarea>
+            <div class="toolbar" style="margin:6px 0 0;justify-content:flex-end">
+              <button type="button" class="sec" onclick="loadYoutubeCookies()">Reload</button>
+              <button type="button" class="sec" onclick="copyYoutubeCookies()">Copy</button>
+              <button type="button" class="sec" onclick="pasteYoutubeCookies()">Paste</button>
+              <button type="button" class="blue" onclick="saveYoutubeCookies()">Save Cookie File</button>
+            </div>
+          </div>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+            <label><input type="checkbox" id="set_Store_Duration" /> Cache Parsed Durations in Database</label>
+            <label><input type="checkbox" id="set_Enable_Extras" /> Include Extras</label>
+            <label><input type="checkbox" id="set_Enable_Strms" /> Include .strm Files</label>
+            <label><input type="checkbox" id="set_Enable_3D" /> Include 3D Media</label>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Interleave &amp; Fillers</h3>
+          <div class="grid2">
+            <div class="field"><label>Interleave Count</label><input id="set_Interleave_Set" type="number" min="1" max="20" /></div>
+            <div class="field"><label>Even Distribution</label><input id="set_Enable_Even" type="number" min="0" max="10" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>Pre-Roll Mode</label><input id="set_Enable_Preroll" type="number" min="0" max="5" /></div>
+            <div class="field"><label>Pre-Roll Chance (%)</label><input id="set_Random_Pre_Chance" type="number" min="0" max="100" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>Post-Roll Mode</label><input id="set_Enable_Postroll" type="number" min="0" max="5" /></div>
+            <div class="field"><label>Post-Roll Chance (%)</label><input id="set_Random_Post_Chance" type="number" min="0" max="100" /></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>Mid-Roll Min Duration (min)</label><input id="set_Midroll_Min_Minutes" type="number" min="5" max="240" /></div>
+            <div class="field" style="display:flex;align-items:flex-end;padding-bottom:8px"><label><input type="checkbox" id="set_Enable_Midroll" /> Insert EDL Mid-Roll Breaks</label></div>
+          </div>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+            <label><input type="checkbox" id="set_Enable_Fillers" /> Enable Fillers (Bumpers, Trailers, Adverts)</label>
+            <label><input type="checkbox" id="set_Include_Trailers_KODI" /> Include Kodi Movie Trailers (YouTube &amp; Local)</label>
+            <label><input type="checkbox" id="set_Enable_Even_Force_Episode" /> Even Distribution: Force Episode Mode</label>
+            <label><input type="checkbox" id="set_Enable_Even_Force_Random" /> Even Distribution: Force Random Order</label>
+          </div>
+          <details class="lib-grp" style="margin-top:8px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
+            <summary><span>Filler Resource Addons</span><span class="cnt">optional</span></summary>
+            <div class="field" style="margin-top:6px"><label>Bumpers Resource Addons</label><input id="set_Resource_Bumpers" placeholder="resource.videos.bumpers|..." /></div>
+            <div class="field"><label>Ratings Resource Addons</label><input id="set_Resource_Ratings" placeholder="resource.videos.ratings|..." /></div>
+            <div class="field"><label>Adverts Resource Addons</label><input id="set_Resource_Adverts" placeholder="resource.videos.adverts|..." /></div>
+            <div class="field"><label>Trailers Resource Addons</label><input id="set_Resource_Trailers" placeholder="resource.videos.trailers|..." /></div>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <div id="set-sub-multiroom" class="set-sub" style="display:none">
+      <div class="card" style="max-width:620px">
+        <h3 style="margin-top:0">Multiroom &amp; HTTP Proxy</h3>
+        <div class="field"><label>HTTP Proxy Port (Restart Required)</label><input id="set_TCP_PORT" type="number" min="1024" max="65535" /></div>
+        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+          <label><input type="checkbox" id="set_Enable_Client" /> Multiroom Client Mode</label>
+        </div>
+        <div class="field"><label>Remote M3U URL</label><input id="set_Remote_M3U" placeholder="http://host:port/pseudotv.m3u" /></div>
+        <div class="field"><label>Remote XMLTV URL</label><input id="set_Remote_XMLTV" placeholder="http://host:port/pseudotv.xml" /></div>
+        <div class="field"><label>Remote Genre URL</label><input id="set_Remote_GENRE" placeholder="http://host:port/genres.xml" /></div>
+      </div>
+    </div>
+
+    <div id="set-sub-ai" class="set-sub" style="display:none">
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">Trakt Integration</h3>
+          <p style="margin:0 0 10px;color:var(--muted);font-size:0.84rem">Link your Trakt account via QR code or browser authorization for public/custom lists.</p>
+          <div class="toolbar" style="margin:0 0 10px"><button type="button" class="blue" onclick="openTraktAuthModal()">Link Trakt (QR / Mobile)</button></div>
+          <details class="lib-grp" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
+            <summary><span>Advanced: Trakt App &amp; Username</span><span class="cnt">optional</span></summary>
+            <div class="field" style="margin-top:8px"><label>Trakt Client ID (Public Lists, Optional)</label><input id="set_Trakt_Client_ID" placeholder="Optional Trakt App Client ID" /></div>
+            <div class="field"><label>Trakt Username (For Your Lists)</label><input id="set_Trakt_Username" placeholder="Optional Trakt username" /></div>
+          </details>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">OpenRouter AI</h3>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+            <label><input type="checkbox" id="set_Allow_Artificial_Intelligence" onchange="toggleOpenRouterField()" /> Enable OpenRouter AI Channel Builder</label>
+            <div id="openRouterKeyWrap" class="field" style="display:none;width:100%;margin:4px 0 4px 22px">
+              <label>OpenRouter API Key (Optional — blank keeps existing / uses free local builder)</label>
+              <input id="set_Open_Router_APIKEY" type="password" placeholder="sk-or-v1-..." />
+            </div>
+            <label><input type="checkbox" id="set_Enable_Generative_Artwork" /> Enable AI Artwork Fallback</label>
+          </div>
+          <div class="field"><label>Contextual AI Model</label><input id="set_Generative_Contextual_Model" placeholder="openrouter/free" /></div>
+          <div class="grid2">
+            <div class="field"><label>Image Model</label><input id="set_Generative_Image_Model" /></div>
+            <div class="field"><label>Image Style</label><input id="set_Generative_Image_Style" /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="set-sub-diag" class="set-sub" style="display:none">
+      <div class="card" style="max-width:620px">
+        <h3 style="margin-top:0">Diagnostics &amp; Cache</h3>
+        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+          <label><input type="checkbox" id="set_Debug_Enable" /> Enable Debug Logging</label>
+          <label><input type="checkbox" id="set_Disable_Cache" /> Disable Library Query Cache</label>
+          <label><input type="checkbox" id="set_Enable_File_Export" /> Enable Static File Export</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WIKI & HELP TAB -->
+  <section id="pane-wiki" class="pane">
+    <div class="card" style="margin-bottom:14px">
+      <div class="toolbar" style="justify-content:space-between;margin:0;flex-wrap:wrap;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:240px">
+          <input id="wikiSearch" placeholder="Search wiki pages (rules, settings, EPG, catchup, multiroom)..." oninput="filterWikiList()" style="flex:1;max-width:420px" />
+        </div>
+        <div class="toolbar" style="margin:0;gap:8px;flex-wrap:wrap">
+          <a id="wikiForumLink" href="https://forum.kodi.tv/showthread.php?tid=355549" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#001a2d;padding:7px 13px;border-radius:6px;font-weight:700;text-decoration:none;font-size:0.83rem">Kodi Forum Support &rarr;</a>
+          <a id="wikiGithubLink" href="https://github.com/PseudoTV/PseudoTV_Live/wiki" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">GitHub Wiki &rarr;</a>
+          <a id="wikiRepoLink" href="https://github.com/PseudoTV/PseudoTV_Live" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">GitHub Repo &rarr;</a>
+        </div>
+      </div>
+    </div>
+    <div class="wiki-layout">
+      <div class="card" style="padding:12px">
+        <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);margin-bottom:8px;font-weight:700">Documentation Pages</div>
+        <div id="wikiNav" class="wiki-nav"><span style="color:var(--muted);font-size:0.84rem">Loading wiki...</span></div>
+      </div>
+      <div class="card" style="min-height:420px">
+        <div class="toolbar" style="justify-content:space-between;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span id="wikiPageTitle" style="font-size:1.1rem;font-weight:700;color:#fff">Wiki</span>
+            <span id="wikiPageCat" class="badge"></span>
+          </div>
+          <a id="wikiPageExtLink" href="https://github.com/PseudoTV/PseudoTV_Live/wiki" target="_blank" rel="noopener" style="font-size:0.8rem;color:var(--accent);text-decoration:none">View on GitHub &rarr;</a>
+        </div>
+        <div id="wikiContent" class="wiki-md"><p style="color:var(--muted)">Select a documentation page from the left.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ABOUT TAB -->
+  <section id="pane-about" class="pane">
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:14px">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="PseudoTV Live" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:rgba(0,0,0,0.35);padding:6px;border:1px solid var(--border)" onerror="this.style.display='none'" />
+          <div>
+            <h2 style="margin:0;color:#fff;font-size:1.25rem">PseudoTV Live <span class="badge" style="vertical-align:middle;margin-left:6px">GPL-3.0</span></h2>
+            <div style="color:var(--muted);font-size:0.86rem;margin-top:4px">PseudoTV Live acts like a set-top box for Kodi &mdash; In-Memory Channel Studio, EPG &amp; Multiroom PVR.</div>
+          </div>
+        </div>
+        <div class="toolbar" style="margin:0">
+          <a href="https://github.com/PseudoTV/PseudoTV_Live/raw/master/plugin.video.pseudotv.live/changelog.txt" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">Changelog &rarr;</a>
+          <button type="button" class="blue" onclick="switchTab('wiki', document.querySelectorAll('.tab')[7])">Open Wiki &amp; Help</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Community &amp; Official Links</h3>
+      <div class="about-grid">
+        <a class="about-card" href="https://www.pseudotvlive.com" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="Website" />
+          <div><span class="ac-title">PseudoTVLive.com</span><span class="ac-sub">Official project website</span></div>
+        </a>
+        <a class="about-card" href="https://github.com/PseudoTV/PseudoTV_Live" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/github.png" alt="GitHub" />
+          <div><span class="ac-title">GitHub Repository</span><span class="ac-sub">Source code, releases &amp; issues</span></div>
+        </a>
+        <a class="about-card" href="https://github.com/PseudoTV/PseudoTV_Live/discussions" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/github.png" alt="GitHub Discussions" />
+          <div><span class="ac-title">GitHub Discussions</span><span class="ac-sub">Feature ideas &amp; Q&amp;A</span></div>
+        </a>
+        <a class="about-card" href="https://www.youtube.com/@PseudoTVLive" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/youtube.png" alt="YouTube" />
+          <div><span class="ac-title">YouTube (@PseudoTVLive)</span><span class="ac-sub">Demos, guides &amp; previews</span></div>
+        </a>
+        <a class="about-card" href="https://bsky.app/profile/pseudotv.com" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/bluesky.png" alt="Bluesky" />
+          <div><span class="ac-title">Bluesky (@pseudotv.com)</span><span class="ac-sub">Updates &amp; announcements</span></div>
+        </a>
+        <a class="about-card" href="https://forum.kodi.tv/showthread.php?tid=355549" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/kodi.png" alt="Kodi Forum" />
+          <div><span class="ac-title">Kodi Support Thread</span><span class="ac-sub">Community support &amp; help</span></div>
+        </a>
+        <a class="about-card" href="https://www.reddit.com/r/PseudoTV" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/reddit.png" alt="Reddit" />
+          <div><span class="ac-title">Reddit (r/PseudoTV)</span><span class="ac-sub">Community discussions</span></div>
+        </a>
+        <a class="about-card" href="https://discord.com/channels/726310663605190662/726310664032878602" target="_blank" rel="noopener">
+          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/discord.png" alt="Discord" />
+          <div><span class="ac-title">Discord</span><span class="ac-sub">Real-time chat &amp; help</span></div>
+        </a>
+      </div>
+    </div>
+  </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <span>PseudoTV Live &mdash; Kodi Set-Top Box &amp; Channel Studio</span>
+  <div class="footer-icons">
+    <a href="https://www.pseudotvlive.com" target="_blank" rel="noopener" title="PseudoTVLive.com"><img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="PseudoTV Live" /></a>
+    <a href="https://www.youtube.com/@PseudoTVLive" target="_blank" rel="noopener" title="YouTube (@PseudoTVLive)"><img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/youtube.png" alt="YouTube" /></a>
+    <a href="https://github.com/PseudoTV/PseudoTV_Live/discussions" target="_blank" rel="noopener" title="GitHub Discussions"><img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/github.png" alt="GitHub" /></a>
+    <a href="https://www.reddit.com/r/PseudoTV" target="_blank" rel="noopener" title="Reddit (r/PseudoTV)"><img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/reddit.png" alt="Reddit" /></a>
+    <a href="https://discord.com/channels/726310663605190662/726310664032878602" target="_blank" rel="noopener" title="Discord"><img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/discord.png" alt="Discord" /></a>
+    <a href="https://bsky.app/profile/pseudotv.com" target="_blank" rel="noopener" title="Bluesky (@pseudotv.com)"><img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/bluesky.png" alt="Bluesky" /></a>
+    <a href="https://forum.kodi.tv/showthread.php?tid=355549" target="_blank" rel="noopener" title="Kodi Forum Support"><img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/kodi.png" alt="Kodi Forum" /></a>
+  </div>
+</footer>
+
+<!-- CHANNEL EDITOR MODAL -->
+<div class="modal-bg" id="editorModal">
+  <div class="modal">
+    <h2 id="edTitle">Edit Channel</h2>
+    <div class="grid2">
+      <div class="field"><label>Channel #</label><input id="edNum" type="number" step="1" min="1" max="999" /></div>
+      <div class="field"><label>Channel Name</label><input id="edName" /></div>
+    </div>
+    <div class="field">
+      <label>Source Paths (ordered tags — click × to remove, add in sequence)</label>
+      <div id="edPathTags" class="tag-list"></div>
+      <div id="edSourceWarn" class="epg-det-msg" style="margin-top:6px;background:rgba(245,176,65,0.18);border-color:#f5b041;color:#fdebd0"></div>
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+        <input id="edNewPath" placeholder="Enter path/URL or pick from library..." onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomPathTag();}" style="flex:1;min-width:200px" />
+        <button type="button" class="sec" onclick="addCustomPathTag()">+ Add</button>
+        <button type="button" class="blue" onclick="toggleQuickLibPicker()">+ Library Picker</button>
+      </div>
+    </div>
+    <div id="quickLibWrap" class="field" style="display:none">
+      <label>Quick Library Source Picker (click group to expand/collapse)</label>
+      <input id="edQuickFilter" placeholder="Filter shows, networks, genres, XSP..." oninput="renderQuickLibTree(this.value)" style="margin-bottom:6px" />
+      <div id="edQuickLibTree" class="lib-tree"><span style="color:var(--muted);font-size:0.8rem">Loading library...</span></div>
+    </div>
+    <div class="field">
+      <label>Source Type</label>
+      <select id="edType">
+        <option value="library">Library</option>
+        <option value="predefined">Smart Filter (?xsp=)</option>
+        <option value="xsp">Smart Playlist (.xsp)</option>
+        <option value="plugin">Plugin (plugin://)</option>
+        <option value="upnp">UPnP</option>
+        <option value="iptv">IPTV / M3U / Stream</option>
+        <option value="trakt">Trakt Public List</option>
+      </select>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>Groups (comma-separated)</label><input id="edGroups" /></div>
+      <div class="field"><label>Custom Logo URL (blank = auto-match)</label><input id="edLogo" /></div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label>Playback Order</label>
+        <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()">
+          <option value="default">Default</option>
+          <option value="random">Random</option>
+          <option value="interleave">Even Shows Interleave</option>
+          <option value="episode">Episode Order</option>
+          <option value="series_marathon">Series Marathon</option>
+          <option value="unwatched_first">Unwatched First</option>
+          <option value="recent_first">Recent First</option>
+          <option value="year">Release Year</option>
+          <option value="duration">Runtime (Duration)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>TV Grid Padding</label>
+        <select id="edGrid" onchange="scheduleRulePreview()">
+          <option value="0">Off</option>
+          <option value="15">15 Minutes</option>
+          <option value="30">30 Minutes</option>
+          <option value="60">60 Minutes</option>
+        </select>
+      </div>
+    </div>
+    <div id="edBlockWrap" class="field" style="display:none">
+      <label id="edBlockLabel">Block Size</label>
+      <input id="edBlockCount" type="number" min="1" max="20" value="2" oninput="scheduleRulePreview()" />
+    </div>
+    <div class="grid2">
+      <div class="field"><label>Fillers (e.g. bumper,rating,commercial,trailer)</label><input id="edFillers" placeholder="bumper,commercial" /></div>
+      <div class="field"><label>PIN Lock (optional 4 digits)</label><input id="edPin" maxlength="8" /></div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label>Max Content Rating</label>
+        <select id="edRatingMax" onchange="scheduleRulePreview()">
+          <option value="">Any</option>
+          <option value="G">G / TV-G</option>
+          <option value="PG">PG / TV-PG</option>
+          <option value="PG-13">PG-13</option>
+          <option value="TV-14">TV-14</option>
+          <option value="R">R / TV-MA</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>CRT / Vignette / MST3K Overlay</label>
+        <select id="edVignette">
+          <option value="">Off</option>
+          <option value="scanlines">CRT Scanlines</option>
+          <option value="vignette">Screen Vignette</option>
+          <option value="mst3k">MST3K Silhouette</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>Keyword Filter (Include)</label><input id="edKeyword" placeholder="e.g. holiday, batman" oninput="scheduleRulePreview()" /></div>
+      <div class="grid2" style="gap:8px">
+        <div class="field"><label>Repeat Spacing (slots)</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label>Min Guide Days</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
+      </div>
+    </div>
+    <div class="toolbar" style="margin-top:8px">
+      <label><input type="checkbox" id="edEnabled" checked /> Enabled</label>
+      <label><input type="checkbox" id="edCatchup" checked /> VOD Catchup</label>
+      <label><input type="checkbox" id="edRadio" /> Radio</label>
+      <label><input type="checkbox" id="edFav" /> Favorite</label>
+      <label><input type="checkbox" id="edUnwatched" onchange="scheduleRulePreview()" /> Exclude Watched</label>
+      <label><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
+      <label><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
+      <label><input type="checkbox" id="edRollback" /> Rollback Watched</label>
+      <label><input type="checkbox" id="edInfoTune" /> Info on Tune</label>
+      <label><input type="checkbox" id="edSkipIntro" /> Skip Intro (EDL)</label>
+      <label><input type="checkbox" id="edCommercialBreak" /> EDL Mid-Rolls</label>
+      <label><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
+    </div>
+    <details id="edAdvRules" class="lib-grp" style="margin:8px 0 10px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
+      <summary><span>Advanced Rules &amp; Filters</span><span class="cnt">durations, exclude keywords, caps &amp; overrides</span></summary>
+      <div class="grid2" style="margin-top:8px">
+        <div class="field"><label>Exclude Keywords</label><input id="edKwExclude" placeholder="e.g. trailer, promo" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label>Max Items Cap (0 = unlimited)</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Min Runtime (minutes)</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label>Max Runtime (minutes)</label><input id="edMaxDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+      </div>
+      <div class="grid2">
+        <div class="grid2" style="gap:8px">
+          <div class="field"><label>Year From</label><input id="edYearMin" type="number" min="0" max="2099" placeholder="e.g. 1990" oninput="scheduleRulePreview()" /></div>
+          <div class="field"><label>Year To</label><input id="edYearMax" type="number" min="0" max="2099" placeholder="e.g. 1999" oninput="scheduleRulePreview()" /></div>
+        </div>
+        <div class="field"><label>Min Rating (0–10)</label><input id="edRatingMin" type="number" min="0" max="10" step="0.5" placeholder="e.g. 7.0" oninput="scheduleRulePreview()" /></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Active Hours (e.g. 18-23)</label><input id="edActiveHours" placeholder="e.g. 18-23 or 20-02" /></div>
+        <div class="field"><label>Active Days (e.g. fri,sat)</label><input id="edDaysOfWeek" placeholder="e.g. mon,wed,fri" /></div>
+      </div>
+      <div class="toolbar" style="margin-bottom:4px">
+        <label><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
+        <label><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Exclude Specials (S00)</label>
+        <label><input type="checkbox" id="edExcl3d" onchange="scheduleRulePreview()" /> Exclude 3D</label>
+        <label><input type="checkbox" id="edExclStrm" onchange="scheduleRulePreview()" /> Exclude .strm</label>
+        <label><input type="checkbox" id="edExclExtras" onchange="scheduleRulePreview()" /> Exclude Extras</label>
+        <label><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
+        <label><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
+      </div>
+    </details>
+    <div id="edLiveStats" class="badge" style="display:none;margin-bottom:8px;padding:6px 10px"></div>
+    <div id="previewBox" class="codebox" style="display:none;margin-bottom:10px"></div>
+    <div class="toolbar" style="justify-content:flex-end;margin:0">
+      <button class="sec" type="button" onclick="previewEditor()">Preview Lineup</button>
+      <button class="sec" type="button" onclick="closeEditor()">Cancel</button>
+      <button type="button" onclick="saveEditor()">Save Channel</button>
+    </div>
+  </div>
+</div>
+
+<!-- EPG PROGRAMME DETAIL MODAL -->
+<div class="modal-bg" id="epgDetailModal" onclick="if(event.target===this)closeEpgDetail()">
+  <div class="modal">
+    <div class="epg-det-top">
+      <div class="epg-det-ch">
+        <img id="epgDetChLogo" class="logo-sm" src="" alt="" style="margin-right:2px" />
+        <span id="epgDetChName">Channel</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span id="epgDetStatus" class="pill">LIVE</span>
+        <span id="epgDetGenre" class="badge"></span>
+      </div>
+    </div>
+    <div class="epg-det-body">
+      <img id="epgDetThumb" class="epg-det-thumb" src="" alt="" />
+      <div>
+        <h3 id="epgDetTitle" class="epg-det-title"></h3>
+        <div id="epgDetSub" class="epg-det-sub"></div>
+        <div id="epgDetTime" style="font-size:0.82rem;color:var(--muted);margin-bottom:8px"></div>
+        <div id="epgDetChips" class="epg-det-chips"></div>
+        <div id="epgDetPlot" class="epg-det-plot"></div>
+      </div>
+    </div>
+    <div id="epgDetMsg" class="epg-det-msg"></div>
+    <div class="toolbar" style="justify-content:space-between;margin:14px 0 0">
+      <div class="toolbar" style="margin:0">
+        <button id="epgBtnPlay" class="blue" onclick="epgDetailPlay()">&#9654; Watch on Kodi</button>
+        <button id="epgBtnAutoTune" onclick="epgDetailTimer('watch')">&#9200; Auto-Tune Timer</button>
+        <button id="epgBtnRecTimer" class="sec" onclick="epgDetailTimer('record')">&#9210; Schedule Recording</button>
+        <button id="epgBtnDvrNow" class="sec" onclick="epgDetailRecord()">+ Save to DVR</button>
+      </div>
+      <div class="toolbar" style="margin:0">
+        <button class="sec" onclick="epgDetailEditChannel()">Edit Channel</button>
+        <button class="sec" onclick="closeEpgDetail()">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- AI CHANNEL BUILDER MODAL -->
+<div class="modal-bg" id="aiBuilderModal" onclick="if(event.target===this)closeAiBuilder()">
+  <div class="modal">
+    <h2>AI Channel Builder</h2>
+    <div class="card" style="margin-bottom:12px">
+      <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px">Describe Your Channel</label>
+      <div class="toolbar" style="margin-bottom:0">
+        <input id="aiPromptInput" placeholder='e.g. "90s sci-fi shows after 8pm" or "Cozy family movies"' style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')runAiChannelSearch()" />
+        <button class="blue" type="button" onclick="runAiChannelSearch()">Generate &amp; Review</button>
+      </div>
+    </div>
+    <div id="aiReviewBox" class="card" style="display:none;margin-bottom:12px">
+      <div class="grid2">
+        <div class="field"><label>Channel Name</label><input id="aiRevName" /></div>
+        <div class="field"><label>Channel #</label><input id="aiRevNum" type="number" step="0.1" /></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Groups</label><input id="aiRevGroups" /></div>
+        <div class="field"><label>Source Type</label><input id="aiRevSrcType" readonly /></div>
+      </div>
+      <div class="field"><label>Generated Source Paths</label><div id="aiRevPaths" class="codebox" style="max-height:90px;overflow-y:auto"></div></div>
+      <div class="field" style="margin-bottom:0"><label>Rules</label><div id="aiRevRules" style="font-size:0.82rem;color:var(--muted)"></div></div>
+    </div>
+    <div id="aiPreviewBox" class="codebox" style="display:none;margin-bottom:12px;max-height:190px;overflow-y:auto"></div>
+    <div id="aiBuildMsg" class="epg-det-msg" style="margin-bottom:10px"></div>
+    <div class="toolbar" style="justify-content:space-between;margin:0">
+      <div class="toolbar" style="margin:0">
+        <button id="aiBtnPreview" class="sec" type="button" style="display:none" onclick="previewAiBuild()">Preview Channel Build</button>
+      </div>
+      <div class="toolbar" style="margin:0">
+        <button class="sec" type="button" onclick="closeAiBuilder()">Cancel</button>
+        <button id="aiBtnApprove" type="button" style="display:none" onclick="approveAiChannel()">Approve &amp; Create Channel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SMART PICKS & TRAKT MODAL -->
+<div class="modal-bg" id="smartPicksModal">
+  <div class="modal">
+    <h2>Zero-Signup Smart Picks &amp; Trakt ID Matcher</h2>
+    <div class="card" style="margin-bottom:12px">
+      <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px">Ask Your Library (No Sign-Up Needed)</label>
+      <div class="toolbar" style="margin-bottom:6px">
+        <input id="spPrompt" placeholder='e.g. "Which movies are good on a Friday?" or "Unwatched 90s sci-fi"' style="flex:1;min-width:220px" />
+        <button class="blue" onclick="runSmartPicks()">Find Picks</button>
+        <button onclick="createChannelFromSmartPicks()">+ Make Channel</button>
+      </div>
+      <div id="spResults" class="codebox" style="display:none;max-height:170px;overflow-y:auto"></div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px">Trakt Public Lists (Matched by IMDb / TMDB / TVDB ID)</label>
+      <div class="toolbar" style="margin-bottom:8px">
+        <button class="sec" onclick="previewTraktList('trakt://trending/movies', 'Trending Movies')">Trending Movies</button>
+        <button class="sec" onclick="previewTraktList('trakt://popular/movies', 'Popular Movies')">Popular Movies</button>
+        <button class="sec" onclick="previewTraktList('trakt://trending/shows', 'Trending TV')">Trending TV</button>
+        <button class="sec" onclick="previewTraktList('trakt://popular/shows', 'Popular TV')">Popular TV</button>
+        <button class="blue" onclick="openTraktAuthModal()">Link Trakt (QR / Mobile)</button>
+      </div>
+      <div class="toolbar" style="margin-bottom:8px">
+        <input id="traktSearchInput" placeholder='Search public Trakt lists (e.g. "90s", "marvel", "top 250")...' onkeydown="if(event.key==='Enter')searchTraktLists()" style="flex:1;min-width:220px" />
+        <button class="blue" onclick="searchTraktLists()">Search Lists</button>
+        <button class="sec" onclick="searchTraktLists('')">Trending Lists</button>
+        <button class="sec" onclick="loadMyTraktLists()">My Trakt Lists</button>
+      </div>
+      <div id="traktSearchLists" class="lib-items" style="display:none;max-height:130px;overflow-y:auto;background:rgba(0,0,0,0.25);border:1px solid var(--border);border-radius:6px;margin-bottom:8px"></div>
+      <div class="toolbar" style="margin-bottom:6px">
+        <input id="traktUrl" placeholder="Or paste public Trakt list URL (https://trakt.tv/users/.../lists/...)" style="flex:1;min-width:220px" />
+        <button class="blue" onclick="previewTraktList(document.getElementById('traktUrl').value, '')">Match Library</button>
+        <button id="btnMakeTraktCh" onclick="createTraktChannel()">+ Make Trakt Channel</button>
+      </div>
+      <div id="traktResults" class="codebox" style="display:none;max-height:150px;overflow-y:auto"></div>
+    </div>
+    <div class="toolbar" style="justify-content:flex-end;margin:0">
+      <button class="sec" onclick="document.getElementById('smartPicksModal').classList.remove('open')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- TRAKT QR & MOBILE SETUP MODAL -->
+<div class="modal-bg" id="traktAuthModal" onclick="if(event.target===this)closeTraktAuthModal()">
+  <div class="modal" style="max-width:560px">
+    <h2>Authorize Trakt Device</h2>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+      <img id="traktQrImg" src="" alt="Trakt QR" style="width:170px;height:170px;border-radius:8px;background:#fff;padding:6px;border:1px solid var(--border)" />
+      <div style="flex:1;min-width:230px;font-size:0.86rem;line-height:1.45">
+        <p id="traktDevicePrompt" style="margin:0 0 8px;color:var(--text)">Scan the QR code or click below to authorize on Trakt:</p>
+        <div id="traktDeviceCodeBox" class="codebox" style="display:none;margin-bottom:8px;font-size:1.25rem;letter-spacing:3px;text-align:center;color:var(--accent);font-weight:700"></div>
+        <div id="traktDeviceStatus" style="font-size:0.8rem;color:var(--muted);margin-bottom:10px"></div>
+        <div class="toolbar" style="margin:0">
+          <a id="traktAuthLink" href="https://trakt.tv/activate" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#001a2d;padding:8px 14px;border-radius:6px;font-weight:700;text-decoration:none;font-size:0.84rem">Open Authorize Page &rarr;</a>
+          <button type="button" class="sec" onclick="startTraktDeviceFlow()">New Code</button>
+        </div>
+      </div>
+    </div>
+    <details class="lib-grp" style="margin-bottom:10px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
+      <summary><span>Advanced: Custom Trakt App &amp; Manual Username</span><span class="cnt">optional</span></summary>
+      <div class="grid2" style="margin-top:8px">
+        <div class="field"><label>Custom Trakt Client ID</label><input id="traktModalCid" placeholder="Optional override (built-in by default)" oninput="refreshTraktQr()" /></div>
+        <div class="field"><label>Custom Trakt Client Secret</label><input id="traktModalSecret" type="password" placeholder="Optional Client Secret" /></div>
+      </div>
+      <div class="field"><label>Trakt Username (Auto-filled on Auth, or enter manually)</label><input id="traktModalUser" placeholder="Your Trakt username" /></div>
+      <div class="toolbar" style="justify-content:flex-end;margin:0 0 6px">
+        <button type="button" onclick="saveTraktAuthModal()">Save &amp; Connect</button>
+      </div>
+    </details>
+    <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0">
+      <button class="sec" type="button" onclick="closeTraktAuthModal()">Close</button>
+    </div>
+  </div>
+</div>
+
 <script>
-async function load() {
-  const [st, chs] = await Promise.all([
-    fetch('/api/status').then(r => r.json()),
-    fetch('/api/channels').then(r => r.json())
+let STATE = { channels: [], status: null, libLoaded: false, editingId: null, seasonYear: new Date().getFullYear(), seasonMonth: new Date().getMonth() + 1, activePeer: '', activePeerName: 'This Box', peers: [] };
+
+function apiUrl(p) {
+  if (!STATE.activePeer) return p;
+  return '/api/peer-proxy?peer=' + encodeURIComponent(STATE.activePeer) + '&path=' + encodeURIComponent(p);
+}
+
+function renderInstanceTabs() {
+  const bar = document.getElementById('instanceTabs');
+  if (!bar) return;
+  const hostName = (STATE.status && STATE.status.system && STATE.status.system.hostname) || 'This Box';
+  const localStatus = STATE.status ? 'online' : 'error';
+  const tabs = [{ url: '', label: `${hostName} (This Box)`, status: localStatus, detail: localStatus === 'online' ? 'Online' : 'Local proxy error' }];
+  for (const p of (STATE.peers || [])) {
+    if (p && p.url) {
+      tabs.push({
+        url: p.url,
+        label: `${p.name || p.ip || p.url} (${p.ip ? (p.ip + ':' + (p.port || 50001)) : p.url})`,
+        status: p.status || 'offline',
+        detail: p.status_detail || p.status || 'Offline',
+      });
+    }
+  }
+  bar.innerHTML = tabs.map(t => {
+    const cls = STATE.activePeer === t.url ? 'inst-tab active' : 'inst-tab';
+    const dotCls = (t.status === 'online' || t.status === 'error') ? t.status : 'offline';
+    const safeUrl = t.url.replace(/'/g, "\\'");
+    const safeLbl = t.label.replace(/'/g, "\\'");
+    const safeTitle = String(t.detail || dotCls).replace(/"/g, '&quot;');
+    return `<button type="button" class="${cls}" onclick="selectInstance('${safeUrl}','${safeLbl}')" title="${safeTitle}"><span class="inst-dot ${dotCls}"></span>${t.label}</button>`;
+  }).join('') + `<button type="button" class="inst-tab" onclick="refreshPeers()" title="Scan LAN for enabled instances">&#8635; Scan Peers</button>`;
+
+  const banner = document.getElementById('activePeerBanner');
+  if (banner) {
+    if (STATE.activePeer) {
+      banner.style.display = 'inline-block';
+      banner.textContent = `Editing Remote Instance: ${STATE.activePeerName} (${STATE.activePeer})`;
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+}
+
+async function selectInstance(peerUrl, peerName) {
+  STATE.activePeer = peerUrl || '';
+  STATE.activePeerName = peerName || 'This Box';
+  STATE.libLoaded = false;
+  STATE.browseStack = [];
+  renderInstanceTabs();
+  await loadAll();
+  if (document.getElementById('pane-guide')?.classList.contains('active')) loadGuide();
+  if (document.getElementById('pane-dvr')?.classList.contains('active')) loadDvr();
+  if (document.getElementById('pane-settings')?.classList.contains('active')) loadSettings();
+}
+
+async function loadChannelsForActiveInstance() {
+  try {
+    const resp = await fetch(apiUrl('/api/channels'));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const chs = await resp.json();
+    STATE.channels = chs.channels || [];
+    if (STATE.activePeer) {
+      const p = (STATE.peers || []).find(x => x.url === STATE.activePeer);
+      if (p && p.status !== 'online') { p.status = 'online'; p.status_detail = 'Online'; renderInstanceTabs(); }
+    }
+  } catch (e) {
+    STATE.channels = [];
+    if (STATE.activePeer) {
+      const p = (STATE.peers || []).find(x => x.url === STATE.activePeer);
+      if (p) { p.status = 'error'; p.status_detail = 'Not working: ' + (e.message || 'unreachable'); renderInstanceTabs(); }
+    }
+  }
+  renderChannels();
+}
+
+async function refreshPeers() {
+  await loadPeers();
+  renderInstanceTabs();
+}
+
+function switchTab(name, el) {
+  if (!el) el = document.querySelector(`.tab[data-tab="${name}"]`);
+  if (!el || !document.getElementById('pane-' + name)) return;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('pane-' + name).classList.add('active');
+  try { localStorage.setItem('pstvl_active_tab', name); } catch (e) {}
+  if (name === 'guide') loadGuide();
+  if (name === 'dvr') loadDvr();
+  if (name === 'settings') loadSettings();
+  if (name === 'seasonal') loadSeasonalMonth();
+  if (name === 'multiroom') loadPeers();
+  if (name === 'wiki') loadWikiIndex();
+}
+
+function stepSeasonMonth(delta) {
+  let m = STATE.seasonMonth + delta;
+  let y = STATE.seasonYear;
+  if (m < 1) { m = 12; y -= 1; }
+  if (m > 12) { m = 1; y += 1; }
+  STATE.seasonYear = y;
+  STATE.seasonMonth = m;
+  loadSeasonalMonth();
+}
+
+async function loadSeasonalMonth() {
+  const data = await fetch(`/api/seasonal/month?year=${STATE.seasonYear}&month=${STATE.seasonMonth}`).then(r => r.json());
+  document.getElementById('seasonMonthLabel').textContent = `${data.month_name} ${data.year}`;
+  const grid = document.getElementById('seasonMonthGrid');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const hdrs = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(h => `<div class="cal-head">${h}</div>`).join('');
+  const cells = (data.days || []).map(d => {
+    const cls = ['cal-cell', d.in_month ? '' : 'dim', d.custom ? 'custom' : '', d.date === todayIso ? 'today' : ''].filter(Boolean).join(' ');
+    const badge = d.custom ? '<span class="badge" style="border-color:var(--green);color:#7ee787">Custom</span>' : `<span style="font-size:0.65rem;color:var(--muted)">${d.tier || ''}</span>`;
+    const iconHtml = d.logo ? `<img class="cal-icon" src="${d.logo}" loading="lazy" alt="" onerror="this.style.display='none'"/>` : '';
+    const payload = JSON.stringify(d).replace(/'/g, '&#39;');
+    return `<div class="${cls}" onclick='openSeasonEditor(${payload})'><div class="cal-date"><span>${d.day}</span>${badge}</div><div style="display:flex;align-items:center;gap:6px;margin-top:4px">${iconHtml}<div class="cal-name" style="margin-top:0">${d.name}</div></div><div class="cal-kw">${d.keyword || (d.genres || []).slice(0, 2).join(', ')}</div></div>`;
+  }).join('');
+  grid.innerHTML = hdrs + cells;
+}
+
+async function openSeasonEditor(d = null) {
+  const box = document.getElementById('seasonEditBox');
+  box.style.display = 'block';
+  document.getElementById('seTitle').textContent = d ? `Edit Season: ${d.date}` : 'Add Custom Season';
+  document.getElementById('seKey').value = d ? (d.date_key || d.mmdd || d.date) : '';
+  document.getElementById('seName').value = d ? (d.name || '') : '';
+  document.getElementById('seKeyword').value = d ? (d.keyword || '') : '';
+  document.getElementById('seGenres').value = d ? (d.genres || []).join(', ') : 'Seasonal';
+  document.getElementById('seTagline').value = d ? (d.tagline || '') : '';
+  document.getElementById('seLogo').value = d ? (d.logo || '') : '';
+  updateSeasonLogoPreview(document.getElementById('seLogo').value);
+  document.getElementById('seDelBtn').style.display = (d && d.custom) ? 'inline-block' : 'none';
+  document.getElementById('seTestOut').style.display = 'none';
+
+  let spec = (d && d.query_spec) ? d.query_spec : null;
+  if (!spec && d && d.keyword) {
+    try {
+      const res = await fetch('/api/seasonal/spec?keyword=' + encodeURIComponent(d.keyword)).then(r => r.json());
+      spec = res.spec || null;
+    } catch (e) {}
+  }
+  STATE.seasonSpec = {
+    movies: Array.isArray(spec?.movies) ? [...spec.movies] : [],
+    episodes: Array.isArray(spec?.episodes) ? [...spec.episodes] : [],
+  };
+  renderSeasonRules();
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function updateSeasonLogoPreview(url) {
+  const img = document.getElementById('seLogoPreview');
+  if (!img) return;
+  const clean = (url || '').trim();
+  if (clean) {
+    img.src = clean;
+    img.style.display = 'inline-block';
+  } else {
+    img.style.display = 'none';
+    img.removeAttribute('src');
+  }
+}
+
+function _describeKodiFilter(f) {
+  if (!f || typeof f !== 'object') return 'All items';
+  if (Array.isArray(f.and)) return f.and.map(_describeKodiFilter).join(' AND ');
+  if (Array.isArray(f.or)) return '(' + f.or.map(_describeKodiFilter).join(' OR ') + ')';
+  const vals = Array.isArray(f.value) ? f.value.join(', ') : String(f.value ?? '');
+  return `${f.field || 'item'} ${f.operator || 'contains'} "${vals}"`;
+}
+
+function renderSeasonRules() {
+  const list = document.getElementById('seRuleList');
+  if (!list) return;
+  const spec = STATE.seasonSpec || { movies: [], episodes: [] };
+  const cards = [];
+  for (const media of ['movies', 'episodes']) {
+    const icon = media === 'movies' ? '🎬 Movies' : '📺 TV';
+    (spec[media] || []).forEach((q, idx) => {
+      const desc = _describeKodiFilter(q.filter);
+      const sortLbl = q.sort?.method ? ` · Sort: ${q.sort.method}` : '';
+      cards.push({ media, idx, text: `${icon}: ${desc}${sortLbl}` });
+    });
+  }
+  list.innerHTML = '';
+  if (!cards.length) {
+    list.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No custom rules yet — uses Theme Keyword &amp; Genres automatically, or add rules below.</span>';
+    return;
+  }
+  for (const c of cards) {
+    const tag = document.createElement('span');
+    tag.className = 'path-tag';
+    const txt = document.createElement('span');
+    txt.style.fontSize = '0.8rem';
+    txt.textContent = c.text;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tag-x';
+    btn.textContent = '×';
+    btn.title = 'Remove rule';
+    btn.onclick = () => {
+      STATE.seasonSpec[c.media].splice(c.idx, 1);
+      renderSeasonRules();
+    };
+    tag.appendChild(txt);
+    tag.appendChild(btn);
+    list.appendChild(tag);
+  }
+}
+
+function addSeasonFilterRule() {
+  if (!STATE.seasonSpec) STATE.seasonSpec = { movies: [], episodes: [] };
+  const mediaChoice = document.getElementById('sfMedia').value;
+  const field = document.getElementById('sfField').value;
+  const op = document.getElementById('sfOp').value;
+  const vals = document.getElementById('sfVals').value.split(',').map(s => s.trim()).filter(Boolean);
+  const sortMethod = document.getElementById('sfSort').value;
+  if (!vals.length) { showToast('Enter one or more comma-separated keywords.', 'warn'); return; }
+  const targets = mediaChoice === 'both' ? ['movies', 'episodes'] : [mediaChoice];
+  for (const m of targets) {
+    STATE.seasonSpec[m].push({
+      sort: { method: (m === 'episodes' && sortMethod === 'random') ? 'episode' : sortMethod, order: 'ascending' },
+      filter: { field, operator: op, value: vals },
+    });
+  }
+  document.getElementById('sfVals').value = '';
+  renderSeasonRules();
+}
+
+async function testSeasonFilter() {
+  const spec = STATE.seasonSpec || { movies: [], episodes: [] };
+  const out = document.getElementById('seTestOut');
+  out.style.display = 'block';
+  out.textContent = 'Checking your Kodi library...';
+  const res = await fetch('/api/seasonal/test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      keyword: document.getElementById('seKeyword').value.trim(),
+      genres: document.getElementById('seGenres').value.split(',').map(s => s.trim()).filter(Boolean),
+      query_spec: spec,
+    }),
+  }).then(r => r.json());
+  out.textContent = `Matched ${res.count || 0} library items: ` + ((res.sample || []).join(' | ') || 'none');
+}
+
+async function saveSeasonEntry() {
+  const dateKey = document.getElementById('seKey').value.trim();
+  const name = document.getElementById('seName').value.trim();
+  if (!dateKey || !name) { showToast('Date Key and Theme Name are required.', 'warn'); return; }
+  const spec = STATE.seasonSpec || { movies: [], episodes: [] };
+  const querySpec = ((spec.episodes && spec.episodes.length) || (spec.movies && spec.movies.length)) ? spec : null;
+  await fetch('/api/seasonal/custom', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      date_key: dateKey,
+      name,
+      keyword: document.getElementById('seKeyword').value.trim(),
+      genres: document.getElementById('seGenres').value.split(',').map(s => s.trim()).filter(Boolean),
+      tagline: document.getElementById('seTagline').value.trim(),
+      logo: document.getElementById('seLogo').value.trim(),
+      query_spec: querySpec,
+    }),
+  });
+  document.getElementById('seasonEditBox').style.display = 'none';
+  loadSeasonalMonth();
+}
+
+async function deleteSeasonEntry() {
+  const dateKey = document.getElementById('seKey').value.trim();
+  if (!dateKey) return;
+  await fetch('/api/seasonal/custom/' + encodeURIComponent(dateKey), { method: 'DELETE' });
+  document.getElementById('seasonEditBox').style.display = 'none';
+  loadSeasonalMonth();
+}
+
+async function loadAll() {
+  const [st, chs, pr] = await Promise.all([
+    fetch(apiUrl('/api/status')).then(r => r.json()),
+    fetch(apiUrl('/api/channels')).then(r => r.json()),
+    fetch('/api/peers').then(r => r.json()).catch(() => ({ peers: [] }))
   ]);
-  const kb = (st.memory.total_payload_bytes / 1024).toFixed(1);
+  STATE.status = st;
+  STATE.channels = chs.channels || [];
+  STATE.peers = pr.peers || [];
+  renderInstanceTabs();
+  const m = st.memory;
+  const sys = st.system || {};
+  const kb = (m.total_payload_bytes / 1024).toFixed(1);
+  const dbKb = ((sys.db_bytes || 0) / 1024).toFixed(1);
+  const upMins = Math.floor((st.uptime_sec || 0) / 60);
+  const pvrState = st.pvr_sync ? st.pvr_sync.state : 'unknown';
+  const pvrColor = pvrState === 'ok' ? 'var(--green)' : (pvrState === 'error' ? 'var(--red)' : 'var(--accent)');
   document.getElementById('stats').innerHTML =
-    `<div class="card"><b>Channels:</b> ${st.memory.channels}</div>` +
-    `<div class="card"><b>RAM Payload:</b> ${kb} KB</div>` +
-    `<div class="card"><b>Interned Strings:</b> ${st.memory.strings_count}</div>` +
-    `<div class="card"><b>Version:</b> ${st.version}</div>`;
+    `<div class="stat-card"><div class="stat-k">Channels</div><div class="stat-v">${m.channels}</div><div class="stat-sub">Active in RAM</div></div>` +
+    `<div class="stat-card"><div class="stat-k">DVR / Timers</div><div class="stat-v">${m.recordings} / ${m.timers || 0}</div><div class="stat-sub">Recordings · Timers</div></div>` +
+    `<div class="stat-card"><div class="stat-k">RAM / SQLite DB</div><div class="stat-v">${kb} KB</div><div class="stat-sub">DB on disk: ${dbKb} KB</div></div>` +
+    `<div class="stat-card"><div class="stat-k">Instance Mode</div><div class="stat-v">${st.multiroom_client ? 'Multiroom Client' : 'Primary Host'}</div><div class="stat-sub">${st.multiroom_client ? (st.remote_server || 'Linked') : (sys.hostname || 'Standalone')}</div></div>` +
+    `<div class="stat-card"><div class="stat-k">PVR Sync</div><div class="stat-v" style="color:${pvrColor}">${pvrState}</div><div class="stat-sub">Uptime: ${upMins}m</div></div>`;
+  const warnEl = document.getElementById('cacheWarnBanner');
+  if (warnEl) {
+    const warns = [];
+    if (sys.default_cache_on_profile) warns.push('Cache folder is on internal profile storage — repeated guide/artwork writes can cause flash wear, write amplification, or UI thrashing. Point <b>User Folder</b> to an external drive, RAM disk, or network share.');
+    if (sys.file_export) warns.push('<b>Enable File Export</b> is ON — writing M3U/XMLTV files to disk adds extra write amplification alongside RAM serving.');
+    if (warns.length) {
+      warnEl.style.display = 'flex';
+      warnEl.innerHTML = `<span>&#9888; <b>Storage Advisory:</b> ${warns.join(' ')}</span><button type="button" class="sec" onclick="switchTab('settings', document.querySelectorAll('.tab')[3]);switchSettingsSub('general', document.querySelector('#pane-settings .inst-tab'));">Open Storage Settings</button>`;
+    } else {
+      warnEl.style.display = 'none';
+    }
+  }
+  const sysGrid = [
+    ['Hostname', sys.hostname || '-'],
+    ['OS & Arch', `${sys.os || '-'} (${sys.arch || '-'})`],
+    ['Python', sys.python || '-'],
+    ['Kodi Build', sys.kodi_build || 'Standalone'],
+    ['Proxy Port & Uptime', `:${sys.port || '-'} · ${upMins}m`],
+    ['SSE Clients', sys.sse_clients ?? 0],
+    ['AI Logos Cached', sys.ai_logos_cached ?? 0],
+    ['Channel Logos Cached', sys.logos_cached ?? 0],
+    ['Durations Cached', sys.durations_cached ?? 0],
+    ['Trailers Cataloged', sys.trailers_cataloged ?? 0],
+    ['Library / Trakt Cache', `${sys.library_cached ?? 0} / ${sys.trakt_cached ?? 0}`],
+  ];
+  document.getElementById('sysDetails').innerHTML = sysGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+  const tot = Math.max(1, m.total_payload_bytes || 1);
+  const segs = [
+    ['EPG Blobs', m.epg_bytes || 0, '#5dade2'],
+    ['Lineup Blobs', m.lineup_bytes || 0, '#2ea043'],
+    ['StringTable', m.strings_bytes || 0, '#bb8fce'],
+    ['Gzip Feed Cache', m.render_cache_gzip_bytes || 0, '#f5b041'],
+  ];
+  document.getElementById('ramBar').innerHTML = segs.map(([lbl, val, color]) =>
+    `<div title="${lbl}: ${(val/1024).toFixed(1)} KB" style="width:${Math.max(2, Math.round((val/tot)*100))}%;background:${color}"></div>`
+  ).join('');
+  document.getElementById('ramLegend').innerHTML = segs.map(([lbl, _, color]) =>
+    `<span class="epg-leg-chip"><span class="epg-leg-dot" style="background:${color}"></span>${lbl}</span>`
+  ).join('');
+
+  const ramGrid = [
+    ['EPG Blobs', `${((m.epg_bytes || 0)/1024).toFixed(1)} KB`],
+    ['Lineup Blobs', `${((m.lineup_bytes || 0)/1024).toFixed(1)} KB`],
+    ['StringTable', `${((m.strings_bytes || 0)/1024).toFixed(1)} KB (${m.strings_count || 0})`],
+    ['Gzip Feed Cache', `${((m.render_cache_gzip_bytes || 0)/1024).toFixed(1)} KB`],
+    ['Programmes Packed', m.programmes || 0],
+    ['Swapped to DB', `${m.swapped_epg || 0} EPG · ${m.swapped_lineups || 0} Lineups`],
+    ['Page-Ins / Swap-Outs', `${m.page_ins || 0} / ${m.swap_outs || 0}`],
+  ];
+  document.getElementById('ramDetails').innerHTML = ramGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const origin = location.origin;
+  document.getElementById('urlM3u').textContent = origin + '/pseudotv.m3u';
+  document.getElementById('urlXml').textContent = origin + '/pseudotv.xml';
+  document.getElementById('urlGen').textContent = origin + '/genres.xml';
+  renderChannels();
+}
+
+const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Trakt', seasonal:'Seasonal' };
+const ORD_LABELS = { interleave:'Interleave', random:'Random', episode:'Episode Order', series_marathon:'Series Marathon', unwatched_first:'Unwatched First', recent_first:'Recent First', year:'Release Year', duration:'Runtime' };
+function formatRulesSummary(r) {
+  const bits = [];
+  if (r.order && r.order !== 'default') bits.push(ORD_LABELS[r.order] || r.order);
+  if (r.exclude_watched) bits.push('Unwatched');
+  if (r.exclude_specials) bits.push('No Specials');
+  if (r.rating_max) bits.push('Max ' + r.rating_max);
+  if (r.rating_min) bits.push('★ ' + r.rating_min + '+');
+  if (r.year_min || r.year_max) bits.push((r.year_min || '…') + '–' + (r.year_max || '…'));
+  if (r.keyword_include) bits.push('+' + r.keyword_include);
+  if (r.keyword_exclude) bits.push('-' + r.keyword_exclude);
+  if (r.grid_align_min) bits.push(r.grid_align_min + 'm Grid');
+  if (r.pin_lock) bits.push('PIN');
+  return bits.join(' · ') || 'Standard';
+}
+
+function renderChannels() {
+  const q = (document.getElementById('searchBox').value || '').toLowerCase();
   const tbody = document.getElementById('chBody');
   tbody.innerHTML = '';
-  for (const c of chs.channels) {
+  for (const c of STATE.channels) {
+    const hay = `${c.number} ${c.name} ${(c.groups||[]).join(' ')}`.toLowerCase();
+    if (q && !hay.includes(q)) continue;
+    const rawLogo = c.logo || `/logos/${encodeURIComponent(c.name)}.png?v=2`;
+    const logo = (STATE.activePeer && rawLogo.startsWith('/')) ? apiUrl(rawLogo) : rawLogo;
+    const errBadge = c.error ? `<div class="badge err" title="${c.error}">Unavailable</div>` : '';
+    const disBadge = !c.enabled ? `<span class="badge">Disabled</span>` : '';
+    const srcLabel = SRC_LABELS[c.source_type] || c.source_type || 'Library';
+    const rulesTxt = formatRulesSummary(c.rules || {});
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${c.number}</td><td>${c.name}</td><td>${c.source_type}</td>` +
-      `<td>${(c.groups||[]).join(', ')}</td><td>${c.now_playing || '-'}</td>` +
-      `<td class="row-actions"><button class="danger" onclick="delCh('${c.id}')">Delete</button></td>`;
+    tr.innerHTML =
+      `<td><b>${c.number}</b></td>` +
+      `<td><img class="logo-sm" src="${logo}" alt=""/><b>${c.name}</b> ${c.favorite ? '★' : ''} ${disBadge} ${errBadge}</td>` +
+      `<td>${(c.groups||[]).join(', ')}</td>` +
+      `<td><span class="badge">${srcLabel}</span> <small style="color:var(--muted)">${rulesTxt}</small></td>` +
+      `<td>${c.now_playing || '-'}</td>` +
+      `<td style="display:flex;gap:6px">` +
+        `<button class="sec" onclick='openEditor(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Edit</button>` +
+        `<button class="danger" onclick="delCh('${c.id}')">Delete</button>` +
+      `</td>`;
     tbody.appendChild(tr);
   }
 }
-document.getElementById('addForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const fd = new FormData(e.target);
-  const num = parseFloat(fd.get('number'));
-  const body = {
-    id: 'ptv_' + String(num).replace('.', '_'),
+
+async function ensureLibraryCatalog() {
+  try {
+    const lib = await fetch(apiUrl('/api/library')).then(r => r.json());
+    STATE.libGroups = [
+      { label: 'Smart Playlists (.xsp)', items: lib.playlists || [] },
+      { label: 'TV Networks', items: lib.networks || [] },
+      { label: 'TV Shows (24/7)', items: lib.shows || [] },
+      { label: 'Movie Genres', items: lib.movie_genres || [] },
+      { label: 'TV Genres', items: lib.tv_genres || [] },
+      { label: 'Music Genres (Radio)', items: lib.music_genres || [] },
+      { label: 'Add-ons (plugin://)', items: lib.addons || [] },
+    ].filter(g => g.items.length > 0);
+    STATE.libLoaded = true;
+    renderQuickLibTree('');
+  } catch (e) {}
+}
+
+function renderQuickLibTree(query) {
+  const tree = document.getElementById('edQuickLibTree');
+  if (!tree) return;
+  const q = (query || '').trim().toLowerCase();
+  tree.innerHTML = '';
+  const groups = STATE.libGroups || [];
+  let totalShown = 0;
+  for (const grp of groups) {
+    const matched = q ? grp.items.filter(it => (it.label || it.name || '').toLowerCase().includes(q)) : grp.items;
+    if (!matched.length) continue;
+    totalShown += matched.length;
+    const det = document.createElement('details');
+    det.className = 'lib-grp';
+    if (q) det.open = true;
+    const sum = document.createElement('summary');
+    sum.innerHTML = `<span>${grp.label}</span><span class="cnt">${matched.length}</span>`;
+    det.appendChild(sum);
+    const wrap = document.createElement('div');
+    wrap.className = 'lib-items';
+    for (const it of matched) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lib-item';
+      btn.textContent = (it.browsable ? '📁 ' : '') + (it.label || it.name);
+      btn.onclick = () => it.browsable ? browsePluginDir(it.path, it.name || it.label, it.media || 'video', true) : applyQuickLib(it);
+      wrap.appendChild(btn);
+    }
+    det.appendChild(wrap);
+    tree.appendChild(det);
+  }
+  if (!totalShown) {
+    tree.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No matching sources found.</span>';
+  }
+}
+
+async function browsePluginDir(dirPath, label, media = 'video', resetStack = false) {
+  const tree = document.getElementById('edQuickLibTree');
+  if (!tree) return;
+  if (resetStack || !STATE.browseStack) STATE.browseStack = [];
+  if (resetStack || !STATE.browseStack.length || STATE.browseStack[STATE.browseStack.length - 1].path !== dirPath) {
+    STATE.browseStack.push({ path: dirPath, label: label || dirPath, media });
+  }
+  tree.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">Loading directory...</span>';
+  try {
+    const res = await fetch(apiUrl(`/api/browse?path=${encodeURIComponent(dirPath)}&media=${encodeURIComponent(media)}`)).then(r => r.json());
+    const dirs = res.dirs || [];
+    const files = res.files || [];
+    tree.innerHTML = '';
+
+    const nav = document.createElement('div');
+    nav.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.1)';
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'sec';
+    backBtn.style.padding = '4px 9px';
+    backBtn.textContent = STATE.browseStack.length > 1 ? '← Up' : '← Categories';
+    backBtn.onclick = () => {
+      STATE.browseStack.pop();
+      if (!STATE.browseStack.length) {
+        renderQuickLibTree(document.getElementById('edQuickFilter')?.value || '');
+      } else {
+        const prev = STATE.browseStack.pop();
+        browsePluginDir(prev.path, prev.label, prev.media, false);
+      }
+    };
+    nav.appendChild(backBtn);
+
+    if (STATE.browseStack.length > 1 || files.length || !dirPath.startsWith('plugin://')) {
+      const selBtn = document.createElement('button');
+      selBtn.type = 'button';
+      selBtn.style.padding = '4px 9px';
+      selBtn.textContent = '+ Select This Folder';
+      selBtn.onclick = () => applyQuickLib({
+        path: dirPath,
+        name: label,
+        source_type: dirPath.startsWith('plugin://') ? 'plugin' : 'library',
+        groups: [media === 'music' ? 'Music' : 'TV Shows'],
+        radio: media === 'music',
+      });
+      nav.appendChild(selBtn);
+    }
+
+    const crumb = document.createElement('span');
+    crumb.style.cssText = 'color:var(--muted);font-size:0.76rem;font-family:monospace;word-break:break-all';
+    crumb.textContent = dirPath;
+    nav.appendChild(crumb);
+    tree.appendChild(nav);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'lib-items';
+    for (const d of dirs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lib-item';
+      btn.textContent = '📁 ' + d.label;
+      btn.onclick = () => browsePluginDir(d.file, d.label, media, false);
+      wrap.appendChild(btn);
+    }
+    for (const f of files) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lib-item';
+      btn.textContent = '🎬 ' + f.label;
+      btn.onclick = () => applyQuickLib({
+        path: f.file,
+        name: f.label,
+        source_type: f.file.startsWith('plugin://') ? 'plugin' : 'library',
+        groups: [media === 'music' ? 'Music' : 'TV Shows'],
+        radio: media === 'music',
+      });
+      wrap.appendChild(btn);
+    }
+    if (!dirs.length && !files.length) {
+      wrap.innerHTML = '<span style="color:#f5b041;font-size:0.8rem">No reachable media found in this folder. Choosing an empty folder will produce no programmes in the EPG — please pick another path.</span>';
+    }
+    tree.appendChild(wrap);
+  } catch (e) {
+    tree.innerHTML = '<span style="color:var(--red);font-size:0.8rem">Failed to browse directory.</span>';
+  }
+}
+
+function renderPathTags() {
+  const box = document.getElementById('edPathTags');
+  if (!box) return;
+  const paths = STATE.edPaths || [];
+  box.innerHTML = '';
+  if (!paths.length) {
+    box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No sources yet — click + Library Picker or add a path below.</span>';
+    return;
+  }
+  paths.forEach((p, idx) => {
+    const tag = document.createElement('span');
+    tag.className = 'path-tag';
+    tag.title = p;
+    const num = document.createElement('span');
+    num.className = 'tag-num';
+    num.textContent = `${idx + 1}.`;
+    const txt = document.createElement('span');
+    txt.className = 'tag-txt';
+    txt.textContent = p;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tag-x';
+    btn.textContent = '×';
+    btn.title = 'Remove path';
+    btn.onclick = () => removePathTag(idx);
+    tag.appendChild(num);
+    tag.appendChild(txt);
+    tag.appendChild(btn);
+    box.appendChild(tag);
+  });
+}
+
+function addPathTag(p) {
+  const clean = (p || '').trim();
+  if (!clean) return;
+  if (!STATE.edPaths) STATE.edPaths = [];
+  if (!STATE.edPaths.includes(clean)) {
+    STATE.edPaths.push(clean);
+  }
+  renderPathTags();
+  scheduleRulePreview();
+}
+
+function removePathTag(idx) {
+  if (!STATE.edPaths) return;
+  STATE.edPaths.splice(idx, 1);
+  renderPathTags();
+  scheduleRulePreview();
+}
+
+function addCustomPathTag() {
+  const inp = document.getElementById('edNewPath');
+  if (!inp) return;
+  const val = inp.value.trim();
+  if (!val) return;
+  addPathTag(val);
+  inp.value = '';
+  verifySourcePath(val, document.getElementById('edType')?.value || 'library');
+}
+
+async function verifySourcePath(path, sourceType) {
+  const warnEl = document.getElementById('edSourceWarn');
+  if (!warnEl || !path) return;
+  try {
+    const res = await fetch(apiUrl('/api/check-source'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, source_type: sourceType || 'library' })
+    }).then(r => r.json());
+    if (res && res.reachable === false) {
+      warnEl.textContent = `Warning: No reachable media was found in "${path}". Programmes from this path will not appear in the EPG unless media is added or you choose another path.`;
+      warnEl.style.display = 'block';
+    } else {
+      warnEl.style.display = 'none';
+    }
+  } catch (e) {
+    warnEl.style.display = 'none';
+  }
+}
+
+function toggleQuickLibPicker(forceOpen) {
+  const wrap = document.getElementById('quickLibWrap');
+  if (!wrap) return;
+  const show = (typeof forceOpen === 'boolean') ? forceOpen : (wrap.style.display === 'none');
+  wrap.style.display = show ? 'block' : 'none';
+  if (show) {
+    ensureLibraryCatalog();
+    document.getElementById('edQuickFilter')?.focus();
+  }
+}
+
+function applyQuickLib(it) {
+  if (!it) return;
+  if (typeof it === 'string') it = JSON.parse(it);
+  addPathTag(it.path);
+  if (!document.getElementById('edName').value) document.getElementById('edName').value = it.name;
+  document.getElementById('edType').value = it.source_type;
+  if (it.groups) document.getElementById('edGroups').value = it.groups.join(', ');
+  if (it.order) document.getElementById('edOrder').value = it.order;
+  if (it.radio) document.getElementById('edRadio').checked = true;
+  verifySourcePath(it.path, it.source_type);
+}
+
+async function openEditor(ch = null) {
+  await ensureLibraryCatalog();
+  document.getElementById('previewBox').style.display = 'none';
+  const warnEl = document.getElementById('edSourceWarn');
+  if (warnEl) warnEl.style.display = 'none';
+  const nextNum = STATE.channels.reduce((m, c) => Math.max(m, Math.floor(c.number)), 0) + 1;
+  const r = (ch && ch.rules) || {};
+  STATE.editingId = ch ? ch.id : null;
+  STATE.edPaths = (ch && ch.source_paths) ? [...ch.source_paths] : [];
+  document.getElementById('edTitle').textContent = ch ? `Edit Channel ${ch.number}` : 'New Channel';
+  document.getElementById('edNum').value = ch ? ch.number : nextNum;
+  document.getElementById('edName').value = ch ? ch.name : '';
+  document.getElementById('edType').value = ch ? ch.source_type : 'library';
+  document.getElementById('edNewPath').value = '';
+  renderPathTags();
+  toggleQuickLibPicker(!ch || !STATE.edPaths.length);
+  document.getElementById('edGroups').value = ch ? (ch.groups || []).join(', ') : 'Custom';
+  document.getElementById('edLogo').value = ch ? (ch.logo || '') : '';
+  document.getElementById('edOrder').value = r.order || 'default';
+  document.getElementById('edGrid').value = String(r.grid_align_min || 0);
+  document.getElementById('edFillers').value = ch ? (ch.filler_mode || '') : '';
+  document.getElementById('edPin').value = r.pin_lock || '';
+  document.getElementById('edEnabled').checked = ch ? ch.enabled !== false : true;
+  document.getElementById('edCatchup').checked = ch ? ch.catchup !== false : true;
+  document.getElementById('edRadio').checked = ch ? !!ch.radio : false;
+  document.getElementById('edFav').checked = ch ? !!ch.favorite : false;
+  document.getElementById('edUnwatched').checked = !!r.exclude_watched;
+  document.getElementById('edRatingMax').value = r.rating_max || '';
+  document.getElementById('edVignette').value = r.vignette || (r.mst3k ? 'mst3k' : '');
+  document.getElementById('edKeyword').value = r.keyword_include || '';
+  document.getElementById('edSpacing').value = String(r.programme_spacing || 0);
+  document.getElementById('edMinDays').value = String(r.min_days || 0);
+  document.getElementById('edForceSubs').checked = !!r.force_subtitles;
+  document.getElementById('edNoTrakt').checked = !!r.disable_trakt;
+  document.getElementById('edRollback').checked = !!r.rollback_watched;
+  document.getElementById('edInfoTune').checked = !!r.info_on_change;
+  document.getElementById('edSkipIntro').checked = !!r.skip_intro;
+  document.getElementById('edCommercialBreak').checked = !!r.commercial_break;
+  document.getElementById('edHideCh').checked = !!r.hide_channel;
+  document.getElementById('edKwExclude').value = r.keyword_exclude || '';
+  document.getElementById('edMaxItems').value = String(r.max_items || 0);
+  document.getElementById('edMinDur').value = String(r.min_duration ? Math.round(r.min_duration / 60) : 0);
+  document.getElementById('edMaxDur').value = String(r.max_duration ? Math.round(r.max_duration / 60) : 0);
+  document.getElementById('edYearMin').value = r.year_min ? String(r.year_min) : '';
+  document.getElementById('edYearMax').value = r.year_max ? String(r.year_max) : '';
+  document.getElementById('edRatingMin').value = r.rating_min ? String(r.rating_min) : '';
+  document.getElementById('edActiveHours').value = r.active_hours || '';
+  document.getElementById('edDaysOfWeek').value = r.days_of_week || '';
+  document.getElementById('edDedup').checked = r.deduplicate !== false;
+  document.getElementById('edExclSpecials').checked = !!r.exclude_specials;
+  document.getElementById('edExcl3d').checked = !!r.exclude_3d;
+  document.getElementById('edExclStrm').checked = !!r.exclude_strm;
+  document.getElementById('edExclExtras').checked = !!r.exclude_extras;
+  document.getElementById('edNoOverlay').checked = !!r.disable_overlay;
+  document.getElementById('edNoBug').checked = r.show_channel_bug === false;
+  toggleOrderBlockField(r);
+  document.getElementById('edLiveStats').style.display = 'none';
+  document.getElementById('editorModal').classList.add('open');
+  if (STATE.edPaths.length) scheduleRulePreview();
+}
+
+let _RULE_PREVIEW_TIMER = null;
+function toggleOrderBlockField(rulesObj = null) {
+  const ord = document.getElementById('edOrder')?.value || 'default';
+  const wrap = document.getElementById('edBlockWrap');
+  const lbl = document.getElementById('edBlockLabel');
+  const inp = document.getElementById('edBlockCount');
+  if (!wrap || !lbl || !inp) return;
+  if (ord === 'interleave') {
+    wrap.style.display = 'flex';
+    lbl.textContent = 'Shows / Items per Interleave Block';
+    if (rulesObj) inp.value = String(rulesObj.interleave_count || 2);
+  } else if (ord === 'series_marathon') {
+    wrap.style.display = 'flex';
+    lbl.textContent = 'Episodes per Marathon Block';
+    if (rulesObj) inp.value = String(rulesObj.marathon_count || 4);
+  } else {
+    wrap.style.display = 'none';
+  }
+}
+
+function scheduleRulePreview() {
+  if (_RULE_PREVIEW_TIMER) clearTimeout(_RULE_PREVIEW_TIMER);
+  _RULE_PREVIEW_TIMER = setTimeout(updateLiveRuleStats, 350);
+}
+
+async function updateLiveRuleStats() {
+  const el = document.getElementById('edLiveStats');
+  if (!el || !document.getElementById('editorModal')?.classList.contains('open')) return;
+  const p = collectEditorPayload();
+  if (!p.source_paths || !p.source_paths.length) {
+    el.style.display = 'none';
+    return;
+  }
+  el.style.display = 'inline-block';
+  el.style.borderColor = 'var(--border)';
+  el.style.color = 'var(--muted)';
+  el.textContent = 'Checking live match count...';
+  try {
+    const res = await fetch(apiUrl('/api/preview'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p)
+    }).then(r => r.json());
+    const ratings = (res.ratings || []).slice(0, 6).join(', ');
+    const durSpan = (res.max_dur_m > 0) ? ` · ${res.min_dur_m || 0}-${res.max_dur_m}m` : '';
+    const rBit = ratings ? ` · Ratings: ${ratings}` : '';
+    el.textContent = `Live Match: ${res.count || 0} / ${res.raw_count || 0} sampled · ~${res.avg_duration_min || 0}m avg${durSpan}${rBit}`;
+    if ((res.count || 0) === 0) {
+      el.style.borderColor = 'var(--red)';
+      el.style.color = '#ff9f96';
+    } else {
+      el.style.borderColor = 'var(--green)';
+      el.style.color = '#d4f7e0';
+    }
+  } catch (e) {
+    el.style.display = 'none';
+  }
+}
+
+function closeEditor() { document.getElementById('editorModal').classList.remove('open'); }
+
+function collectEditorPayload() {
+  const num = parseFloat(document.getElementById('edNum').value || '1');
+  const rules = {};
+  const ord = document.getElementById('edOrder').value;
+  if (ord !== 'default') rules.order = ord;
+  const grid = parseInt(document.getElementById('edGrid').value || '0', 10);
+  if (grid > 0) rules.grid_align_min = grid;
+  const pin = document.getElementById('edPin').value.trim();
+  if (pin) rules.pin_lock = pin;
+  if (document.getElementById('edUnwatched').checked) rules.exclude_watched = true;
+  const rmax = document.getElementById('edRatingMax').value;
+  if (rmax) rules.rating_max = rmax;
+  const vig = document.getElementById('edVignette').value;
+  if (vig) {
+    rules.vignette = vig;
+    if (vig === 'mst3k') rules.mst3k = true;
+  }
+  const kw = document.getElementById('edKeyword').value.trim();
+  if (kw) rules.keyword_include = kw;
+  const sp = parseInt(document.getElementById('edSpacing').value || '0', 10);
+  if (sp > 0) rules.programme_spacing = sp;
+  const md = parseInt(document.getElementById('edMinDays').value || '0', 10);
+  if (md > 0) rules.min_days = md;
+  if (document.getElementById('edForceSubs').checked) rules.force_subtitles = true;
+  if (document.getElementById('edNoTrakt').checked) rules.disable_trakt = true;
+  if (document.getElementById('edRollback').checked) rules.rollback_watched = true;
+  if (document.getElementById('edInfoTune').checked) rules.info_on_change = true;
+  if (document.getElementById('edSkipIntro').checked) rules.skip_intro = true;
+  if (document.getElementById('edCommercialBreak').checked) rules.commercial_break = true;
+  if (document.getElementById('edHideCh').checked) rules.hide_channel = true;
+  const blk = parseInt(document.getElementById('edBlockCount')?.value || '0', 10);
+  if (ord === 'interleave' && blk > 0) rules.interleave_count = blk;
+  if (ord === 'series_marathon' && blk > 1) rules.marathon_count = blk;
+  const kwEx = (document.getElementById('edKwExclude')?.value || '').trim();
+  if (kwEx) rules.keyword_exclude = kwEx;
+  const maxIt = parseInt(document.getElementById('edMaxItems')?.value || '0', 10);
+  if (maxIt > 0) rules.max_items = maxIt;
+  const minD = parseInt(document.getElementById('edMinDur')?.value || '0', 10);
+  if (minD > 0) rules.min_duration = minD * 60;
+  const maxD = parseInt(document.getElementById('edMaxDur')?.value || '0', 10);
+  if (maxD > 0) rules.max_duration = maxD * 60;
+  const yMin = parseInt(document.getElementById('edYearMin')?.value || '0', 10);
+  if (yMin > 0) rules.year_min = yMin;
+  const yMax = parseInt(document.getElementById('edYearMax')?.value || '0', 10);
+  if (yMax > 0) rules.year_max = yMax;
+  const rMin = parseFloat(document.getElementById('edRatingMin')?.value || '0');
+  if (rMin > 0) rules.rating_min = rMin;
+  const actH = (document.getElementById('edActiveHours')?.value || '').trim();
+  if (actH) rules.active_hours = actH;
+  const actD = (document.getElementById('edDaysOfWeek')?.value || '').trim();
+  if (actD) rules.days_of_week = actD;
+  if (!document.getElementById('edDedup')?.checked) rules.deduplicate = false;
+  if (document.getElementById('edExclSpecials')?.checked) rules.exclude_specials = true;
+  if (document.getElementById('edExcl3d')?.checked) rules.exclude_3d = true;
+  if (document.getElementById('edExclStrm')?.checked) rules.exclude_strm = true;
+  if (document.getElementById('edExclExtras')?.checked) rules.exclude_extras = true;
+  if (document.getElementById('edNoOverlay')?.checked) rules.disable_overlay = true;
+  if (document.getElementById('edNoBug')?.checked) rules.show_channel_bug = false;
+  return {
+    id: STATE.editingId || ('ptv_' + String(num).replace('.', '_')),
     number: num,
-    name: fd.get('name'),
-    source_type: fd.get('source_type'),
-    source_paths: fd.get('source_path') ? [fd.get('source_path')] : [],
-    groups: fd.get('groups').split(',').map(s => s.trim()).filter(Boolean)
+    name: document.getElementById('edName').value.trim() || ('Channel ' + num),
+    source_type: document.getElementById('edType').value,
+    source_paths: [...(STATE.edPaths || [])],
+    groups: document.getElementById('edGroups').value.split(',').map(s => s.trim()).filter(Boolean),
+    logo: document.getElementById('edLogo').value.trim(),
+    filler_mode: document.getElementById('edFillers').value.trim(),
+    enabled: document.getElementById('edEnabled').checked,
+    catchup: document.getElementById('edCatchup').checked,
+    radio: document.getElementById('edRadio').checked,
+    favorite: document.getElementById('edFav').checked,
+    rules
   };
-  await fetch('/api/channels', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
-  e.target.reset();
-  load();
-};
+}
+
+async function previewEditor() {
+  const p = collectEditorPayload();
+  const box = document.getElementById('previewBox');
+  box.style.display = 'block';
+  box.innerHTML = '<span style="color:var(--muted)">Testing lineup...</span>';
+  const res = await fetch(apiUrl('/api/preview'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) }).then(r => r.json());
+  const items = res.items || [];
+  const summary = `<b>Matched ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)`;
+  if (!items.length) {
+    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched — check source paths or relax watched/rating/duration rules.</small></div>`;
+    return;
+  }
+  const rows = items.map((it, idx) => {
+    const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
+    const sub = it.subtitle ? ` — <span style="color:var(--muted)">${it.subtitle}</span>` : '';
+    const se = it.se ? ` <span class="badge">${it.se}</span>` : '';
+    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${idx + 1}.</b> ${it.title}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${metaBits}</div></div>`;
+  }).join('');
+  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div><div style="max-height:190px;overflow-y:auto">${rows}</div>`;
+}
+
+async function saveEditor() {
+  const p = collectEditorPayload();
+  if (p.source_paths && p.source_paths.length) {
+    try {
+      const chk = await fetch(apiUrl('/api/check-source'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths: p.source_paths, source_type: p.source_type })
+      }).then(r => r.json());
+      if (chk && chk.reachable === false) {
+        const warnEl = document.getElementById('edSourceWarn');
+        if (warnEl) {
+          warnEl.textContent = 'Warning: No reachable media was found in the selected path(s). This channel will not appear in the EPG unless media is added or you choose another path.';
+          warnEl.style.display = 'block';
+        }
+        if (!confirm('No reachable media was found in the selected path(s). Results will not show in the EPG. Save anyway?')) {
+          return;
+        }
+      }
+    } catch (e) {}
+  }
+  await fetch(apiUrl('/api/channels'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) });
+  closeEditor();
+  loadAll();
+}
+
 async function delCh(id) {
-  await fetch('/api/channels/' + encodeURIComponent(id), { method: 'DELETE' });
-  load();
+  if (!confirm('Delete channel ' + id + '?')) return;
+  await fetch(apiUrl('/api/channels/' + encodeURIComponent(id)), { method:'DELETE' });
+  loadAll();
 }
-async function rebuildAll() {
-  await fetch('/api/rebuild', { method: 'POST' });
-  load();
+
+async function clearAllChannels() {
+  const cnt = (STATE.channels || []).length;
+  if (!cnt) { toast('No channels to delete.', 'info'); return; }
+  if (!confirm('Delete ALL ' + cnt + ' channels on ' + (STATE.activePeerName || 'this box') + ' so you can start clean?')) return;
+  const res = await fetch(apiUrl('/api/channels'), { method: 'DELETE' }).then(r => r.json()).catch(() => ({}));
+  toast('Deleted ' + (res.removed ?? cnt) + ' channels — starting clean.', 'ok');
+  loadAll();
 }
-load();
+
+let AI_DRAFT_CHANNEL = null;
+
+function createAiChannel() {
+  AI_DRAFT_CHANNEL = null;
+  document.getElementById('aiPromptInput').value = '';
+  document.getElementById('aiReviewBox').style.display = 'none';
+  document.getElementById('aiPreviewBox').style.display = 'none';
+  document.getElementById('aiBuildMsg').style.display = 'none';
+  document.getElementById('aiBtnPreview').style.display = 'none';
+  document.getElementById('aiBtnApprove').style.display = 'none';
+  document.getElementById('aiBuilderModal').classList.add('open');
+  setTimeout(() => document.getElementById('aiPromptInput').focus(), 50);
+}
+
+function closeAiBuilder() {
+  document.getElementById('aiBuilderModal').classList.remove('open');
+}
+
+function showAiMsg(txt, isErr = false) {
+  const el = document.getElementById('aiBuildMsg');
+  el.textContent = txt;
+  el.style.display = 'block';
+  el.style.background = isErr ? 'rgba(231,76,60,0.22)' : 'rgba(39,174,96,0.22)';
+  el.style.borderColor = isErr ? 'var(--red)' : 'var(--green)';
+  el.style.color = isErr ? '#ffcfcb' : '#d4f7e0';
+}
+
+async function runAiChannelSearch() {
+  const promptTxt = (document.getElementById('aiPromptInput').value || '').trim();
+  if (!promptTxt) { showAiMsg('Enter a channel description first.', true); return; }
+  showAiMsg('Generating channel blueprint...');
+  document.getElementById('aiPreviewBox').style.display = 'none';
+  const res = await fetch(apiUrl('/api/ai/channel'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: promptTxt, preview_only: true })
+  }).then(r => r.json());
+  if (!res.ok || !res.channel) {
+    showAiMsg(res.error || 'AI channel generation failed.', true);
+    return;
+  }
+  AI_DRAFT_CHANNEL = res.channel;
+  document.getElementById('aiBuildMsg').style.display = 'none';
+  document.getElementById('aiRevName').value = AI_DRAFT_CHANNEL.name || '';
+  document.getElementById('aiRevNum').value = AI_DRAFT_CHANNEL.number || 1;
+  document.getElementById('aiRevGroups').value = (AI_DRAFT_CHANNEL.groups || []).join(', ');
+  document.getElementById('aiRevSrcType').value = AI_DRAFT_CHANNEL.source_type || '';
+  document.getElementById('aiRevPaths').textContent = (AI_DRAFT_CHANNEL.source_paths || []).join(' | ') || '(none)';
+  const rTxt = Object.entries(AI_DRAFT_CHANNEL.rules || {}).map(([k, v]) => `${k}=${v}`).join(', ') || 'default';
+  document.getElementById('aiRevRules').textContent = rTxt;
+  document.getElementById('aiReviewBox').style.display = 'block';
+  document.getElementById('aiBtnPreview').style.display = 'inline-block';
+  document.getElementById('aiBtnApprove').style.display = 'none';
+  await previewAiBuild();
+}
+
+function _collectAiDraft() {
+  if (!AI_DRAFT_CHANNEL) return null;
+  return {
+    ...AI_DRAFT_CHANNEL,
+    name: document.getElementById('aiRevName').value.trim() || AI_DRAFT_CHANNEL.name,
+    number: parseFloat(document.getElementById('aiRevNum').value) || AI_DRAFT_CHANNEL.number,
+    groups: document.getElementById('aiRevGroups').value.split(',').map(s => s.trim()).filter(Boolean),
+  };
+}
+
+async function previewAiBuild() {
+  const draft = _collectAiDraft();
+  if (!draft) return;
+  const box = document.getElementById('aiPreviewBox');
+  const approveBtn = document.getElementById('aiBtnApprove');
+  box.style.display = 'block';
+  box.innerHTML = '<span style="color:var(--muted)">Building preview lineup...</span>';
+  const res = await fetch(apiUrl('/api/preview'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
+  }).then(r => r.json());
+  const items = res.items || [];
+  const summary = `<b>Matched ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)`;
+  if (!items.length) {
+    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched — try another description or inspect paths.</small></div>`;
+    if (approveBtn) approveBtn.style.display = 'none';
+    showAiMsg('This generated channel yields no reachable media and cannot be approved/added. Try another description.', true);
+    return false;
+  }
+  const rows = items.map((it, idx) => {
+    const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
+    const se = it.se ? ` <span class="badge">${it.se}</span>` : '';
+    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${idx + 1}.</b> ${it.title}${se}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${metaBits}</div></div>`;
+  }).join('');
+  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div>${rows}`;
+  document.getElementById('aiBuildMsg').style.display = 'none';
+  if (approveBtn) approveBtn.style.display = 'inline-block';
+  return true;
+}
+
+async function approveAiChannel() {
+  const draft = _collectAiDraft();
+  if (!draft) return;
+  const ok = await previewAiBuild();
+  if (!ok) return;
+  await fetch(apiUrl('/api/channels'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
+  });
+  closeAiBuilder();
+  loadAll();
+}
+
+function openSmartPicks() {
+  document.getElementById('smartPicksModal').classList.add('open');
+  loadMyTraktLists(true);
+}
+
+async function runSmartPicks() {
+  const q = document.getElementById('spPrompt').value.trim() || 'good movies for Friday night';
+  const box = document.getElementById('spResults');
+  box.style.display = 'block';
+  box.textContent = 'Searching your Kodi library...';
+  const res = await fetch('/api/recommend', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q })
+  }).then(r => r.json());
+  STATE.lastSmartSpec = res.suggested_channel || null;
+  const picks = res.picks || [];
+  if (!picks.length) { box.textContent = 'No matching library items found.'; return; }
+  box.innerHTML = picks.map((p, i) => `<div><b>${i+1}. ${p.title}</b> (${p.year || '-'}) · ★${p.rating || 0} · ${p.duration_min || 0}m · <span style="color:var(--muted)">${(p.genres||[]).join(', ')} ${p.imdb ? '['+p.imdb+']' : ''}</span></div>`).join('');
+}
+
+async function createChannelFromSmartPicks() {
+  const q = document.getElementById('spPrompt').value.trim() || 'Friday Night Picks';
+  const res = await fetch('/api/ai/channel', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q })
+  }).then(r => r.json());
+  if (res.ok) {
+    document.getElementById('smartPicksModal').classList.remove('open');
+    showToast(`Created channel: ${res.channel.number}. ${res.channel.name}`, 'ai');
+    loadAll();
+  }
+}
+
+let _TRAKT_POLL_TIMER = null;
+async function openTraktAuthModal() {
+  try {
+    const res = await fetch(apiUrl('/api/settings')).then(r => r.json());
+    const vals = res.settings || {};
+    document.getElementById('traktModalCid').value = vals.Trakt_Client_ID || '';
+    document.getElementById('traktModalUser').value = vals.Trakt_Username || '';
+    const secEl = document.getElementById('traktModalSecret');
+    if (secEl) {
+      secEl.value = '';
+      secEl.placeholder = vals.Trakt_Client_Secret_set ? '•••••••• (Saved)' : 'Optional Client Secret';
+    }
+  } catch (e) {}
+  document.getElementById('traktDeviceCodeBox').style.display = 'none';
+  document.getElementById('traktAuthModal').classList.add('open');
+  startTraktDeviceFlow();
+}
+
+function closeTraktAuthModal() {
+  if (_TRAKT_POLL_TIMER) { clearInterval(_TRAKT_POLL_TIMER); _TRAKT_POLL_TIMER = null; }
+  document.getElementById('traktAuthModal').classList.remove('open');
+}
+
+function refreshTraktQr(overrideUrl) {
+  const targetUrl = overrideUrl || 'https://trakt.tv/activate';
+  document.getElementById('traktAuthLink').href = targetUrl;
+  document.getElementById('traktAuthLink').textContent = 'Open Authorize Page →';
+  document.getElementById('traktQrImg').src = '/api/qr?url=' + encodeURIComponent(targetUrl);
+}
+
+async function startTraktDeviceFlow() {
+  const cid = (document.getElementById('traktModalCid')?.value || '').trim();
+  const csec = (document.getElementById('traktModalSecret')?.value || '').trim();
+  const codeBox = document.getElementById('traktDeviceCodeBox');
+  if (cid || csec) {
+    const patch = {};
+    if (cid) patch.Trakt_Client_ID = cid;
+    if (csec) patch.Trakt_Client_Secret = csec;
+    await fetch(apiUrl('/api/settings'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch)
+    });
+  }
+  codeBox.style.display = 'block';
+  codeBox.textContent = '...';
+  document.getElementById('traktDeviceStatus').textContent = 'Generating Trakt device code...';
+  refreshTraktQr('https://trakt.tv/activate');
+
+  const res = await fetch('/api/trakt/device/start', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: cid, client_secret: csec })
+  }).then(r => r.json());
+  if (!res.ok || !res.user_code) {
+    codeBox.style.display = 'none';
+    document.getElementById('traktDeviceStatus').textContent = res.error || 'Could not start Trakt device auth.';
+    return;
+  }
+  const verifyUrl = res.verification_url || 'https://trakt.tv/activate';
+  const qrUrl = res.qr_url || (verifyUrl.replace(/[/]+$/, '') + '/' + res.user_code);
+  codeBox.textContent = res.user_code;
+  refreshTraktQr(qrUrl);
+  document.getElementById('traktDevicePrompt').innerHTML = 'Scan the QR code or click <b>Open Authorize Page &rarr;</b> to approve on Trakt (code pre-filled):';
+  document.getElementById('traktDeviceStatus').textContent = `Waiting for authorization of code ${res.user_code}...`;
+
+  if (_TRAKT_POLL_TIMER) clearInterval(_TRAKT_POLL_TIMER);
+  const devCode = res.device_code;
+  const pollMs = Math.max(3, res.interval || 5) * 1000;
+  _TRAKT_POLL_TIMER = setInterval(async () => {
+    const pr = await fetch('/api/trakt/device/poll', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_code: devCode, client_id: cid, client_secret: csec })
+    }).then(r => r.json()).catch(() => ({ status: 'error' }));
+    if (pr.ok && pr.status === 'authorized') {
+      clearInterval(_TRAKT_POLL_TIMER);
+      _TRAKT_POLL_TIMER = null;
+      if (pr.username) {
+        document.getElementById('traktModalUser').value = pr.username;
+        const setUsr = document.getElementById('set_Trakt_Username');
+        if (setUsr) setUsr.value = pr.username;
+      }
+      document.getElementById('traktDeviceStatus').textContent = `Authorized! Connected as @${pr.username || 'trakt_user'}.`;
+      showToast(`Trakt device authorized${pr.username ? ' as @' + pr.username : ''}!`, 'success');
+      if (document.getElementById('smartPicksModal')?.classList.contains('open')) loadMyTraktLists(true);
+    } else if (pr.status === 'expired' || pr.status === 'error') {
+      clearInterval(_TRAKT_POLL_TIMER);
+      _TRAKT_POLL_TIMER = null;
+      document.getElementById('traktDeviceStatus').textContent = pr.error || 'Device code expired — click New Code to retry.';
+    }
+  }, pollMs);
+}
+
+async function saveTraktAuthModal() {
+  const cid = (document.getElementById('traktModalCid')?.value || '').trim();
+  const csec = (document.getElementById('traktModalSecret')?.value || '').trim();
+  const usr = (document.getElementById('traktModalUser')?.value || '').trim();
+  const payload = { Trakt_Client_ID: cid, Trakt_Username: usr };
+  if (csec) payload.Trakt_Client_Secret = csec;
+  const res = await fetch(apiUrl('/api/settings'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(r => r.json());
+  if (res && res.ok) {
+    const setCid = document.getElementById('set_Trakt_Client_ID');
+    const setUsr = document.getElementById('set_Trakt_Username');
+    if (setCid) setCid.value = cid;
+    if (setUsr) setUsr.value = usr;
+    closeTraktAuthModal();
+    showToast('Trakt settings saved!', 'success');
+    if (document.getElementById('smartPicksModal')?.classList.contains('open')) loadMyTraktLists(true);
+  } else {
+    showToast('Failed to save Trakt settings.', 'error');
+  }
+}
+
+async function loadMyTraktLists(silent = false) {
+  const box = document.getElementById('traktSearchLists');
+  if (!box) return;
+  try {
+    const res = await fetch('/api/trakt/user-lists').then(r => r.json());
+    if (!res.ok) {
+      if (!silent) {
+        box.style.display = 'flex';
+        box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'Set Trakt Client ID & Username in Settings first.'}</span>`;
+      }
+      return;
+    }
+    const lists = res.lists || [];
+    if (!lists.length) {
+      if (!silent) {
+        box.style.display = 'flex';
+        box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No user lists found. Set Trakt Username in Settings.</span>';
+      }
+      return;
+    }
+    box.style.display = 'flex';
+    box.innerHTML = '';
+    for (const lst of lists) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lib-item';
+      btn.textContent = `${lst.name}` + (lst.item_count ? ` (${lst.item_count})` : '');
+      btn.onclick = () => {
+        document.getElementById('traktUrl').value = lst.path;
+        previewTraktList(lst.path, lst.name);
+      };
+      box.appendChild(btn);
+    }
+  } catch (e) {}
+}
+
+async function searchTraktLists(overrideQuery) {
+  const q = (overrideQuery !== undefined) ? overrideQuery : (document.getElementById('traktSearchInput')?.value || '').trim();
+  const box = document.getElementById('traktSearchLists');
+  if (!box) return;
+  box.style.display = 'flex';
+  box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">Searching Trakt public lists...</span>';
+  const res = await fetch('/api/trakt/search?q=' + encodeURIComponent(q)).then(r => r.json());
+  if (!res.ok) {
+    box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'Trakt search failed.'}</span>`;
+    return;
+  }
+  const lists = res.lists || [];
+  if (!lists.length) {
+    box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No matching public Trakt lists found.</span>';
+    return;
+  }
+  box.innerHTML = '';
+  for (const lst of lists) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lib-item';
+    btn.textContent = `${lst.name} (@${lst.user} · ${lst.item_count || 0})`;
+    btn.onclick = () => {
+      document.getElementById('traktUrl').value = lst.path;
+      previewTraktList(lst.path, lst.name);
+    };
+    box.appendChild(btn);
+  }
+}
+
+async function previewTraktList(path, name) {
+  if (!path) return;
+  STATE.lastTrakt = { path, name: name || path.split('/').pop(), matched: 0 };
+  const box = document.getElementById('traktResults');
+  box.style.display = 'block';
+  box.textContent = 'Fetching Trakt list & matching IMDb/TMDB/TVDB IDs...';
+  const res = await fetch('/api/trakt/preview', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path })
+  }).then(r => r.json());
+  if (res.error) { box.textContent = res.error; return; }
+  STATE.lastTrakt.matched = res.matched || 0;
+  box.innerHTML = `<b>Matched ${res.matched || 0} of ${res.total || 0} Trakt items in your Kodi library</b><br>` + ((res.sample || []).join(' | ') || 'No local matches found.');
+}
+
+async function createTraktChannel() {
+  const t = STATE.lastTrakt;
+  if (!t || !t.path) { showToast('Pick or match a Trakt list first.', 'warn'); return; }
+  if (!t.matched) { showToast('No local library items matched this Trakt list. Try another list.', 'warn'); return; }
+  const nextNum = STATE.channels.reduce((m, c) => Math.max(m, Math.floor(c.number)), 0) + 1;
+  await fetch(apiUrl('/api/channels'), {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      id: 'trakt_' + nextNum,
+      number: nextNum,
+      name: t.name || 'Trakt Channel',
+      source_type: 'trakt',
+      source_paths: [t.path],
+      groups: [t.path.includes('show') ? 'TV Shows' : 'Movies'],
+      rules: { order: t.path.includes('show') ? 'interleave' : 'random' }
+    })
+  });
+  document.getElementById('smartPicksModal').classList.remove('open');
+  loadAll();
+}
+
+async function cleanStartReset() {
+  if (!confirm('Clean Start: Wipe ALL channels, schedules, DVR recordings, timers, cached logos, and PVR guide data?')) return;
+  await fetch(apiUrl('/api/reset'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  showToast('Clean Start complete — channels & PVR reset.', 'success');
+  loadAll();
+}
+
+async function loadGuide() {
+  const data = await fetch(apiUrl('/api/guide?hours=6')).then(r => r.json());
+  STATE.guide = data.guide || [];
+  const sel = document.getElementById('guideGroupFilter');
+  if (sel) {
+    const prev = sel.value;
+    const grps = new Set();
+    for (const ch of STATE.guide) {
+      for (const g of (ch.groups || [])) grps.add(g);
+    }
+    sel.innerHTML = '<option value="">All Groups</option>' + [...grps].sort().map(g => `<option value="${g}">${g}</option>`).join('');
+    if ([...grps].includes(prev)) sel.value = prev;
+  }
+  renderGuideGrid();
+}
+
+function renderGuideGrid() {
+  const grid = document.getElementById('guideGrid');
+  if (!grid) return;
+  const gFilter = document.getElementById('guideGroupFilter')?.value || '';
+  const q = (document.getElementById('guideSearch')?.value || '').trim().toLowerCase();
+  grid.innerHTML = '';
+  STATE.guideItems = {};
+  for (const ch of (STATE.guide || [])) {
+    if (gFilter && !(ch.groups || []).includes(gFilter)) continue;
+    if (q) {
+      const chMatch = `${ch.number} ${ch.name}`.toLowerCase().includes(q);
+      const pMatch = (ch.programmes || []).some(p => (p.title || '').toLowerCase().includes(q));
+      if (!chMatch && !pMatch) continue;
+    }
+    const row = document.createElement('div');
+    row.className = 'epg-row';
+    const logo = ch.logo || `/logos/${encodeURIComponent(ch.name)}.png?v=2`;
+    const cells = (ch.programmes || []).map((p, idx) => {
+      const t0 = new Date(p.start * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+      const cls = p.unavailable ? 'epg-cell unavail' : 'epg-cell';
+      const gidAttr = (!p.unavailable && p.genre_id) ? ` data-gid="${p.genre_id}"` : '';
+      const key = `${ch.id}::${idx}`;
+      STATE.guideItems[key] = {ch_id:ch.id, ch_number:ch.number, ch_name:ch.name, ch_logo:logo, ...p};
+      const gBadge = p.genre ? ` · ${p.genre}` : '';
+      return `<div class="${cls}"${gidAttr} onclick="onGuideClick('${key.replace(/'/g, "\\'")}')" title="${(p.plot || '').replace(/"/g, '&quot;')}"><div class="epg-t">${p.title}</div><div class="epg-m">${t0} (${Math.round(p.duration/60)}m)${gBadge}</div></div>`;
+    }).join('');
+    row.innerHTML = `<div class="epg-ch"><img class="logo-sm" src="${logo}" alt=""/><span>${ch.number}. ${ch.name}</span></div><div class="epg-track">${cells}</div>`;
+    grid.appendChild(row);
+  }
+}
+
+let ACTIVE_EPG_PROG = null;
+function showEpgDetMsg(txt, isErr = false) {
+  const el = document.getElementById('epgDetMsg');
+  el.textContent = txt;
+  el.style.display = 'block';
+  el.style.background = isErr ? 'rgba(231,76,60,0.22)' : 'rgba(39,174,96,0.22)';
+  el.style.borderColor = isErr ? 'var(--red)' : 'var(--green)';
+  el.style.color = isErr ? '#ffcfcb' : '#d4f7e0';
+}
+
+function onGuideClick(keyOrProg) {
+  const p = typeof keyOrProg === 'string' ? (STATE.guideItems || {})[keyOrProg] : keyOrProg;
+  if (!p) return;
+  ACTIVE_EPG_PROG = p;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const isFuture = p.start > nowSec + 60;
+  const isLive = !p.unavailable && p.start <= nowSec && (p.stop || (p.start + p.duration)) > nowSec;
+  const chLogo = p.ch_logo || `/logos/${encodeURIComponent(p.ch_name || '')}.png?v=2`;
+  document.getElementById('epgDetChLogo').src = chLogo;
+  document.getElementById('epgDetChName').textContent = `${p.ch_number ? p.ch_number + '. ' : ''}${p.ch_name || ''}`;
+  const stEl = document.getElementById('epgDetStatus');
+  stEl.textContent = p.unavailable ? 'UNAVAILABLE' : (isLive ? 'ON NOW' : (isFuture ? 'UPCOMING' : 'ENDED'));
+  const gEl = document.getElementById('epgDetGenre');
+  gEl.textContent = p.genre || '';
+  gEl.style.display = p.genre ? 'inline-block' : 'none';
+
+  const thumbUrl = p.icon ? `/api/thumb?url=${encodeURIComponent(p.icon)}&fallback=${encodeURIComponent(p.ch_name || '')}` : chLogo;
+  const thumbEl = document.getElementById('epgDetThumb');
+  thumbEl.src = thumbUrl;
+  thumbEl.onerror = () => { thumbEl.onerror = null; thumbEl.src = chLogo; };
+
+  document.getElementById('epgDetTitle').textContent = p.title || 'Untitled';
+  const meta = p.meta || {};
+  const epBits = [];
+  if (meta.season && meta.episode) epBits.push(`S${String(meta.season).padStart(2,'0')}E${String(meta.episode).padStart(2,'0')}`);
+  if (p.subtitle) epBits.push(p.subtitle);
+  const subEl = document.getElementById('epgDetSub');
+  subEl.textContent = epBits.join(' · ');
+  subEl.style.display = epBits.length ? 'block' : 'none';
+
+  const t0 = new Date(p.start * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  const t1 = new Date((p.stop || (p.start + p.duration)) * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  const dStr = new Date(p.start * 1000).toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'});
+  document.getElementById('epgDetTime').textContent = `${dStr} · ${t0} - ${t1} (${Math.round((p.duration || 0) / 60)} min)`;
+
+  const chips = [];
+  if (meta.year) chips.push(String(meta.year));
+  if (meta.mpaa) chips.push(String(meta.mpaa));
+  if (meta.rating) chips.push(`★ ${Number(meta.rating).toFixed(1)}`);
+  if (meta.studio) chips.push(String(meta.studio));
+  if (meta.tagline) chips.push(String(meta.tagline));
+  document.getElementById('epgDetChips').innerHTML = chips.map(c => `<span class="badge">${c}</span>`).join('');
+  document.getElementById('epgDetPlot').textContent = p.plot || 'No description available.';
+
+  document.getElementById('epgBtnPlay').style.display = (!p.unavailable && p.path) ? 'inline-block' : 'none';
+  document.getElementById('epgBtnAutoTune').style.display = (!p.unavailable && isFuture) ? 'inline-block' : 'none';
+  document.getElementById('epgBtnRecTimer').style.display = (!p.unavailable && isFuture) ? 'inline-block' : 'none';
+  document.getElementById('epgBtnDvrNow').style.display = (!p.unavailable && p.path) ? 'inline-block' : 'none';
+  document.getElementById('epgDetMsg').style.display = 'none';
+  document.getElementById('epgDetailModal').classList.add('open');
+}
+
+function closeEpgDetail() {
+  document.getElementById('epgDetailModal').classList.remove('open');
+}
+
+async function epgDetailTimer(ttype) {
+  const p = ACTIVE_EPG_PROG;
+  if (!p) return;
+  const res = await fetch('/api/timers', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ type: ttype, channel_id: p.ch_id, channel_name: p.ch_name, title: p.title, path: p.path, start: p.start, duration: p.duration })
+  }).then(r => r.json());
+  if (res.ok) {
+    showEpgDetMsg(ttype === 'watch' ? 'Auto-Tune Watch Timer scheduled!' : 'Scheduled DVR Recording added!');
+    loadDvr();
+    loadAll();
+  } else {
+    showEpgDetMsg('Could not schedule timer.', true);
+  }
+}
+
+async function epgDetailRecord() {
+  const p = ACTIVE_EPG_PROG;
+  if (!p) return;
+  const res = await fetch('/api/recordings', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ title: p.title, path: p.path, duration: p.duration })
+  }).then(r => r.json());
+  if (res.ok) {
+    showEpgDetMsg('Saved to DVR Recordings!');
+    loadDvr();
+    loadAll();
+  } else {
+    showEpgDetMsg('Could not save recording.', true);
+  }
+}
+
+async function epgDetailPlay() {
+  const p = ACTIVE_EPG_PROG;
+  if (!p || !p.path) return;
+  const res = await fetch('/api/play', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ path: p.path, channel_id: p.ch_id, title: p.title })
+  }).then(r => r.json());
+  if (res.ok) {
+    showEpgDetMsg('Playback started on Kodi!');
+  } else {
+    showEpgDetMsg(res.error || 'Kodi playback unavailable outside Kodi.', true);
+  }
+}
+
+function epgDetailEditChannel() {
+  const p = ACTIVE_EPG_PROG;
+  closeEpgDetail();
+  if (!p) return;
+  const ch = (STATE.channels || []).find(c => c.id === p.ch_id);
+  if (ch) openEditor(ch);
+}
+
+async function loadDvr() {
+  const [recs, tmrs] = await Promise.all([
+    fetch(apiUrl('/api/recordings')).then(r => r.json()),
+    fetch(apiUrl('/api/timers')).then(r => r.json())
+  ]);
+  document.getElementById('recBody').innerHTML = (recs.recordings || []).map(r =>
+    `<tr><td><b>${r.title}</b></td><td><small>${r.path}</small></td><td>${r.seek || 0}s</td><td>${Math.round((r.duration||0)/60)}m</td>` +
+    `<td><button class="danger" onclick="delRec('${r.id}')">Remove</button></td></tr>`
+  ).join('') || '<tr><td colspan="5" style="color:var(--muted)">No DVR recordings yet.</td></tr>';
+
+  document.getElementById('tmrBody').innerHTML = (tmrs.timers || []).map(t =>
+    `<tr><td><span class="badge">${t.type}</span></td><td>${t.channel_name || t.channel_id}</td><td><b>${t.title}</b></td>` +
+    `<td>${new Date(t.start * 1000).toLocaleString()}</td>` +
+    `<td><button class="danger" onclick="delTmr('${t.id}')">Cancel</button></td></tr>`
+  ).join('') || '<tr><td colspan="5" style="color:var(--muted)">No scheduled timers.</td></tr>';
+}
+
+async function delRec(id) { await fetch(apiUrl('/api/recordings/' + encodeURIComponent(id)), {method:'DELETE'}); loadDvr(); loadAll(); }
+async function delTmr(id) { await fetch(apiUrl('/api/timers/' + encodeURIComponent(id)), {method:'DELETE'}); loadDvr(); loadAll(); }
+
+async function loadPeers() {
+  const data = await fetch('/api/peers').then(r => r.json());
+  STATE.peers = data.peers || [];
+  renderInstanceTabs();
+  document.getElementById('peerUrlInput').value = data.remote_server || '';
+  document.getElementById('peerList').innerHTML = (data.peers || []).map(p => {
+    const dotCls = (p.status === 'online' || p.status === 'error') ? p.status : 'offline';
+    const dotLbl = p.status_detail || dotCls;
+    return `<div class="card" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">` +
+    `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${dotLbl}"></span><b>${p.name}</b> — <code>${p.url}</code> <span class="badge" style="border-color:${p.share_verified ? 'var(--green)' : '#f5b041'};color:${p.share_verified ? 'var(--green)' : '#f5b041'}">${p.share_verified ? 'Shared MySQL + Network Verified' : 'EPG Share Skipped: ' + (p.share_reason || 'unverified')}</span></div>` +
+    `<button class="blue" onclick="document.getElementById('peerUrlInput').value='${p.url}';linkPeer()">Link Direct</button></div>`;
+  }).join('') || '<p style="color:var(--muted);font-size:0.86rem">No other LAN servers detected via UDP discovery yet.</p>';
+}
+
+async function linkPeer() {
+  const url = document.getElementById('peerUrlInput').value.trim();
+  if (!url) return;
+  await fetch('/api/multiroom/link', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url})});
+  loadAll(); loadPeers();
+}
+
+async function unlinkPeer() {
+  await fetch('/api/multiroom/unlink', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+  loadAll(); loadPeers();
+}
+
+async function rebuildAll() { await fetch(apiUrl('/api/rebuild'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}); loadAll(); showToast('Guide rebuild started.', 'info'); }
+async function runAutotune() { await fetch(apiUrl('/api/autotune'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}); loadAll(); showToast('Autotune started.', 'info'); }
+
+function switchSettingsSub(name, btn) {
+  if (!btn) btn = document.querySelector(`#settingsSubTabs .inst-tab[data-sub="${name}"]`);
+  document.querySelectorAll('#settingsSubTabs .inst-tab').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#pane-settings .set-sub').forEach(p => { p.style.display = 'none'; });
+  if (btn) btn.classList.add('active');
+  const pane = document.getElementById('set-sub-' + name);
+  if (pane) pane.style.display = 'block';
+  try { localStorage.setItem('pstvl_settings_sub', name); } catch (e) {}
+}
+
+const SETTINGS_KEYS = [
+  ['Remote_NAME', 'str'], ['User_Folder', 'str'], ['Resource_Logos', 'str'], ['Min_Days', 'int'], ['Max_Days', 'int'], ['EPG_Artwork', 'int'], ['OSD_Timer', 'int'],
+  ['Enable_Autotune', 'bool'], ['Enable_Grouping', 'bool'], ['Nearest_Holiday', 'bool'], ['Build_Filler_Folders', 'bool'],
+  ['Enable_PVR_RELOAD', 'bool'], ['Run_While_Playing', 'bool'], ['Clean_Recordings', 'bool'],
+  ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
+  ['OnNext_Mode', 'int'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'],
+  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'],
+  ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
+  ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Youtube_Cookies', 'str'],
+  ['Enable_Extras', 'bool'], ['Enable_Strms', 'bool'], ['Enable_3D', 'bool'],
+  ['Interleave_Set', 'int'], ['Enable_Even', 'int'], ['Enable_Even_Force_Episode', 'bool'], ['Enable_Even_Force_Random', 'bool'], ['Enable_Preroll', 'int'], ['Random_Pre_Chance', 'int'],
+  ['Enable_Postroll', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'],
+  ['Resource_Bumpers', 'str'], ['Resource_Ratings', 'str'], ['Resource_Adverts', 'str'], ['Resource_Trailers', 'str'],
+  ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
+  ['Trakt_Client_ID', 'str'], ['Trakt_Username', 'str'], ['Allow_Artificial_Intelligence', 'bool'],
+  ['Enable_Generative_Artwork', 'bool'], ['Generative_Contextual_Model', 'str'], ['Generative_Image_Model', 'str'], ['Generative_Image_Style', 'str'],
+  ['Debug_Enable', 'bool'], ['Disable_Cache', 'bool'], ['Enable_File_Export', 'bool'],
+];
+
+function toggleOpenRouterField() {
+  const chk = document.getElementById('set_Allow_Artificial_Intelligence');
+  const wrap = document.getElementById('openRouterKeyWrap');
+  if (chk && wrap) wrap.style.display = chk.checked ? 'flex' : 'none';
+}
+
+async function loadSettings() {
+  try {
+    const res = await fetch(apiUrl('/api/settings')).then(r => r.json());
+    const vals = res.settings || {};
+    for (const [k, tp] of SETTINGS_KEYS) {
+      const el = document.getElementById('set_' + k);
+      if (!el) continue;
+      if (tp === 'bool') el.checked = Boolean(vals[k]);
+      else el.value = (vals[k] !== undefined && vals[k] !== null) ? String(vals[k]) : '';
+    }
+    const keyEl = document.getElementById('set_Open_Router_APIKEY');
+    if (keyEl) {
+      keyEl.value = '';
+      keyEl.placeholder = vals.Open_Router_APIKEY_set ? '•••••••• (Saved — enter new key to replace)' : 'sk-or-v1-... (optional)';
+    }
+    toggleOpenRouterField();
+    loadYoutubeCookies();
+  } catch (e) {
+    showToast('Failed to load settings from instance.', 'error');
+  }
+}
+
+async function loadYoutubeCookies() {
+  const el = document.getElementById('ytCookieContent');
+  if (!el) return;
+  try {
+    const res = await fetch(apiUrl('/api/youtube/cookies')).then(r => r.json());
+    if (res.ok) el.value = res.content || '';
+  } catch (e) {}
+}
+
+async function copyYoutubeCookies() {
+  const txt = document.getElementById('ytCookieContent')?.value || '';
+  if (!txt) { showToast('Nothing to copy.', 'info'); return; }
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast('YouTube cookies copied to clipboard.', 'ok');
+  } catch (e) {
+    showToast('Clipboard copy failed.', 'error');
+  }
+}
+
+async function pasteYoutubeCookies() {
+  const el = document.getElementById('ytCookieContent');
+  if (!el) return;
+  try {
+    const txt = await navigator.clipboard.readText();
+    if (txt) {
+      el.value = txt;
+      showToast('Pasted from clipboard — click Save Cookie File to apply.', 'info');
+    }
+  } catch (e) {
+    showToast('Clipboard paste blocked — paste directly into the text box (Ctrl+V).', 'info');
+  }
+}
+
+async function saveYoutubeCookies() {
+  const content = document.getElementById('ytCookieContent')?.value || '';
+  const path = (document.getElementById('set_Youtube_Cookies')?.value || '').trim();
+  const res = await fetch(apiUrl('/api/youtube/cookies'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content, path })
+  }).then(r => r.json()).catch(() => ({ ok: false }));
+  if (res.ok) showToast(`Saved YouTube cookies (${res.bytes || 0} bytes).`, 'ok');
+  else showToast(res.error || 'Failed to save YouTube cookies.', 'error');
+}
+
+async function saveSettings() {
+  const payload = {};
+  for (const [k, tp] of SETTINGS_KEYS) {
+    const el = document.getElementById('set_' + k);
+    if (!el) continue;
+    if (tp === 'bool') payload[k] = el.checked;
+    else if (tp === 'int') payload[k] = parseInt(el.value || '0', 10);
+    else payload[k] = el.value.trim();
+  }
+  const keyVal = (document.getElementById('set_Open_Router_APIKEY')?.value || '').trim();
+  if (keyVal) payload.Open_Router_APIKEY = keyVal;
+  const res = await fetch(apiUrl('/api/settings'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  }).then(r => r.json());
+  if (res && res.ok) {
+    showToast(`Settings saved on ${STATE.activePeerName || 'This Box'}.`, 'success');
+    loadAll();
+  } else {
+    showToast('Failed to save settings.', 'error');
+  }
+}
+
+function importJson(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    await fetch('/api/import', {method:'POST', headers:{'Content-Type':'application/json'}, body:reader.result});
+    loadAll();
+  };
+  reader.readAsText(f);
+}
+
+function importFullJson(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const res = await fetch('/api/import/full', {method:'POST', headers:{'Content-Type':'application/json'}, body:reader.result}).then(r => r.json());
+    showToast(`Full Restore: ${res.channels || 0} channels, ${res.custom_seasons || 0} custom seasons, ${res.durations || 0} cached durations.`, 'success');
+    loadAll();
+    if (document.getElementById('pane-seasonal').classList.contains('active')) loadSeasonalMonth();
+  };
+  reader.readAsText(f);
+}
+
+try {
+  const es = new EventSource('/events');
+  es.onmessage = () => loadAll();
+} catch (e) {}
+
+function setBusy(on, label = 'WORKING...') {
+  const el = document.getElementById('busy');
+  if (!el) return;
+  const p = el.querySelector('p');
+  if (p) p.textContent = label;
+  el.classList.toggle('hidden', !on);
+}
+setTimeout(() => { const b = document.getElementById('busy'); if (b) b.classList.add('hidden'); }, 10000);
+
+(async () => {
+  setBusy(true, 'LOADING...');
+  try {
+    await loadAll();
+    let savedTab = '';
+    try { savedTab = localStorage.getItem('pstvl_active_tab') || ''; } catch (e) {}
+    if (savedTab && savedTab !== 'channels' && !(location.hash || '').startsWith('#ch=')) {
+      const tabEl = document.querySelector(`.tab[data-tab="${savedTab}"]`);
+      if (tabEl) switchTab(savedTab, tabEl);
+      if (savedTab === 'settings') {
+        let sub = '';
+        try { sub = localStorage.getItem('pstvl_settings_sub') || ''; } catch (e) {}
+        if (sub) switchSettingsSub(sub);
+      }
+    }
+  } finally {
+    setBusy(false);
+  }
+})();
+
+function showToast(msg, level = 'info', ms = 3600) {
+  let stack = document.getElementById('toastStack');
+  if (!stack) {
+    stack = document.createElement('div');
+    stack.id = 'toastStack';
+    stack.className = 'toast-stack';
+    document.body.appendChild(stack);
+  }
+  const el = document.createElement('div');
+  el.className = `toast ${level}`;
+  el.textContent = msg;
+  stack.appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+let _WIKI_CACHE = { pages: [], active: '' };
+
+function _wikiEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function loadWikiIndex() {
+  const nav = document.getElementById('wikiNav');
+  if (_WIKI_CACHE.pages.length) {
+    filterWikiList();
+    return;
+  }
+  nav.innerHTML = '<span style="color:var(--muted);font-size:0.84rem">Loading wiki...</span>';
+  try {
+    const res = await fetch('/api/wiki').then(r => r.json());
+    _WIKI_CACHE.pages = res.pages || [];
+    if (res.forum_url) document.getElementById('wikiForumLink').href = res.forum_url;
+    if (res.wiki_url) document.getElementById('wikiGithubLink').href = res.wiki_url;
+    if (res.repo_url) document.getElementById('wikiRepoLink').href = res.repo_url;
+    filterWikiList();
+    if (_WIKI_CACHE.pages.length && !_WIKI_CACHE.active) {
+      let savedWiki = '';
+      try { savedWiki = localStorage.getItem('pstvl_wiki_page') || ''; } catch (e) {}
+      loadWikiPage(_WIKI_CACHE.pages.some(p => p.slug === savedWiki) ? savedWiki : _WIKI_CACHE.pages[0].slug);
+    } else if (!_WIKI_CACHE.pages.length) {
+      document.getElementById('wikiContent').innerHTML = '<p style="color:var(--muted)">No local wiki markdown files found. Use the GitHub Wiki or Kodi Forum buttons above.</p>';
+    }
+  } catch (e) {
+    nav.innerHTML = `<span style="color:var(--red);font-size:0.84rem">Failed to load wiki: ${_wikiEsc(e.message)}</span>`;
+  }
+}
+
+function filterWikiList() {
+  const nav = document.getElementById('wikiNav');
+  const q = (document.getElementById('wikiSearch')?.value || '').trim().toLowerCase();
+  const list = _WIKI_CACHE.pages.filter(p =>
+    !q || p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || (p.summary || '').toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)
+  );
+  if (!list.length) {
+    nav.innerHTML = '<span style="color:var(--muted);font-size:0.83rem">No matching wiki pages.</span>';
+    return;
+  }
+  let html = '';
+  let lastCat = '';
+  for (const p of list) {
+    if (p.category !== lastCat) {
+      lastCat = p.category;
+      html += `<div class="wiki-nav-cat">${_wikiEsc(lastCat)}</div>`;
+    }
+    const act = p.slug === _WIKI_CACHE.active ? ' active' : '';
+    html += `<button type="button" class="wiki-nav-item${act}" onclick="loadWikiPage('${_wikiEsc(p.slug)}')"><span class="wn-t">${_wikiEsc(p.title)}</span>${p.summary ? `<span class="wn-s">${_wikiEsc(p.summary)}</span>` : ''}</button>`;
+  }
+  nav.innerHTML = html;
+}
+
+async function loadWikiPage(slug) {
+  const box = document.getElementById('wikiContent');
+  _WIKI_CACHE.active = slug;
+  try { localStorage.setItem('pstvl_wiki_page', slug); } catch (e) {}
+  filterWikiList();
+  box.innerHTML = '<p style="color:var(--muted)">Loading page...</p>';
+  try {
+    const res = await fetch('/api/wiki?page=' + encodeURIComponent(slug)).then(r => r.json());
+    if (!res.ok) {
+      box.innerHTML = `<p style="color:var(--red)">${_wikiEsc(res.error || 'Page not found')}</p>`;
+      return;
+    }
+    const pg = res.page || {};
+    document.getElementById('wikiPageTitle').textContent = pg.title || slug;
+    document.getElementById('wikiPageCat').textContent = pg.category || 'Docs';
+    document.getElementById('wikiPageExtLink').href = pg.github_url || 'https://github.com/PseudoTV/PseudoTV_Live/wiki';
+    box.innerHTML = renderWikiMarkdown(res.content || '');
+    box.scrollTop = 0;
+  } catch (e) {
+    box.innerHTML = `<p style="color:var(--red)">Failed to load page: ${_wikiEsc(e.message)}</p>`;
+  }
+}
+
+function _wikiInline(txt) {
+  let s = _wikiEsc(txt);
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => {
+    codes.push(`<code>${c}</code>`);
+    return `@@WCODE${codes.length - 1}@@`;
+  });
+  s = s.replace(/\\[\\[([^\\]|]+)\\|([^\\]]+)\\]\\]/g, (_, label, target) => `<a href="#" onclick="loadWikiPage('${_wikiEsc(target.replace(/\\.md$/i, ''))}');return false">${label}</a>`);
+  s = s.replace(/\\[\\[([^\\]]+)\\]\\]/g, (_, target) => `<a href="#" onclick="loadWikiPage('${_wikiEsc(target.replace(/\\.md$/i, ''))}');return false">${target}</a>`);
+  s = s.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, (_, label, url) => {
+    if (/^[A-Za-z0-9_.-]+\\.md(#.*)?$/i.test(url)) {
+      const slug = url.split('#')[0].replace(/\\.md$/i, '');
+      return `<a href="#" onclick="loadWikiPage('${_wikiEsc(slug)}');return false">${label}</a>`;
+    }
+    if (/^https?:\\/\\//i.test(url)) {
+      return `<a href="${url}" target="_blank" rel="noopener">${label}</a>`;
+    }
+    return label;
+  });
+  s = s.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
+  s = s.replace(/\\*([^*]+)\\*/g, '<em>$1</em>');
+  s = s.replace(/@@WCODE(\\d+)@@/g, (_, i) => codes[Number(i)] || '');
+  return s;
+}
+
+function renderWikiMarkdown(md) {
+  const lines = String(md || '').replace(/\\r\\n/g, '\\n').split('\\n');
+  const out = [];
+  let inCode = false;
+  let codeBuf = [];
+  let listType = '';
+  let inQuote = false;
+  let tblRows = [];
+
+  const flushList = () => { if (listType) { out.push(`</${listType}>`); listType = ''; } };
+  const flushQuote = () => { if (inQuote) { out.push('</blockquote>'); inQuote = false; } };
+  const flushTable = () => {
+    if (!tblRows.length) return;
+    let h = '<table><thead><tr>' + tblRows[0].map(c => `<th>${_wikiInline(c)}</th>`).join('') + '</tr></thead><tbody>';
+    for (let i = 1; i < tblRows.length; i++) {
+      if (tblRows[i].every(c => /^:?-{2,}:?$/.test(c.trim()))) continue;
+      h += '<tr>' + tblRows[i].map(c => `<td>${_wikiInline(c)}</td>`).join('') + '</tr>';
+    }
+    h += '</tbody></table>';
+    out.push('<div class="tbl-wrap">' + h + '</div>');
+    tblRows = [];
+  };
+
+  for (const raw of lines) {
+    if (raw.trim().startsWith('```')) {
+      flushList(); flushQuote(); flushTable();
+      if (inCode) {
+        out.push(`<pre><code>${_wikiEsc(codeBuf.join('\\n'))}</code></pre>`);
+        codeBuf = [];
+        inCode = false;
+      } else {
+        inCode = true;
+      }
+      continue;
+    }
+    if (inCode) { codeBuf.push(raw); continue; }
+    const tr = raw.trim();
+    if (!tr) { flushList(); flushQuote(); flushTable(); continue; }
+    if (tr.startsWith('|') && tr.endsWith('|')) {
+      flushList(); flushQuote();
+      tblRows.push(tr.slice(1, -1).split('|').map(c => c.trim()));
+      continue;
+    }
+    flushTable();
+    if (/^---+$/.test(tr)) { flushList(); flushQuote(); out.push('<hr />'); continue; }
+    const hm = tr.match(/^(#{1,4})\\s+(.+)$/);
+    if (hm) {
+      flushList(); flushQuote();
+      const lvl = hm[1].length;
+      out.push(`<h${lvl}>${_wikiInline(hm[2])}</h${lvl}>`);
+      continue;
+    }
+    if (tr.startsWith('>')) {
+      flushList();
+      if (!inQuote) { out.push('<blockquote>'); inQuote = true; }
+      const qtxt = tr.replace(/^>+\\s?/, '');
+      out.push(`<p>${_wikiInline(qtxt)}</p>`);
+      continue;
+    }
+    flushQuote();
+    const ulm = tr.match(/^[-*]\\s+(.+)$/);
+    if (ulm) {
+      if (listType !== 'ul') { flushList(); out.push('<ul>'); listType = 'ul'; }
+      out.push(`<li>${_wikiInline(ulm[1])}</li>`);
+      continue;
+    }
+    const olm = tr.match(/^\\d+\\.\\s+(.+)$/);
+    if (olm) {
+      if (listType !== 'ol') { flushList(); out.push('<ol>'); listType = 'ol'; }
+      out.push(`<li>${_wikiInline(olm[1])}</li>`);
+      continue;
+    }
+    flushList();
+    out.push(`<p>${_wikiInline(tr)}</p>`);
+  }
+  flushList(); flushQuote(); flushTable();
+  if (inCode) out.push(`<pre><code>${_wikiEsc(codeBuf.join('\\n'))}</code></pre>`);
+  return out.join('\\n');
+}
 </script>
 </body>
 </html>
 """
+
+
+_WEB_SETTINGS_SCHEMA = (
+    ("Remote_NAME", "str", ""),
+    ("User_Folder", "str", ""),
+    ("Resource_Logos", "str", ""),
+    ("Min_Days", "int", 3),
+    ("Max_Days", "int", 7),
+    ("EPG_Artwork", "int", 0),
+    ("OSD_Timer", "int", 15),
+    ("Enable_Autotune", "bool", True),
+    ("Enable_Grouping", "bool", True),
+    ("Nearest_Holiday", "bool", True),
+    ("Build_Filler_Folders", "bool", False),
+    ("Enable_PVR_RELOAD", "bool", True),
+    ("Run_While_Playing", "bool", True),
+    ("Clean_Recordings", "bool", False),
+    ("Playback_Method", "int", 0),
+    ("Enable_Auto_Next", "bool", True),
+    ("Seek_Tolerance", "int", 0),
+    ("Seek_Threshold", "int", 80),
+    ("OnNext_Mode", "int", 1),
+    ("Replay_Percentage", "int", 85),
+    ("ChannelBug_Transparency", "int", 30),
+    ("ChannelBug_Color", "str", "FFFFFFFF"),
+    ("Overlay_Enable", "bool", True),
+    ("Enable_ChannelBug", "bool", True),
+    ("Force_Diffuse", "bool", False),
+    ("Enable_OnInfo", "bool", False),
+    ("Enable_Skip_Intro", "bool", False),
+    ("Disable_Trakt", "bool", False),
+    ("Rollback_Watched", "bool", False),
+    ("Page_Limit", "int", 200),
+    ("Duration_Type", "int", 0),
+    ("Store_Duration", "bool", False),
+    ("Store_Duration_Mode", "int", 0),
+    ("Youtube_Cookies", "str", ""),
+    ("Enable_Extras", "bool", False),
+    ("Enable_Strms", "bool", True),
+    ("Enable_3D", "bool", False),
+    ("Interleave_Set", "int", 1),
+    ("Enable_Even", "int", 0),
+    ("Enable_Even_Force_Episode", "bool", False),
+    ("Enable_Even_Force_Random", "bool", False),
+    ("Enable_Preroll", "int", 0),
+    ("Random_Pre_Chance", "int", 100),
+    ("Enable_Postroll", "int", 0),
+    ("Random_Post_Chance", "int", 100),
+    ("Enable_Midroll", "bool", False),
+    ("Midroll_Min_Minutes", "int", 45),
+    ("Enable_Fillers", "bool", True),
+    ("Include_Trailers_KODI", "bool", False),
+    ("Resource_Bumpers", "str", ""),
+    ("Resource_Ratings", "str", ""),
+    ("Resource_Adverts", "str", ""),
+    ("Resource_Trailers", "str", ""),
+    ("TCP_PORT", "int", 50001),
+    ("Enable_Client", "bool", False),
+    ("Remote_M3U", "str", ""),
+    ("Remote_XMLTV", "str", ""),
+    ("Remote_GENRE", "str", ""),
+    ("Trakt_Client_ID", "str", ""),
+    ("Trakt_Username", "str", ""),
+    ("Allow_Artificial_Intelligence", "bool", False),
+    ("Enable_Generative_Artwork", "bool", False),
+    ("Generative_Contextual_Model", "str", "openrouter/free"),
+    ("Generative_Image_Model", "str", ""),
+    ("Generative_Image_Style", "str", ""),
+    ("Debug_Enable", "bool", False),
+    ("Disable_Cache", "bool", False),
+    ("Enable_File_Export", "bool", False),
+)
 
 
 class _ThreadingHTTPServer(ThreadingHTTPServer):
@@ -116,7 +3029,7 @@ class _ThreadingHTTPServer(ThreadingHTTPServer):
 
 
 class MemProxyServer:
-    """In-memory HTTP server proxying M3U, XMLTV, Genres, Playback, and Manager API."""
+    """In-memory HTTP server proxying M3U, XMLTV, Genres, Groups, Logos, SSE, Playback, and Web Studio."""
 
     def __init__(
         self,
@@ -124,16 +3037,38 @@ class MemProxyServer:
         host: str = DEFAULT_PROXY_BIND,
         port: int = DEFAULT_PROXY_PORT,
         on_rebuild: Callable[[str | None], Any] | None = None,
+        on_autotune: Callable[[], Any] | None = None,
         on_flush: Callable[[], Any] | None = None,
+        on_pvr_reload: Callable[[], Any] | None = None,
+        on_reset: Callable[[], Any] | None = None,
+        multiroom: Any = None,
+        db: Any = None,
     ) -> None:
         self.store = store
         self.host = host
         self.port = port
         self.on_rebuild = on_rebuild
+        self.on_autotune = on_autotune
         self.on_flush = on_flush
+        self.on_pvr_reload = on_pvr_reload
+        self.on_reset = on_reset
+        self.multiroom = multiroom
+        self.db = db
+        self.pvr_monitor = None
+        self.pvr_telemetry: dict[str, Any] = {
+            "m3u_last_fetch": 0,
+            "m3u_last_etag": "",
+            "xmltv_last_fetch": 0,
+            "xmltv_last_etag": "",
+            "genres_last_fetch": 0,
+            "genres_last_etag": "",
+        }
         self.started_at = time.time()
         self._server: _ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self.logos = LogoResolver()
+        self._sse_lock = threading.Lock()
+        self._sse_subs: list[queue.Queue] = []
 
     @property
     def actual_port(self) -> int:
@@ -143,6 +3078,232 @@ class MemProxyServer:
 
     def base_url(self, host_override: str = "127.0.0.1") -> str:
         return f"http://{host_override}:{self.actual_port}"
+
+    def publish_event(self, event_type: str, data: dict[str, Any] | None = None) -> None:
+        payload = {"type": event_type, "version": self.store.version, "data": data or {}}
+        with self._sse_lock:
+            for q in list(self._sse_subs):
+                try:
+                    q.put_nowait(payload)
+                except queue.Full:
+                    pass
+
+    def _resolve_logo(self, raw_name: str, is_radio: bool | None = None) -> tuple[bytes, str]:
+        if is_radio is None:
+            stem = os.path.splitext(os.path.basename(raw_name.replace("\\", "/")))[0].lower()
+            is_radio = any(
+                bool(ch.radio)
+                for ch in self.store.list_channels()
+                if (ch.name or "").strip().lower() == stem
+            )
+        return self.logos.resolve(raw_name, is_radio=bool(is_radio))
+
+    def _forward_peer_request(
+        self, method: str, peer_url: str, target_path: str, body: bytes | None = None
+    ) -> tuple[int, str, bytes]:
+        if not peer_url.startswith(("http://", "https://")) or not target_path.startswith(
+            ("/api/", "/logos/", "/logo/")
+        ):
+            return 400, "application/json; charset=utf-8", b'{"error":"invalid_peer_request"}'
+        url = f"{peer_url.rstrip('/')}{target_path}"
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=8.0) as resp:
+                ctype = resp.headers.get("Content-Type", "application/json; charset=utf-8")
+                return resp.status, ctype, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, "application/json; charset=utf-8", exc.read()
+        except Exception as exc:
+            err = json.dumps({"error": str(exc)}).encode("utf-8")
+            return 502, "application/json; charset=utf-8", err
+
+    def _build_guide_slice(self, hours: int = 6) -> list[dict[str, Any]]:
+        now = int(time.time())
+        win_start = now - 1800
+        win_end = now + max(1, min(24, hours)) * 3600
+        out: list[dict[str, Any]] = []
+
+        for ch in self.store.list_channels(enabled_only=True):
+            progs = self.store.get_programmes(ch.id)
+            sliced = []
+            for p in progs:
+                if p["stop"] > win_start and p["start"] < win_end:
+                    g_name = str(p.get("genre") or "")
+                    g_code = _match_dvb_base_code(g_name, _GENRE_ALIASES)
+                    raw_meta = p.get("meta") or {}
+                    meta = {
+                        k: raw_meta[k]
+                        for k in ("season", "episode", "year", "mpaa", "rating", "studio", "tagline")
+                        if raw_meta.get(k) not in (None, "", 0)
+                    }
+                    sliced.append(
+                        {
+                            "start": p["start"],
+                            "stop": p["stop"],
+                            "duration": p["duration"],
+                            "title": p["title"],
+                            "subtitle": p["subtitle"],
+                            "plot": p["plot"],
+                            "path": p["path"],
+                            "icon": p.get("icon") or "",
+                            "genre": g_name,
+                            "genre_id": f"0x{g_code:02X}" if g_code is not None else "",
+                            "meta": meta,
+                            "unavailable": False,
+                        }
+                    )
+            if not sliced:
+                err = self.store.get_channel_error(ch.id)
+                desc = f"{err[0]} {err[1]}".strip() if err else "Channel schedule is currently unavailable."
+                sliced = [
+                    {
+                        "start": now - (now % 3600),
+                        "stop": now - (now % 3600) + 7200,
+                        "duration": 7200,
+                        "title": "Unavailable",
+                        "subtitle": "",
+                        "plot": desc,
+                        "path": "",
+                        "genre": "Undefined",
+                        "genre_id": "",
+                        "unavailable": True,
+                    }
+                ]
+            out.append(
+                {
+                    "id": ch.id,
+                    "number": ch.number,
+                    "name": ch.name,
+                    "logo": ch.logo,
+                    "groups": ch.groups,
+                    "programmes": sliced[:16],
+                }
+            )
+        return out
+
+    def _build_library_catalog(self) -> dict[str, list[dict[str, Any]]]:
+        """Return compact Kodi library catalog for the Web Studio's Quick Source Picker."""
+        playlists: list[dict[str, Any]] = []
+        for sub in ("video", "music"):
+            folder = translate_path(f"special://profile/playlists/{sub}")
+            if os.path.isdir(folder):
+                for fn in sorted(os.listdir(folder)):
+                    if fn.lower().endswith(".xsp"):
+                        full = os.path.join(folder, fn)
+                        spec = load_xsp_file(full)
+                        nm = (spec or {}).get("name") or os.path.splitext(fn)[0]
+                        playlists.append(
+                            {
+                                "label": f"[{sub.title()}] {nm}",
+                                "name": nm,
+                                "path": full,
+                                "source_type": "xsp",
+                                "groups": ["Playlists"],
+                                "radio": sub == "music",
+                            }
+                        )
+
+        tvshows = KodiRPC.get_tvshows(limit=250)
+        shows = [
+            {
+                "label": s["title"],
+                "name": f"{s['title']} 24/7",
+                "path": make_show_xsp(s["title"])[0],
+                "source_type": "predefined",
+                "groups": ["TV Shows", "TV"],
+                "order": "episode",
+            }
+            for s in tvshows
+            if s.get("title")
+        ]
+        net_counts: Counter[str] = Counter()
+        for s in tvshows:
+            for st in s.get("studio") or []:
+                if st:
+                    net_counts[st] += 1
+        networks = [
+            {
+                "label": f"{st} ({cnt})",
+                "name": st,
+                "path": make_network_xsp(st)[0],
+                "source_type": "predefined",
+                "groups": ["TV Networks", "TV"],
+                "order": "interleave",
+            }
+            for st, cnt in net_counts.most_common(60)
+        ]
+        m_genres = [
+            {
+                "label": g["label"],
+                "name": f"{g['label']} Movies",
+                "path": make_movie_genre_xsp(g["label"])[0],
+                "source_type": "predefined",
+                "groups": ["Movie Genres", "Movies", g["label"]],
+                "order": "random",
+            }
+            for g in KodiRPC.get_movie_genres()
+            if g.get("label")
+        ]
+        t_genres = [
+            {
+                "label": g["label"],
+                "name": f"{g['label']} TV",
+                "path": make_tv_genre_xsp(g["label"])[0],
+                "source_type": "predefined",
+                "groups": ["TV Genres", "TV", g["label"]],
+                "order": "interleave",
+            }
+            for g in KodiRPC.get_tv_genres()
+            if g.get("label")
+        ]
+        mu_genres = [
+            {
+                "label": g["label"],
+                "name": f"{g['label']} Radio",
+                "path": make_music_genre_xsp(g["label"])[0],
+                "source_type": "predefined",
+                "groups": ["Music Genres", "Music", "Radio"],
+                "order": "random",
+                "radio": True,
+            }
+            for g in KodiRPC.get_music_genres()
+            if g.get("label")
+        ]
+        addons = [
+            {
+                "label": a.get("name") or a["addonid"],
+                "name": a.get("name") or a["addonid"],
+                "path": f"plugin://{a['addonid']}/",
+                "source_type": "plugin",
+                "groups": ["Plugin"],
+                "browsable": True,
+                "media": "video",
+            }
+            for a in KodiRPC.get_addons("video")
+            if a.get("addonid")
+        ] + [
+            {
+                "label": f"{a.get('name', a['addonid'])} [Audio]",
+                "name": a.get("name", a["addonid"]),
+                "path": f"plugin://{a['addonid']}/",
+                "source_type": "plugin",
+                "groups": ["Music"],
+                "browsable": True,
+                "media": "music",
+            }
+            for a in KodiRPC.get_addons("audio")
+            if a.get("addonid")
+        ]
+        return {
+            "playlists": playlists,
+            "networks": networks,
+            "shows": sorted(shows, key=lambda x: x["label"].lower()),
+            "movie_genres": m_genres,
+            "tv_genres": t_genres,
+            "music_genres": mu_genres,
+            "addons": addons,
+        }
 
     def start(self) -> int:
         if self._server is not None:
@@ -154,7 +3315,6 @@ class MemProxyServer:
             protocol_version = "HTTP/1.1"
 
             def log_message(self, format: str, *args: Any) -> None:
-                # Suppress noisy stdout logging; route debug to Kodi log if needed
                 pass
 
             def _send_bytes(
@@ -169,6 +3329,7 @@ class MemProxyServer:
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-cache")
+                self.send_header("Access-Control-Allow-Origin", "*")
                 if etag:
                     self.send_header("ETag", etag)
                 if is_gzip:
@@ -209,11 +3370,12 @@ class MemProxyServer:
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
                 path = parsed.path.rstrip("/") or "/"
+                lower_path = path.lower()
                 qs = parse_qs(parsed.query)
                 host_hdr = self.headers.get("Host") or f"127.0.0.1:{proxy.actual_port}"
                 base_url = f"http://{host_hdr}"
 
-                if path in ("/", "/manager"):
+                if lower_path in ("/", "/manager", f"/{MANAGERFLE}"):
                     self._send_bytes(
                         HTTPStatus.OK,
                         "text/html; charset=utf-8",
@@ -221,64 +3383,651 @@ class MemProxyServer:
                     )
                     return
 
-                if path == "/m3u":
+                peer_raw = qs.get("peer_raw", ["0"])[0] == "1"
+                share_peers = (
+                    not peer_raw
+                    and not get_setting_bool("Enable_Client", False)
+                    and proxy.multiroom is not None
+                    and get_setting_bool("Enable_ZeroConf", True)
+                )
+
+                if lower_path in ("/m3u", f"/{M3UFLE}"):
                     group = qs.get("group", [None])[0]
                     gz, etag = proxy.store.get_m3u(base_url=base_url, group_filter=group)
-                    self._serve_gz_or_raw("audio/x-mpegurl; charset=utf-8", gz, etag)
+                    proxy.pvr_telemetry["m3u_last_fetch"] = int(time.time())
+                    proxy.pvr_telemetry["m3u_last_etag"] = etag
+                    if share_peers:
+                        gz = proxy.multiroom.merge_peer_m3u(gz, group_filter=group)
+                    self._serve_gz_or_raw("application/vnd.apple.mpegurl; charset=utf-8", gz, etag)
                     return
 
-                if path == "/xmltv":
+                if lower_path in ("/xmltv", f"/{XMLTVFLE}"):
                     gz, etag = proxy.store.get_xmltv(base_url=base_url)
+                    proxy.pvr_telemetry["xmltv_last_fetch"] = int(time.time())
+                    proxy.pvr_telemetry["xmltv_last_etag"] = etag
+                    if share_peers:
+                        gz = proxy.multiroom.merge_peer_xmltv(gz)
                     self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
                     return
 
-                if path == "/genres":
+                if lower_path in ("/genres", f"/{GENREFLE}"):
                     gz, etag = proxy.store.get_genres()
+                    proxy.pvr_telemetry["genres_last_fetch"] = int(time.time())
+                    proxy.pvr_telemetry["genres_last_etag"] = etag
+                    if share_peers:
+                        gz = proxy.multiroom.merge_peer_genres(gz)
                     self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
                     return
 
-                if path.startswith("/now/"):
+                if lower_path in ("/tv_groups", f"/{TVGROUPFLE}"):
+                    gz, etag = proxy.store.get_groups_xml(radio=False)
+                    self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
+                    return
+
+                if lower_path in ("/radio_groups", f"/{RADIOGROUPFLE}"):
+                    gz, etag = proxy.store.get_groups_xml(radio=True)
+                    self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
+                    return
+
+                if lower_path in ("/providers", f"/{PROVIDERFLE}"):
+                    gz, etag = proxy.store.get_providers_xml()
+                    self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
+                    return
+
+                if lower_path.startswith("/media/"):
+                    fname = os.path.basename(unquote(path[len("/media/") :]))
+                    media_dir = os.path.join(get_addon_path(), "resources", "skins", "default", "media")
+                    for sub in ("", "backgrounds", "overlays"):
+                        cand = os.path.join(media_dir, sub, fname) if sub else os.path.join(media_dir, fname)
+                        if os.path.isfile(cand):
+                            with open(cand, "rb") as fh:
+                                data = fh.read()
+                            mime = "image/jpeg" if fname.lower().endswith((".jpg", ".jpeg")) else "image/png"
+                            self._send_bytes(HTTPStatus.OK, mime, data)
+                            return
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "media_not_found"})
+                    return
+
+                if lower_path.startswith(("/logos/", "/logo/")):
+                    prefix = "/logos/" if lower_path.startswith("/logos/") else "/logo/"
+                    name = unquote(path[len(prefix) :])
+                    img_bytes, mime = proxy._resolve_logo(name)
+                    self._send_bytes(HTTPStatus.OK, mime, img_bytes)
+                    return
+
+                if lower_path == "/api/thumb":
+                    thumb_url = qs.get("url", [""])[0]
+                    fallback = qs.get("fallback", [""])[0]
+                    raw = proxy.logos._read_vfs_or_http(thumb_url) if thumb_url else None
+                    if raw:
+                        if raw.startswith(b"\xff\xd8\xff"):
+                            mime = "image/jpeg"
+                        elif raw.startswith(b"GIF8"):
+                            mime = "image/gif"
+                        else:
+                            mime = "image/png"
+                        self._send_bytes(HTTPStatus.OK, mime, raw)
+                        return
+                    img_bytes, mime = proxy._resolve_logo(fallback)
+                    self._send_bytes(HTTPStatus.OK, mime, img_bytes)
+                    return
+
+                if lower_path.startswith("/now/"):
                     cid = unquote(path[len("/now/") :])
                     now_prog = proxy.store.get_now_playing(cid)
                     if not now_prog:
-                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                        ch_cfg = proxy.store.get_channel(cid)
+                        msg = (
+                            f"No programme scheduled right now on '{ch_cfg.name}' — rebuild guide or check channel sources."
+                            if ch_cfg is not None
+                            else f"Channel '{cid}' is not loaded in PseudoTV Live."
+                        )
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND,
+                            {"error": "nothing_scheduled" if ch_cfg else "channel_not_found", "message": msg},
+                        )
                         return
                     self._send_json(HTTPStatus.OK, now_prog)
                     return
 
-                if path == "/api/status":
+                if lower_path.startswith("/upnext/"):
+                    cid = unquote(path[len("/upnext/") :])
+                    at_raw = qs.get("at", [""])[0]
+                    max_raw = qs.get("max", [""])[0]
+                    at_ts = int(at_raw) if at_raw.lstrip("-").isdigit() else None
+                    max_next = max(1, min(20, int(max_raw))) if max_raw.isdigit() else 4
+                    curr, upnext = proxy.store.get_playing_and_upnext(cid, now_ts=at_ts, max_next=max_next)
+                    self._send_json(HTTPStatus.OK, {"current": curr, "upnext": upnext})
+                    return
+
+                if lower_path.startswith("/lineup/"):
+                    cid = unquote(path[len("/lineup/") :])
+                    max_raw = qs.get("limit", [""])[0]
+                    lim = max(1, min(500, int(max_raw))) if max_raw.isdigit() else 250
+                    items = proxy.store.get_lineup(cid)[:lim]
+                    self._send_json(HTTPStatus.OK, {"items": items})
+                    return
+
+                if lower_path == "/events":
+                    sub_q: queue.Queue = queue.Queue(maxsize=32)
+                    with proxy._sse_lock:
+                        proxy._sse_subs.append(sub_q)
+                    try:
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Cache-Control", "no-cache")
+                        self.send_header("Connection", "keep-alive")
+                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.end_headers()
+                        self.wfile.write(b": connected\n\n")
+                        self.wfile.flush()
+                        while proxy._server is not None:
+                            try:
+                                ev = sub_q.get(timeout=10.0)
+                                if ev is None:
+                                    break
+                                msg = f"data: {json.dumps(ev)}\n\n".encode("utf-8")
+                                self.wfile.write(msg)
+                                self.wfile.flush()
+                            except queue.Empty:
+                                self.wfile.write(b": ping\n\n")
+                                self.wfile.flush()
+                    except OSError:
+                        pass
+                    finally:
+                        with proxy._sse_lock:
+                            if sub_q in proxy._sse_subs:
+                                proxy._sse_subs.remove(sub_q)
+                    return
+
+                if lower_path == "/api/qr":
+                    from .utilities import generate_qr_png
+
+                    target_url = qs.get("url", [""])[0].strip()
+                    if not target_url:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "missing_url"})
+                        return
+                    qr_path = generate_qr_png(target_url)
+                    if qr_path and os.path.isfile(qr_path):
+                        with open(qr_path, "rb") as fh:
+                            self._send_bytes(HTTPStatus.OK, "image/png", fh.read())
+                        return
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "qr_unavailable"})
+                    return
+
+                if lower_path == "/api/trakt/callback":
+                    code_txt = qs.get("code", [""])[0]
+                    html_ok = (
+                        "<!DOCTYPE html><html><body style='font-family:sans-serif;background:#00203a;color:#fff;padding:32px'>"
+                        "<h2>Trakt Authorization Received</h2>"
+                        f"<p>Authorization code: <code>{code_txt or 'none'}</code></p>"
+                        "<p>You can close this tab and return to PseudoTV Live Channel Studio.</p>"
+                        "</body></html>"
+                    ).encode("utf-8")
+                    self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html_ok)
+                    return
+
+                if lower_path == "/api/trakt/user-lists":
+                    from .trakt import fetch_trakt_user_lists, get_trakt_client_id, get_trakt_username
+
+                    if not get_trakt_client_id():
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "Set Trakt Client ID in Settings first."},
+                        )
+                        return
+                    uname = qs.get("username", [""])[0] or get_trakt_username()
+                    lists = fetch_trakt_user_lists(uname)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "username": uname, "lists": lists})
+                    return
+
+                if lower_path == "/api/trakt/search":
+                    from .trakt import get_trakt_client_id, search_trakt_public_lists
+
+                    if not get_trakt_client_id():
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "Set Trakt Client ID in the Settings tab first (no Trakt login needed)."},
+                        )
+                        return
+                    q_txt = qs.get("q", [""])[0]
+                    lists = search_trakt_public_lists(q_txt)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "lists": lists})
+                    return
+
+                if lower_path == "/api/status":
+                    pvr_sync = (
+                        proxy.pvr_monitor.last_report
+                        if proxy.pvr_monitor is not None
+                        else {"state": "unknown", "telemetry": proxy.pvr_telemetry}
+                    )
+                    data_dir = get_addon_data_dir()
+                    db_bytes = 0
+                    for fn in ("pseudotv_mem.db", "pseudotv_mem.db-wal"):
+                        fp = os.path.join(data_dir, fn)
+                        if os.path.isfile(fp):
+                            db_bytes += os.path.getsize(fp)
+                    ai_dir = os.path.join(data_dir, "ai_logos")
+                    ai_cnt = len(os.listdir(ai_dir)) if os.path.isdir(ai_dir) else 0
+                    db_counts = proxy.db.cache_counts() if proxy.db is not None else {}
+                    with proxy._sse_lock:
+                        sse_cnt = len(proxy._sse_subs)
+                    sys_info = {
+                        "os": f"{platform.system()} {platform.release()}".strip(),
+                        "arch": platform.machine(),
+                        "python": platform.python_version(),
+                        "hostname": socket.gethostname(),
+                        "port": proxy.actual_port,
+                        "sse_clients": sse_cnt,
+                        "kodi_build": get_info_label("System.BuildVersion") if IN_KODI else "Standalone",
+                        "db_bytes": db_bytes,
+                        "ai_logos_cached": ai_cnt,
+                        "logos_cached": len(proxy.logos._byte_cache),
+                        "durations_cached": db_counts.get("durations_cached", 0),
+                        "trailers_cataloged": db_counts.get("trailers_cataloged", 0),
+                        "library_cached": db_counts.get("library_cached", 0),
+                        "trakt_cached": db_counts.get("trakt_cached", 0),
+                        "user_folder": get_setting("User_Folder", ""),
+                        "default_cache_on_profile": (
+                            not (get_setting("User_Folder", "") or "").strip()
+                            or "special://profile" in (get_setting("User_Folder", "") or "").lower()
+                        ),
+                        "file_export": get_setting_bool("Enable_File_Export", False),
+                        "cache_disabled": get_setting_bool("Disable_Cache", False),
+                    }
                     self._send_json(
                         HTTPStatus.OK,
                         {
                             "version": ADDON_VERSION,
                             "uptime_sec": int(time.time() - proxy.started_at),
                             "store_version": proxy.store.version,
+                            "multiroom_client": get_setting_bool("Enable_Client", False),
+                            "remote_server": get_setting("Remote_Server_URL", ""),
+                            "pvr_sync": pvr_sync,
                             "memory": proxy.store.memory_stats(),
+                            "system": sys_info,
                         },
                     )
                     return
 
-                if path == "/api/channels":
+                if lower_path == "/api/youtube/cookies":
+                    raw_path = (get_setting("Youtube_Cookies", "") or "").strip() or "special://profile/addon_data/plugin.video.pseudotv.live/www.youtube.com_cookies.txt"
+                    cpath = translate_path(raw_path)
+                    content = ""
+                    exists = os.path.isfile(cpath)
+                    if exists:
+                        try:
+                            with open(cpath, "r", encoding="utf-8", errors="replace") as fh:
+                                content = fh.read()
+                        except Exception:
+                            content = ""
+                    self._send_json(HTTPStatus.OK, {"ok": True, "path": cpath, "exists": exists, "content": content})
+                    return
+
+                if lower_path == "/api/settings":
+                    vals = {}
+                    for k, tp, dflt in _WEB_SETTINGS_SCHEMA:
+                        if tp == "bool":
+                            vals[k] = get_setting_bool(k, bool(dflt))
+                        elif tp == "int":
+                            vals[k] = get_setting_int(k, int(dflt))
+                        else:
+                            vals[k] = get_setting(k, str(dflt))
+                    vals["Open_Router_APIKEY_set"] = bool(get_setting("Open_Router_APIKEY", "").strip())
+                    vals["Trakt_Client_Secret_set"] = bool(get_setting("Trakt_Client_Secret", "").strip())
+                    self._send_json(HTTPStatus.OK, {"ok": True, "settings": vals})
+                    return
+
+                if lower_path == "/api/pvr_sync":
+                    rep = (
+                        proxy.pvr_monitor.evaluate(proxy.store, proxy.pvr_telemetry, base_url)
+                        if proxy.pvr_monitor is not None
+                        else {"telemetry": proxy.pvr_telemetry}
+                    )
+                    self._send_json(HTTPStatus.OK, rep)
+                    return
+
+                if lower_path == "/api/channels":
                     chans = []
                     for c in proxy.store.list_channels():
                         d = c.to_dict()
                         np = proxy.store.get_now_playing(c.id)
+                        err = proxy.store.get_channel_error(c.id)
                         d["now_playing"] = np["title"] if np else ""
+                        d["error"] = f"{err[0]} {err[1]}".strip() if err else ""
+                        d["path_descriptions"] = [describe_path(p) for p in c.source_paths]
                         chans.append(d)
                     self._send_json(HTTPStatus.OK, {"channels": chans})
                     return
 
-                if path == "/api/export":
+                if lower_path.startswith("/api/channels/"):
+                    cid = unquote(path[len("/api/channels/") :])
+                    cfg = proxy.store.get_channel(cid)
+                    if cfg is None:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                        return
+                    self._send_json(HTTPStatus.OK, cfg.to_dict())
+                    return
+
+                if lower_path == "/api/guide":
+                    hours_s = qs.get("hours", ["6"])[0]
+                    hrs = int(hours_s) if hours_s.isdigit() else 6
+                    self._send_json(HTTPStatus.OK, {"guide": proxy._build_guide_slice(hrs)})
+                    return
+
+                if lower_path == "/api/library":
+                    self._send_json(HTTPStatus.OK, proxy._build_library_catalog())
+                    return
+
+                if lower_path == "/api/browse":
+                    dir_path = qs.get("path", [""])[0]
+                    media = qs.get("media", ["video"])[0]
+                    if not dir_path:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "missing_path"})
+                        return
+                    entries = KodiRPC.get_directory(dir_path, media=media, limit=250)
+                    dirs = [
+                        {"label": str(e.get("label") or e.get("title") or e["file"]), "file": e["file"]}
+                        for e in entries
+                        if e.get("filetype") == "directory" and e.get("file")
+                    ]
+                    files = [
+                        {"label": str(e.get("label") or e.get("title") or e["file"]), "file": e["file"]}
+                        for e in entries
+                        if e.get("filetype") != "directory" and e.get("file")
+                    ]
+                    self._send_json(HTTPStatus.OK, {"path": dir_path, "dirs": dirs, "files": files})
+                    return
+
+                if lower_path in ("/api/seasonal", "/seasons.json"):
+                    days_s = qs.get("days", ["7"])[0]
+                    ndays = int(days_s) if days_s.isdigit() else 7
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"calendar": get_seasonal_calendar_preview(days=min(30, ndays))},
+                    )
+                    return
+
+                if lower_path == "/api/seasonal/month":
+                    import datetime as _dt
+
+                    today = _dt.date.today()
+                    y_s = qs.get("year", [str(today.year)])[0]
+                    m_s = qs.get("month", [str(today.month)])[0]
+                    yr = int(y_s) if y_s.isdigit() else today.year
+                    mo = max(1, min(12, int(m_s) if m_s.isdigit() else today.month))
+                    self._send_json(HTTPStatus.OK, get_month_calendar(yr, mo))
+                    return
+
+                if lower_path == "/api/cache/sync":
+                    durs = proxy.db.dump_durations() if proxy.db is not None else {}
+                    trls = proxy.db.list_trailers() if proxy.db is not None else []
+                    self._send_json(HTTPStatus.OK, {"ok": True, "durations": durs, "trailers": trls})
+                    return
+
+                if lower_path == "/api/seasonal/custom":
+                    self._send_json(HTTPStatus.OK, {"custom_seasons": get_custom_seasons(proxy.db)})
+                    return
+
+                if lower_path == "/api/seasonal/spec":
+                    kw = qs.get("keyword", [""])[0]
+                    self._send_json(HTTPStatus.OK, {"keyword": kw, "spec": _load_holiday_query_spec(kw)})
+                    return
+
+                if lower_path == "/api/recordings":
+                    self._send_json(
+                        HTTPStatus.OK, {"recordings": proxy.store.list_recordings()}
+                    )
+                    return
+
+                if lower_path == "/api/timers":
+                    self._send_json(HTTPStatus.OK, {"timers": proxy.store.list_timers()})
+                    return
+
+                if lower_path == "/api/peers":
+                    import concurrent.futures
+                    from .multiroom import get_local_library_profile, is_peer_share_verified, probe_peer_status
+
+                    raw_peers = list(proxy.multiroom.list_peers()) if proxy.multiroom else []
+                    remote_cfg = get_setting("Remote_Server_URL", "").strip().rstrip("/")
+                    if remote_cfg and not any(str(p.get("url") or "").rstrip("/") == remote_cfg for p in raw_peers):
+                        raw_peers.append({"name": remote_cfg, "url": remote_cfg, "last_seen": 0})
+                    do_probe = qs.get("probe", ["1"])[0] != "0"
+                    probe_results: dict[int, tuple[str, str]] = {}
+                    if do_probe and raw_peers:
+                        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(raw_peers))) as pool:
+                            futs = {pool.submit(probe_peer_status, p, 0.6): idx for idx, p in enumerate(raw_peers)}
+                            for fut, idx in futs.items():
+                                try:
+                                    probe_results[idx] = fut.result(timeout=1.0)
+                                except Exception:
+                                    probe_results[idx] = ("offline" if int(raw_peers[idx].get("last_seen") or 0) > 0 else "error", "Probe timed out")
+                    peers = []
+                    for idx, p in enumerate(raw_peers):
+                        ok_s, reason_s = is_peer_share_verified(p)
+                        if do_probe:
+                            p_status, p_detail = probe_results.get(idx, ("error", "Unknown"))
+                        else:
+                            p_status = "offline" if int(p.get("last_seen") or 0) > 0 else "error"
+                            p_detail = "Not probed"
+                        peers.append({**p, "share_verified": ok_s, "share_reason": reason_s, "status": p_status, "status_detail": p_detail})
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "multiroom_client": get_setting_bool("Enable_Client", False),
+                            "remote_server": get_setting("Remote_Server_URL", ""),
+                            "local_profile": get_local_library_profile(),
+                            "peers": peers,
+                        },
+                    )
+                    return
+
+                if lower_path == "/api/peer-proxy":
+                    peer_url = qs.get("peer", [""])[0]
+                    target_path = qs.get("path", [""])[0]
+                    code, ctype, raw = proxy._forward_peer_request("GET", peer_url, target_path)
+                    self._send_bytes(code, ctype, raw)
+                    return
+
+                if lower_path == "/api/wiki":
+                    wiki_dir = os.path.join(get_addon_path(), "wiki")
+                    catalog = [
+                        ("Home", "Home & Overview", "Getting Started", "Introduction, quick setup, and feature map"),
+                        ("Getting-Started", "Getting Started", "Getting Started", "Install, first run, IPTV Simple wiring, first lineup"),
+                        ("Web-Channel-Manager", "Channel Studio", "Channels", "Browser editor: tabs, channels, rules, smart picks, backups"),
+                        ("Channel-Manager", "Channel Studio (from Kodi)", "Channels", "QR launcher and context-menu entry points inside Kodi"),
+                        ("Rules", "Channel Rules Reference", "Customization", "Build filters, ordering, scheduling, player and guide rules"),
+                        ("Settings", "Settings Reference", "Configuration", "All PseudoTV Live settings and recommended defaults"),
+                        ("Fillers", "Fillers", "Customization", "Bumpers, ratings, adverts, trailers and EDL mid-rolls"),
+                        ("Playback-and-Next-Show", "Playback & Auto-Next", "Playback", "Live TV, EPG VOD catchup, and continuous auto-next"),
+                        ("Kodi-PVR-and-IPTV-Simple-Knowledge", "Kodi PVR & IPTV Simple", "Architecture", "How Kodi PVR, IPTV Simple, and XMLTV interact"),
+                    ]
+                    cat_map = {slug: (title, cat, summary) for slug, title, cat, summary in catalog}
+                    order_map = {slug: i for i, (slug, *_rest) in enumerate(catalog)}
+                    pages = []
+                    slug_to_file: dict[str, str] = {}
+                    if os.path.isdir(wiki_dir):
+                        for fn in os.listdir(wiki_dir):
+                            if not fn.lower().endswith(".md"):
+                                continue
+                            slug = fn[:-3]
+                            fpath = os.path.join(wiki_dir, fn)
+                            if not os.path.isfile(fpath):
+                                continue
+                            slug_to_file[slug] = fpath
+                            meta = cat_map.get(slug, (slug.replace("-", " "), "Docs", ""))
+                            pages.append(
+                                {
+                                    "slug": slug,
+                                    "title": meta[0],
+                                    "category": meta[1],
+                                    "summary": meta[2],
+                                    "github_url": f"https://github.com/PseudoTV/PseudoTV_Live/wiki/{slug}",
+                                }
+                            )
+                    pages.sort(key=lambda p: (order_map.get(p["slug"], 999), p["title"].lower()))
+                    req_page = qs.get("page", [""])[0].strip()
+                    if req_page.lower().endswith(".md"):
+                        req_page = req_page[:-3]
+                    if req_page:
+                        fpath = slug_to_file.get(req_page)
+                        if not fpath:
+                            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"Wiki page '{req_page}' not found"})
+                            return
+                        try:
+                            with open(fpath, "r", encoding="utf-8", errors="replace") as wf:
+                                content = wf.read()
+                        except OSError as exc:
+                            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+                            return
+                        page_obj = next((p for p in pages if p["slug"] == req_page), {"slug": req_page, "title": req_page})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "page": page_obj, "content": content})
+                        return
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "pages": pages,
+                            "forum_url": "https://forum.kodi.tv/showthread.php?tid=355549",
+                            "wiki_url": "https://github.com/PseudoTV/PseudoTV_Live/wiki",
+                            "repo_url": "https://github.com/PseudoTV/PseudoTV_Live",
+                        },
+                    )
+                    return
+
+                if lower_path == "/api/export":
                     chans = [c.to_dict() for c in proxy.store.list_channels()]
-                    self._send_json(HTTPStatus.OK, {"version": ADDON_VERSION, "channels": chans})
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "version": ADDON_VERSION,
+                            "channels": chans,
+                            "recordings": proxy.store.list_recordings(),
+                            "timers": proxy.store.list_timers(),
+                        },
+                    )
+                    return
+
+                if lower_path == "/api/export/full":
+                    self._send_json(HTTPStatus.OK, build_full_backup_payload(proxy.store, proxy.db))
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route", "path": path})
 
             def do_POST(self) -> None:
                 parsed = urlparse(self.path)
-                path = parsed.path.rstrip("/") or "/"
+                path = (parsed.path.rstrip("/") or "/").lower()
                 try:
+                    if path == "/api/channels/batch":
+                        data = self._read_json_body()
+                        deleted_ids = [str(x) for x in data.get("deletes", []) if x]
+                        upserts_raw = data.get("upserts", [])
+                        for cid in deleted_ids:
+                            proxy.store.remove_channel(cid)
+                        updated_ids: list[str] = []
+                        for item in upserts_raw:
+                            cfg = ChannelConfig.from_dict(item)
+                            proxy.store.upsert_channel(cfg)
+                            updated_ids.append(cfg.id)
+                        if proxy.on_rebuild:
+                            for cid in updated_ids:
+                                proxy.on_rebuild(cid)
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                        if proxy.on_pvr_reload and (deleted_ids or updated_ids):
+                            threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
+                        proxy.publish_event("batch_updated", {"updated": len(updated_ids), "deleted": len(deleted_ids)})
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {"ok": True, "updated": len(updated_ids), "deleted": len(deleted_ids)},
+                        )
+                        return
+
+                    if path == "/api/check-source":
+                        data = self._read_json_body()
+                        paths_in = [str(p).strip() for p in (data.get("paths") or []) if str(p).strip()]
+                        fpath = str(data.get("path") or "").strip()
+                        if fpath and fpath not in paths_in:
+                            paths_in.insert(0, fpath)
+                        stype = str(data.get("source_type") or "library")
+                        if not paths_in:
+                            self._send_json(HTTPStatus.OK, {"ok": True, "reachable": False, "count": 0})
+                            return
+                        items = fetch_source_items(stype, paths_in, limit=1)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "reachable": bool(items), "count": len(items)})
+                        return
+
+                    if path == "/api/preview":
+                        data = self._read_json_body()
+                        stype = str(data.get("source_type", "library"))
+                        spaths = [str(p) for p in data.get("source_paths", []) if p]
+                        rules = dict(data.get("rules") or {})
+                        items = fetch_source_items(stype, spaths, limit=40)
+                        filtered = apply_rules(items, rules)
+                        sample = []
+                        rich_items = []
+                        total_sec = 0
+                        for i in filtered:
+                            total_sec += int(i.get("duration") or 0)
+                        for i in filtered[:15]:
+                            meta = i.get("meta") or {}
+                            se = ""
+                            if meta.get("season") is not None and meta.get("episode") is not None:
+                                se = f"S{int(meta['season']):02d}E{int(meta['episode']):02d}"
+                            elif meta.get("year"):
+                                se = str(meta["year"])
+                            se_lbl = f" [{se}]" if se else ""
+                            sub = f" - {i['subtitle']}" if i.get("subtitle") else ""
+                            dur_m = max(1, int(round(int(i.get("duration") or 0) / 60.0))) if i.get("duration") else 0
+                            if len(sample) < 10:
+                                sample.append(f"{i.get('title', 'Item')}{se_lbl}{sub}")
+                            rich_items.append(
+                                {
+                                    "title": i.get("title", "Item"),
+                                    "subtitle": i.get("subtitle", ""),
+                                    "se": se,
+                                    "duration_min": dur_m,
+                                    "mpaa": str(meta.get("mpaa") or ""),
+                                    "genre": str(meta.get("genre") or ""),
+                                }
+                            )
+                        total_min = int(round(total_sec / 60.0))
+                        avg_min = int(round(total_min / len(filtered))) if filtered else 0
+                        ratings = sorted(
+                            {
+                                str((it.get("meta") or {}).get("mpaa") or "").strip()
+                                for it in items
+                                if str((it.get("meta") or {}).get("mpaa") or "").strip()
+                            }
+                        )
+                        durs_m = [
+                            max(1, int(round(int(it.get("duration") or 0) / 60.0)))
+                            for it in items
+                            if int(it.get("duration") or 0) > 0
+                        ]
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {
+                                "ok": True,
+                                "raw_count": len(items),
+                                "count": len(filtered),
+                                "total_duration_min": total_min,
+                                "avg_duration_min": avg_min,
+                                "ratings": ratings,
+                                "min_dur_m": min(durs_m) if durs_m else 0,
+                                "max_dur_m": max(durs_m) if durs_m else 0,
+                                "sample": sample,
+                                "items": rich_items,
+                            },
+                        )
+                        return
+
+                    if path == "/api/parse_path":
+                        data = self._read_json_body()
+                        res = parse_and_normalize_path(str(data.get("path", "")))
+                        self._send_json(HTTPStatus.OK, res)
+                        return
+
                     if path == "/api/channels":
                         data = self._read_json_body()
                         cfg = ChannelConfig.from_dict(data)
@@ -287,7 +4036,109 @@ class MemProxyServer:
                             proxy.on_rebuild(cfg.id)
                         if proxy.on_flush:
                             proxy.on_flush()
+                        proxy.publish_event("channel_updated", {"id": cfg.id})
                         self._send_json(HTTPStatus.OK, {"ok": True, "id": cfg.id})
+                        return
+
+                    if path == "/api/settings":
+                        data = self._read_json_body()
+                        allowed = {k: tp for k, tp, _ in _WEB_SETTINGS_SCHEMA}
+                        updated: list[str] = []
+                        for k, tp in allowed.items():
+                            if k not in data:
+                                continue
+                            val = data[k]
+                            if tp == "bool":
+                                set_setting(k, "true" if bool(val) else "false")
+                            elif tp == "int":
+                                set_setting(k, str(int(val)))
+                            else:
+                                set_setting(k, str(val))
+                            updated.append(k)
+                        if "Open_Router_APIKEY" in data and str(data["Open_Router_APIKEY"]).strip():
+                            set_setting("Open_Router_APIKEY", str(data["Open_Router_APIKEY"]).strip())
+                            updated.append("Open_Router_APIKEY")
+                        if "Trakt_Client_Secret" in data and str(data["Trakt_Client_Secret"]).strip():
+                            set_setting("Trakt_Client_Secret", str(data["Trakt_Client_Secret"]).strip())
+                            updated.append("Trakt_Client_Secret")
+                        proxy.publish_event("settings_updated", {"keys": updated})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "updated": updated})
+                        return
+
+                    if path == "/api/recordings":
+                        data = self._read_json_body()
+                        title = str(data.get("title") or "Recording")
+                        fpath = str(data.get("path") or "")
+                        rec_id = str(
+                            data.get("id")
+                            or ("rec_" + hashlib.md5(f"{title}:{fpath}".encode("utf-8")).hexdigest()[:12])
+                        )
+                        data["id"] = rec_id
+                        data.setdefault("added_at", int(time.time()))
+                        proxy.store.add_recording(rec_id, data)
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                        proxy.publish_event("recording_added", {"id": rec_id})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "id": rec_id})
+                        return
+
+                    if path == "/api/timers":
+                        data = self._read_json_body()
+                        ttype = str(data.get("type") or "watch")
+                        chid = str(data.get("channel_id") or "")
+                        start_ts = int(data.get("start") or (int(time.time()) + 1800))
+                        tmr_id = str(
+                            data.get("id")
+                            or ("tmr_" + hashlib.md5(f"{ttype}:{chid}:{start_ts}:{data.get('title','')}".encode("utf-8")).hexdigest()[:12])
+                        )
+                        data["id"] = tmr_id
+                        data["start"] = start_ts
+                        data.setdefault("created_at", int(time.time()))
+                        proxy.store.add_timer(tmr_id, data)
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                        proxy.publish_event("timer_added", {"id": tmr_id})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "id": tmr_id})
+                        return
+
+                    if path == "/api/play":
+                        data = self._read_json_body()
+                        fpath = str(data.get("path") or "").strip()
+                        if not fpath:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "missing_path"})
+                            return
+                        res = KodiRPC.call("Player.Open", {"item": {"file": fpath}})
+                        if res is not None:
+                            self._send_json(HTTPStatus.OK, {"ok": True})
+                        else:
+                            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "kodi_rpc_unavailable"})
+                        return
+
+                    if path == "/api/multiroom/link":
+                        from .iptv_simple import reload_iptv_simple
+                        from .multiroom import MultiroomSync
+                        data = self._read_json_body()
+                        peer_url = str(data.get("url") or "").strip()
+                        if not peer_url.startswith(("http://", "https://")):
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_url"})
+                            return
+                        MultiroomSync.link_client_to_peer(peer_url, peer_name=str(data.get("name") or "Remote Server"))
+                        if proxy.multiroom is not None:
+                            proxy.multiroom.start_sse_follower(
+                                peer_url,
+                                on_remote_update=lambda _ev: reload_iptv_simple(),
+                            )
+                        proxy.publish_event("multiroom_linked", {"url": peer_url})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "url": peer_url})
+                        return
+
+                    if path == "/api/multiroom/unlink":
+                        from .multiroom import MultiroomSync
+                        if proxy.multiroom is not None:
+                            proxy.multiroom.stop_sse_follower()
+                        MultiroomSync.unlink_client_to_local(proxy.actual_port)
+                        proxy.publish_event("multiroom_unlinked")
+                        self._send_json(HTTPStatus.OK, {"ok": True})
                         return
 
                     if path == "/api/rebuild":
@@ -297,6 +4148,64 @@ class MemProxyServer:
                             proxy.on_rebuild(cid)
                         if proxy.on_flush:
                             proxy.on_flush()
+                        proxy.publish_event("rebuilt", {"channel_id": cid})
+                        self._send_json(HTTPStatus.OK, {"ok": True})
+                        return
+
+                    if path == "/api/reset":
+                        proxy.store.clear_all()
+                        if proxy.on_reset:
+                            proxy.on_reset()
+                        proxy.publish_event("reset", {})
+                        self._send_json(HTTPStatus.OK, {"ok": True})
+                        return
+
+                    if path == "/api/ai/channel":
+                        from .intergration import generate_channel_from_prompt
+
+                        data = self._read_json_body()
+                        prompt_txt = str(data.get("prompt") or "").strip()
+                        if not prompt_txt:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "missing_prompt"})
+                            return
+                        spec = generate_channel_from_prompt(prompt_txt, library_context=data.get("context"))
+                        if not spec:
+                            self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": "ai_generation_failed"})
+                            return
+                        used = {int(c.number) for c in proxy.store.list_channels()}
+                        req_slot = int(data.get("slot") or 0)
+                        slot_num = req_slot if (req_slot > 0 and req_slot not in used) else next(
+                            (n for n in range(1, 1000) if n not in used), 999
+                        )
+                        cid = f"ai_{slot_num}_{abs(hash(spec['name'])) % 10000}"
+                        cfg = ChannelConfig(
+                            id=cid,
+                            number=slot_num,
+                            name=spec["name"],
+                            groups=spec["groups"],
+                            source_type=spec["source_type"],
+                            source_paths=spec["source_paths"],
+                            rules=spec["rules"],
+                            filler_mode=spec.get("filler_mode", ""),
+                        )
+                        if data.get("preview_only"):
+                            self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict()})
+                            return
+                        proxy.store.upsert_channel(cfg, mark_dirty=True)
+                        if proxy.on_rebuild:
+                            proxy.on_rebuild(cid)
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                        proxy.publish_event("channel_updated", {"id": cid})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict()})
+                        return
+
+                    if path == "/api/autotune":
+                        if proxy.on_autotune:
+                            proxy.on_autotune()
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                        proxy.publish_event("autotuned")
                         self._send_json(HTTPStatus.OK, {"ok": True})
                         return
 
@@ -307,9 +4216,139 @@ class MemProxyServer:
                             cfg = ChannelConfig.from_dict(item)
                             proxy.store.upsert_channel(cfg)
                             count += 1
+                        for rec in data.get("recordings", []):
+                            rid = str(rec.get("id") or f"rec_{count}")
+                            proxy.store.add_recording(rid, rec)
+                        for tmr in data.get("timers", []):
+                            tid = str(tmr.get("id") or f"tmr_{count}")
+                            proxy.store.add_timer(tid, tmr)
                         if proxy.on_flush:
                             proxy.on_flush()
+                        proxy.publish_event("imported", {"count": count})
                         self._send_json(HTTPStatus.OK, {"ok": True, "imported": count})
+                        return
+
+                    if path == "/api/import/full":
+                        data = self._read_json_body()
+                        res = restore_full_backup_payload(proxy.store, data, proxy.db)
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                        proxy.publish_event("imported", res)
+                        self._send_json(HTTPStatus.OK, {"ok": True, **res})
+                        return
+
+                    if path == "/api/seasonal/custom":
+                        data = self._read_json_body()
+                        dkey = str(data.get("date_key") or "").strip()
+                        if not dkey:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "missing_date_key"})
+                            return
+                        seasons = upsert_custom_season(dkey, data, db=proxy.db)
+                        if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
+                            from .multiroom import MultiroomSync
+
+                            MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), seasons)
+                        proxy.publish_event("seasonal_updated", {"date_key": dkey})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "custom_seasons": seasons})
+                        return
+
+                    if path == "/api/cache/sync":
+                        data = self._read_json_body()
+                        d_cnt = 0
+                        t_cnt = 0
+                        if proxy.db is not None:
+                            durs = data.get("durations")
+                            trls = data.get("trailers")
+                            if isinstance(durs, dict) and durs:
+                                d_cnt = proxy.db.restore_durations(durs)
+                            if isinstance(trls, list) and trls:
+                                t_cnt = proxy.db.save_trailers(trls)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "durations": d_cnt, "trailers": t_cnt})
+                        return
+
+                    if path == "/api/seasonal/sync":
+                        data = self._read_json_body()
+                        incoming = data.get("custom_seasons")
+                        if proxy.db is not None and isinstance(incoming, dict):
+                            proxy.db.save_custom_seasons(incoming)
+                        proxy.publish_event("seasonal_updated", {"synced": True})
+                        self._send_json(HTTPStatus.OK, {"ok": True})
+                        return
+
+                    if path == "/api/seasonal/test":
+                        data = self._read_json_body()
+                        items = fetch_seasonal_items_for_theme(data, limit=40)
+                        sample = [
+                            f"{i.get('title', 'Item')}" + (f" - {i['subtitle']}" if i.get("subtitle") else "")
+                            for i in items[:10]
+                        ]
+                        self._send_json(HTTPStatus.OK, {"ok": True, "count": len(items), "sample": sample})
+                        return
+
+                    if path == "/api/recommend":
+                        from .trakt import recommend_from_prompt
+
+                        data = self._read_json_body()
+                        res = recommend_from_prompt(str(data.get("prompt") or ""), limit=15)
+                        self._send_json(HTTPStatus.OK, {"ok": True, **res})
+                        return
+
+                    if path == "/api/trakt/device/start":
+                        from .trakt import start_trakt_device_auth
+
+                        data = self._read_json_body()
+                        res = start_trakt_device_auth(str(data.get("client_id") or ""))
+                        self._send_json(HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST, res)
+                        return
+
+                    if path == "/api/youtube/cookies":
+                        data = self._read_json_body()
+                        raw_path = (str(data.get("path") or "").strip() or (get_setting("Youtube_Cookies", "") or "").strip() or "special://profile/addon_data/plugin.video.pseudotv.live/www.youtube.com_cookies.txt")
+                        cpath = translate_path(raw_path)
+                        content = str(data.get("content") or "").replace("\r\n", "\n")
+                        os.makedirs(os.path.dirname(cpath), exist_ok=True)
+                        with open(cpath, "w", encoding="utf-8", newline="\n") as fh:
+                            fh.write(content)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "path": cpath, "bytes": len(content.encode("utf-8"))})
+                        return
+
+                    if path == "/api/trakt/device/poll":
+                        from .trakt import poll_trakt_device_token
+
+                        data = self._read_json_body()
+                        res = poll_trakt_device_token(
+                            str(data.get("device_code") or ""),
+                            client_id=str(data.get("client_id") or ""),
+                            client_secret=str(data.get("client_secret") or ""),
+                        )
+                        self._send_json(HTTPStatus.OK, res)
+                        return
+
+                    if path == "/api/trakt/preview":
+                        from .trakt import fetch_trakt_public_list, get_trakt_client_id, match_trakt_items_to_kodi
+
+                        data = self._read_json_body()
+                        tpath = str(data.get("path") or "").strip()
+                        if not get_trakt_client_id():
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"ok": False, "error": "Set Trakt Client ID in Settings -> Integrations first (no Trakt login needed)."},
+                            )
+                            return
+                        t_items = fetch_trakt_public_list(tpath)
+                        matched, stats = match_trakt_items_to_kodi(t_items)
+                        sample = [i.get("title", "Item") for i in matched[:12]]
+                        self._send_json(HTTPStatus.OK, {"ok": True, **stats, "sample": sample})
+                        return
+
+                    if path == "/api/peer-proxy":
+                        qs = parse_qs(parsed.query)
+                        peer_url = qs.get("peer", [""])[0]
+                        target_path = qs.get("path", [""])[0]
+                        length = int(self.headers.get("Content-Length") or 0)
+                        raw_body = self.rfile.read(length) if length > 0 else b""
+                        code, ctype, raw = proxy._forward_peer_request("POST", peer_url, target_path, raw_body)
+                        self._send_bytes(code, ctype, raw)
                         return
 
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route"})
@@ -319,12 +4358,57 @@ class MemProxyServer:
             def do_DELETE(self) -> None:
                 parsed = urlparse(self.path)
                 path = parsed.path.rstrip("/") or "/"
-                if path.startswith("/api/channels/"):
+                lower_path = path.lower()
+                if lower_path == "/api/channels":
+                    cids = [ch.id for ch in proxy.store.list_channels()]
+                    removed = sum(1 for cid in cids if proxy.store.remove_channel(cid))
+                    if removed:
+                        proxy.store.compact_strings()
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                    proxy.publish_event("channels_cleared", {"count": removed})
+                    self._send_json(HTTPStatus.OK, {"ok": True, "removed": removed})
+                    return
+                if lower_path.startswith("/api/channels/"):
                     cid = unquote(path[len("/api/channels/") :])
                     removed = proxy.store.remove_channel(cid)
                     if removed and proxy.on_flush:
                         proxy.on_flush()
+                    proxy.publish_event("channel_deleted", {"id": cid})
                     self._send_json(HTTPStatus.OK, {"ok": removed})
+                    return
+                if lower_path.startswith("/api/recordings/"):
+                    rid = unquote(path[len("/api/recordings/") :])
+                    removed = proxy.store.remove_recording(rid)
+                    if removed and proxy.on_flush:
+                        proxy.on_flush()
+                    proxy.publish_event("recording_deleted", {"id": rid})
+                    self._send_json(HTTPStatus.OK, {"ok": removed})
+                    return
+                if lower_path.startswith("/api/timers/"):
+                    tid = unquote(path[len("/api/timers/") :])
+                    removed = proxy.store.remove_timer(tid)
+                    if removed and proxy.on_flush:
+                        proxy.on_flush()
+                    proxy.publish_event("timer_deleted", {"id": tid})
+                    self._send_json(HTTPStatus.OK, {"ok": removed})
+                    return
+                if lower_path.startswith("/api/seasonal/custom/"):
+                    dkey = unquote(path[len("/api/seasonal/custom/") :])
+                    seasons = delete_custom_season(dkey, db=proxy.db)
+                    if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
+                        from .multiroom import MultiroomSync
+
+                        MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), seasons)
+                    proxy.publish_event("seasonal_updated", {"date_key": dkey, "deleted": True})
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+                if lower_path == "/api/peer-proxy":
+                    qs = parse_qs(parsed.query)
+                    peer_url = qs.get("peer", [""])[0]
+                    target_path = qs.get("path", [""])[0]
+                    code, ctype, raw = proxy._forward_peer_request("DELETE", peer_url, target_path)
+                    self._send_bytes(code, ctype, raw)
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route"})
 
@@ -335,13 +4419,20 @@ class MemProxyServer:
             daemon=True,
         )
         self._thread.start()
-        log(f"MEM HTTP Proxy listening on {self.host}:{self.actual_port}")
+        log(f"HTTP Proxy listening on {self.host}:{self.actual_port}")
         return self.actual_port
 
     def stop(self) -> None:
         if self._server is not None:
-            self._server.shutdown()
-            self._server.server_close()
+            srv = self._server
             self._server = None
+            with self._sse_lock:
+                for q_sub in list(self._sse_subs):
+                    try:
+                        q_sub.put_nowait(None)
+                    except queue.Full:
+                        pass
+            srv.shutdown()
+            srv.server_close()
             self._thread = None
-            log("MEM HTTP Proxy stopped")
+            log("HTTP Proxy stopped")

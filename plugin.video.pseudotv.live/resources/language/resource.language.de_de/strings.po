@@ -1439,3 +1439,81 @@ msgstr "[B]Willkommen bei {name}![/B][CR][CR]PseudoTV Live verwandelt die Filme,
 msgctxt "#33247"
 msgid "System memory is running low. Please restart Kodi to prevent a crash."
 msgstr "Der Systemspeicher ist knapp. Bitte starte Kodi neu, um Abstürze zu verhindern."
+
+msgctxt "#33235"
+msgid "Target number of future EPG days built for each channel.
+[B]Default:[/B] [B][COLOR=white]3[/COLOR][/B]"
+msgstr "Zielanzahl zukünftiger EPG-Tage, die pro Kanal erstellt werden.\n[B]Standard:[/B] [B][COLOR=white]3[/COLOR][/B]"
+
+msgctxt "#30108"
+msgid "Channels"
+msgstr "Kanäle"
+
+msgctxt "#34194"
+msgid "Minimum programme runtime in minutes required before EDL mid-roll breaks are inserted.\n[B]Default:[/B] [B][COLOR=white]45[/COLOR][/B] - recommended: 30-60 minutes."
+msgstr "Minimale Programm-Laufzeit in Minuten, bevor EDL-Mid-Roll-Pausen eingefügt werden.\n[B]Standard:[/B] [B][COLOR=white]45[/COLOR][/B] - empfohlen: 30-60 Minuten."
+
+msgctxt "#34192"
+msgid "Split long programmes at .edl commercial markers (type 3) to insert mid-roll fillers.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON when fillers and .edl markers are present."
+msgstr "Lange Programme an .edl-Werbe-Markern (Typ 3) teilen, um Mid-Roll-Filler einzufügen.\n[B]Standard:[/B] [B][COLOR=white]AUS[/COLOR][/B] - empfohlen: EIN, wenn Filler und .edl-Marker vorhanden sind."
+
+msgctxt "#34190"
+msgid "Skip intro/cut segments defined in matching .edl sidecar files near programme start.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON if your media includes .edl markers."
+msgstr "Intro-/Schnittsegmente überspringen, die in passenden .edl-Nebendateien nahe Programmbeginn definiert sind.\n[B]Standard:[/B] [B][COLOR=white]AUS[/COLOR][/B] - empfohlen: EIN, wenn Ihre Medien .edl-Marker enthalten."
+
+msgctxt "#34187"
+msgid "Stored OAuth access token managed automatically by Trakt device authorization.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; do not edit by hand."
+msgstr "Gespeicherter OAuth-Zugriffstoken, automatisch von der Trakt-Geräteautorisierung verwaltet.\n[B]Standard:[/B] [B][COLOR=white]Leer[/COLOR][/B] - [COLOR=orange][B]Automatisch verwaltet[/B][/COLOR]; nicht manuell bearbeiten."
+
+msgctxt "#34185"
+msgid "Trakt username used to list your public custom lists, watchlist, and favorites.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - auto-filled when linking via QR or Authorize Device."
+msgstr "Trakt-Benutzername zum Auflisten Ihrer öffentlichen benutzerdefinierten Listen, Watchlist und Favoriten.\n[B]Standard:[/B] [B][COLOR=white]Leer[/COLOR][/B] - wird beim Verknüpfen über QR oder Gerät autorisieren automatisch ausgefüllt."
+
+msgctxt "#33234"
+msgid "Minimum future EPG days kept ahead before topping up the guide.
+[B]Default:[/B] [B][COLOR=white]1[/COLOR][/B]"
+msgstr "Mindestanzahl zukünftiger EPG-Tage, die vor dem Auffüllen des Sendersplans vorgehalten werden.\n[B]Standard:[/B] [B][COLOR=white]1[/COLOR][/B]"
+
+msgctxt "#34186"
+msgid "Optional custom Trakt App Client Secret (only needed if you supply your own app ID).\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recommended: leave blank for built-in device auth."
+msgstr "Optionaler benutzerdefinierter Trakt-App-Client-Secret (nur erforderlich, wenn Sie eine eigene App-ID angeben).\n[B]Standard:[/B] [B][COLOR=white]Leer[/COLOR][/B] - empfohlen: für die integrierte Geräteauthentifizierung leer lassen."
+
+msgctxt "#34184"
+msgid "Optional custom Trakt App Client ID; leave blank to use the built-in device-auth key.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - recommended: leave blank unless using your own app."
+msgstr "Optionaler benutzerdefinierter Trakt-App-Client-ID; leer lassen, um den integrierten Geräteauthentifizierungsschlüssel zu verwenden.\n[B]Standard:[/B] [B][COLOR=white]Leer[/COLOR][/B] - empfohlen: leer lassen, außer Sie verwenden eine eigene App."
+
+msgctxt "#33236"
+msgid "Seconds the channel info overlay stays visible.\n[B]Default:[/B] [B][COLOR=white]5[/COLOR][/B]"
+msgstr "Sekunden, die das Kanal-Info-Overlay sichtbar bleibt.\n[B]Standard:[/B] [B][COLOR=white]5[/COLOR][/B]"
+
+msgctxt "#34183"
+msgid "Save parsed runtimes to the local database, Kodi library metadata, or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B] - recommended: Local Database or Both."
+msgstr "Geparste Laufzeiten in der lokalen Datenbank, in den Kodi-Bibliotheks-Metadaten oder in beiden speichern.\n[B]Standard:[/B] [B][COLOR=white]Lokale Datenbank[/COLOR][/B] - empfohlen: Lokale Datenbank oder Beides."
+
+msgctxt "#34191"
+msgid "Insert EDL Mid-Roll Breaks"
+msgstr "EDL-Mid-Roll-Pausen einfügen"
+
+msgctxt "#30107"
+msgid "Channel Manager"
+msgstr "Kanal-Manager"
+
+msgctxt "#34189"
+msgid "Auto-Skip Intro (EDL)"
+msgstr "Intro automatisch überspringen (EDL)"
+
+msgctxt "#34193"
+msgid "Mid-Roll Min Duration (min)"
+msgstr "Mid-Roll-Mindestdauer (Min.)"
+
+msgctxt "#34188"
+msgid "Stored OAuth refresh token used to renew Trakt access automatically.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B] - [COLOR=orange][B]Managed automatically[/B][/COLOR]; do not edit by hand."
+msgstr "Gespeicherter OAuth-Refresh-Token zur automatischen Erneuerung des Trakt-Zugriffs.\n[B]Standard:[/B] [B][COLOR=white]Leer[/COLOR][/B] - [COLOR=orange][B]Automatisch verwaltet[/B][/COLOR]; nicht manuell bearbeiten."
+
+msgctxt "#34195"
+msgid "Auto-Play Next Programme"
+msgstr "Auto-Play Nächstes Programm"
+
+msgctxt "#34196"
+msgid "Automatically tune to the next scheduled programme when the current show finishes on a live channel.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B] - recommended: ON for continuous TV playback."
+msgstr "Automatisch auf das nächste geplante Programm umschalten, wenn die aktuelle Sendung auf einem Live-Kanal endet.\n[B]Standard:[/B] [B][COLOR=white]AN[/COLOR][/B] - Empfehlung: AN für durchgehende TV-Wiedergabe."

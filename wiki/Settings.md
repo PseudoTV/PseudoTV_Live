@@ -1,6 +1,21 @@
 # Settings
 
-PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-ons → PseudoTV Live → Configure), defined by `resources/settings.xml` in the Kodi 19+ (`version="1"`) format. These are global defaults: most everyday options are mirrored by per-channel rules in the Channel Manager, which override the globals for individual channels — see [Rules](Rules).
+PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-ons → PseudoTV Live → Configure), defined by `resources/settings.xml` in the Kodi 19+ (`version="1"`) format — and are mirrored in **Channel Studio → Settings** (six sub-tabs: General, Playback & Overlays, Fillers & Media, Multiroom, AI & Trakt, Diagnostics), so you can edit them from any browser on your LAN. These are global defaults: most everyday options are mirrored by per-channel rules in Channel Studio, which override the globals for individual channels — see [Rules](Rules).
+
+> **Tip:** Kodi hides some settings until you raise the settings level (bottom-left of the settings dialog) to *Advanced* or *Expert*.
+
+## Web Studio Settings tab
+
+The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same options into six sub-tabs:
+
+| Sub-tab | Kodi category | Covers |
+|---|---|---|
+| General | Channels + Options | Autotune, Channel Studio launcher, backups, cache folder, artwork packs, guide window, build behaviour |
+| Playback & Overlays | Global | Playback method, seek, overlays, channel bug, OnNext, durations, skip intro |
+| Fillers & Media | Fillers | Pre/post-roll, resource packs, EDL mid-rolls, YouTube cookies (copy/paste), include toggles |
+| Multiroom | Multi-room | Server status, port, instance info, discovery |
+| AI & Trakt | Integrations | OpenRouter AI models + Trakt client ID/username (advanced) |
+| Diagnostics | Miscellaneous (subset) | Debug logging, cache, static file export |
 
 ## Settings sections
 
@@ -20,7 +35,7 @@ PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-
 |---|---|---|---|
 | **Update Status** (`Update_Status`) | action button | (empty) | Shows whether a newer PseudoTV Live build is available. Default: Auto - set by the addon. Status display only (no action). |
 | **Autotune Channels** (`Enable_Autotune`) | bool | `false` | Automatically create a channel lineup from your video library. Default: OFF - recommended: ON for a quick start. |
-| **Channel Manager** (`Open_Manager`) | action button | (empty) | Opens the Channel Manager (`context_create.py open_manager`). Open the Channel Manager to add, edit, and organize your channels. Tip: Most settings here mirror the manager. |
+| **Channel Manager** (`Open_Manager`) | action button | (empty) | Opens the Channel Studio QR dialog (`manager_ui.py open_manager`) — scan to edit channels in a browser. Visible only while Autotune is off. |
 | **Channel List** (`Default_Channels`) | action button | `Auto` | Opens the channel list selector (`utilities.py select`). Which channel list loads when the Channel Manager opens. Default: Auto. |
 | **Backup Channels** (`Export_Channels`) | action button | (empty) | Runs the channel export (`backup.py Export_Channels`). Save your channels and rules as a backup file. Tip: Keep a copy before major changes. |
 | **Restore Channels** (`Import_Channels`) | action button | (empty) | Runs the channel import (`backup.py Import_Channels`). Load channels and rules from a previous backup. Tip: Restoring replaces your current setup. |
@@ -74,6 +89,8 @@ PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-
 | **Folder Depth** (`Recursive_Depth`) | slider | `1` (range 1–25, step 1) | Subfolder levels to scan. Default: 1 - 0 = root only. |
 | **Duration Source** (`Duration_Type`) | select | `0` (0 = Prefer Kodi Metadata, 1 = Prefer File Metadata) | Where runtime comes from. Default: Kodi metadata - faster; File metadata: precise but slower. |
 | **Save Durations to Library** (`Store_Duration`) | bool | `false` | Write file-parsed runtimes to Kodi's database. Default: OFF - recommended: ON for accurate EPG. |
+| **Duration Storage Target** (`Store_Duration_Mode`) | select | `0` (0 = Local Database, 1 = Kodi Library Metadata, 2 = Both) | Where parsed runtimes are stored when caching is on. Default: Local Database - recommended: Local Database (fast) or Both. Kodi Library writes go through a low-priority queue so they never block playback. Visible when `Store_Duration` is ON. |
+| **Auto-Skip Intro (EDL)** (`Enable_Skip_Intro`) | bool | `false` | Jump over intro segments marked in `.edl` sidecar files. Default: OFF - turn ON if your media has EDL intro marks. Per-channel override: `skip_intro` rule. |
 | **Include Fillers** (`Enable_Fillers`) | bool | `true` | Insert bumpers, ratings, adverts, and trailers between programs. Default: ON. |
 | **Include Specials/Extras** (`Enable_Extras`) | bool | `false` | Include Season 00 and movie extras. Default: OFF - recommended: OFF so specials don't pad the guide. |
 | **Include .strm Files** (`Enable_Strms`) | bool | `false` | Include .strm stream files in channels. Default: OFF - recommended: OFF unless you rely on .strm links. |
@@ -99,6 +116,8 @@ PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-
 | **Trailer Resources** (`Resource_Trailers`) | addon multiselect | (empty) | Addons providing trailer videos. Default: None. |
 | **Include Kodi Trailers** (`Include_Trailers_KODI`) | bool | `true` | Use trailers from your Kodi library. Default: ON. |
 | **Include Kodi Extras** (`Include_Extras_KODI`) | bool | `true` | Use extras/specials as post-roll fillers. Default: ON. |
+| **Insert EDL Mid-Roll Breaks** (`Enable_Midroll`) | bool | `false` | Schedule mid-programme breaks at existing `.edl` commercial marks. Default: OFF - requires EDL sidecar files. Per-channel override: `commercial_break` rule. |
+| **Mid-Roll Min Duration (min)** (`Midroll_Min_Minutes`) | number | `45` | Shortest programme (minutes) that gets mid-roll breaks. Default: 45. Visible when `Enable_Midroll` is ON. |
 
 ## Multi-room
 
@@ -126,6 +145,39 @@ PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-
 | **Image Model** (`Generative_Image_Model`) | action button | `google/gemini-3.1-flash-lite-image` | Opens the image model picker (`intergration.py getImageModels`). AI model used for image generation. Default: gemini flash lite image. |
 | **Artwork Style** (`Generative_Image_Style`) | text | `"Design a clearlogo for this channel: a distinctive, uncluttered logo built around a bold, iconic typeface that reads instantly at small sizes and overlays cleanly on video with minimal visual impact."` | Describes how you want your generated logos to look - style, colors, and mood. These attributes shape each logo the AI creates. Default: Built-in clearlogo prompt. Tip: The channel name, theme, and rendering format are handled automatically, so just describe the look you want. |
 
+### OpenRouter – how to get an API key
+
+Carried over from the original Settings page.
+
+* Visit the [OpenRouter](https://openrouter.ai/) website and create an account. Click the **Sign in** button in the top right corner, then **Sign up** to create your account.
+
+* Navigate to the API keys section — once signed in, go to [API Keys](https://openrouter.ai/settings/keys).
+
+* Generate a new API key by clicking **Create Key**, give it a descriptive name, and optionally a credit limit.
+
+  **Note:** You won't be able to view the key again once you leave this page, so save it somewhere safe. Your API key is like a password — treat it as confidential. Only you should know it; anyone who gets it can use OpenRouter services on your account.
+
+* Enter your OpenRouter API key into the PseudoTV Live settings above.
+
+* Set up OpenRouter [BYOK](https://openrouter.ai/announcements/1-million-free-byok-requests-per-month) to unlock "Unlimited API".
+
+### Trakt – device authorization (no typing)
+
+PseudoTV talks to Trakt for Smart Picks (public/user lists) and scrobbling. The easiest setup is the **device flow** in Channel Studio:
+
+1. Open Channel Studio → **Smart Picks & Trakt** → authorize (or Settings → AI & Trakt in Kodi).
+2. Scan the QR code (or click the link) on your phone and approve the device — PseudoTV receives and stores the tokens automatically.
+
+Manual fields (Integrations group, also under *Advanced* in Channel Studio):
+
+| Setting | Purpose |
+|---|---|
+| `Trakt_Client_ID` | Optional custom Trakt app Client ID — only needed to browse **your own** lists beyond the built-in app. |
+| `Trakt_Username` | Your Trakt username (auto-filled after device auth, or type it). |
+| `Trakt_Client_Secret` / `Trakt_Access_Token` / `Trakt_Refresh_Token` | Written by the authorization flow — you never enter these; treat them like passwords. |
+
+Scrobbling itself follows **Disable Trakt Scrobbling** (Global) and the per-channel `disable_trakt` rule; `script.trakt` must be installed for those to appear.
+
 ## Miscellaneous
 
 | Setting | Type | Default | Description |
@@ -152,7 +204,7 @@ PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-
 
 ## Settings that are hidden until something else is on
 
-46 of the 101 settings carry `<dependencies>` and only appear (or only become editable) when another setting or system condition holds:
+43 of the 95 settings carry `<dependencies>` and only appear (or only become editable) when another setting or system condition holds:
 
 | Setting | Visible/enabled only when |
 |---|---|
@@ -223,7 +275,7 @@ Status-display buttons with an empty `<data/>` (they show live state and do noth
 
 | Setting | What it runs |
 |---|---|
-| `Open_Manager` | Opens the Channel Manager (`context_create.py open_manager`) |
+| `Open_Manager` | Opens the Channel Studio QR dialog (`manager_ui.py open_manager`) |
 | `Default_Channels` | Opens the channel list selector (`utilities.py select`) |
 | `Export_Channels` | Runs the channel export (`backup.py Export_Channels`) |
 | `Import_Channels` | Runs the channel import (`backup.py Import_Channels`) |
@@ -268,6 +320,8 @@ Status-display buttons with an empty `<data/>` (they show live state and do noth
 
 ## See also
 
+- [Getting Started](Getting-Started) — first run and first lineup
 - [Rules](Rules) — per-channel overrides of these global defaults
-- [Channel Manager](Channel-Manager)
-- [Web Channel Manager](Web-Channel-Manager)
+- [Channel Studio](Web-Channel-Manager) — the Settings tab in the browser editor
+- [Channel Studio (from Kodi)](Channel-Manager) — QR launcher and context menu
+- [Fillers](Fillers) — pre-roll/post-roll/mid-roll configuration

@@ -97,18 +97,16 @@
             </control>
             <control type="group" id="3">
                 <control type="image">
-                    <centertop>50%</centertop>
-                    <top>212</top>
-                    <left>135</left>
+                    <top>250</top>
+                    <left>191</left>
                     <width>100</width>
                     <height>100</height>
                     <aspectratio aligny="center">keep</aspectratio>
                     <texture colordiffuse="FF000000">dialogs/extendedprogress/loading-back.png</texture>
                 </control>
                 <control type="image">
-                    <centertop>50%</centertop>
-                    <top>212</top>
-                    <left>135</left>
+                    <top>250</top>
+                    <left>191</left>
                     <width>100</width>
                     <height>100</height>
                     <aspectratio aligny="center">keep</aspectratio>
@@ -116,29 +114,27 @@
                     <animation effect="rotate" center="auto" start="360" end="0" time="1500" loop="true" condition="true">Conditional</animation>
                 </control>
                 <control type="image" id="40001">
-                    <centertop>50%</centertop>
-                    <top>100</top>
-                    <left>30</left>
-                    <width>auto</width>
+                    <top>95</top>
+                    <left>36</left>
+                    <width>410</width>
                     <height>410</height>
                     <aspectratio aligny="center" align="center">keep</aspectratio>
                 </control>
                 <control type="textbox" id="40002">
-                    <centertop>50%</centertop>
-                    <left>545</left>
-                    <top>100</top>
-                    <width>400</width>
-                    <height>280</height>
+                    <left>476</left>
+                    <top>105</top>
+                    <width>450</width>
+                    <height>285</height>
                     <font>font12</font>
-                    <align>justify</align>
+                    <align>left</align>
                     <aligny>top</aligny>
                     <autoscroll time="3000" delay="5000" repeat="5000">true</autoscroll>
                 </control>
                 <control type="button" id="40003">
-                    <right>30</right>
+                    <right>34</right>
                     <bottom>30</bottom>
-                    <width>300</width>
-                    <height>100</height>
+                    <width>240</width>
+                    <height>80</height>
                     <label/>
                     <font>font25_title</font>
                     <textoffsetx>20</textoffsetx>
