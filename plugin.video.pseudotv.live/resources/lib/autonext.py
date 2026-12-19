@@ -67,14 +67,18 @@ def compute_next_seek(
     """Compute seek offset for the next scheduled programme (0 on early end)."""
     if not next_prog:
         return 0
+    dur = int(next_prog.get("duration") or 0)
     base_offset = max(0, int(next_prog.get("start_offset") or 0))
+    if dur > 0:
+        base_offset = min(base_offset, max(0, dur - 1))
     if int(next_prog.get("flags", 0)) & FLAG_LIVE:
         return base_offset
     ts = int(now_ts if now_ts is not None else time.time())
     start = int(next_prog.get("start") or 0)
     if start <= 0 or ts < start:
         return base_offset
-    return _compute_live_offset(next_prog, ts, tolerance_sec, threshold_pct) + base_offset
+    seek = _compute_live_offset(next_prog, ts, tolerance_sec, threshold_pct) + base_offset
+    return min(seek, max(0, dur - 1)) if dur > 0 else seek
 
 
 def _is_playable_programme(prog: dict[str, Any] | None) -> bool:
@@ -105,7 +109,11 @@ def resolve_next_programme(
             cand = upnext_at_now[0]
         elif upnext_at_now:
             cand = upnext_at_now[0]
-        elif not played_file or curr_at_now.get("path") != played_file:
+        elif played_file and curr_at_now.get("path") != played_file:
+            # A different show is airing and no successor is listed — but only
+            # when we know what we just played. Guessing with an empty
+            # played_file could re-select the just-finished programme and
+            # replay it instead of advancing.
             cand = curr_at_now
     elif upnext_at_now:
         cand = upnext_at_now[0]
@@ -142,6 +150,12 @@ def write_override(payload: dict[str, Any]) -> None:
     set_property(PROP_AUTONEXT_OVERRIDE, json.dumps(payload, separators=(",", ":")))
 
 
+def _clear_override_if_unchanged(raw: str) -> None:
+    """Clear the override only if it still holds the payload we just read (never clobber a newer write)."""
+    if get_property(PROP_AUTONEXT_OVERRIDE) == raw:
+        clear_property(PROP_AUTONEXT_OVERRIDE)
+
+
 def consume_override(channel_id: str, now_ts: float | None = None) -> dict[str, Any] | None:
     """Validate and consume a one-shot auto-next override from Window(10000)."""
     raw = get_property(PROP_AUTONEXT_OVERRIDE)
@@ -150,25 +164,25 @@ def consume_override(channel_id: str, now_ts: float | None = None) -> dict[str, 
     try:
         data = json.loads(raw)
     except Exception:
-        clear_property(PROP_AUTONEXT_OVERRIDE)
+        _clear_override_if_unchanged(raw)
         return None
     if not isinstance(data, dict):
-        clear_property(PROP_AUTONEXT_OVERRIDE)
+        _clear_override_if_unchanged(raw)
         return None
 
     ts = float(now_ts if now_ts is not None else time.time())
     exp = float(data.get("exp") or 0)
     if exp < ts:
-        clear_property(PROP_AUTONEXT_OVERRIDE)
+        _clear_override_if_unchanged(raw)
         return None
     if str(data.get("chid") or "") != str(channel_id):
         return None
     path = str(data.get("path") or "").strip()
     if not path:
-        clear_property(PROP_AUTONEXT_OVERRIDE)
+        _clear_override_if_unchanged(raw)
         return None
 
-    clear_property(PROP_AUTONEXT_OVERRIDE)
+    _clear_override_if_unchanged(raw)
     start_ts = int(data.get("start") or 0)
     dur = int(data.get("duration") or 0)
     return {

@@ -4,11 +4,11 @@
 
 | Version | Supported |
 | ------- | --------- |
-| `0.9.0+mem` (MEM branch) | :white_check_mark: |
+| `0.9.0+mem` | :white_check_mark: |
 | `0.9.0+mem` older builds | :white_check_mark: (update to latest first) |
 | `0.8.0+nightly` and older | :x: |
 
-Only the current MEM branch receives fixes. If you are running an older build, update before reporting an issue.
+Only the current version receives fixes. If you are running an older build, update before reporting an issue.
 
 ## Reporting a vulnerability
 

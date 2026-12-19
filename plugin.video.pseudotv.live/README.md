@@ -12,8 +12,8 @@ rules, a rolling EPG with catch-up, PVR auto-next, and multi-room sync. The
 interface is provided by Kodi via the IPTV Simple PVR backend, and everything is
 managed from **Channel Studio**, the built-in web editor.
 
-This build is the **MEM branch** (`0.9.0+mem`): a ground-up rework around an
-in-memory guide engine and a single-page web UI.
+This build (`0.9.0+mem`) is a ground-up rework around an in-memory guide
+engine and a single-page web UI.
 
 ## What it isn't!
 

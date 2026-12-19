@@ -8,9 +8,7 @@ AGENTS.md
 # Session backups
 SESSION_BACKUP.md
 
-# Test infrastructure
-tests/
-pytest.ini
+# Test infrastructure (tests/ and pytest.ini ship so CI can run them)
 .pytest_cache/
 __pycache__/
 

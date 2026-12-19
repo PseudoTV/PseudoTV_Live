@@ -9,7 +9,7 @@
 
 PseudoTV Live transforms your Kodi Library and Sources (Plugins, UPnP, etc...) into linear TV similar to broadcast television, complete with configurable channels & advanced channel rules. Interface provided by Kodi via IPTV Simple PVR Backend.
 
-This repository's **MEM branch** is a ground-up rework of the project around an in-memory core and the browser-based **Channel Studio**:
+This version of the project is a ground-up rework around an in-memory core and the browser-based **Channel Studio**:
 
 - **In-memory guide engine** — channels, EPG and caches live in RAM (SQLite-backed), served gzip'd with ETags; builds are incremental and pause under memory pressure.
 - **Channel Studio** — a single-page web editor at `http://<host>:50001/` with tabs for channels, live EPG, DVR/timers, settings, seasons, multiroom, backups, a built-in wiki and project links; open it from Kodi via QR code. Instance tabs show live 🟢/⚪/🔴 status dots.

@@ -1,0 +1,88 @@
+# Channel Studio (Web)
+
+Channel Studio is PseudoTV Live's full editor in a browser. It is served by the add-on's own HTTP server, so any phone, tablet or PC on your LAN can manage any enabled instance — no Kodi window needed. (It used to live at `remotes/manager.html`; the current build serves the single-page app at `/` — any path ending in `.html` answers with the app.)
+
+## Opening it
+
+| Entry point | Where | Notes |
+|---|---|---|
+| **Channel Manager** (action button) | Settings → Channels | Shows a QR dialog headed **Channel Studio** with `http://<host>:<port>/manager.html`. Scan it with your phone or open the URL in a browser. |
+| **Channel Studio** (context menu) | Context menu on a folder/list item | Visible when Autotune is off; opens the studio (optionally focused on that channel). |
+| **Edit Channel** (context menu) | Context menu on a PseudoTV guide entry | Opens the studio focused on that channel. |
+| Direct URL | Browser | `http://<kodi-host>:50001/` (default port from **TCP Port**, `50001`). |
+
+Requirements:
+
+- The HTTP server must be running (it starts with the PseudoTV service; **Server Status** in Settings → Multi-room shows it).
+- Your device must be on the same LAN. The QR dialog shows the LAN URL automatically.
+
+## Page layout
+
+1. **Header** — title, live stats strip (channels, guide size, cache, build state) and a storage-advisory banner when the cache folder needs attention.
+2. **Tab bar** — nine tabs: **Channels**, **Live EPG Guide**, **DVR & Timers**, **Settings**, **Seasonal Calendar**, **Multiroom Proxy**, **Backup & RAM**, **Wiki & Help**, **About**.
+3. **Instance tabs** — one button per PseudoTV instance ("This Box" plus discovered LAN peers), each with a **status dot**: 🟢 green = online, ⚪ grey = offline (previously seen), 🔴 red = error/unreachable. Clicking a tab switches every data call to that instance's host.
+4. **Content area** — one panel per tab.
+5. **Footer** — project links (website, YouTube, GitHub, Reddit, Discord, Bluesky, Kodi forum) with icons.
+
+Switching tabs or instances while the channel form has unsaved edits prompts for confirmation first.
+
+## Tabs
+
+| Tab | What's in it |
+|---|---|
+| **Channels** | Filter/search box, channel table (number, logo, name, groups, source badge + rule summary), **+ Create with AI**, **Smart Picks & Trakt**, **Delete All** (clean-slate reset). Selecting a row opens the editor (below). |
+| **Live EPG Guide** | Scrollable EPG grid with group filter, channel/show search, a moving "now" line, and a programme detail modal with **Watch on Kodi** (plays via catch-up VOD from the start), **Auto-Tune Timer**, **Schedule Recording**, **Save to DVR** and **Edit Channel**. |
+| **DVR & Timers** | DVR recordings table (PseudoTV's own recordings, served as M3U VOD entries) and scheduled watch/record timers. |
+| **Settings** | Six sub-tabs — **General**, **Playback & Overlays**, **Fillers & Media**, **Multiroom**, **AI & Trakt**, **Diagnostics** — mirroring the Kodi settings dialog. See [Settings](Settings). |
+| **Seasonal Calendar** | Month grid of holidays/seasons; click a day to edit (date key `MM-DD` or `YYYY-MM-DD`, theme name, search keyword, genres, tagline, logo, media query rules with sort). **+ Add Custom Season** creates your own recurring dates. |
+| **Multiroom Proxy** | Peer list with status dots, online/offline detail, share verification (central DB / shared paths), and actions to view a peer's channels as if local. |
+| **Backup & RAM** | Download/import **Channels JSON**, **Full System Dump** (channels + custom seasons + duration cache), **Clean Start (Reset Channels & PVR)**, host/environment details, and a store/cache RAM breakdown bar. |
+| **Wiki & Help** | This documentation, searchable, plus quick links to the Kodi forum support thread, GitHub wiki and repo. |
+| **About** | Project overview and official links (website, GitHub, YouTube, Bluesky, Kodi forum, Reddit, Discord) with icons. |
+
+## Editing a channel
+
+1. **Select a row** in the Channels table (or create a new channel from the editor) to open the form: channel number, name, source paths (ordered tags — click × to remove, **+ Add** opens a path browser, **Manual** accepts `plugin://`, `multipath://`, `http://` or filesystem paths), groups, and logo (click to set a URL, **Search** opens a logo picker grid).
+2. **Toggles** — enabled, radio, favorite, catch-up.
+3. **Rules** — the editor exposes the current rule set as fields: order + block size, grid alignment, pin lock, unwatched-only, rating cap, vignette/MST3K, keyword include/exclude, programme spacing, guide horizon (`min_days`), force subtitles, no-Trakt, rollback watched, info-on-tune, skip intro, commercial break, hide channel, deduplicate, exclude specials, min/max duration (minutes), min/max year, min star rating, active hours and days of week. Full semantics on [Rules](Rules).
+4. **Save** validates (name 2–127 characters, at least one path) then POSTs to the selected instance. **Cancel** discards, **Clear** resets to a blank template (with confirmation).
+
+### Smart Picks & Trakt
+
+**Smart Picks & Trakt** opens a modal that browses Trakt lists for channel ideas:
+
+- **Device auth by default** — click to generate a device code, scan the QR (or click the link) on your phone, approve in Trakt; PseudoTV receives the token automatically. No typing.
+- With a **Trakt Client ID** configured (Advanced section), public lists *and* your own lists appear for one-click channel creation.
+- Picks pre-fill name, paths and rules; review in the editor before saving.
+
+### AI channel creation
+
+**+ Create with AI** describes a channel in plain English ("90s sci-fi shows after 8pm", "cozy family movies"). It needs **Allow AI Integration** in Settings → AI & Trakt (OpenRouter); without a key the free local builder is used where available. The result opens in the editor for review — nothing is saved until you press Save.
+
+## Multi-room behaviour
+
+- Data calls go to the **selected instance's host**, so one browser can manage every instance from the same tab bar.
+- The Multiroom tab probes each peer's `/api/status` for the green/grey/red dots; viewing a peer's channels re-marks the tab if the request fails.
+- Peers must run a central Kodi MySQL library **or** shared network sources (verified in the peer list as "share verified") for channel media to resolve on every box. See [Home](Home) → Multi-room note.
+
+## Floating widgets
+
+- **Now Playing** (bottom right) polls playback state; dismissible with ✕.
+- **Building** shows background guide builds; dismissible with ✕.
+
+## Confirmations and alerts
+
+| Message | When |
+|---|---|
+| "You have unsaved channel edits…" | Leaving the Channels tab or switching instance with edits |
+| "Clear this channel to a blank template?" | **Clear** |
+| "Delete all channels?" (Delete All) | Removing the whole lineup to start clean |
+| "Channel name must be 2-127 characters." / "…at least one path" | **Save** validation |
+| "Channel Saved", "Settings saved", "Import complete", "Backup created" | Successful operations |
+
+## See also
+
+- [Channel Studio (from Kodi)](Channel-Manager) — the QR launcher and context-menu entry points
+- [Rules](Rules) — every per-channel rule and its options
+- [Settings](Settings) — the settings edited on the Settings tab
+- [Fillers](Fillers) — pre-roll/post-roll/mid-roll configuration

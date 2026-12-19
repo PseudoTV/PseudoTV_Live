@@ -10,14 +10,14 @@ plugin.video.pseudotv.live/task_plan.md
 plugin.video.pseudotv.live/todo.md
 plugin.video.pseudotv.live/generator.log
 
-# Local-only: tests, tools, and dead scripts not needed by GitHub/cloud
-plugin.video.pseudotv.live/tests/
+# Local-only: tools and dead scripts not needed by GitHub/cloud.
+# tests/, pytest.ini and the bundled wiki/ ship on purpose — CI runs the
+# tests, and release zips need the wiki docs that power the in-addon Wiki tab.
 plugin.video.pseudotv.live/tools/
-plugin.video.pseudotv.live/pytest.ini
+graphify-out/
 .github/workflows/.old/
 .github/scripts/ai_engine.py
 translations_merge_summary.md
 plugin.video.pseudotv.live/.last_kodi_sha
 plugin.video.pseudotv.live/TODO_PERFORMANCE.md
-plugin.video.pseudotv.live/wiki/
 .opencode/opencode.jsonc
