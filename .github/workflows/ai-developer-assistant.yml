@@ -346,7 +346,7 @@ jobs:
             const fs = require('fs');
             const marker = '<!-- ai-review -->';
             const checks = [
-              ['Pytest', '${{ needs.checks.outputs.pytest_summary || "n/a" }}', '${{ needs.checks.outputs.pytest_failed || "false" }}' !== 'true'],
+              ['Pytest', '${{ needs.checks.outputs.pytest_summary || 'n/a' }}', '${{ needs.checks.outputs.pytest_failed || 'false' }}' !== 'true'],
               ['Ruff', '${{ needs.checks.outputs.ruff_issues || 0 }} issue(s)', '${{ needs.checks.outputs.ruff_issues || 0 }}' === '0'],
               ['Addon checker', '${{ needs.checks.outputs.addon_errors || 0 }} err / ${{ needs.checks.outputs.addon_warnings || 0 }} warn', '${{ needs.checks.outputs.addon_errors || 0 }}' === '0'],
             ];
