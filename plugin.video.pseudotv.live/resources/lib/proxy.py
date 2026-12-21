@@ -318,6 +318,59 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   #busy.hidden { opacity: 0; pointer-events: none; }
   #busy img { width: 72px; height: 72px; animation: ptvSpin 1.1s linear infinite; }
   #busy p { margin-top: 14px; font-weight: 700; letter-spacing: 1.2px; color: var(--accent); font-size: 0.9rem; }
+
+  /* Tablet layout (<= 1024px) */
+  @media (max-width: 1024px) {
+    header, .tabs, main { padding-left: 14px; padding-right: 14px; }
+    .shell { padding: 14px; }
+    .stats { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+    .grid3, .grid4 { grid-template-columns: repeat(2, 1fr); }
+    .epg-ch, .epg-corner { width: 145px; }
+    .epg-outer { height: 62vh; min-height: 360px; }
+    .modal-box { width: 94vw; max-width: 94vw; max-height: 92vh; padding: 16px; }
+    button, input, select { min-height: 38px; }
+  }
+
+  /* Mobile layout (<= 680px) */
+  @media (max-width: 680px) {
+    .banner { padding: 10px 10px 4px; }
+    .banner img { max-height: 40px; }
+    header { padding: 6px 10px 10px; }
+    .tabs { padding: 0 10px; gap: 4px; -webkit-overflow-scrolling: touch; }
+    .tab { padding: 9px 12px; font-size: 0.74rem; }
+    main { padding: 0 10px 36px; }
+    .shell { padding: 12px; border-radius: 0 8px 8px 8px; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-card { padding: 8px 10px; }
+    .grid2, .grid3, .grid4 { grid-template-columns: 1fr; }
+    #searchBox { min-width: 0 !important; width: 100%; }
+    #pane-channels .toolbar button { flex: 1 1 calc(50% - 4px); margin-left: 0 !important; }
+    #pane-channels table, #pane-channels tbody { display: block; width: 100%; background: transparent; border: 0; }
+    #pane-channels thead { display: none; }
+    #pane-channels tbody tr {
+      display: flex; flex-direction: column; gap: 6px; padding: 12px; margin-bottom: 10px;
+      background: rgba(0,0,0,0.32); border: 1px solid var(--border); border-radius: 10px;
+    }
+    #pane-channels tbody td { display: block; width: 100%; padding: 0; border: 0; }
+    #pane-channels tbody td:first-child { font-size: 0.78rem; color: var(--accent); }
+    #pane-channels tbody td:first-child::before { content: "CH "; font-weight: 700; }
+    #pane-channels tbody td:last-child { display: flex; gap: 8px; margin-top: 4px; }
+    #pane-channels tbody td:last-child button { flex: 1; }
+    .pane table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .epg-ch, .epg-corner { width: 112px; font-size: 0.75rem; padding: 6px; }
+    .epg-channel-name { width: 112px; padding: 0 6px; }
+    .epg-channel-name img { width: 24px; height: 18px; }
+    .time-slot { width: 130px; }
+    .epg-outer { height: 58vh; min-height: 320px; }
+    .cal-cell { min-height: 54px; padding: 4px; }
+    .cal-name { font-size: 0.68rem; }
+    .cal-kw { display: none; }
+    .modal { padding: 8px; }
+    .modal-box { width: 100%; max-width: 100%; max-height: 94vh; padding: 14px; border-radius: 10px; }
+    input, select, textarea { font-size: 16px; min-height: 40px; }
+    button { min-height: 40px; }
+    .path-tag .tag-txt { max-width: 180px; }
+  }
 </style>
 <link id="customThemeLink" rel="stylesheet" href="/custom.css" />
 </head>

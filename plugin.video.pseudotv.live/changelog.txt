@@ -1,4 +1,9 @@
 ### NOTICE: PseudoTV Live has been rewritten from the ground up (in-memory core + Channel Studio web UI); things will break! Report issues on the Kodi forum thread. ####
+v.0.9.1
+- Added CRT bezel WindowXML (`CRTBezelWindow`) with automatic transparent-opening video scaling, scaled in-bezel Channel Bug, Mini-OSD, and OnNext/Replay overlays.
+- Added Overlay Resource Packs (`Resource_Overlays`, `_Day`/`_Night` sunrise/sunset switching, UI Day/Night toggle preview) and global Default Overlay Effect (`Default_Overlay`).
+- Added burn-in pixel-shift protection, MST3K single-run + loop handoff fix, short `1x01` episode & smart `(YYYY)` movie year formatting, and responsive tablet/mobile Web UI layouts.
+
 v.0.9.0+mem
 --- Core architecture ---
 - Added In-memory guide engine (MemStore): channels, EPG, strings and caches live in RAM with SQLite persistence; M3U/XMLTV/genres are served gzip'd with ETags instead of written to disk.
@@ -56,6 +61,7 @@ v.0.9.0+mem
 --- History (earlier versions) ---
 - Added CI release packaging script (.github/scripts/build_zips.py) that builds addon zips for GitHub Actions, keeping the bundled Wiki docs while skipping tests, dev files and git-ignored paths.
 - Removed Unused remotes/ template files (channels, m3u, library, groups, instance settings, feeds, genres, servers) that were sample/placeholder configs overwritten at runtime.
+- Tweaked Miscellaneous improvements and tweaks.
 - Tweaked Miscellaneous improvements and tweaks.
 - Tweaked Miscellaneous improvements and tweaks.
 - Tweaked Miscellaneous improvements and tweaks.
