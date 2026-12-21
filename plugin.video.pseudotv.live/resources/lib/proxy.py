@@ -103,10 +103,10 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   header { max-width: 1400px; margin: 0 auto; padding: 8px 22px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   header h1 { margin: 0; font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; gap: 10px; color: var(--muted); }
   .pill { background: rgba(93,173,226,0.18); color: var(--accent); border: 1px solid var(--accent); padding: 2px 10px; border-radius: 12px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.5px; }
-  .tabs { max-width: 1400px; margin: 0 auto; display: flex; gap: 5px; padding: 0 22px; overflow-x: auto; }
+  .tabs { max-width: 1400px; margin: 0 auto -1px; display: flex; gap: 5px; padding: 0 22px; overflow-x: auto; position: relative; z-index: 2; }
   .tab { padding: 10px 18px; border-radius: 8px 8px 0 0; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap; background: rgba(0,0,0,0.35); border: 1px solid var(--border); border-bottom: none; transition: background .15s, color .15s; }
   .tab:hover { color: var(--text); background: rgba(0,0,0,0.48); }
-  .tab.active { background: var(--panel); color: var(--text); border-top: 2px solid var(--accent); }
+  .tab.active { background: var(--panel); color: var(--text); border-top: 2px solid var(--accent); padding-bottom: 11px; }
   .inst-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
   .inst-tab { background: rgba(0,0,0,0.34); border: 1px solid var(--border); color: var(--muted); border-radius: 16px; padding: 5px 12px; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   .inst-tab:hover { color: var(--text); border-color: var(--accent); }
@@ -115,7 +115,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .inst-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
   .inst-dot.offline { background: #7f8c8d; }
   .inst-dot.error { background: var(--red); box-shadow: 0 0 6px var(--red); }
-  main { padding: 20px 22px 48px; max-width: 1400px; margin: 0 auto; }
+  main { padding: 0 22px 48px; max-width: 1400px; margin: 0 auto; position: relative; z-index: 1; }
   .shell { background: var(--panel); backdrop-filter: blur(14px); border: 1px solid var(--border); border-radius: 0 12px 12px 12px; padding: 20px; box-shadow: 0 18px 44px rgba(0,0,0,0.55); }
   .pane { display: none; }
   .pane.active { display: block; }

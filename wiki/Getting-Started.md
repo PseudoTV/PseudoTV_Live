@@ -6,6 +6,15 @@
 - **`pvr.iptvsimple`** (IPTV Simple Client) — the PVR backend PseudoTV feeds. Install from the Kodi repo if missing.
 - Optional but recommended: `script.module.requests` (installed automatically), a central **MySQL Kodi library** or shared network paths for multi-room, and `script.trakt` if you use Trakt.
 
+## Kodi Library Prerequisites (Official Kodi Wiki)
+
+PseudoTV Live builds channels from your existing Kodi library. Before starting, make sure Kodi has your media scanned and (for multi-room) shared properly:
+
+- **Adding Media Sources:** [Adding video sources](https://kodi.wiki/view/Adding_video_sources) · [Adding music sources](https://kodi.wiki/view/Adding_music_sources) · [Naming video files (Movies & TV)](https://kodi.wiki/view/Naming_video_files)
+- **Network Shares:** [SMB / File sharing](https://kodi.wiki/view/SMB) (use `smb://` or `nfs://` paths rather than local drive letters if sharing across devices)
+- **Centralized Multi-Room Database:** [MySQL / MariaDB setup](https://kodi.wiki/view/MySQL) · [`advancedsettings.xml`](https://kodi.wiki/view/Advancedsettings.xml)
+- **Smart Playlists & PVR:** [Smart playlists (`.xsp`)](https://kodi.wiki/view/Smart_playlists) · [Kodi PVR](https://kodi.wiki/view/PVR) · [IPTV Simple Client](https://kodi.wiki/view/Add-on:IPTV_Simple_Client)
+
 ## Install
 
 1. Install PseudoTV Live from the PseudoTV repository (or zip). Kodi enables it and the background service starts.
@@ -22,10 +31,9 @@
 
 ### Option B — Build by hand (full control)
 
-1. Leave Autotune **off** (this reveals the Channel Manager button).
-2. Press **Channel Manager** → scan the QR → **Channel Studio** opens in your browser.
-3. Create channels: **+ Create with AI** (describe it in English), **Smart Picks & Trakt** (browse Trakt lists), or add a channel manually with paths + groups + [Rules](Rules).
-4. Save — PseudoTV rebuilds the guide in the background.
+1. Open **Channel Studio** in any browser on your LAN at `http://<kodi-ip>:50001` (or launch the QR dialog from Kodi's **Channel Manager** setting / context menu).
+2. Create channels in the **Channels** tab: **`+ New Channel`** (pick sources via **`+ Library Picker`** or **`+ Smart Picks`** — source type is auto-detected), **`+ Create with AI`** (OpenRouter key required), or **`+ Smart Picks`** (Kodi + Trakt/MDBList lists).
+3. Configure [Rules](Rules) and **Save Channel** — PseudoTV rebuilds the guide in the background.
 
 ## How it wires into Kodi
 
@@ -35,7 +43,7 @@ PseudoTV runs an HTTP server (default `http://<host>:50001`) and **configures IP
 |---|---|---|
 | M3U | `http://<host>:50001/pseudotv.m3u` | Channel list (with catch-up attributes) |
 | XMLTV | `http://<host>:50001/pseudotv.xml` | Programme guide (EPG) |
-| Genres | `http://<host>:50001/pseudotv.genres` | Genre text → DVB colour mapping |
+| Genres | `http://<host>:50001/genres.xml` | Genre text → DVB colour mapping |
 
 You normally don't touch these — but if you ever need to verify: Settings → Channels → **IPTV Simple Settings**, or the launch buttons in the same group. Refresh interval is 15 minutes with caching disabled, so guide edits propagate on their own; enable **Auto PVR Refresh** (Miscellaneous) for instant refreshes after edits.
 
@@ -56,7 +64,7 @@ You normally don't touch these — but if you ever need to verify: Settings → 
 
 ## Multi-room (several Kodi boxes)
 
-1. Install PseudoTV on each box; give each a unique **Instance Name** (Settings → Multi-room).
-2. Use a **central MySQL Kodi library** or identical shared network paths so every box resolves the same media.
-3. Instances discover each other automatically (ZeroConf/Bonjour on Windows — **Install Bonjour** button if needed). The Channel Studio instance tabs show peers with green/grey/red status dots.
-4. Open Channel Studio on any box to manage the shared lineup.
+1. Install PseudoTV on each box; give each a unique **Friendly Instance Name** in **Settings → General**.
+2. Set up a [centralized MySQL/MariaDB Kodi library](https://kodi.wiki/view/MySQL) and [network SMB/NFS sources](https://kodi.wiki/view/Adding_video_sources) so every box resolves the same media paths.
+3. **Enable Peer Instances Over Network** (`Enable_ZeroConf`, on by default in **Settings → Multiroom**) discovers peers automatically over LAN. The Channel Studio top bar shows each box with green/grey/red status dots.
+4. Open Channel Studio on any box to manage the shared lineup, or link a secondary box via **Multiroom Proxy** (or **Multiroom Client Mode**).

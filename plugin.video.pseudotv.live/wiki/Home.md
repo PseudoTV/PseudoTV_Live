@@ -33,8 +33,8 @@
 | [Getting Started](Getting-Started) | Install, first run, IPTV Simple wiring, first lineup |
 | [Settings](Settings) | Every setting with defaults, dependencies and tips (Kodi dialog + Web Studio tab) |
 | [Rules](Rules) | Every per-channel rule: what it does, its options, and when it runs |
-| [Channel Studio](Web-Channel-Manager) | The browser editor: tabs, channels, guide, DVR, seasons, backups |
-| [Channel Studio (from Kodi)](Channel-Manager) | QR launcher and context-menu entry points inside Kodi |
+| [Channel Studio](Web-Channel-Manager) | The Web UI editor: channels, rules, live EPG, DVR, seasons, multiroom, settings, backups |
+| [Opening Channel Studio from Kodi](Channel-Manager) | QR launcher & Kodi context-menu shortcuts to open the Web Studio |
 | [Fillers](Fillers) | Bumpers, ratings, adverts, trailers and EDL mid-rolls |
 | [Playback & Auto-Next](Playback-and-Next-Show) | How playback works, catch-up VOD, auto-next, skip intro, troubleshooting |
 | [Kodi PVR & IPTV Simple Knowledge](Kodi-PVR-and-IPTV-Simple-Knowledge) | Developer reference: Kodi PVR, JSON-RPC and `pvr.iptvsimple` internals |
@@ -48,4 +48,4 @@
 
 Two levels of configuration apply to every channel: **global** defaults set in Settings, and **per-channel** rules set in Channel Studio. The per-channel rule always wins. That distinction is explained on [Settings](Settings) and in full on [Rules](Rules).
 
-> **Multi-room note:** Each PseudoTV Live instance on your network must have a unique **Instance Name** and use universal/centralised media paths (a central MySQL Kodi library or shared network sources). Duplicate instance names are not allowed; any duplicate instance or colliding channel ID is ignored. See [Channel Studio](Web-Channel-Manager) → Multiroom.
+> **Multi-room note:** Each PseudoTV Live instance on your network must have a unique **Instance Name** and use universal/centralised media paths — see the [Kodi MySQL centralized database guide](https://kodi.wiki/view/MySQL) and [Adding video sources](https://kodi.wiki/view/Adding_video_sources). Duplicate instance names are not allowed; any duplicate instance or colliding channel ID is ignored. See [Channel Studio](Web-Channel-Manager) → Multiroom.
