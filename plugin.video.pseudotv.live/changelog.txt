@@ -3,7 +3,6 @@ v.0.9.1
 - Added CRT bezel WindowXML (`CRTBezelWindow`) with automatic transparent-opening video scaling, scaled in-bezel Channel Bug, Mini-OSD, and OnNext/Replay overlays.
 - Added Overlay Resource Packs (`Resource_Overlays`, `_Day`/`_Night` sunrise/sunset switching, UI Day/Night toggle preview) and global Default Overlay Effect (`Default_Overlay`).
 - Added burn-in pixel-shift protection, MST3K single-run + loop handoff fix, short `1x01` episode & smart `(YYYY)` movie year formatting, and responsive tablet/mobile Web UI layouts.
-
 v.0.9.0+mem
 --- Core architecture ---
 - Added In-memory guide engine (MemStore): channels, EPG, strings and caches live in RAM with SQLite persistence; M3U/XMLTV/genres are served gzip'd with ETags instead of written to disk.
@@ -64,4 +63,16 @@ v.0.9.0+mem
 - Tweaked Miscellaneous improvements and tweaks.
 - Tweaked Miscellaneous improvements and tweaks.
 - Tweaked Miscellaneous improvements and tweaks.
+- Tweaked Miscellaneous improvements and tweaks.
+- Added AI channel generation falls back to local generation when the model returns an invalid format, and brief or ambiguous prompts now proceed without clarifying questions.
+- Added Light IPTV Simple reload that flips an instance setting instead of disabling the addon, cutting guide-reload disruption; full backend reload kept as fallback.
+- Fixed Changing a channel's sort-order rule now invalidates the build cache, so Rebuild Guide applies the new order instead of stale cached results.
+- Fixed VOD (`media_vod`) channels are excluded from PVR channel-count sync, preventing false stale-PVR rebuild warnings.
+- Improved Empty-channel errors now give specific guidance for Trakt/MDBList lists and AI-selected channels.
+- Added Server-side sorting (random, year, dateadded, playcount) and dateadded/playcount metadata for music videos and songs.
+- Fixed IPTV Simple reloads now use a 3-second teardown delay and a lock to prevent overlapping reload races.
+- Improved Channel-group sync detection reads expert PVR settings instead of a single setting lookup, working reliably across Kodi versions.
+- Optimized PVR sync skips TV and radio channel queries when that channel type isn't present.
+- Tweaked Enable_Preroll now defaults to enabled, so preroll bumpers/rating cards play by default when fillers are on.
+- Removed Radio schedule block collapsing, so individual radio programmes remain unmerged.
 - Tweaked Miscellaneous improvements and tweaks.
