@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 from typing import Any
 
 from .constants import (
@@ -46,6 +47,7 @@ from .edl import get_edl_midroll_points
 from .kodi_compat import (
     IN_KODI,
     get_addon_data_dir,
+    get_info_label,
     get_setting,
     get_setting_bool,
     get_setting_int,
@@ -62,20 +64,48 @@ _DEFAULT_RATING_ADDONS = ("resource.videos.ratings.mpaa.classic",)
 _DEFAULT_ADVERT_ADDONS = ("resource.videos.adverts.pseudotv",)
 
 _RATING_KEYWORDS = {
+    "tv-y": ("tv-y", "tvy", "g"),
+    "tv-y7": ("tv-y7", "tvy7", "tv-y7-fv", "pg"),
+    "tv-g": ("tv-g", "tvg", "g"),
+    "tv-pg": ("tv-pg", "tvpg", "pg"),
+    "tv-14": ("tv-14", "tv14", "pg-13", "pg13"),
+    "tv-ma": ("tv-ma", "tvma", "r", "nc-17"),
     "g": ("g", "tv-g", "tv-y"),
     "pg": ("pg", "tv-pg", "tv-y7"),
     "pg-13": ("pg-13", "pg13", "tv-14"),
     "r": ("r", "tv-ma"),
-    "nc-17": ("nc-17", "nc17"),
+    "nc-17": ("nc-17", "nc17", "tv-ma"),
     "nr": ("nr", "not rated", "unrated"),
 }
 
 _CODEC_KEYWORDS = (
-    "atmos", "truehd", "dtshd", "dts", "eac3", "ac3", "aac", "flac", "mp3",
-    "hevc", "h265", "h264", "avc", "4k", "uhd", "1080p", "720p", "sd",
+    "atmos", "truehd", "dtshd", "dts-hd", "dtsx", "dts", "eac3", "dd+", "ac3", "dd",
+    "aac", "flac", "mp3", "lpcm", "pcm",
+    "hevc", "h265", "x265", "h264", "x264", "avc", "av1", "vp9", "vc1", "mpeg2",
+    "4k", "uhd", "hdr", "dovi", "dolby vision", "1080p", "720p", "sd",
 )
 
+_CODEC_ALIASES: dict[str, tuple[str, ...]] = {
+    "eac3": ("eac3", "dd+", "dolby digital plus"),
+    "ac3": ("ac3", "dd", "dolby digital"),
+    "dtshd_ma": ("dtshd", "dts-hd", "dts"),
+    "dts": ("dts", "dtshd"),
+    "truehd": ("truehd", "atmos"),
+    "hevc": ("hevc", "h265", "x265"),
+    "h265": ("h265", "hevc", "x265"),
+    "h264": ("h264", "avc", "x264"),
+    "avc": ("avc", "h264", "x264"),
+}
+
 _VIDEO_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".flv")
+
+
+def _get_kodi_major_build() -> str:
+    if IN_KODI:
+        m = re.search(r"^(\d{2})\.", str(get_info_label("System.BuildVersion") or ""))
+        if m:
+            return m.group(1)
+    return "22"
 
 
 def _norm_tag(val: str) -> str:
@@ -143,6 +173,7 @@ def _scan_filler_dir(root_dir: str, default_dur: int) -> list[dict[str, Any]]:
                     "duration": dur,
                     "genre": sub_tags[-1] if sub_tags else "Intermission",
                     "tags": sub_tags,
+                    "is_root": len(sub_tags) == 0,
                 }
             )
     return found
@@ -186,6 +217,7 @@ class FillerPool:
         }
         self._ratings_by_code: dict[str, list[dict[str, Any]]] = {}
         self._tag_index: dict[str, dict[str, list[dict[str, Any]]]] = {k: {} for k in self._pools}
+        self._root_pools: dict[str, list[dict[str, Any]]] = {k: [] for k in self._pools}
 
     def set_db(self, db: Any) -> None:
         self._db = db
@@ -196,10 +228,13 @@ class FillerPool:
         self._ratings_by_code.clear()
         for tmap in self._tag_index.values():
             tmap.clear()
+        for rb in self._root_pools.values():
+            rb.clear()
 
     def add_items(self, filler_type: str, items: list[dict[str, Any]], persist: bool = True) -> None:
         bucket = self._pools.setdefault(filler_type, [])
         tindex = self._tag_index.setdefault(filler_type, {})
+        rbucket = self._root_pools.setdefault(filler_type, [])
         existing_paths = {b.get("path") for b in bucket}
         added_trailers: list[dict[str, Any]] = []
         for item in items:
@@ -211,7 +246,10 @@ class FillerPool:
             copy["flags"] = int(copy.get("flags", 0)) | FLAG_FILLER
             copy.setdefault("duration", 30)
             bucket.append(copy)
-            for tag in _extract_item_tags(copy):
+            tags = _extract_item_tags(copy)
+            if copy.get("is_root") or (not copy.get("tags") and not copy.get("studios") and not copy.get("network")):
+                rbucket.append(copy)
+            for tag in tags:
                 tindex.setdefault(tag, []).append(copy)
             if filler_type == FILLER_TRAILER:
                 added_trailers.append(copy)
@@ -248,22 +286,33 @@ class FillerPool:
         studio: str = "",
         network: str = "",
         codec: str = "",
+        codecs: list[str] | tuple[str, ...] = (),
         channel_name: str = "",
         groups: list[str] | tuple[str, ...] = (),
         resolution: str = "",
         year: int = 0,
     ) -> dict[str, Any] | None:
         chooser = rng.choice if rng else random.choice
+        all_codecs: list[str] = []
+        for c_raw in [codec, *(codecs or ()), resolution]:
+            cn = _norm_tag(c_raw)
+            if not cn:
+                continue
+            all_codecs.append(cn)
+            all_codecs.extend(_CODEC_ALIASES.get(cn, ()))
         if filler_type == FILLER_RATING:
             if mpaa:
-                norm_m = mpaa.lower().replace("rated ", "").strip()
+                norm_m = mpaa.lower().replace("rated ", "").replace("us:", "").strip()
+                hit = self._lookup_tag(FILLER_RATING, [norm_m], chooser)
+                if hit:
+                    return hit
                 for code, aliases in _RATING_KEYWORDS.items():
                     if norm_m == code or any(norm_m.endswith(a) for a in aliases):
                         matched = self._ratings_by_code.get(code)
                         if matched:
                             return dict(chooser(matched))
-            if codec or resolution:
-                hit = self._lookup_tag(FILLER_RATING, [codec, resolution], chooser)
+            if all_codecs:
+                hit = self._lookup_tag(FILLER_RATING, all_codecs, chooser)
                 if hit:
                     return hit
         bucket = self._pools.get(filler_type)
@@ -271,7 +320,17 @@ class FillerPool:
             return None
         if filler_type in (FILLER_BUMPER, FILLER_COMMERCIAL, FILLER_PREROLL, FILLER_POSTROLL):
             genre_parts = [g.strip() for g in str(genre or "").replace("/", ",").split(",") if g.strip()]
-            keys = [channel_name, *(groups or ()), studio, network, *genre_parts, codec, resolution]
+            kodi_ver = _get_kodi_major_build()
+            keys = [
+                channel_name,
+                *(groups or ()),
+                studio,
+                network,
+                *genre_parts,
+                *all_codecs,
+                kodi_ver,
+                f"kodi {kodi_ver}",
+            ]
             hit = self._lookup_tag(filler_type, keys, chooser)
             if hit:
                 return hit
@@ -312,6 +371,9 @@ class FillerPool:
                 top_sc = max(s for s, _ in scored)
                 top = [c for s, c in scored if s == top_sc]
                 return dict(chooser(top))
+        root_bucket = self._root_pools.get(filler_type)
+        if root_bucket:
+            return dict(chooser(root_bucket))
         return dict(chooser(bucket))
 
     def counts(self) -> dict[str, int]:
@@ -460,7 +522,7 @@ def _split_edl_midrolls(
     mpaa = str(p_meta.get("mpaa", ""))
     p_genre = str(prog.get("genre") or p_meta.get("genre") or "")
     p_studio = str(p_meta.get("studio") or "")
-    p_codec = str(p_meta.get("audio_codec") or p_meta.get("video_codec") or "")
+    p_codecs = [str(p_meta.get("audio_codec") or ""), str(p_meta.get("video_codec") or "")]
     p_res = str(p_meta.get("resolution") or "")
     p_year = int(p_meta.get("year") or 0)
     base_offset = int(prog.get("start_offset") or 0)
@@ -482,7 +544,7 @@ def _split_edl_midrolls(
                     mpaa=mpaa,
                     genre=p_genre,
                     studio=p_studio,
-                    codec=p_codec,
+                    codecs=p_codecs,
                     channel_name=channel_name,
                     groups=groups,
                     resolution=p_res,
@@ -522,7 +584,7 @@ def inject_fillers(
         mpaa = str(p_meta.get("mpaa", ""))
         p_genre = str(prog.get("genre") or p_meta.get("genre") or "")
         p_studio = str(p_meta.get("studio") or "")
-        p_codec = str(p_meta.get("audio_codec") or p_meta.get("video_codec") or "")
+        p_codecs = [str(p_meta.get("audio_codec") or ""), str(p_meta.get("video_codec") or "")]
         p_res = str(p_meta.get("resolution") or "")
         p_year = int(p_meta.get("year") or 0)
         if modes and rng.randint(1, 100) <= pre_chance:
@@ -534,7 +596,7 @@ def inject_fillers(
                         mpaa=mpaa,
                         genre=p_genre,
                         studio=p_studio,
-                        codec=p_codec,
+                        codecs=p_codecs,
                         channel_name=channel_name,
                         groups=groups,
                         resolution=p_res,
@@ -556,7 +618,7 @@ def inject_fillers(
                         mpaa=mpaa,
                         genre=p_genre,
                         studio=p_studio,
-                        codec=p_codec,
+                        codecs=p_codecs,
                         channel_name=channel_name,
                         groups=groups,
                         resolution=p_res,
@@ -600,7 +662,7 @@ def pack_gap_fillers(
     mpaa = str(p_meta.get("mpaa") or "")
     p_genre = str((prog or {}).get("genre") or p_meta.get("genre") or "")
     p_studio = str(p_meta.get("studio") or "")
-    p_codec = str(p_meta.get("audio_codec") or p_meta.get("video_codec") or "")
+    p_codecs = [str(p_meta.get("audio_codec") or ""), str(p_meta.get("video_codec") or "")]
     p_res = str(p_meta.get("resolution") or "")
     p_year = int(p_meta.get("year") or 0)
     rng = random.Random(seed) if seed is not None else random.Random()
@@ -616,7 +678,7 @@ def pack_gap_fillers(
             mpaa=mpaa,
             genre=p_genre,
             studio=p_studio,
-            codec=p_codec,
+            codecs=p_codecs,
             channel_name=channel_name,
             groups=groups,
             resolution=p_res,

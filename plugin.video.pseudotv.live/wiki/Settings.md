@@ -92,9 +92,10 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **Duration Storage Target** (`Store_Duration_Mode`) | select | `0` (0 = Local Database, 1 = Kodi Library Metadata, 2 = Both) | Where parsed runtimes are stored when caching is on. Default: Local Database - recommended: Local Database (fast) or Both. Kodi Library writes go through a low-priority queue so they never block playback. Visible when `Store_Duration` is ON. |
 | **Auto-Skip Intro (EDL)** (`Enable_Skip_Intro`) | bool | `false` | Jump over intro segments marked in `.edl` sidecar files. Default: OFF - turn ON if your media has EDL intro marks. Per-channel override: `skip_intro` rule. |
 | **Include Fillers** (`Enable_Fillers`) | bool | `true` | Insert bumpers, ratings, adverts, and trailers between programs. Default: ON. |
-| **Include Specials/Extras** (`Enable_Extras`) | bool | `false` | Include Season 00 and movie extras. Default: OFF - recommended: OFF so specials don't pad the guide. |
-| **Include .strm Files** (`Enable_Strms`) | bool | `false` | Include .strm stream files in channels. Default: OFF - recommended: OFF unless you rely on .strm links. |
-| **Include 3D Media** (`Enable_3D`) | bool | `false` | Include 3D content when building channels. Default: OFF - recommended: OFF unless you have 3D content. |
+| **Ignore Extras** (`Enable_Extras` inverted in UI) | bool | `false` (`Ignore` checked) | Ignore movie extras/bonus features by default. Default: Ignored (checked in Web UI). Per-channel `include_extras`/`exclude_extras` overrides. |
+| **Ignore Specials (S00)** (`Ignore_Specials`) | bool | `true` | Ignore Season 00 specials by default across all channels. Default: ON (checked). Per-channel `include_specials`/`exclude_specials` overrides. |
+| **Ignore .strm Files** (`Enable_Strms` inverted in UI) | bool | `false` (`Ignore` checked) | Ignore `.strm` stream shortcut files by default. Default: Ignored (checked in Web UI). Per-channel `include_strms`/`exclude_strm` overrides. |
+| **Ignore 3D Media** (`Enable_3D` inverted in UI) | bool | `false` (`Ignore` checked) | Ignore 3D content by default. Default: Ignored (checked in Web UI). Per-channel `include_3d`/`exclude_3d` overrides. |
 | **Extra Metadata Details** (`Enable_Details`) | bool | `false` | Parse additional media metadata during builds. Default: OFF - recommended: OFF; enable only when runtimes are missing. |
 | **Interleave Set Size** (`Interleave_Set`) | slider | `1` (range 0–25, step 1) | Interleave paths in groups of this size. Default: 1 - 0 disables. |
 | **Interleave Repeats** (`Interleave_Repeat`) | bool | `true` | Allow repeats when interleaving paths. Default: ON. |
@@ -129,6 +130,8 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **M3U URL** (`Remote_M3U`) | text | (empty) | Playlist URL served by this instance. Default: Generated at startup. Tip: Used by IPTV Simple. Always greyed out (read-only). |
 | **XMLTV URL** (`Remote_XMLTV`) | text | (empty) | Guide URL served by this instance. Default: Generated at startup. Tip: Used by IPTV Simple. Always greyed out (read-only). |
 | **Genre URL** (`Remote_GENRE`) | text | (empty) | Genre mapping URL served by this instance. Default: Generated at startup. Tip: Enables EPG colors. Always greyed out (read-only). |
+| **Multiroom Client Mode** (`Enable_Client`) | bool | `false` | Follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and SSE updates instead of building locally). Default: OFF. |
+| **Enable Peer Instances Over Network** (`Enable_ZeroConf`) | bool | `true` | Broadcast and discover other PseudoTV Live instances on your LAN for the top instance switcher and EPG/seasonal sharing. Default: ON. |
 | **ZeroConf Status** (`ZeroConf_Status`) | action button | `[COLOR=red][B]Offline[/B][/COLOR]` | Toggles ZeroConf (`multiroom.py Enable_ZeroConf`). Discovery status of this instance. Default: Shows live status. |
 | **Select server** (`Select_server`) | action button | (empty) | Opens the server picker (`multiroom.py Select_Servers`). Choose which discovered servers to use. Default: Auto. |
 | **Auto-Add Servers** (`Auto_Allow_Servers`) | bool | `true` | Add discovered instances without asking. Default: ON - recommended: leave ON on trusted networks. |

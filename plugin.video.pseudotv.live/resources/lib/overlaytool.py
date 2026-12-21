@@ -91,20 +91,35 @@ class OverlayTool(_BaseDialog):
     def onInit(self) -> None:
         if not (IN_KODI and xbmcgui is not None):
             return
+        from .overlay import _scale_pos
+
+        win_w = self.getWidth() or 1920
+        win_h = self.getHeight() or 1080
+        sx, sy = win_w / 1920.0, win_h / 1080.0
+        bug_w = max(64, int(round(_BUG_W * sx)))
+        bug_h = max(45, int(round(_BUG_H * sy)))
+        thumb_w = max(96, int(round(_THUMB_W * sx)))
+        thumb_h = max(54, int(round(_THUMB_H * sy)))
+        gap = max(8, int(round(16 * sx)))
+        self.bug_x, self.bug_y = _scale_pos(self.bug_x, self.bug_y, bug_w, bug_h, win_w, win_h)
+        self.next_x, self.next_y = _scale_pos(self.next_x, self.next_y, min(win_w, thumb_w + gap + 180), thumb_h, win_w, win_h)
+        text_x = self.next_x + thumb_w + gap
+        text_w = max(160, min(int(round(520 * max(sx, 0.72))), win_w - text_x - max(12, int(round(24 * sx)))))
+
         media_dir = os.path.join(get_addon_path(), "resources", "skins", "default", "media")
         logo_tex = os.path.join(media_dir, "wlogo.png")
         fanart_tex = os.path.join(media_dir, "landscape.png")
         vig_tex = os.path.join(media_dir, "overlays", "ratio.png")
 
         if os.path.isfile(vig_tex):
-            self._vig_ctrl = xbmcgui.ControlImage(0, 0, 1920, 1080, vig_tex, aspectRatio=0)
+            self._vig_ctrl = xbmcgui.ControlImage(0, 0, win_w, win_h, vig_tex, aspectRatio=0)
             self.addControl(self._vig_ctrl)
 
-        self._bug_ctrl = xbmcgui.ControlImage(self.bug_x, self.bug_y, _BUG_W, _BUG_H, logo_tex, aspectRatio=2)
-        self._next_art = xbmcgui.ControlImage(self.next_x, self.next_y, _THUMB_W, _THUMB_H, fanart_tex, aspectRatio=2)
-        self._next_kicker = xbmcgui.ControlLabel(self.next_x + 240, self.next_y + 8, 520, 28, "COMING UP NEXT  •  9:30 PM", font="font12", textColor="0xFF5DADE2")
-        self._next_title = xbmcgui.ControlLabel(self.next_x + 240, self.next_y + 40, 520, 42, "Sample Programme Title", font="font14", textColor="0xFFFFFFFF")
-        self._next_sub = xbmcgui.ControlLabel(self.next_x + 240, self.next_y + 84, 520, 32, "PseudoTV Live Channel Preview", font="font12", textColor="0xFFB0C4D8")
+        self._bug_ctrl = xbmcgui.ControlImage(self.bug_x, self.bug_y, bug_w, bug_h, logo_tex, aspectRatio=2)
+        self._next_art = xbmcgui.ControlImage(self.next_x, self.next_y, thumb_w, thumb_h, fanart_tex, aspectRatio=2)
+        self._next_kicker = xbmcgui.ControlLabel(text_x, self.next_y + max(4, int(round(8 * sy))), text_w, max(18, int(round(28 * sy))), "COMING UP NEXT  •  9:30 PM", font="font12", textColor="0xFF5DADE2")
+        self._next_title = xbmcgui.ControlLabel(text_x, self.next_y + max(20, int(round(40 * sy))), text_w, max(24, int(round(42 * sy))), "Sample Programme Title", font="font14", textColor="0xFFFFFFFF")
+        self._next_sub = xbmcgui.ControlLabel(text_x, self.next_y + max(44, int(round(84 * sy))), text_w, max(18, int(round(32 * sy))), "PseudoTV Live Channel Preview", font="font12", textColor="0xFFB0C4D8")
 
         for ctrl in (
             self._bug_ctrl,

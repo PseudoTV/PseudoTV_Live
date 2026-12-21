@@ -898,30 +898,19 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <div class="modal-bg" id="editorModal">
   <div class="modal">
     <h2 id="edTitle">Edit Channel</h2>
-    <div class="grid3">
+    <input type="hidden" id="edType" value="library" />
+    <div class="grid2">
       <div class="field"><label title="Channel number in your EPG guide (1–999). Must be unique so channels don't collide.">Channel #</label><input id="edNum" type="number" step="1" min="1" max="999" title="Channel number in your EPG guide (1–999)." /></div>
       <div class="field"><label title="Display name shown in Kodi's Live TV guide, channel bug, and OSD.">Channel Name</label><input id="edName" title="Display name shown in Kodi's Live TV guide and OSD." /></div>
-      <div class="field">
-        <label title="How PseudoTV Live reads the Source Paths above (Kodi library, Smart Filter, .xsp playlist, plugin:// addon, UPnP, IPTV stream, or Trakt list).">Source Type</label>
-        <select id="edType" title="How PseudoTV Live resolves the Source Paths above.">
-          <option value="library">Library</option>
-          <option value="predefined">Smart Filter (?xsp=)</option>
-          <option value="xsp">Smart Playlist (.xsp)</option>
-          <option value="plugin">Plugin (plugin://)</option>
-          <option value="upnp">UPnP</option>
-          <option value="iptv">IPTV / M3U / Stream</option>
-          <option value="trakt">Trakt Public List</option>
-        </select>
-      </div>
     </div>
     <div class="field">
-      <label title="Media folders, Kodi library paths (?xsp=), .xsp playlists, plugins, or stream URLs used to populate this channel. Multi-path channels combine all listed sources.">Source Paths (ordered tags — click × to remove, add in sequence)</label>
+      <label title="Selected library sources, smart filters, playlists, or plugins for this channel. Pick paths using Library Picker or Smart Picks — source type is detected automatically.">Source Paths (click × to remove)</label>
       <div id="edPathTags" class="tag-list"></div>
       <div id="edSourceWarn" class="epg-det-msg" style="margin-top:6px;background:rgba(245,176,65,0.18);border-color:#f5b041;color:#fdebd0"></div>
-      <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
-        <input id="edNewPath" placeholder="Enter path/URL or pick from library..." onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomPathTag();}" style="flex:1;min-width:200px" title="Paste a Kodi path, plugin:// URL, .xsp path, or M3U/stream URL and press Enter or + Add." />
-        <button type="button" class="sec" onclick="addCustomPathTag()" title="Add the typed path or URL to this channel's Source Paths">+ Add</button>
+      <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap;align-items:center">
         <button type="button" class="blue" onclick="toggleQuickLibPicker()" title="Browse your Kodi shows, genres, studios, networks, and smart playlists">+ Library Picker</button>
+        <button type="button" class="sec" onclick="openSmartPicks()" title="Browse Smart Picks, Trakt &amp; MDBList lists">+ Smart Picks</button>
+        <span id="edAutoTypeBadge" class="badge" style="margin-left:auto" title="Automatically detected from your selected source paths">Auto: Library</span>
       </div>
     </div>
     <div id="quickLibWrap" class="field" style="display:none">
@@ -967,12 +956,10 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <input type="hidden" id="edFillers" value="" />
           <button type="button" class="ms-btn" id="edFillersBtn" onclick="toggleFillersMenu(event)" title="Select one or more filler types (leave empty to use Global Settings)"><span id="edFillersLbl">Global Default</span><span>&#9662;</span></button>
           <div class="ms-menu" id="edFillersMenu" onclick="event.stopPropagation()">
-            <label><input type="checkbox" value="bumper" onchange="onFillerCheckChange()" /> Bumpers</label>
-            <label><input type="checkbox" value="rating" onchange="onFillerCheckChange()" /> Ratings &amp; Codecs</label>
-            <label><input type="checkbox" value="commercial" onchange="onFillerCheckChange()" /> Commercials</label>
-            <label><input type="checkbox" value="trailer" onchange="onFillerCheckChange()" /> Trailers</label>
-            <label><input type="checkbox" value="preroll" onchange="onFillerCheckChange()" /> Pre-Roll</label>
-            <label><input type="checkbox" value="postroll" onchange="onFillerCheckChange()" /> Post-Roll</label>
+            <label title="Played before programmes (Pre-Roll)."><input type="checkbox" value="bumper" onchange="onFillerCheckChange()" /> Bumpers (Pre-Roll)</label>
+            <label title="MPAA/TV rating &amp; audio/video codec cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange()" /> Ratings &amp; Codecs (Pre-Roll)</label>
+            <label title="Played after programmes, in grid gaps, and at EDL mid-rolls (Post / Mid-Roll)."><input type="checkbox" value="commercial" onchange="onFillerCheckChange()" /> Commercials (Post / Mid-Roll)</label>
+            <label title="Movie/show trailers played after programmes and in grid gaps (Post / Mid-Roll)."><input type="checkbox" value="trailer" onchange="onFillerCheckChange()" /> Trailers (Post / Mid-Roll)</label>
           </div>
         </div>
       </div>
@@ -1579,7 +1566,7 @@ async function loadAll() {
   renderChannels();
 }
 
-const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Trakt', seasonal:'Seasonal' };
+const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Smart Picker', seasonal:'Seasonal' };
 const ORD_LABELS = { interleave:'Interleave', random:'Random', episode:'Episode Order', series_marathon:'Series Marathon', unwatched_first:'Unwatched First', recent_first:'Recent First', year:'Release Year', duration:'Runtime' };
 function formatRulesList(r) {
   const bits = [];
@@ -1803,6 +1790,26 @@ function renderPathTags() {
     tag.appendChild(btn);
     box.appendChild(tag);
   });
+  syncAutoSourceType();
+}
+
+function detectSourceType(paths) {
+  const list = (paths || []).map(p => String(p || '').trim().toLowerCase()).filter(Boolean);
+  if (list.some(p => p.startsWith('trakt://') || p.startsWith('https://trakt.tv/') || p.startsWith('mdblist://') || p.includes('mdblist.com/'))) return 'trakt';
+  if (list.some(p => p.includes('?xsp='))) return 'predefined';
+  if (list.some(p => p.endsWith('.xsp'))) return 'xsp';
+  if (list.some(p => p.startsWith('plugin://'))) return 'plugin';
+  if (list.some(p => p.startsWith('upnp://'))) return 'upnp';
+  if (list.some(p => /^(https?|rtmp|udp|rtp):\\/\\//.test(p) || p.endsWith('.m3u') || p.endsWith('.m3u8'))) return 'iptv';
+  return 'library';
+}
+
+function syncAutoSourceType(explicitType) {
+  const tp = explicitType || detectSourceType(STATE.edPaths);
+  const el = document.getElementById('edType');
+  if (el) el.value = tp;
+  const badge = document.getElementById('edAutoTypeBadge');
+  if (badge) badge.textContent = 'Auto: ' + (SRC_LABELS[tp] || tp);
 }
 
 function addPathTag(p) {
@@ -1821,16 +1828,6 @@ function removePathTag(idx) {
   STATE.edPaths.splice(idx, 1);
   renderPathTags();
   scheduleRulePreview();
-}
-
-function addCustomPathTag() {
-  const inp = document.getElementById('edNewPath');
-  if (!inp) return;
-  const val = inp.value.trim();
-  if (!val) return;
-  addPathTag(val);
-  inp.value = '';
-  verifySourcePath(val, document.getElementById('edType')?.value || 'library');
 }
 
 async function verifySourcePath(path, sourceType) {
@@ -1869,7 +1866,7 @@ function applyQuickLib(it) {
   if (typeof it === 'string') it = JSON.parse(it);
   addPathTag(it.path);
   if (!document.getElementById('edName').value) document.getElementById('edName').value = it.name;
-  document.getElementById('edType').value = it.source_type;
+  syncAutoSourceType(it.source_type);
   if (it.groups) document.getElementById('edGroups').value = it.groups.join(', ');
   if (it.order) document.getElementById('edOrder').value = it.order;
   if (it.radio) document.getElementById('edRadio').checked = true;
@@ -1888,9 +1885,8 @@ async function openEditor(ch = null) {
   document.getElementById('edTitle').textContent = ch ? `Edit Channel ${ch.number}` : 'New Channel';
   document.getElementById('edNum').value = ch ? ch.number : nextNum;
   document.getElementById('edName').value = ch ? ch.name : '';
-  document.getElementById('edType').value = ch ? ch.source_type : 'library';
-  document.getElementById('edNewPath').value = '';
   renderPathTags();
+  if (ch && ch.source_type) syncAutoSourceType(ch.source_type);
   toggleQuickLibPicker(!ch || !STATE.edPaths.length);
   document.getElementById('edGroups').value = ch ? (ch.groups || []).join(', ') : 'Custom';
   document.getElementById('edLogo').value = ch ? (ch.logo || '') : '';

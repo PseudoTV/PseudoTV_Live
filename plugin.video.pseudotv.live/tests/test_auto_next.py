@@ -1024,12 +1024,16 @@ def test_filler_pool_matches_channel_genre_studio_rating_and_codec(tmp_path):
 
     hbo_dir = tmp_path / "HBO"
     comedy_dir = tmp_path / "Comedy"
+    kodi22_dir = tmp_path / "22"
     dts_dir = tmp_path / "DTS"
     hbo_dir.mkdir()
     comedy_dir.mkdir()
+    kodi22_dir.mkdir()
     dts_dir.mkdir()
+    (tmp_path / "root_bumper.mp4").write_bytes(b"")
     (hbo_dir / "hbo_ident.mp4").write_bytes(b"")
     (comedy_dir / "laugh_break.mp4").write_bytes(b"")
+    (kodi22_dir / "kodi_22.mp4").write_bytes(b"")
     (dts_dir / "dts_sound.mp4").write_bytes(b"")
 
     pool = FillerPool()
@@ -1038,11 +1042,37 @@ def test_filler_pool_matches_channel_genre_studio_rating_and_codec(tmp_path):
         FILLER_RATING,
         [
             {"title": "dts_audio", "path": str(dts_dir / "dts_sound.mp4"), "duration": 10, "tags": ["dts"]},
+            {"title": "ddp_audio", "path": "/r/dd+.mp4", "duration": 10, "tags": ["dd+"]},
             {"title": "pg13_card", "path": "/r/pg13.mp4", "duration": 10, "tags": ["pg-13"]},
+            {"title": "tv14_card", "path": "/r/tv14.mp4", "duration": 10, "tags": ["tv-14"]},
         ],
         persist=False,
     )
     assert pool.pick(FILLER_BUMPER, channel_name="HBO")["path"].endswith("hbo_ident.mp4")
     assert pool.pick(FILLER_BUMPER, genre="Comedy")["path"].endswith("laugh_break.mp4")
+    assert pool.pick(FILLER_BUMPER, channel_name="Unmatched Channel")["path"].endswith("kodi_22.mp4")
+    root_only_pool = FillerPool()
+    root_only_pool.add_items(
+        FILLER_BUMPER,
+        [
+            {"title": "hbo", "path": str(hbo_dir / "hbo_ident.mp4"), "tags": ["HBO"], "is_root": False},
+            {"title": "root_b", "path": str(tmp_path / "root_bumper.mp4"), "tags": [], "is_root": True},
+        ],
+        persist=False,
+    )
+    assert root_only_pool.pick(FILLER_BUMPER, channel_name="Unmatched Channel")["path"].endswith("root_bumper.mp4")
     assert pool.pick(FILLER_RATING, mpaa="Rated PG-13")["path"] == "/r/pg13.mp4"
+    assert pool.pick(FILLER_RATING, mpaa="US:TV-14")["path"] == "/r/tv14.mp4"
     assert pool.pick(FILLER_RATING, codec="dts")["path"].endswith("dts_sound.mp4")
+    assert pool.pick(FILLER_RATING, codecs=["eac3"])["path"] == "/r/dd+.mp4"
+
+
+def test_overlay_scale_pos_keeps_bug_and_onnext_visible_on_pal_720x576():
+    from resources.lib.overlay import _scale_pos
+
+    bx, by = _scale_pos(1720, 930, 64, 51, 720, 576)
+    assert 0 <= bx <= 720 - 64
+    assert 0 <= by <= 576 - 51
+    nx, ny = _scale_pos(72, 864, 280, 67, 720, 576)
+    assert 0 <= nx <= 720 - 280
+    assert 0 <= ny <= 576 - 67

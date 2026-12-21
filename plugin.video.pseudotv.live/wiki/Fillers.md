@@ -77,5 +77,22 @@ No EDL files? Mid-rolls simply never trigger; pre/post-roll still work from the 
 ## See also
 
 - [Settings](Settings) → Fillers section
+## Subfolder, Rating, Codec & Root-Folder Matching
+
+Filler pools index subfolders, filenames, and metadata in O(1) lookup tables:
+
+- **Pre-Roll (`Bumpers` + `Ratings & Codecs`)**:
+  - **Bumpers** match against `channel_name`, channel `groups`, `studio`, `network`, `genre`, and the running **Kodi major build version** (e.g. `21`, `22` for `resource.videos.bumpers.kodi`).
+  - **Ratings & Codecs** match **MPAA** (`G`, `PG`, `PG-13`, `R`, `NC-17`, `NR`), **TV V-Chip** (`TV-Y`, `TV-Y7`, `TV-G`, `TV-PG`, `TV-14`, `TV-MA`), **audio codecs** (`Atmos`, `TrueHD`, `DTS-HD`, `DTS`, `EAC3`/`DD+`, `AC3`/`DD`, `AAC`, `FLAC`, `MP3`), **video codecs** (`HEVC`/`H265`, `H264`/`AVC`, `AV1`), and **resolution** (`4K`, `1080p`, `720p`, `SD`). Exact rating matches are checked before cross-mapping aliases (`TV-14` ↔ `PG-13`).
+- **Post-Roll & Mid-Roll (`Commercials` + `Trailers`)**:
+  - **Commercials** match against `channel_name`, `groups`, `studio`, `network`, `genre`, and codecs.
+  - **Trailers** score Kodi library & resource trailers by channel name, `genre`, `studio`/`network`, `mpaa`, `resolution`, and release year proximity.
+- **Root Directories (General-Use Fallback)**:
+  - Files placed directly in the **root** of a filler folder or resource `resources/` directory are treated as **general-use** fillers. If a channel has no matching subfolder (e.g. no `HBO/` bumper), PseudoTV picks randomly from the general-use root pool (when `Random_Pre_Chance` / `Random_Post_Chance` triggers) so channel-specific subfolder clips never leak onto unrelated channels.
+- **Per-Channel Selection**:
+  - In **Channels → Edit → Fillers**, use the multi-select dropdown (`Bumpers (Pre-Roll)`, `Ratings & Codecs (Pre-Roll)`, `Commercials (Post / Mid-Roll)`, `Trailers (Post / Mid-Roll)`), or leave it at **Global Default**.
+
+## See also
+
 - [Rules](Rules) → Player rules (`commercial_break`, `commercial_break_min`)
 - [Playback & Auto-Next](Playback-and-Next-Show) → EDL skip intro and troubleshooting

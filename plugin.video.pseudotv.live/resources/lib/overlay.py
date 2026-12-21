@@ -69,6 +69,13 @@ _BasePlayer = xbmc.Player if (IN_KODI and xbmc is not None) else object
 _POS_RE = re.compile(r"(-?\d+)\s*,\s*(-?\d+)")
 
 
+def _scale_pos(raw_x: int, raw_y: int, w: int, h: int, win_w: int, win_h: int) -> tuple[int, int]:
+    """Scale 1080p coordinates down when needed and clamp inside win_w x win_h."""
+    x = int(round(raw_x * win_w / 1920.0)) if raw_x > max(0, win_w - w) else raw_x
+    y = int(round(raw_y * win_h / 1080.0)) if raw_y > max(0, win_h - h) else raw_y
+    return max(0, min(x, max(0, win_w - w))), max(0, min(y, max(0, win_h - h)))
+
+
 def _parse_xy(raw: str, default_xy: tuple[int, int]) -> tuple[int, int]:
     if raw:
         m = _POS_RE.search(raw)
@@ -230,15 +237,20 @@ class OverlayController:
                 )
                 diffuse = _bug_diffuse_hex()
 
-                bx, by = _parse_xy(
+                bug_w = max(64, int(round(136 * win_w / 1920.0)))
+                bug_h = max(45, int(round(96 * win_h / 1080.0)))
+                margin_x = max(16, int(round(64 * win_w / 1920.0)))
+                margin_y = max(16, int(round(54 * win_h / 1080.0)))
+                raw_bx, raw_by = _parse_xy(
                     get_setting("Channel_Bug_Position_XY", ""),
-                    (max(100, win_w - 200), max(80, win_h - 150)),
+                    (max(0, win_w - bug_w - margin_x), max(0, win_h - bug_h - margin_y)),
                 )
+                bx, by = _scale_pos(raw_bx, raw_by, bug_w, bug_h, win_w, win_h)
                 ctrl = xbmcgui.ControlImage(
                     bx,
                     by,
-                    136,
-                    96,
+                    bug_w,
+                    bug_h,
                     img,
                     aspectRatio=2,
                     colorDiffuse=diffuse,
@@ -325,12 +337,24 @@ class OverlayController:
 
             try:
                 win = xbmcgui.Window(12005)
+                win_w = win.getWidth() or 1920
                 win_h = win.getHeight() or 1080
-                nx, ny = _parse_xy(get_setting("OnNext_Position_XY", ""), (72, max(80, win_h - 216)))
+                sx = win_w / 1920.0
+                sy = win_h / 1080.0
+                thumb_w = max(96, int(round(224 * sx)))
+                thumb_h = max(54, int(round(126 * sy)))
+                gap = max(8, int(round(16 * sx)))
+                pad_r = max(12, int(round(24 * sx)))
+                def_nx = max(12, int(round(72 * sx)))
+                def_ny = max(20, win_h - thumb_h - max(24, int(round(90 * sy))))
+                raw_nx, raw_ny = _parse_xy(get_setting("OnNext_Position_XY", ""), (def_nx, def_ny))
+                nx, ny = _scale_pos(raw_nx, raw_ny, min(win_w, thumb_w + gap + 180), thumb_h, win_w, win_h)
+                text_x = nx + thumb_w + gap
+                text_w = max(160, min(int(round(520 * max(sx, 0.72))), win_w - text_x - pad_r))
                 art = {**(meta.get("art") or {}), **(next_prog.get("art") or {})}
                 thumb = (
-                    get_unified_thumb({**meta, **next_prog, "art": art}, opt=0)
-                    or next_prog.get("icon")
+                    str(next_prog.get("icon") or "").strip()
+                    or get_unified_thumb({**meta, **next_prog, "art": art})
                     or f"{self._proxy_base()}/logos/{quote(channel_name or next_title)}.png?v=2"
                 )
                 cond = "[Player.Playing + !Window.IsVisible(fullscreeninfo)]"
@@ -341,12 +365,16 @@ class OverlayController:
                 ]
 
                 self._hide_onnext_controls()
-                thumb_w, thumb_h = 224, 126  # 16:9 unified landscape thumbnail (aspectRatio=2 keeps scale)
+                row1_h = max(18, int(round(28 * sy)))
+                row2_y = ny + max(20, int(round(40 * sy)))
+                row2_h = max(24, int(round(42 * sy)))
+                row3_y = ny + max(44, int(round(84 * sy)))
+                row3_h = max(18, int(round(32 * sy)))
 
                 t_ctrl = xbmcgui.ControlImage(nx, ny, thumb_w, thumb_h, thumb, aspectRatio=2)
-                k_ctrl = xbmcgui.ControlLabel(nx + 240, ny + 8, 520, 28, kicker_txt, font="font12", textColor="0xFF5DADE2")
-                l_ctrl = xbmcgui.ControlLabel(nx + 240, ny + 40, 520, 42, next_title or channel_name, font="font14", textColor="0xFFFFFFFF")
-                s_ctrl = xbmcgui.ControlLabel(nx + 240, ny + 84, 520, 32, sub_line, font="font12", textColor="0xFFB0C4D8")
+                k_ctrl = xbmcgui.ControlLabel(text_x, ny + max(4, int(round(8 * sy))), text_w, row1_h, kicker_txt, font="font12", textColor="0xFF5DADE2")
+                l_ctrl = xbmcgui.ControlLabel(text_x, row2_y, text_w, row2_h, next_title or channel_name, font="font14", textColor="0xFFFFFFFF")
+                s_ctrl = xbmcgui.ControlLabel(text_x, row3_y, text_w, row3_h, sub_line, font="font12", textColor="0xFFB0C4D8")
 
                 for ctrl in (t_ctrl, k_ctrl, l_ctrl, s_ctrl):
                     win.addControl(ctrl)

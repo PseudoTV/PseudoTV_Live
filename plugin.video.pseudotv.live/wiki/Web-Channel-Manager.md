@@ -57,7 +57,14 @@ Switching tabs or instances while the channel form has unsaved edits prompts for
 
 ### AI channel creation
 
-**+ Create with AI** describes a channel in plain English ("90s sci-fi shows after 8pm", "cozy family movies"). It needs **Allow AI Integration** in Settings → AI & Integrations (OpenRouter); without a key the free local builder is used where available. The result opens in the editor for review — nothing is saved until you press Save.
+**+ Create with AI** describes a channel in plain English ("90s sci-fi shows after 8pm", "Star Trek in stardate order"). It requires **Enable OpenRouter AI Channel Builder** and an OpenRouter API key in **Settings → AI & Integrations** (if unconfigured or on error, the modal reports the exact error and how to fix it instead of silently falling back). The AI returns ordered media IDs (`imdb`/`tmdb`/`tvdb`/`trakt`) matched against your Kodi library in `default` list order, greying out missing items while keeping them queued for future scans. For zero-signup local recommendations, use **+ Smart Picks** (which searches Kodi + public/user Trakt & MDBList lists and shows total pick duration).
+
+In the **Channel Editor** (`+ New Channel` / **Edit**):
+- **Picker-only Source Paths**: Use **`+ Library Picker`** or **`+ Smart Picks`** to choose paths—`source_type` is detected automatically (`Auto: <Type>`).
+- **Multi-select Fillers dropdown**: Pick `Bumpers (Pre-Roll)`, `Ratings & Codecs (Pre-Roll)`, `Commercials (Post / Mid-Roll)`, and/or `Trailers (Post / Mid-Roll)` (or leave as `Global Default`).
+- **Hover `ⓘ` tooltips**: Hover over any field, rule, checkbox, or button for a brief description.
+- **Custom Web UI CSS (`custom.css`)**: Expand **Settings → General → Custom Web UI CSS** to override `:root` theme variables without altering the default layout.
+- **Diagnostics Live Logs**: **Settings → Diagnostics** includes a troubleshooting guide and live viewer for in-memory PseudoTV activity and `kodi.log` tails (`Errors & Warnings`, `PseudoTV & IPTV Simple`, `Recent kodi.log`).
 
 ## Multi-room behaviour
 
