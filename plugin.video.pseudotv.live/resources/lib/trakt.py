@@ -252,6 +252,25 @@ def parse_trakt_endpoint(source_path: str) -> str:
 def _normalize_trakt_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
+    if isinstance(raw.get("episode"), dict):
+        ep = raw["episode"]
+        sh = raw.get("show") if isinstance(raw.get("show"), dict) else {}
+        return {
+            "type": "episode",
+            "title": sh.get("title") or ep.get("title") or "",
+            "episode_title": ep.get("title") or "",
+            "year": sh.get("year") or ep.get("year") or 0,
+            "season": int(ep.get("season") or 0),
+            "episode": int(ep.get("number") or ep.get("episode") or 0),
+            "ids": ep.get("ids") or {},
+            "show_ids": sh.get("ids") or {},
+            "overview": ep.get("overview") or sh.get("overview") or "",
+            "tagline": sh.get("tagline") or "",
+            "rating": float(ep.get("rating") or sh.get("rating") or 0),
+            "runtime": int(ep.get("runtime") or sh.get("runtime") or 0),
+            "certification": sh.get("certification") or "",
+            "genres": list(sh.get("genres") or []),
+        }
     obj = raw.get("movie") or raw.get("show") or (raw if raw.get("ids") and raw.get("title") else None)
     if not isinstance(obj, dict):
         return None
@@ -378,6 +397,12 @@ def fetch_trakt_user_lists(username: str = "", client_id: str = "") -> list[dict
     return out
 
 
+def _norm_match_title(raw: str) -> str:
+    s = re.sub(r"\s*\(\d{4}\)\s*$", "", str(raw or "").strip()).lower()
+    s = s.replace("&", " and ")
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
 def _index_kodi_library(
     items: list[dict[str, Any]],
 ) -> tuple[dict[str, dict[str, Any]], dict[tuple[str, int], dict[str, Any]]]:
@@ -385,15 +410,29 @@ def _index_kodi_library(
     by_ty: dict[tuple[str, int], dict[str, Any]] = {}
     for it in items:
         uids = it.get("uniqueid") or {}
-        for k in ("imdb", "tmdb", "tvdb"):
+        for k in ("trakt", "imdb", "tmdb", "tvdb"):
             val = str(uids.get(k) or "").strip()
             if val:
                 by_id[f"{k}:{val}"] = it
-        title = str(it.get("title") or "").strip().lower()
+                if k == "imdb" and val.startswith("tt"):
+                    by_id.setdefault(f"imdb:{val[2:]}", it)
+                elif k == "imdb" and val.isdigit():
+                    by_id.setdefault(f"imdb:tt{val}", it)
         year = int(it.get("year") or 0)
-        if title:
+        for cand_raw in (it.get("title"), it.get("originaltitle")):
+            title = str(cand_raw or "").strip().lower()
+            if not title:
+                continue
             by_ty[(title, year)] = it
             by_ty.setdefault((title, 0), it)
+            nt = _norm_match_title(title)
+            if nt:
+                by_ty.setdefault((nt, year), it)
+                by_ty.setdefault((nt, 0), it)
+            if ":" in title and year > 0:
+                prefix = _norm_match_title(title.split(":", 1)[0])
+                if prefix:
+                    by_ty.setdefault((prefix, year), it)
     return by_id, by_ty
 
 
@@ -409,18 +448,20 @@ def match_trakt_items_to_kodi(
     if not trakt_items:
         return [], {"matched": 0, "total": 0}
 
-    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=1000)
-    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=500)
+    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=2000)
+    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=2000)
     m_by_id, m_by_ty = _index_kodi_library(movies)
     s_by_id, s_by_ty = _index_kodi_library(shows)
 
     matched_items: list[dict[str, Any]] = []
     missing_titles: list[str] = []
     seen_paths: set[str] = set()
+    ep_cache: dict[int, list[dict[str, Any]]] = {}
     matched_titles = 0
 
     for t in trakt_items:
         ids = t.get("ids") or {}
+        show_ids = t.get("show_ids") or {}
         title_raw = str(t.get("title") or "").strip()
         title_low = title_raw.lower()
         year = int(t.get("year") or 0)
@@ -430,30 +471,46 @@ def match_trakt_items_to_kodi(
 
         id_map, ty_map = (s_by_id, s_by_ty) if (is_show or is_ep) else (m_by_id, m_by_ty)
         hit = None
-        for k in ("imdb", "tmdb", "tvdb"):
-            v = str(ids.get(k) or "").strip()
-            if v and f"{k}:{v}" in id_map:
-                hit = id_map[f"{k}:{v}"]
+        for id_src in (show_ids, ids) if is_ep else (ids,):
+            for k in ("trakt", "imdb", "tmdb", "tvdb"):
+                v = str(id_src.get(k) or "").strip()
+                if v and f"{k}:{v}" in id_map:
+                    hit = id_map[f"{k}:{v}"]
+                    break
+            if hit is not None:
                 break
         if hit is None and title_low:
-            hit = ty_map.get((title_low, year)) or ty_map.get((title_low, 0))
-            if hit is None and is_ep and ":" in title_low:
-                show_part = title_low.split(":", 1)[0].strip()
-                hit = ty_map.get((show_part, year)) or ty_map.get((show_part, 0))
+            nt = _norm_match_title(title_raw)
+            hit = (
+                ty_map.get((title_low, year))
+                or (ty_map.get((nt, year)) if nt else None)
+                or ty_map.get((title_low, 0))
+                or (ty_map.get((nt, 0)) if nt else None)
+            )
+            if hit is None and ":" in title_low:
+                show_part = _norm_match_title(title_low.split(":", 1)[0])
+                if show_part and year > 0:
+                    hit = ty_map.get((show_part, year))
+                if hit is None and is_ep and show_part:
+                    hit = ty_map.get((show_part, 0))
         if hit is None:
             if title_raw:
                 se_sfx = f" S{int(t.get('season') or 0):02d}E{int(t.get('episode') or 0):02d}" if (is_ep and t.get("episode")) else ""
-                missing_titles.append(f"{title_raw}{se_sfx}" if se_sfx else (f"{title_raw} ({year})" if year else title_raw))
+                miss_lbl = f"{title_raw}{se_sfx}" if se_sfx else (f"{title_raw} ({year})" if year else title_raw)
+                if miss_lbl not in missing_titles:
+                    missing_titles.append(miss_lbl)
             continue
 
         matched_titles += 1
         if is_show or is_ep:
             sid = int(hit.get("tvshowid") or 0)
-            eps = (
-                fetch_episodes_fn(sid)
-                if fetch_episodes_fn
-                else KodiRPC.get_episodes(tvshowid=sid, limit=60)
-            )
+            if sid not in ep_cache:
+                ep_cache[sid] = (
+                    fetch_episodes_fn(sid)
+                    if fetch_episodes_fn
+                    else KodiRPC.get_episodes(tvshowid=sid, limit=500)
+                )
+            eps = ep_cache[sid]
             if is_ep and (t.get("season") or t.get("episode")):
                 want_s = int(t.get("season") or 0)
                 want_e = int(t.get("episode") or 0)

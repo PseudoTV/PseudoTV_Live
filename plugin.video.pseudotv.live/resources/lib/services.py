@@ -145,6 +145,25 @@ class MemService:
             db=self.db,
         )
         self.proxy.pvr_monitor = self.pvr_monitor
+        self._pvr_ready_notified = False
+        self._last_pvr_notify_check = 0.0
+
+    def _maybe_notify_pvr_ready(self) -> bool:
+        """Toast channel count only once Kodi PVR has actually loaded the channels."""
+        if self._pvr_ready_notified or not IN_KODI:
+            return self._pvr_ready_notified
+        kstate = self.pvr_monitor.get_kodi_pvr_state(self.store)
+        k_cnt = int(kstate.get("kodi_channels") or 0)
+        if k_cnt > 0 and kstate.get("has_tv"):
+            expected = len([
+                c for c in self.store.list_channels(enabled_only=True)
+                if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_m3u")
+            ])
+            if expected == 0 or k_cnt >= expected:
+                self._pvr_ready_notified = True
+                notify("PseudoTV Live", f"Ready — {k_cnt} channels online in PVR")
+                return True
+        return False
 
     def _resolve_channel_meta(self, key: str) -> tuple[str, str, str, dict[str, Any]]:
         """Resolve (channel_id, channel_name, logo_url, rules) by ID or PVR channel name."""
@@ -203,6 +222,8 @@ class MemService:
             self.builder.build_all(force_refresh=True, flush=False)
         self._export_feeds_if_enabled()
         self._update_status_settings()
+        if get_setting_bool("Enable_PVR_RELOAD", True):
+            reload_iptv_simple()
         notify("PseudoTV Live", f"Guide rebuilt ({len(self.store.channels)} channels)")
 
     def _on_multiroom_event(self, peer_url: str, ev: dict[str, Any]) -> None:
@@ -220,6 +241,8 @@ class MemService:
     def _handle_autotune(self) -> None:
         run_autotune(self.store)
         self.builder.build_all(force_refresh=True, flush=False)
+        if get_setting_bool("Enable_PVR_RELOAD", True):
+            reload_iptv_simple()
         notify("PseudoTV Live", f"Autotune complete ({len(self.store.channels)} channels)")
 
     def _handle_clean_start(self) -> None:
@@ -461,8 +484,8 @@ class MemService:
             self._export_feeds_if_enabled()
             self._update_status_settings()
             ch_count = len(self.store.channels)
-            prog.update(100, message=f"Ready ({ch_count} channels)")
-            notify("PseudoTV Live", f"Ready — {ch_count} channels online")
+            prog.update(100, message=f"Proxy ready ({ch_count} channels; waiting for PVR)")
+            self._maybe_notify_pvr_ready()
 
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         log(f"MemService started in {elapsed_ms}ms (channels={len(self.store.channels)}, port={port})")
@@ -485,6 +508,12 @@ class MemService:
             self.player.check_progress(self.store.get_playing_and_upnext)
             self._process_due_timers()
             now = time.monotonic()
+            if not self._pvr_ready_notified and (now - self._last_pvr_notify_check >= 3.0):
+                self._last_pvr_notify_check = now
+                try:
+                    self._maybe_notify_pvr_ready()
+                except Exception:
+                    pass
             mem_due = now - last_mem_chk >= 10.0
             flush_due = now - last_flush >= FLUSH_INTERVAL_SEC
             topup_due = now - last_topup >= 900

@@ -466,11 +466,13 @@ def _bsearch_index(raw: bytes, count: int, target_ts: int) -> int:
     return -1
 
 
-def find_programme_at(blob: bytes, target_ts: int, st: StringTable) -> dict[str, Any] | None:
+def find_programme_at(
+    blob: bytes, target_ts: int, st: StringTable, raw_override: bytes | None = None
+) -> dict[str, Any] | None:
     """Binary-search packed EPG block for the programme airing at target_ts."""
-    if not blob:
+    if not blob and raw_override is None:
         return None
-    raw = zlib.decompress(blob)
+    raw = raw_override if raw_override is not None else zlib.decompress(blob)
     count = len(raw) // PROG_SIZE
     if count == 0:
         return None
@@ -481,12 +483,12 @@ def find_programme_at(blob: bytes, target_ts: int, st: StringTable) -> dict[str,
 
 
 def find_playing_and_upnext(
-    blob: bytes, target_ts: int, st: StringTable, max_next: int = 3
+    blob: bytes, target_ts: int, st: StringTable, max_next: int = 3, raw_override: bytes | None = None
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """Return (current_programme, [next_programmes...]) in a single binary search."""
-    if not blob:
+    if not blob and raw_override is None:
         return None, []
-    raw = zlib.decompress(blob)
+    raw = raw_override if raw_override is not None else zlib.decompress(blob)
     count = len(raw) // PROG_SIZE
     if count == 0:
         return None, []
@@ -706,6 +708,7 @@ class MemStore:
         self.timers_dirty: bool = False
         # key -> (gzip_bytes, etag)
         self._render_cache: dict[str, tuple[bytes, str]] = {}
+        self._raw_epg_cache: dict[str, tuple[bytes, bytes]] = {}
         self.version: int = 0
         # Tiered RAM <-> SQLite pagefile tracking
         self._db: Any = None
@@ -737,6 +740,22 @@ class MemStore:
             self._page_ins += 1
             return restored
         return b""
+
+    def _get_raw_epg(self, channel_id: str) -> bytes:
+        blob = self._get_epg_blob(channel_id)
+        if not blob:
+            self._raw_epg_cache.pop(channel_id, None)
+            return b""
+        hit = self._raw_epg_cache.get(channel_id)
+        if hit is not None and hit[0] is blob:
+            return hit[1]
+        raw = zlib.decompress(blob)
+        cap = 4 if _is_low_ram_soc() else 8
+        if len(self._raw_epg_cache) >= cap and channel_id not in self._raw_epg_cache:
+            oldest = next(iter(self._raw_epg_cache))
+            self._raw_epg_cache.pop(oldest, None)
+        self._raw_epg_cache[channel_id] = (blob, raw)
+        return raw
 
     def _get_lineup_blob(self, channel_id: str) -> bytes:
         self._touch(channel_id)
@@ -850,6 +869,7 @@ class MemStore:
 
     def _invalidate_renders(self) -> None:
         self._render_cache.clear()
+        self._raw_epg_cache.clear()
         self.version += 1
 
     def clear_all(self) -> None:
@@ -1089,16 +1109,16 @@ class MemStore:
     def get_now_playing(self, channel_id: str, now_ts: int | None = None) -> dict[str, Any] | None:
         ts = int(now_ts if now_ts is not None else time.time())
         with self._lock:
-            blob = self._get_epg_blob(channel_id)
-            return find_programme_at(blob, ts, self.strings)
+            raw = self._get_raw_epg(channel_id)
+            return find_programme_at(b"", ts, self.strings, raw_override=raw) if raw else None
 
     def get_playing_and_upnext(
         self, channel_id: str, now_ts: int | None = None, max_next: int = 3
     ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         ts = int(now_ts if now_ts is not None else time.time())
         with self._lock:
-            blob = self._get_epg_blob(channel_id)
-            return find_playing_and_upnext(blob, ts, self.strings, max_next=max_next)
+            raw = self._get_raw_epg(channel_id)
+            return find_playing_and_upnext(b"", ts, self.strings, max_next=max_next, raw_override=raw) if raw else (None, [])
 
     # --- IPTV Simple Gzip-Cached Feed Builders ---
 
@@ -1133,6 +1153,25 @@ class MemStore:
             ]
             compacted = _compact_groups(enabled_chans) if grouping_on else {}
             for ch in enabled_chans:
+                if ch.rules.get("media_vod"):
+                    grp_name = ch.name.replace('"', "")
+                    for it in self.get_lineup(ch.id)[:100]:
+                        it_title = str(it.get("title") or ch.name).replace('"', "'")
+                        it_sub = str(it.get("subtitle") or "").strip()
+                        disp = f"{it_title} - {it_sub}".replace('"', "'") if it_sub else it_title
+                        it_logo = it.get("icon") or ch.logo or f"{base_url}/logos/{quote(ch.name)}.png?v=2"
+                        it_path = quote(str(it.get("path") or ""))
+                        it_dur = max(1, int(it.get("duration") or 1800))
+                        if not it_path:
+                            continue
+                        lines.append(
+                            f'#EXTINF:{it_dur} tvg-name="{disp}" tvg-logo="{it_logo}" '
+                            f'group-title="{grp_name}" media="true",{disp}'
+                        )
+                        lines.append(
+                            f"plugin://{ADDON_ID}/?mode=dvr&title={quote(disp)}&vid={it_path}&seek=0&duration={it_dur}.pvr"
+                        )
+                    continue
                 groups_list = compacted.get(ch.id, [ADDON_NAME]) if grouping_on else [ADDON_NAME]
                 if group_filter and group_filter not in groups_list:
                     continue
@@ -1208,7 +1247,7 @@ class MemStore:
             channels = [
                 c
                 for c in self.list_channels(enabled_only=True)
-                if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_xmltv")
+                if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_xmltv") and not c.rules.get("media_vod")
             ]
             for ch in channels:
                 logo = ch.logo or f"{base_url}/logos/{quote(ch.name)}.png?v=2"
@@ -1516,8 +1555,11 @@ class MemStore:
             cache_bytes = sum(len(gz) for gz, _ in self._render_cache.values())
             str_bytes = self.strings.approx_bytes()
             prog_count = sum(self.get_channel_bounds(cid)[2] for cid in self.channels)
+            vod_channels = sum(1 for c in self.channels.values() if c.enabled and c.rules.get("media_vod"))
             return {
                 "channels": len(self.channels),
+                "vod_channels": vod_channels,
+                "live_channels": max(0, len(self.channels) - vod_channels),
                 "recordings": len(self.recordings),
                 "timers": len(self.timers),
                 "programmes": prog_count,

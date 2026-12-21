@@ -595,11 +595,22 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
                 _launch_vod_detached(channel_id, vod_resolved, handle=handle)
                 return
 
-        if mode in ("live", "tv") and get_setting_int("Playback_Method", 0) == 1:
+        pb_method = get_setting_int("Playback_Method", 0)
+        if mode in ("live", "tv") and pb_method == 1:
             if IN_KODI and xbmcplugin and handle >= 0:
                 xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
             play_continuous_playlist(channel_id)
             return
+        if mode in ("live", "tv") and pb_method == 2 and resolved and not resolved.get("_error"):
+            vod_resolved = resolve_channel_play(
+                channel_id,
+                force_vod_path=str(resolved.get("path") or ""),
+                explicit_seek=0,
+                explicit_title=str(resolved.get("title") or ""),
+            )
+            if vod_resolved:
+                _launch_vod_detached(channel_id, vod_resolved, handle=handle)
+                return
         if not resolved and plot_meta.get("f"):
             resolved = resolve_channel_play(
                 channel_id, force_vod_path=str(plot_meta["f"]), explicit_seek=0

@@ -1381,3 +1381,19 @@ msgstr "次の番組を自動再生"
 msgctxt "#34196"
 msgid "Automatically tune to the next scheduled programme when the current show finishes on a live channel.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B] - recommended: ON for continuous TV playback."
 msgstr "ライブチャンネルで現在の番組が終了した際、次に予定された番組へ自動的に切り替えます。\n[B]デフォルト:[/B] [B][COLOR=white]オン[/COLOR][/B] - 推奨: 連続視聴のため「オン」を推奨します。"
+
+msgctxt "#33503"
+msgid "Optional global overlay effect applied to all channels that do not specify their own Overlay Effect.\n[B]Default:[/B] [B][COLOR=white]Off[/COLOR][/B]."
+msgstr "全チャネルに個別のオーバーレイ効果が指定されていない場合に適用される、任意のグローバルオーバーレイ効果。\n[B]デフォルト:[/B] [B][COLOR=white]オフ[/COLOR][/B]。"
+
+msgctxt "#30503"
+msgid "Default Overlay Effect (All Channels)"
+msgstr "デフォルトのオーバーレイ効果（全チャネル）"
+
+msgctxt "#33502"
+msgid "Choose the image resource packs used for Screen Vignette / CRT overlays (supports _Day / _Night pairs).\n[B]Default:[/B] [B][COLOR=white]resource.images.overlays.crttv[/COLOR][/B]."
+msgstr "スクリーンビネット / CRTオーバーレイに使用する画像リソースパックを選択します（_Day / _Nightのペアに対応）。\n[B]デフォルト:[/B] [B][COLOR=white]resource.images.overlays.crttv[/COLOR][/B]。"
+
+msgctxt "#30502"
+msgid "Overlay Resource Packs"
+msgstr "オーバーレイリソースパック"

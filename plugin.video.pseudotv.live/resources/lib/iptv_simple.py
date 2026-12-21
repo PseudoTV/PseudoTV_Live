@@ -24,6 +24,7 @@ from __future__ import annotations
 import glob
 import os
 import re
+import threading
 import time
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -140,8 +141,11 @@ def configure_iptv_simple(base_url: str) -> bool:
 
     if IN_KODI and get_setting_bool("Enable_Grouping", True):
         try:
-            res = KodiRPC.call("Settings.GetSettingValue", {"setting": "pvrmanager.syncchannelgroups"})
-            if res.get("value") is False:
+            pvr_sets = (
+                KodiRPC.call("Settings.GetSettings", {"level": "expert", "filter": {"section": "pvr"}}).get("settings")
+                or []
+            )
+            if any(s.get("id") == "pvrmanager.syncchannelgroups" and s.get("value") is False for s in pvr_sets):
                 KodiRPC.call(
                     "Settings.SetSettingValue",
                     {"setting": "pvrmanager.syncchannelgroups", "value": True},
@@ -163,16 +167,51 @@ def check_stale_pvr_guard(store_channel_count: int) -> bool:
     return False
 
 
-def reload_iptv_simple() -> None:
-    """Toggle pvr.iptvsimple with clean teardown delay so Kodi re-reads updated settings."""
-    if IN_KODI:
+_RELOAD_LOCK = threading.Lock()
+
+
+def light_reload_iptv_simple(key: str = "useEpgGenreText", wait_sec: float = 6.0) -> bool:
+    """Light PVR reload (nightly pattern): flip an instance setting and restore to trigger M3U/EPG reload."""
+    if not IN_KODI or xbmcaddon is None:
+        return False
+    try:
+        iptv = xbmcaddon.Addon(IPTV_SIMPLE_ID)
+        if not hasattr(iptv, "supportsInstanceSettings") or not iptv.supportsInstanceSettings():
+            return False
+        pvr_dir = translate_path(f"special://profile/addon_data/{IPTV_SIMPLE_ID}")
+        cfg_path = _find_ptvl_instance_xml(pvr_dir) if os.path.isdir(pvr_dir) else ""
+        base = os.path.basename(cfg_path).replace("instance-settings-", "").replace(".xml", "")
+        if not base.isdigit():
+            return False
+        inst_settings = iptv.getSettings(int(base))
+        if hasattr(inst_settings, "getBool") and hasattr(inst_settings, "setBool"):
+            orig = bool(inst_settings.getBool(key))
+            inst_settings.setBool(key, not orig)
+            time.sleep(max(1.0, float(wait_sec)))
+            inst_settings.setBool(key, orig)
+            KodiRPC.clear_cache()
+            log(f"Triggered light IPTV Simple reload via {key} on instance {base}", -1)
+            return True
+    except Exception as exc:
+        log(f"Light IPTV Simple reload skipped: {exc}", -1)
+    return False
+
+
+def reload_iptv_simple(force_backend: bool = True) -> None:
+    """Toggle pvr.iptvsimple with clean 3s teardown delay so Kodi re-reads M3U/EPG/Recordings."""
+    if not IN_KODI:
+        log("Triggered IPTV Simple reload", -1)
+        return
+    with _RELOAD_LOCK:
+        if not force_backend and light_reload_iptv_simple():
+            return
         KodiRPC.call("Addons.SetAddonEnabled", {"addonid": IPTV_SIMPLE_ID, "enabled": False})
-        time.sleep(0.75)
+        time.sleep(3.0)
         KodiRPC.call("Addons.SetAddonEnabled", {"addonid": IPTV_SIMPLE_ID, "enabled": True})
-        time.sleep(0.25)
+        time.sleep(1.0)
         execute_builtin("StartPVRManager")
         KodiRPC.clear_cache()
-    log("Triggered IPTV Simple reload", -1)
+        log("Triggered IPTV Simple backend reload", -1)
 
 
 _PVR_ERR_RE = re.compile(r"<pvr\.iptvsimple>:.*(?:unable to connect|Unable to load|Failed|error)", re.I)
@@ -224,13 +263,22 @@ class PVRSyncMonitor:
                 "kodi_now_title": "",
             }
         has_tv = get_info_bool("Pvr.HasTVChannels")
-        tv_res = KodiRPC.call(
-            "PVR.GetChannels",
-            {"channelgroupid": "alltv", "properties": ["channel", "channelnumber"], "limits": {"start": 0, "end": 500}},
+        has_radio = get_info_bool("Pvr.HasRadioChannels")
+        tv_res = (
+            KodiRPC.call(
+                "PVR.GetChannels",
+                {"channelgroupid": "alltv", "properties": ["channel", "channelnumber"], "limits": {"start": 0, "end": 500}},
+            )
+            if has_tv
+            else {}
         )
-        radio_res = KodiRPC.call(
-            "PVR.GetChannels",
-            {"channelgroupid": "allradio", "properties": ["channel", "channelnumber"], "limits": {"start": 0, "end": 500}},
+        radio_res = (
+            KodiRPC.call(
+                "PVR.GetChannels",
+                {"channelgroupid": "allradio", "properties": ["channel", "channelnumber"], "limits": {"start": 0, "end": 500}},
+            )
+            if has_radio
+            else {}
         )
         tv_chans = tv_res.get("channels") or []
         radio_chans = radio_res.get("channels") or []
@@ -279,7 +327,7 @@ class PVRSyncMonitor:
         enabled = [
             c
             for c in store.list_channels(enabled_only=True)
-            if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_m3u")
+            if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_m3u") and not c.rules.get("media_vod")
         ]
         expected_count = len(enabled)
 

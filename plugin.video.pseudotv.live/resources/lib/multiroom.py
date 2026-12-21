@@ -190,26 +190,53 @@ def get_local_library_profile(force: bool = False) -> dict[str, Any]:
     return prof
 
 
-def probe_peer_status(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[str, str]:
-    """Return ('online'|'offline'|'error', detail) for a peer instance."""
+def probe_peer_details(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[str, str, dict[str, Any] | None]:
+    """Return ('online'|'offline'|'error', detail, peer_stats_or_None) for a peer instance."""
     url = str(peer.get("url") or "").strip().rstrip("/")
     if not url:
-        return "error", "Missing peer URL"
+        return "error", "Missing peer URL", None
     try:
         with urllib.request.urlopen(f"{url}/api/status", timeout=timeout_sec) as resp:
             if getattr(resp, "status", 200) >= 400:
-                return "error", f"HTTP {resp.status}"
+                return "error", f"HTTP {resp.status}", None
             data = json.loads(resp.read().decode("utf-8"))
             if isinstance(data, dict) and ("memory" in data or "uptime_sec" in data or data.get("ok") is not False):
-                return "online", "Online"
-            return "error", "Unexpected status payload"
+                mem = data.get("memory") or {}
+                sys_i = data.get("system") or {}
+                pvr = data.get("pvr_sync") or {}
+                ch_tot = int(mem.get("channels") or 0)
+                vod_ch = int(mem.get("vod_channels") or 0)
+                live_ch = int(mem.get("live_channels") if mem.get("live_channels") is not None else max(0, ch_tot - vod_ch))
+                stats = {
+                    "channels": ch_tot,
+                    "live_channels": live_ch,
+                    "vod_channels": vod_ch,
+                    "recordings": int(mem.get("recordings") or 0),
+                    "timers": int(mem.get("timers") or 0),
+                    "programmes": int(mem.get("programmes") or 0),
+                    "ram_kb": round(float(mem.get("total_payload_bytes") or 0) / 1024.0, 1),
+                    "db_kb": round(float(sys_i.get("db_bytes") or 0) / 1024.0, 1),
+                    "uptime_min": int((data.get("uptime_sec") or 0) // 60),
+                    "pvr_state": str(pvr.get("state") or "unknown"),
+                    "kodi_channels": int(pvr.get("kodi_channels") or 0),
+                    "multiroom_client": bool(data.get("multiroom_client")),
+                    "hostname": str(sys_i.get("hostname") or ""),
+                }
+                return "online", "Online", stats
+            return "error", "Unexpected status payload", None
     except urllib.error.HTTPError as exc:
-        return "error", f"HTTP {exc.code}"
+        return "error", f"HTTP {exc.code}", None
     except Exception as exc:
         last_seen = int(peer.get("last_seen") or 0)
         if last_seen > 0:
-            return "offline", "Offline"
-        return "error", f"Unreachable ({exc})"
+            return "offline", "Offline", None
+        return "error", f"Unreachable ({exc})", None
+
+
+def probe_peer_status(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[str, str]:
+    """Return ('online'|'offline'|'error', detail) for a peer instance."""
+    st, det, _stats = probe_peer_details(peer, timeout_sec=timeout_sec)
+    return st, det
 
 
 def is_peer_share_verified(peer: dict[str, Any]) -> tuple[bool, str]:
@@ -586,9 +613,22 @@ class MultiroomSync:
     def _peer_tag(peer_url: str) -> str:
         return hashlib.md5(peer_url.encode("utf-8")).hexdigest()[:6]
 
+    @staticmethod
+    def is_peer_enabled_for_lineup(peer_url: str) -> bool:
+        raw = str(get_setting("Disabled_Peers", "") or "")
+        disabled = {u.strip().rstrip("/") for u in raw.replace(",", "|").split("|") if u.strip()}
+        return peer_url.strip().rstrip("/") not in disabled
+
+    def _active_lineup_peers(self) -> list[dict[str, Any]]:
+        return [
+            p
+            for p in self.list_peers()
+            if is_peer_share_verified(p)[0] and self.is_peer_enabled_for_lineup(str(p.get("url") or ""))
+        ]
+
     def merge_peer_m3u(self, base_gz: bytes, group_filter: str | None = None) -> bytes:
         """Temporarily append online peers' M3U entries under friendly-name groups."""
-        peers = [p for p in self.list_peers() if is_peer_share_verified(p)[0]]
+        peers = self._active_lineup_peers()
         if not peers:
             return base_gz
         try:
@@ -638,7 +678,7 @@ class MultiroomSync:
 
     def merge_peer_xmltv(self, base_gz: bytes) -> bytes:
         """Temporarily append online peers' XMLTV channels & programmes with prefixed IDs."""
-        peers = [p for p in self.list_peers() if is_peer_share_verified(p)[0]]
+        peers = self._active_lineup_peers()
         if not peers:
             return base_gz
         try:
@@ -676,7 +716,7 @@ class MultiroomSync:
 
     def merge_peer_genres(self, base_gz: bytes) -> bytes:
         """Temporarily append unique genre entries from online peers."""
-        peers = [p for p in self.list_peers() if is_peer_share_verified(p)[0]]
+        peers = self._active_lineup_peers()
         if not peers:
             return base_gz
         try:

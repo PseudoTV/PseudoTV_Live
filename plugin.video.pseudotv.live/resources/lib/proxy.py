@@ -96,6 +96,12 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <title>PseudoTV Live | Manager</title>
 <style>
   :root { --bg-dark:#002b4d; --bg-light:#005a92; --panel:rgba(0,18,36,0.62); --input-bg:#123d61; --border:rgba(255,255,255,0.22); --accent:#5dade2; --green:#27ae60; --red:#e74c3c; --text:#ffffff; --muted:rgba(255,255,255,0.65); --epg-bg:#00182b; --epg-prog:#003b64; }
+  * { scrollbar-width: thin; scrollbar-color: rgba(93,173,226,0.5) rgba(0,18,36,0.35); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: rgba(0,18,36,0.4); border-radius: 6px; }
+  ::-webkit-scrollbar-thumb { background: rgba(93,173,226,0.42); border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  ::-webkit-scrollbar-corner { background: transparent; }
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', system-ui, sans-serif; background: linear-gradient(135deg, rgba(0,40,72,0.52), rgba(0,18,36,0.72)), url('https://github.com/PseudoTV/PseudoTV_Artwork/blob/master/PseudoTV%20Live/Flat/pstvlBackground.png?raw=true') center/cover fixed no-repeat; background-color: #031526; color: var(--text); margin: 0; padding: 0; min-height: 100vh; }
   .banner { text-align: center; padding: 16px 16px 6px; }
@@ -113,10 +119,10 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .inst-tab.active { background: rgba(93,173,226,0.22); border-color: var(--accent); color: #fff; }
   .inst-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
   .inst-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
-  .inst-dot.offline { background: #7f8c8d; }
-  .inst-dot.error { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .inst-dot.offline, .inst-dot.error { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .inst-dot.unknown { background: #7f8c8d; }
   main { padding: 0 22px 48px; max-width: 1400px; margin: 0 auto; position: relative; z-index: 1; }
-  .shell { background: var(--panel); backdrop-filter: blur(14px); border: 1px solid var(--border); border-radius: 0 12px 12px 12px; padding: 20px; box-shadow: 0 18px 44px rgba(0,0,0,0.55); }
+  .shell { background: rgba(6, 32, 56, 0.94); border: 1px solid var(--border); border-radius: 0 12px 12px 12px; padding: 20px; box-shadow: 0 18px 44px rgba(0,0,0,0.55); }
   .pane { display: none; }
   .pane.active { display: block; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 12px; }
@@ -219,18 +225,28 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .path-tag .tag-txt { font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
   .path-tag .tag-x { background: transparent; border: 0; color: var(--muted); padding: 0 2px; font-size: 0.95rem; line-height: 1; cursor: pointer; }
   .path-tag .tag-x:hover { color: var(--red); }
+  .tag { display: inline-flex; align-items: center; gap: 6px; background: rgba(93,173,226,0.18); border: 1px solid rgba(93,173,226,0.55); color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; font-weight: 500; }
+  .tag button { background: transparent; border: 0; color: var(--muted); padding: 0 2px; font-size: 0.95rem; line-height: 1; cursor: pointer; font-weight: 700; }
+  .tag button:hover { color: var(--red); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
   .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 8px; }
   .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
   .ms-drop { position: relative; }
   .ms-btn { width: 100%; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 8px 11px; border-radius: 6px; font-size: 0.88rem; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 400; }
   .ms-btn:hover { opacity: 1; border-color: var(--accent); }
-  .ms-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 80; background: #00233f; border: 1px solid var(--accent); border-radius: 6px; padding: 6px 8px; box-shadow: 0 12px 28px rgba(0,0,0,0.65); flex-direction: column; gap: 5px; }
+  .ms-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 80; background: #00233f; border: 1px solid var(--accent); border-radius: 6px; padding: 6px 8px; box-shadow: 0 12px 28px rgba(0,0,0,0.65); flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; }
   .ms-menu.open { display: flex; }
   .ms-menu label { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; color: var(--text); text-transform: none; letter-spacing: 0; cursor: pointer; margin: 0; }
+  .ms-menu input[type=checkbox] { width: auto; flex: 0 0 auto; }
   .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
   .field label { font-size: 0.73rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
   .hint { font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
+  .vig-preview { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); background: linear-gradient(135deg, #1b4f72 0%, #2e86c1 35%, #5b2c6f 68%, #1e6b3a 100%); margin-top: 6px; display: flex; align-items: center; justify-content: center; }
+  .vig-preview.off { background: rgba(0,0,0,0.3); opacity: 0.72; }
+  .vig-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+  .vig-preview .vig-label { position: relative; z-index: 2; background: rgba(0,0,0,0.68); border: 1px solid rgba(255,255,255,0.18); color: var(--text); padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 600; pointer-events: none; }
+  .vig-night-btn { position: absolute; right: 6px; bottom: 6px; z-index: 3; background: rgba(0,0,0,0.72); border: 1px solid rgba(255,255,255,0.28); color: var(--text); padding: 2px 7px; border-radius: 10px; font-size: 0.68rem; font-weight: 600; cursor: pointer; }
+  .vig-night-btn:hover { border-color: var(--accent); color: var(--accent); }
   .codebox { background: rgba(0,0,0,0.45); border: 1px solid var(--border); padding: 9px 11px; border-radius: 6px; font-family: monospace; font-size: 0.82rem; word-break: break-all; }
   .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
   .kv-item { background: rgba(0,0,0,0.34); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; padding: 8px 10px; }
@@ -321,8 +337,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <div class="tab" data-tab="dvr" onclick="switchTab('dvr', this)">DVR &amp; Timers</div>
   <div class="tab" data-tab="seasonal" onclick="switchTab('seasonal', this)">Seasonal Calendar</div>
   <div class="tab" data-tab="multiroom" onclick="switchTab('multiroom', this)">Multiroom Proxy</div>
-  <div class="tab" data-tab="settings" onclick="switchTab('settings', this)">Settings</div>
-  <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">Backup &amp; RAM</div>
+  <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">Backup &amp; System</div>
   <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Help &amp; About</div>
 </div>
 
@@ -336,7 +351,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <!-- CHANNELS TAB -->
   <section id="pane-channels" class="pane active">
     <div class="toolbar">
-      <input id="searchBox" placeholder="Filter channels by name, group, or #..." oninput="renderChannels()" style="min-width:260px" title="Filter channels by channel number, name, or group" />
+      <input id="searchBox" placeholder="Filter channels by name, group, or #..." oninput="scheduleRenderChannels()" style="min-width:260px" title="Filter channels by channel number, name, or group" />
       <button class="blue" onclick="openEditor()" title="Create a new custom channel from library paths, playlists, plugins, or streams">+ New Channel</button>
       <button class="blue" onclick="createAiChannel()" title="Describe a channel in plain English and build it against your Kodi library">+ Create with AI</button>
       <button class="blue" onclick="openSmartPicks()" title="Build channels from Smart Picks, Trakt &amp; MDBList lists">+ Smart Picks</button>
@@ -477,6 +492,11 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 
   <!-- BACKUP & RAM TAB -->
   <section id="pane-backup" class="pane">
+    <div class="inst-tabs" id="sysSubTabs" style="margin-bottom:14px">
+      <button type="button" class="inst-tab active" data-sys="backup" onclick="switchSystemSub('backup', this)">Backup &amp; Host</button>
+      <button type="button" class="inst-tab" data-sys="settings" onclick="switchSystemSub('settings', this)">Settings</button>
+    </div>
+    <div id="sys-sub-backup">
     <div class="grid2">
       <div class="card">
         <h3 style="margin-top:0">Channel Backup (Channels &amp; DVR)</h3>
@@ -502,10 +522,9 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div id="ramDetails" class="kv-grid"></div>
       </div>
     </div>
-  </section>
+    </div>
 
-  <!-- SETTINGS TAB -->
-  <section id="pane-settings" class="pane">
+    <div id="sys-sub-settings" style="display:none">
     <div class="toolbar" style="justify-content:space-between">
       <div style="color:var(--muted);font-size:0.86rem">Configure <strong>Global Defaults</strong> for the selected Kodi instance.</div>
       <div class="toolbar" style="margin:0">
@@ -531,7 +550,14 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <h3 style="margin-top:0">General &amp; Guide</h3>
           <div class="field"><label title="Display name for this Kodi box in Multiroom discovery and the top instance switcher.">Friendly Instance Name</label><input id="set_Remote_NAME" placeholder="KSG-Desktop" /></div>
           <div class="field"><label title="Custom folder path where PseudoTV Live stores exports, logos, and user data.">User Folder</label><input id="set_User_Folder" placeholder="special://userdata/addon_data/..." /></div>
-          <div class="field"><label title="Pipe-separated Kodi logo resource addon IDs searched when matching channel logos.">Logo Resource Addons (pipe-separated)</label><input id="set_Resource_Logos" placeholder="resource.images.pseudotv.logos|..." /></div>
+          <div class="field">
+            <label title="Dropdown checkbox picker of installed Kodi logo resource packs (default packs are pre-checked when unset).">Logo Resource Addons</label>
+            <div class="ms-drop" id="resDrop_Resource_Logos">
+              <button type="button" class="ms-btn" id="resBtn_Resource_Logos" onclick="toggleResourceDrop('Resource_Logos', event)" title="Select installed Kodi image resource packs for channel logos."><span>Select logo resource addons...</span><span>▾</span></button>
+              <div class="ms-menu" id="resMenu_Resource_Logos" onclick="event.stopPropagation()"></div>
+            </div>
+            <input type="hidden" id="set_Resource_Logos" />
+          </div>
           <div class="grid2">
             <div class="field"><label title="Minimum number of days of EPG guide kept built ahead (per-channel min_days can override).">Min Guide Days</label><input id="set_Min_Days" type="number" min="1" max="14" /><small class="hint">Minimum EPG horizon kept built ahead (overridden by channel <code>min_days</code>).</small></div>
             <div class="field"><label title="Target number of days of EPG guide generated during full builds or top-ups.">Max Guide Days</label><input id="set_Max_Days" type="number" min="1" max="14" /><small class="hint">Target EPG horizon built during full/top-up runs.</small></div>
@@ -569,7 +595,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <div class="grid2">
         <div class="card">
           <h3 style="margin-top:0">Playback &amp; Seek</h3>
-          <div class="field"><label title="How Kodi launches tuned channels: Playlist keeps PVR OSD + seamless auto-next; PVR/Live uses single-item live stream; VOD plays from start.">Playback Method</label><select id="set_Playback_Method"><option value="0">Playlist (Default)</option><option value="1">PVR / Live</option><option value="2">VOD</option></select><small class="hint">Default tune behavior for all channels unless launched as VOD/catchup.</small></div>
+          <div class="field"><label title="How Kodi launches tuned channels: Playlist keeps PVR OSD + live seek; PVR/Live queues a continuous channel playlist; VOD plays the current programme from 0:00.">Playback Method</label><select id="set_Playback_Method"><option value="0">Playlist (Default)</option><option value="1">PVR / Live</option><option value="2">VOD</option></select><small class="hint">Playlist (live seek), PVR/Live (continuous playlist), or VOD (play from 0:00).</small></div>
           <div class="grid2">
             <div class="field"><label title="Minimum live offset (seconds) before PseudoTV seeks into a programme instead of starting at 0:00.">Seek Tolerance (s)</label><input id="set_Seek_Tolerance" type="number" min="0" max="600" /><small class="hint">Minimum offset before seeking into a live slot.</small></div>
             <div class="field"><label title="If a live programme is already past this % complete, tune directly to the next programme instead.">Seek Threshold (%)</label><input id="set_Seek_Threshold" type="number" min="50" max="100" /><small class="hint">Skip to next show if live slot is past this %.</small></div>
@@ -584,7 +610,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <h3 style="margin-top:0">Overlays &amp; Channel Bug</h3>
           <div class="grid2">
             <div class="field"><label title="Controls the Up-Next notification shown near the end of a show (Off, Info Banner, Popup, or Auto-Play).">OnNext Mode</label><select id="set_OnNext_Mode"><option value="0">Off</option><option value="1">Info Banner</option><option value="2">Popup</option><option value="3">Play</option></select><small class="hint">Global Up-Next prompt (overridden by channel <code>show_onnext</code>).</small></div>
-            <div class="field"><label title="Prompts to restart a show from the beginning if you tune in past this completion percentage.">Replay Prompt (%)</label><input id="set_Replay_Percentage" type="number" min="0" max="100" /><small class="hint">Ask to restart if past this % (overridden by <code>restart_percentage</code>).</small></div>
+            <div class="field"><label title="Shows a non-blocking corner Restart overlay with auto-countdown to continue live if you tune in past this completion %.">Replay Prompt (%)</label><input id="set_Replay_Percentage" type="number" min="0" max="100" /><small class="hint">Corner Restart overlay if past this %; auto-continues live after OSD Timer (overridden by <code>restart_percentage</code>).</small></div>
           </div>
           <div class="grid2">
             <div class="field"><label title="Opacity/fade percentage for the corner channel bug logo (0 = solid, 95 = nearly invisible).">Channel Bug Transparency (%)</label><input id="set_ChannelBug_Transparency" type="number" min="0" max="95" /></div>
@@ -611,6 +637,20 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             <label title="Tints the channel bug logo with the chosen Channel Bug Color hex value."><input type="checkbox" id="set_Force_Diffuse" /> Force Channel Bug Diffuse Color</label>
             <label title="Briefly shows the programme info banner whenever you tune to a channel."><input type="checkbox" id="set_Enable_OnInfo" /> Show Info Overlay on Tune</label>
             <label title="Uses EDL sidecar files (when present) to automatically skip TV show intros."><input type="checkbox" id="set_Enable_Skip_Intro" /> Auto-Skip Intro (EDL Sidecars)</label>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label title="Select installed Kodi image resource packs used for Screen Vignette / CRT overlays (supports _Day / _Night pairs).">Overlay Resource Packs</label>
+            <div class="ms-drop" id="resDrop_Resource_Overlays">
+              <button type="button" class="ms-btn" id="resBtn_Resource_Overlays" onclick="toggleResourceDrop('Resource_Overlays', event)" title="Select installed Kodi image resource packs for screen overlays."><span>Select overlay resource addons...</span><span>▾</span></button>
+              <div class="ms-menu" id="resMenu_Resource_Overlays" onclick="event.stopPropagation()"></div>
+            </div>
+            <input type="hidden" id="set_Resource_Overlays" />
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label title="Optional global overlay applied to all channels that do not specify their own Overlay Effect.">Default Overlay Effect (All Channels)</label>
+            <select id="set_Default_Overlay" title="Default overlay applied across all channels unless overridden per channel.">
+              <option value="">Off</option>
+            </select>
           </div>
         </div>
       </div>
@@ -679,10 +719,38 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           </div>
           <details class="lib-grp" style="margin-top:8px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
             <summary><span>Filler Resource Addons</span><span class="cnt">optional</span></summary>
-            <div class="field" style="margin-top:6px"><label title="Pipe-separated Kodi resource addons providing channel bumpers.">Bumpers Resource Addons</label><input id="set_Resource_Bumpers" placeholder="resource.videos.bumpers|..." /></div>
-            <div class="field"><label title="Pipe-separated Kodi resource addons providing MPAA/TV rating cards.">Ratings Resource Addons</label><input id="set_Resource_Ratings" placeholder="resource.videos.ratings|..." /></div>
-            <div class="field"><label title="Pipe-separated Kodi resource addons providing commercial/advert clips.">Adverts Resource Addons</label><input id="set_Resource_Adverts" placeholder="resource.videos.adverts|..." /></div>
-            <div class="field"><label title="Pipe-separated Kodi resource addons providing movie trailers.">Trailers Resource Addons</label><input id="set_Resource_Trailers" placeholder="resource.videos.trailers|..." /></div>
+            <div class="field" style="margin-top:6px">
+              <label title="Kodi resource addons providing channel bumpers.">Bumpers Resource Addons</label>
+              <div class="ms-drop" id="resDrop_Resource_Bumpers">
+                <button type="button" class="ms-btn" id="resBtn_Resource_Bumpers" onclick="toggleResourceDrop('Resource_Bumpers', event)"><span>Select bumper resource addons...</span><span>▾</span></button>
+                <div class="ms-menu" id="resMenu_Resource_Bumpers" onclick="event.stopPropagation()"></div>
+              </div>
+              <input type="hidden" id="set_Resource_Bumpers" />
+            </div>
+            <div class="field">
+              <label title="Kodi resource addons providing MPAA/TV rating cards.">Ratings Resource Addons</label>
+              <div class="ms-drop" id="resDrop_Resource_Ratings">
+                <button type="button" class="ms-btn" id="resBtn_Resource_Ratings" onclick="toggleResourceDrop('Resource_Ratings', event)"><span>Select rating resource addons...</span><span>▾</span></button>
+                <div class="ms-menu" id="resMenu_Resource_Ratings" onclick="event.stopPropagation()"></div>
+              </div>
+              <input type="hidden" id="set_Resource_Ratings" />
+            </div>
+            <div class="field">
+              <label title="Kodi resource addons providing commercial/advert clips.">Adverts Resource Addons</label>
+              <div class="ms-drop" id="resDrop_Resource_Adverts">
+                <button type="button" class="ms-btn" id="resBtn_Resource_Adverts" onclick="toggleResourceDrop('Resource_Adverts', event)"><span>Select advert resource addons...</span><span>▾</span></button>
+                <div class="ms-menu" id="resMenu_Resource_Adverts" onclick="event.stopPropagation()"></div>
+              </div>
+              <input type="hidden" id="set_Resource_Adverts" />
+            </div>
+            <div class="field">
+              <label title="Kodi resource addons providing movie trailers.">Trailers Resource Addons</label>
+              <div class="ms-drop" id="resDrop_Resource_Trailers">
+                <button type="button" class="ms-btn" id="resBtn_Resource_Trailers" onclick="toggleResourceDrop('Resource_Trailers', event)"><span>Select trailer resource addons...</span><span>▾</span></button>
+                <div class="ms-menu" id="resMenu_Resource_Trailers" onclick="event.stopPropagation()"></div>
+              </div>
+              <input type="hidden" id="set_Resource_Trailers" />
+            </div>
           </details>
         </div>
       </div>
@@ -695,6 +763,14 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:9px">
           <label title="Makes this Kodi box follow a primary PseudoTV Live server on your LAN instead of building channels locally."><input type="checkbox" id="set_Enable_Client" /> Multiroom Client Mode <small class="hint" style="display:block;margin-left:20px">Makes this Kodi box follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and guide updates instead of building locally). Leave unchecked on your main or standalone box.</small></label>
           <label title="Broadcasts and discovers other PseudoTV Live instances on your LAN (enabled by default)."><input type="checkbox" id="set_Enable_ZeroConf" /> Enable Peer Instances Over Network (LAN Discovery) <small class="hint" style="display:block;margin-left:20px">Enabled by default. Broadcasts and discovers other PseudoTV Live boxes on your local network for the instance switcher bar and EPG/seasonal sharing. Uncheck to disable network peer instances.</small></label>
+        </div>
+        <div class="field" style="margin-top:8px">
+          <label title="Checked LAN peers have their channels &amp; EPG merged into your local lineups. Uncheck a peer to exclude it.">Peers Included in Lineups</label>
+          <div id="multiroomPeerList" style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;background:rgba(0,0,0,0.2);display:flex;flex-direction:column;gap:6px">
+            <span style="color:var(--muted);font-size:0.82rem">Scanning for LAN peers...</span>
+          </div>
+          <input type="hidden" id="set_Disabled_Peers" />
+          <small class="hint">Checked peers are merged into your M3U/XMLTV lineups (requires shared MySQL DB &amp; network paths).</small>
         </div>
         <div class="field"><label title="Optional external/remote M3U playlist URL to merge or follow.">Remote M3U URL</label><input id="set_Remote_M3U" placeholder="http://host:port/pseudotv.m3u" /></div>
         <div class="field"><label title="Optional external/remote XMLTV EPG URL to merge or follow.">Remote XMLTV URL</label><input id="set_Remote_XMLTV" placeholder="http://host:port/pseudotv.xml" /></div>
@@ -782,6 +858,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div id="diagLogMeta" style="font-size:0.78rem;color:var(--muted);margin-bottom:6px"></div>
         <pre id="diagLogOut" style="margin:0;padding:10px;border-radius:6px;background:rgba(0,0,0,0.42);border:1px solid var(--border);max-height:320px;overflow:auto;font-size:0.76rem;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:#d6eaf8">Select Diagnostics to load recent logs...</pre>
       </div>
+    </div>
     </div>
   </section>
 
@@ -918,12 +995,21 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <input id="edQuickFilter" placeholder="Filter shows, networks, genres, XSP..." oninput="renderQuickLibTree(this.value)" style="margin-bottom:6px" />
       <div id="edQuickLibTree" class="lib-tree"><span style="color:var(--muted);font-size:0.8rem">Loading library...</span></div>
     </div>
-    <div class="grid3">
-      <div class="field"><label title="EPG category tabs in Kodi PVR (e.g. Movies, Comedy, Sci-Fi). Separate multiple groups with commas.">Groups (comma-separated)</label><input id="edGroups" title="EPG category tabs in Kodi PVR (comma-separated)." /></div>
+    <div class="field">
+      <label title="EPG category tabs in Kodi PVR (e.g. Movies, Comedy, Sci-Fi). Pick a group or type any custom group and press Enter or + Add.">Groups</label>
+      <input type="hidden" id="edGroups" value="" />
+      <div id="edGroupTags" class="tag-list"></div>
+      <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
+        <input id="edGroupInput" list="edGroupOpts" placeholder="Pick or type a custom group..." onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('groups');}" style="flex:1;min-width:190px" title="Type a custom group name or choose an existing group, then press Enter or + Add" />
+        <datalist id="edGroupOpts"></datalist>
+        <button type="button" class="sec" onclick="addTagField('groups')" title="Add group">+ Add</button>
+      </div>
+    </div>
+    <div class="grid2">
       <div class="field"><label title="Direct image URL or local path for the channel logo. Leave blank to auto-match from resource packs or library artwork.">Custom Logo URL (blank = auto-match)</label><input id="edLogo" title="Direct image URL or local path for the channel logo (blank = auto-match)." /></div>
       <div class="field">
-        <label title="Controls how items are ordered in the schedule: Random shuffles, Episode Order keeps S01E01 sequence, Even Shows Interleave alternates across multiple shows/paths, Series Marathon plays blocks per show.">Playback Order</label>
-        <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()" title="Controls how items are ordered in the schedule.">
+        <label title="Universal schedule sort applied across all source types &amp; paths: Random, Episode Order, Even Shows Interleave, Series Marathon, Unwatched First, Recent First, Year, or Duration.">Playback Order</label>
+        <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()" title="Universal sort order applied across all channel sources and paths.">
           <option value="default">Default</option>
           <option value="random">Random</option>
           <option value="interleave">Even Shows Interleave</option>
@@ -979,14 +1065,23 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     <div class="grid4">
       <div class="field">
         <label title="Applies a retro visual overlay during playback on this channel (CRT scanlines, vignette, or MST3K theater silhouette).">Overlay Effect</label>
-        <select id="edVignette" title="Optional retro video overlay during playback.">
+        <select id="edVignette" onchange="updateVignettePreview()" title="Optional retro video overlay during playback.">
           <option value="">Off</option>
           <option value="scanlines">CRT Scanlines</option>
           <option value="vignette">Screen Vignette</option>
           <option value="mst3k">MST3K Silhouette</option>
         </select>
+        <div id="edVignettePreview" class="vig-preview off"><span class="vig-label">Off (Clean Video)</span></div>
       </div>
-      <div class="field"><label title="Only includes items whose title, plot, or genres match these comma-separated keywords.">Keyword Filter (Include)</label><input id="edKeyword" placeholder="e.g. holiday, batman" oninput="scheduleRulePreview()" title="Comma-separated keywords an item must match to be included." /></div>
+      <div class="field">
+        <label title="Only includes items whose title, plot, or genres match these keywords.">Keyword Filter (Include)</label>
+        <input type="hidden" id="edKeyword" value="" />
+        <div id="edKeywordTags" class="tag-list"></div>
+        <div style="display:flex;gap:5px;margin-top:4px">
+          <input id="edKeywordInput" placeholder="e.g. holiday, batman" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('kwInc');}" style="flex:1;min-width:90px" />
+          <button type="button" class="sec" onclick="addTagField('kwInc')" title="Add include keyword">+ Add</button>
+        </div>
+      </div>
       <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = no extra spacing).">Repeat Spacing</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
       <div class="field"><label title="Overrides the global Min Guide Days setting for this channel (0 = use global default).">Min Guide Days</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
     </div>
@@ -1003,11 +1098,20 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <label title="Uses EDL markers (if present) to automatically skip show intros on this channel."><input type="checkbox" id="edSkipIntro" /> Skip Intro (EDL)</label>
       <label title="Inserts mid-roll filler breaks at EDL commercial/scene markers when available."><input type="checkbox" id="edCommercialBreak" /> EDL Mid-Rolls</label>
       <label title="Keeps this channel in your studio list but hides it from the M3U/XMLTV guide sent to Kodi PVR."><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
+      <label title="Omit this channel from Live TV / EPG and publish its lineup into Kodi PVR → Recordings as an on-demand folder (M3U media=&quot;true&quot;)."><input type="checkbox" id="edMediaVod" /> Publish as VOD / Recordings</label>
     </div>
     <details id="edAdvRules" class="lib-grp" style="margin:8px 0 10px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
       <summary><span>Advanced Rules &amp; Filters</span><span class="cnt">durations, exclude keywords, caps &amp; overrides</span></summary>
       <div class="grid2" style="margin-top:8px">
-        <div class="field"><label title="Excludes any item whose title, plot, or genres match these comma-separated words.">Exclude Keywords</label><input id="edKwExclude" placeholder="e.g. trailer, promo" oninput="scheduleRulePreview()" /></div>
+        <div class="field">
+          <label title="Excludes any item whose title, plot, or genres match these keywords.">Exclude Keywords</label>
+          <input type="hidden" id="edKwExclude" value="" />
+          <div id="edKwExcludeTags" class="tag-list"></div>
+          <div style="display:flex;gap:5px;margin-top:4px">
+            <input id="edKwExcludeInput" placeholder="e.g. trailer, promo" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('kwExc');}" style="flex:1;min-width:120px" />
+            <button type="button" class="sec" onclick="addTagField('kwExc')" title="Add exclude keyword">+ Add</button>
+          </div>
+        </div>
         <div class="field"><label title="Caps the maximum number of items scheduled on this channel per build (0 = unlimited).">Max Items Cap (0 = unlimited)</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div class="grid2">
@@ -1022,23 +1126,59 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div class="field"><label title="Excludes items with a Kodi/IMDb rating below this score (0–10).">Min Rating (0–10)</label><input id="edRatingMin" type="number" min="0" max="10" step="0.5" placeholder="e.g. 7.0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div class="grid2">
-        <div class="field"><label title="Requires items to have at least one of these comma-separated genres.">Include Genres (comma-separated)</label><input id="edIncGenres" placeholder="e.g. Sci-Fi, Action" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="Excludes items tagged with any of these comma-separated genres.">Exclude Genres (comma-separated)</label><input id="edExcGenres" placeholder="e.g. Horror, Documentary" oninput="scheduleRulePreview()" /></div>
+        <div class="field">
+          <label title="Requires items to have at least one of these genres.">Include Genres</label>
+          <input type="hidden" id="edIncGenres" value="" />
+          <div id="edIncGenresTags" class="tag-list"></div>
+          <div style="display:flex;gap:5px;margin-top:4px">
+            <input id="edIncGenresInput" list="edGenreOpts" placeholder="Pick or type genre (e.g. Sci-Fi)" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('incG');}" style="flex:1;min-width:120px" />
+            <button type="button" class="sec" onclick="addTagField('incG')" title="Add include genre">+ Add</button>
+          </div>
+          <datalist id="edGenreOpts"></datalist>
+        </div>
+        <div class="field">
+          <label title="Excludes items tagged with any of these genres.">Exclude Genres</label>
+          <input type="hidden" id="edExcGenres" value="" />
+          <div id="edExcGenresTags" class="tag-list"></div>
+          <div style="display:flex;gap:5px;margin-top:4px">
+            <input id="edExcGenresInput" list="edGenreOpts" placeholder="Pick or type genre (e.g. Horror)" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('excG');}" style="flex:1;min-width:120px" />
+            <button type="button" class="sec" onclick="addTagField('excG')" title="Add exclude genre">+ Add</button>
+          </div>
+        </div>
       </div>
       <div class="grid2">
         <div class="field"><label title="How multiple Source Paths are combined: Interleave alternates items across paths, Balanced caps each path equally, Append plays one path after another.">Multi-Path Mode</label><select id="edPathMode" onchange="scheduleRulePreview()"><option value="">Auto (Interleave)</option><option value="interleave">Interleave Paths</option><option value="balanced">Balanced (Equal Cap)</option><option value="append">Append Sequential</option></select></div>
         <div class="field" style="display:flex;align-items:flex-end;padding-bottom:8px"><label title="Loops shorter source paths so they keep repeating alongside longer paths during interleaving."><input type="checkbox" id="edPathRepeat" onchange="scheduleRulePreview()" /> Cycle Shorter Paths</label></div>
       </div>
       <div class="grid2">
-        <div class="field"><label title="Restricts this channel to specific hours of the day (e.g. 18-23 or 20-02). Leave blank for 24/7.">Active Hours (e.g. 18-23)</label><input id="edActiveHours" placeholder="e.g. 18-23 or 20-02" /></div>
-        <div class="field"><label title="Restricts this channel to specific days of the week (e.g. fri,sat). Leave blank for every day.">Active Days (e.g. fri,sat)</label><input id="edDaysOfWeek" placeholder="e.g. mon,wed,fri" /></div>
+        <div class="field">
+          <label title="Restricts this channel to specific hours of the day. Choose 24/7 for always on.">Active Hours</label>
+          <input type="hidden" id="edActiveHours" value="" />
+          <div style="display:flex;align-items:center;gap:6px">
+            <select id="edStartHour" onchange="syncActiveHours()" style="flex:1" title="Start hour"></select>
+            <span style="color:var(--muted);font-size:0.82rem">to</span>
+            <select id="edEndHour" onchange="syncActiveHours()" style="flex:1" title="End hour"></select>
+          </div>
+        </div>
+        <div class="field">
+          <label title="Restricts this channel to specific days of the week (leave empty for every day).">Active Days</label>
+          <input type="hidden" id="edDaysOfWeek" value="" />
+          <div id="edDaysTags" class="tag-list"></div>
+          <div style="display:flex;gap:5px;margin-top:4px">
+            <input id="edDaysInput" list="edDayOpts" placeholder="Pick or type day (e.g. fri, sat)" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('days');}" style="flex:1;min-width:120px" />
+            <datalist id="edDayOpts"><option value="mon"></option><option value="tue"></option><option value="wed"></option><option value="thu"></option><option value="fri"></option><option value="sat"></option><option value="sun"></option></datalist>
+            <button type="button" class="sec" onclick="addTagField('days')" title="Add active day">+ Add</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid4">
+        <div class="field"><label title="Override global Ignore Specials (S00) for this channel.">Specials (S00)</label><select id="edExclSpecials" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
+        <div class="field"><label title="Override global Ignore 3D Media for this channel.">3D Media</label><select id="edExcl3d" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
+        <div class="field"><label title="Override global Ignore .strm Files for this channel.">.strm Files</label><select id="edExclStrm" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
+        <div class="field"><label title="Override global Ignore Extras for this channel.">Extras</label><select id="edExclExtras" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
       </div>
       <div class="toolbar" style="margin-bottom:4px">
         <label title="Removes duplicate file paths or titles if multiple sources return the same item."><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
-        <label title="Skips Season 0 (Specials) episodes on TV show channels."><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Exclude Specials (S00)</label>
-        <label title="Skips 3D media files on this channel, overriding the global Include 3D setting."><input type="checkbox" id="edExcl3d" onchange="scheduleRulePreview()" /> Exclude 3D</label>
-        <label title="Skips .strm shortcut files on this channel, overriding the global Include .strm setting."><input type="checkbox" id="edExclStrm" onchange="scheduleRulePreview()" /> Exclude .strm</label>
-        <label title="Skips bonus features/extras on this channel, overriding the global Include Extras setting."><input type="checkbox" id="edExclExtras" onchange="scheduleRulePreview()" /> Exclude Extras</label>
         <label title="Suppresses channel bug and info overlays on this channel even when global overlays are enabled."><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
         <label title="Hides the corner channel bug logo on this channel even when global Channel Bug is enabled."><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
       </div>
@@ -1207,7 +1347,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 </div>
 
 <script>
-let STATE = { channels: [], status: null, libLoaded: false, editingId: null, seasonYear: new Date().getFullYear(), seasonMonth: new Date().getMonth() + 1, activePeer: '', activePeerName: 'This Box', peers: [] };
+let STATE = { channels: [], status: null, localStatus: 'unknown', localHostName: '', libLoaded: false, editingId: null, seasonYear: new Date().getFullYear(), seasonMonth: new Date().getMonth() + 1, activePeer: '', activePeerName: 'This Box', peers: [] };
 
 function apiUrl(p) {
   if (!STATE.activePeer) return p;
@@ -1217,22 +1357,24 @@ function apiUrl(p) {
 function renderInstanceTabs() {
   const bar = document.getElementById('instanceTabs');
   if (!bar) return;
-  const hostName = (STATE.status && STATE.status.system && STATE.status.system.hostname) || 'This Box';
-  const localStatus = STATE.status ? 'online' : 'error';
-  const tabs = [{ url: '', label: `${hostName} (This Box)`, status: localStatus, detail: localStatus === 'online' ? 'Online' : 'Local proxy error' }];
+  const hostName = STATE.localHostName || ((!STATE.activePeer && STATE.status && STATE.status.system && (STATE.status.system.friendly_name || STATE.status.system.hostname)) || '');
+  const localLabel = (hostName && hostName !== 'This Box') ? `${hostName} (This Box)` : 'This Box';
+  const localStatus = STATE.localStatus || (STATE.status ? 'online' : 'unknown');
+  const localDetail = localStatus === 'online' ? 'Online' : (localStatus === 'offline' ? 'Offline' : 'Status Unknown');
+  const tabs = [{ url: '', label: localLabel, status: localStatus, detail: localDetail }];
   for (const p of (STATE.peers || [])) {
     if (p && p.url) {
       tabs.push({
         url: p.url,
         label: `${p.name || p.ip || p.url} (${p.ip ? (p.ip + ':' + (p.port || 50001)) : p.url})`,
-        status: p.status || 'offline',
-        detail: p.status_detail || p.status || 'Offline',
+        status: p.status || 'unknown',
+        detail: p.status_detail || p.status || 'Unknown',
       });
     }
   }
   bar.innerHTML = tabs.map(t => {
     const cls = STATE.activePeer === t.url ? 'inst-tab active' : 'inst-tab';
-    const dotCls = (t.status === 'online' || t.status === 'error') ? t.status : 'offline';
+    const dotCls = (t.status === 'online') ? 'online' : ((t.status === 'offline' || t.status === 'error') ? 'offline' : 'unknown');
     const safeUrl = t.url.replace(/'/g, "\\'");
     const safeLbl = t.label.replace(/'/g, "\\'");
     const safeTitle = String(t.detail || dotCls).replace(/"/g, '&quot;');
@@ -1248,6 +1390,10 @@ function renderInstanceTabs() {
       banner.style.display = 'none';
     }
   }
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 async function selectInstance(peerUrl, peerName) {
@@ -1287,7 +1433,23 @@ async function refreshPeers() {
   renderInstanceTabs();
 }
 
+function switchSystemSub(name, el) {
+  if (!el) el = document.querySelector(`#sysSubTabs .inst-tab[data-sys="${name}"]`);
+  document.querySelectorAll('#sysSubTabs .inst-tab').forEach(b => b.classList.remove('active'));
+  if (el) el.classList.add('active');
+  const bDiv = document.getElementById('sys-sub-backup');
+  const sDiv = document.getElementById('sys-sub-settings');
+  if (bDiv) bDiv.style.display = (name === 'backup') ? '' : 'none';
+  if (sDiv) sDiv.style.display = (name === 'settings') ? '' : 'none';
+  if (name === 'settings') loadSettings();
+}
+
 function switchTab(name, el) {
+  if (name === 'settings') {
+    switchTab('backup');
+    switchSystemSub('settings');
+    return;
+  }
   if (!el) el = document.querySelector(`.tab[data-tab="${name}"]`);
   if (!el || !document.getElementById('pane-' + name)) return;
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -1486,28 +1648,52 @@ async function deleteSeasonEntry() {
 }
 
 async function loadAll() {
-  const [st, chs, pr] = await Promise.all([
-    fetch(apiUrl('/api/status')).then(r => r.json()),
-    fetch(apiUrl('/api/channels')).then(r => r.json()),
-    fetch('/api/peers').then(r => r.json()).catch(() => ({ peers: [] }))
-  ]);
-  STATE.status = st;
-  STATE.channels = chs.channels || [];
-  STATE.peers = pr.peers || [];
-  renderInstanceTabs();
+  try {
+    const [st, chs, pr] = await Promise.all([
+      fetch(apiUrl('/api/status')).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+      fetch(apiUrl('/api/channels')).then(r => r.json()),
+      fetch('/api/peers?probe=0').then(r => r.json()).catch(() => ({ peers: [] }))
+    ]);
+    STATE.status = st;
+    if (!STATE.activePeer) {
+      STATE.localStatus = (st && st.ok !== false) ? 'online' : 'offline';
+      const ln = st && st.system && (st.system.friendly_name || st.system.hostname);
+      if (ln) STATE.localHostName = ln;
+    }
+    STATE.channels = chs.channels || [];
+    STATE.peers = pr.peers || [];
+    renderInstanceTabs();
+  } catch (e) {
+    if (!STATE.activePeer) STATE.localStatus = 'offline';
+    renderInstanceTabs();
+    throw e;
+  }
+  const st = STATE.status;
+  const chs = { channels: STATE.channels };
   const m = st.memory;
   const sys = st.system || {};
   const kb = (m.total_payload_bytes / 1024).toFixed(1);
   const dbKb = ((sys.db_bytes || 0) / 1024).toFixed(1);
   const upMins = Math.floor((st.uptime_sec || 0) / 60);
   const pvrState = st.pvr_sync ? st.pvr_sync.state : 'unknown';
-  const pvrColor = pvrState === 'ok' ? 'var(--green)' : (pvrState === 'error' ? 'var(--red)' : 'var(--accent)');
+  const PVR_LABELS = {
+    synced: ['Synced', 'var(--green)', 'Kodi PVR channels and EPG match PseudoTV Live.'],
+    epg_pending: ['EPG Updating', 'var(--accent)', 'Channels loaded; waiting for Kodi to finish loading the XMLTV guide.'],
+    m3u_mismatch: ['Needs Refresh', '#f5b041', 'Kodi PVR channel count differs from PseudoTV Live — reload PVR or Rebuild Guide.'],
+    connection_error: ['PVR Offline', 'var(--red)', 'IPTV Simple could not reach the local M3U proxy.'],
+    stale_pvr: ['Stale Guide', '#f5b041', 'Kodi still holds old channels while PseudoTV Live is empty.'],
+    empty: ['No Channels', 'var(--muted)', 'No enabled Live TV channels yet.'],
+    unknown: ['Checking...', 'var(--muted)', 'Waiting for PVR sync status.'],
+  };
+  const [pvrLabel, pvrColor, pvrTip] = PVR_LABELS[pvrState] || [pvrState, 'var(--accent)', ''];
+  const vodChCount = STATE.channels.filter(c => c.enabled !== false && c.rules && c.rules.media_vod).length;
+  const liveChCount = Math.max(0, (m.channels || 0) - vodChCount);
   document.getElementById('stats').innerHTML =
-    `<div class="stat-card"><div class="stat-k">Channels</div><div class="stat-v">${m.channels}</div><div class="stat-sub">Active in RAM</div></div>` +
-    `<div class="stat-card"><div class="stat-k">DVR / Timers</div><div class="stat-v">${m.recordings} / ${m.timers || 0}</div><div class="stat-sub">Recordings · Timers</div></div>` +
+    `<div class="stat-card"><div class="stat-k">Channels</div><div class="stat-v">${liveChCount}${vodChCount ? ` <span style="font-size:0.85rem;color:var(--accent)">(+${vodChCount} VOD)</span>` : ''}</div><div class="stat-sub">${vodChCount ? `${liveChCount} Live Guide · ${vodChCount} Off-Guide VOD` : 'Active in RAM'}</div></div>` +
+    `<div class="stat-card"><div class="stat-k">DVR / Timers / VOD</div><div class="stat-v">${m.recordings} / ${m.timers || 0} / ${vodChCount}</div><div class="stat-sub">Recordings · Timers · VOD Chs</div></div>` +
     `<div class="stat-card"><div class="stat-k">RAM / SQLite DB</div><div class="stat-v">${kb} KB</div><div class="stat-sub">DB on disk: ${dbKb} KB</div></div>` +
     `<div class="stat-card"><div class="stat-k">Instance Mode</div><div class="stat-v">${st.multiroom_client ? 'Multiroom Client' : 'Primary Host'}</div><div class="stat-sub">${st.multiroom_client ? (st.remote_server || 'Linked') : (sys.hostname || 'Standalone')}</div></div>` +
-    `<div class="stat-card"><div class="stat-k">PVR Sync</div><div class="stat-v" style="color:${pvrColor}">${pvrState}</div><div class="stat-sub">Uptime: ${upMins}m</div></div>`;
+    `<div class="stat-card" title="${escHtml(pvrTip)}"><div class="stat-k">PVR Sync</div><div class="stat-v" style="color:${pvrColor}">${escHtml(pvrLabel)}</div><div class="stat-sub">Uptime: ${upMins}m</div></div>`;
   const warnEl = document.getElementById('cacheWarnBanner');
   if (warnEl) {
     const warns = [];
@@ -1515,7 +1701,7 @@ async function loadAll() {
     if (sys.file_export) warns.push('<b>Enable File Export</b> is ON — writing M3U/XMLTV files to disk adds extra write amplification alongside RAM serving.');
     if (warns.length) {
       warnEl.style.display = 'flex';
-      warnEl.innerHTML = `<span>&#9888; <b>Storage Advisory:</b> ${warns.join(' ')}</span><button type="button" class="sec" onclick="switchTab('settings', document.querySelectorAll('.tab')[3]);switchSettingsSub('general', document.querySelector('#pane-settings .inst-tab'));">Open Storage Settings</button>`;
+      warnEl.innerHTML = `<span>&#9888; <b>Storage Advisory:</b> ${warns.join(' ')}</span><button type="button" class="sec" onclick="switchTab('settings');switchSettingsSub('general');">Open Storage Settings</button>`;
     } else {
       warnEl.style.display = 'none';
     }
@@ -1589,14 +1775,25 @@ function formatRulesSummary(r) {
 function channelLogoUrl(rawLogo, chName) {
   const fallback = `/logos/${encodeURIComponent(chName || '')}.png?v=2`;
   const s = String(rawLogo || '').trim();
-  const chosen = (/^(https?:|\\/|data:)/i.test(s)) ? s : fallback;
+  const chosen = (new RegExp('^(https?:|/|data:)', 'i').test(s)) ? s : fallback;
   return (STATE.activePeer && chosen.startsWith('/')) ? apiUrl(chosen) : chosen;
+}
+
+let _renderChTimer = null;
+function scheduleRenderChannels() {
+  if (_renderChTimer) clearTimeout(_renderChTimer);
+  _renderChTimer = setTimeout(() => { _renderChTimer = null; renderChannels(); }, 120);
+}
+
+function editChannelById(id) {
+  const ch = (STATE.channels || []).find(c => String(c.id) === String(id));
+  if (ch) openEditor(ch);
 }
 
 function renderChannels() {
   const q = (document.getElementById('searchBox').value || '').toLowerCase();
   const tbody = document.getElementById('chBody');
-  tbody.innerHTML = '';
+  const frag = document.createDocumentFragment();
   for (const c of STATE.channels) {
     const hay = `${c.number} ${c.name} ${(c.groups||[]).join(' ')}`.toLowerCase();
     if (q && !hay.includes(q)) continue;
@@ -1604,25 +1801,39 @@ function renderChannels() {
     const fb = channelLogoUrl('', c.name).replace(/'/g, "\\'");
     const onErr = `if(!this.dataset.fb){this.dataset.fb='1';if(this.src!=='${fb}'){this.src='${fb}';return;}}this.style.opacity='0.2'`;
     const errBadge = c.error ? `<div class="badge err" title="${c.error}">Unavailable</div>` : '';
+    const vodBadge = (c.rules && c.rules.media_vod) ? `<div class="badge" style="color:var(--accent);border-color:var(--accent)" title="Not on the Live TV guide — published in Kodi PVR → Recordings as on-demand VOD.">VOD / Recordings (Off-Guide)</div>` : '';
     const disBadge = !c.enabled ? `<span class="badge">Disabled</span>` : '';
     const srcLabel = SRC_LABELS[c.source_type] || c.source_type || 'Library';
     const ruleBadges = formatRulesList(c.rules || {}).map(b => `<span class="badge">${b}</span>`).join('');
     const tr = document.createElement('tr');
+    tr.dataset.chid = c.id;
     tr.innerHTML =
       `<td><b>${c.number}</b></td>` +
-      `<td><img class="logo-sm" src="${logo}" alt="" loading="lazy" onerror="${onErr}"/><b>${c.name}</b> ${c.favorite ? '★' : ''} ${disBadge} ${errBadge}</td>` +
+      `<td><img class="logo-sm" src="${logo}" alt="" loading="lazy" onerror="${onErr}"/><b>${c.name}</b> ${c.favorite ? '★' : ''} ${disBadge} ${vodBadge} ${errBadge}</td>` +
       `<td>${(c.groups||[]).join(', ')}</td>` +
       `<td><div style="display:flex;flex-wrap:wrap;gap:4px"><span class="badge">${srcLabel}</span>${ruleBadges}</div></td>` +
       `<td>${c.now_playing || '-'}</td>` +
       `<td style="display:flex;gap:6px">` +
-        `<button class="sec" onclick='openEditor(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Edit</button>` +
+        `<button class="sec" onclick="editChannelById('${escHtml(c.id)}')">Edit</button>` +
         `<button class="danger" onclick="delCh('${c.id}')">Delete</button>` +
       `</td>`;
-    tbody.appendChild(tr);
+    frag.appendChild(tr);
+    if (STATE.highlightChannelId && c.id === STATE.highlightChannelId) {
+      tr.style.background = 'rgba(93,173,226,0.22)';
+      tr.style.outline = '1px solid var(--accent)';
+      setTimeout(() => {
+        tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        STATE.highlightChannelId = '';
+        setTimeout(() => { tr.style.background = ''; tr.style.outline = ''; }, 2400);
+      }, 40);
+    }
   }
+  tbody.innerHTML = '';
+  tbody.appendChild(frag);
 }
 
-async function ensureLibraryCatalog() {
+async function ensureLibraryCatalog(force = false) {
+  if (!force && STATE.libLoaded && Array.isArray(STATE.libGroups)) return;
   try {
     const lib = await fetch(apiUrl('/api/library')).then(r => r.json());
     STATE.libGroups = [
@@ -1861,26 +2072,248 @@ function toggleQuickLibPicker(forceOpen) {
   }
 }
 
+const TAG_FIELDS = {
+  groups: { box: 'edGroupTags', hid: 'edGroups', inp: 'edGroupInput', empty: 'No groups yet', preview: false },
+  kwInc:  { box: 'edKeywordTags', hid: 'edKeyword', inp: 'edKeywordInput', empty: 'Any keyword', preview: true },
+  kwExc:  { box: 'edKwExcludeTags', hid: 'edKwExclude', inp: 'edKwExcludeInput', empty: 'None excluded', preview: true },
+  incG:   { box: 'edIncGenresTags', hid: 'edIncGenres', inp: 'edIncGenresInput', empty: 'Any genre', preview: true },
+  excG:   { box: 'edExcGenresTags', hid: 'edExcGenres', inp: 'edExcGenresInput', empty: 'None excluded', preview: true },
+  days:   { box: 'edDaysTags', hid: 'edDaysOfWeek', inp: 'edDaysInput', empty: 'Every day', preview: false },
+};
+STATE.tagValues = {};
+
+function renderTagField(key) {
+  const cfg = TAG_FIELDS[key];
+  if (!cfg) return;
+  const list = (STATE.tagValues[key] || []).filter(Boolean);
+  const hid = document.getElementById(cfg.hid);
+  if (hid) hid.value = list.join(', ');
+  const box = document.getElementById(cfg.box);
+  if (!box) return;
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = `<span style="color:var(--muted);font-size:0.78rem">${cfg.empty}</span>`;
+    return;
+  }
+  list.forEach((val, idx) => {
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    const txt = document.createElement('span');
+    txt.textContent = val;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '×';
+    btn.title = 'Remove';
+    btn.onclick = () => {
+      STATE.tagValues[key].splice(idx, 1);
+      renderTagField(key);
+      if (cfg.preview) scheduleRulePreview();
+    };
+    tag.appendChild(txt);
+    tag.appendChild(btn);
+    box.appendChild(tag);
+  });
+}
+
+function setTagField(key, rawOrList) {
+  const items = Array.isArray(rawOrList) ? rawOrList : String(rawOrList || '').split(',');
+  const out = [];
+  for (const x of items) {
+    const c = String(x || '').trim();
+    if (c && !out.some(v => v.toLowerCase() === c.toLowerCase())) out.push(c);
+  }
+  STATE.tagValues[key] = out;
+  renderTagField(key);
+}
+
+function addTagField(key, raw) {
+  const cfg = TAG_FIELDS[key];
+  if (!cfg) return;
+  const inp = document.getElementById(cfg.inp);
+  const src = (raw !== undefined) ? String(raw) : (inp ? inp.value : '');
+  const parts = src.split(',').map(s => s.trim()).filter(Boolean);
+  if (!STATE.tagValues[key]) STATE.tagValues[key] = [];
+  for (const p of parts) {
+    if (!STATE.tagValues[key].some(v => v.toLowerCase() === p.toLowerCase())) {
+      STATE.tagValues[key].push(p);
+    }
+  }
+  if (inp && raw === undefined) inp.value = '';
+  renderTagField(key);
+  if (cfg.preview) scheduleRulePreview();
+}
+
+function populateGroupDatalist() {
+  const dl = document.getElementById('edGroupOpts');
+  if (dl) {
+    const presets = new Set(['Movies', 'TV Shows', 'Comedy', 'Sci-Fi', 'Action', 'Drama', 'Kids', 'Family', 'Music', 'News', 'Sports', 'Holiday', 'Favorites', 'Custom']);
+    for (const c of (STATE.channels || [])) {
+      for (const g of (c.groups || [])) { if (g) presets.add(String(g).trim()); }
+    }
+    dl.innerHTML = [...presets].sort().map(g => `<option value="${g.replace(/"/g, '&quot;')}"></option>`).join('');
+  }
+  const gdl = document.getElementById('edGenreOpts');
+  if (gdl) {
+    const gset = new Set(['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'Holiday', 'Horror', 'Music', 'Mystery', 'Romance', 'Sci-Fi', 'Thriller', 'Western']);
+    for (const it of (STATE.libCatalog || [])) {
+      for (const g of (it.groups || [])) { if (g) gset.add(String(g).trim()); }
+    }
+    gdl.innerHTML = [...gset].sort().map(g => `<option value="${g.replace(/"/g, '&quot;')}"></option>`).join('');
+  }
+}
+
+function initActiveHourSelects() {
+  const sEl = document.getElementById('edStartHour');
+  const eEl = document.getElementById('edEndHour');
+  if (!sEl || !eEl || sEl.options.length > 0) return;
+  const fmtHr = h => h === 0 ? '12:00 AM' : (h < 12 ? `${h}:00 AM` : (h === 12 ? '12:00 PM' : `${h - 12}:00 PM`));
+  sEl.innerHTML = '<option value="">24/7 (Any)</option>' + Array.from({length: 24}, (_, h) => `<option value="${h}">${fmtHr(h)}</option>`).join('');
+  eEl.innerHTML = '<option value="">End Time</option>' + Array.from({length: 24}, (_, h) => `<option value="${h}">${fmtHr(h)}</option>`).join('');
+}
+
+function syncActiveHours() {
+  const s = document.getElementById('edStartHour')?.value ?? '';
+  const e = document.getElementById('edEndHour')?.value ?? '';
+  const hid = document.getElementById('edActiveHours');
+  if (!hid) return;
+  if (s === '') {
+    hid.value = '';
+    const eEl = document.getElementById('edEndHour');
+    if (eEl) eEl.value = '';
+  } else {
+    const endVal = (e === '') ? '23' : e;
+    if (e === '') document.getElementById('edEndHour').value = endVal;
+    hid.value = `${s}-${endVal}`;
+  }
+}
+
+function setActiveHoursUI(raw) {
+  initActiveHourSelects();
+  const sEl = document.getElementById('edStartHour');
+  const eEl = document.getElementById('edEndHour');
+  const hid = document.getElementById('edActiveHours');
+  const m = String(raw || '').trim().match(/^(\\d{1,2})\\s*[-–]\\s*(\\d{1,2})$/);
+  if (m && sEl && eEl) {
+    sEl.value = String(parseInt(m[1], 10) % 24);
+    eEl.value = String(parseInt(m[2], 10) % 24);
+    if (hid) hid.value = `${sEl.value}-${eEl.value}`;
+  } else {
+    if (sEl) sEl.value = '';
+    if (eEl) eEl.value = '';
+    if (hid) hid.value = '';
+  }
+}
+
 function applyQuickLib(it) {
   if (!it) return;
   if (typeof it === 'string') it = JSON.parse(it);
   addPathTag(it.path);
   if (!document.getElementById('edName').value) document.getElementById('edName').value = it.name;
   syncAutoSourceType(it.source_type);
-  if (it.groups) document.getElementById('edGroups').value = it.groups.join(', ');
+  if (it.groups) setTagField('groups', it.groups);
   if (it.order) document.getElementById('edOrder').value = it.order;
   if (it.radio) document.getElementById('edRadio').checked = true;
   verifySourcePath(it.path, it.source_type);
 }
 
+function nextAvailableChannelNumber() {
+  const used = new Set((STATE.channels || []).map(c => Math.floor(Number(c.number) || 0)).filter(n => n > 0));
+  let n = 1;
+  while (used.has(n)) n += 1;
+  return n;
+}
+
+let _overlayOptionsCache = null;
+let _vigShowingNight = false;
+
+async function ensureOverlayVignetteOptions(force = false) {
+  if (_overlayOptionsCache && _overlayOptionsCache.length && !force) return _overlayOptionsCache;
+  try {
+    const res = await fetch(apiUrl('/api/overlay-options')).then(r => r.json());
+    _overlayOptionsCache = res.options || [];
+  } catch (e) {
+    _overlayOptionsCache = [];
+  }
+  return _overlayOptionsCache;
+}
+
+function populateVignetteSelect(el, selectedVal) {
+  if (!el) return;
+  const builtins = [
+    ['', 'Off'],
+    ['scanlines', 'CRT Scanlines'],
+    ['vignette', 'Screen Vignette'],
+    ['mst3k', 'MST3K Silhouette'],
+  ];
+  const opts = _overlayOptionsCache || [];
+  let html = builtins.map(([v, l]) => `<option value="${escHtml(v)}">${escHtml(l)}</option>`).join('');
+  if (opts.length) {
+    html += '<optgroup label="Overlay Resource Packs">';
+    for (const o of opts) {
+      html += `<option value="${escHtml(o.value)}">${escHtml(o.label)}</option>`;
+    }
+    html += '</optgroup>';
+  }
+  el.innerHTML = html;
+  el.value = selectedVal || '';
+  if (selectedVal && el.value !== selectedVal) {
+    const opt = document.createElement('option');
+    opt.value = selectedVal;
+    opt.textContent = selectedVal;
+    el.appendChild(opt);
+    el.value = selectedVal;
+  }
+}
+
+function populateVignetteDropdown(selectedVal) {
+  populateVignetteSelect(document.getElementById('edVignette'), selectedVal);
+}
+
+function toggleVignetteNight(ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  _vigShowingNight = !_vigShowingNight;
+  updateVignettePreview(true);
+}
+
+function updateVignettePreview(keepNightState = false) {
+  const el = document.getElementById('edVignette');
+  const box = document.getElementById('edVignettePreview');
+  if (!el || !box) return;
+  if (!keepNightState) _vigShowingNight = false;
+  const raw = el.value || '';
+  const v = raw.toLowerCase();
+  const builtins = {
+    scanlines: { preview_url: '/media/overlays/scanlines.png', label: 'CRT Scanlines', night_url: '' },
+    vignette: { preview_url: '/media/overlays/vignette.png', label: 'Screen Vignette', night_url: '' },
+    mst3k: { preview_url: '/media/overlays/MST3K_1.gif?v=2', label: 'MST3K Silhouette', night_url: '' },
+  };
+  let info = builtins[v];
+  if (!info && raw) {
+    info = (_overlayOptionsCache || []).find(o => o.value === raw);
+  }
+  if (!info) {
+    box.className = 'vig-preview off';
+    box.innerHTML = '<span class="vig-label">Off (Clean Video)</span>';
+    return;
+  }
+  const hasNight = !!info.night_url;
+  const src = (_vigShowingNight && hasNight) ? info.night_url : info.preview_url;
+  const modeSuffix = hasNight ? (_vigShowingNight ? ' — Night' : ' — Day') : '';
+  const nightBtn = hasNight
+    ? `<button type="button" class="vig-night-btn" onclick="toggleVignetteNight(event)">${_vigShowingNight ? '🌞 Day' : '🌙 Night'}</button>`
+    : '';
+  box.className = 'vig-preview';
+  box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="this.style.display='none'" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
+}
 async function openEditor(ch = null) {
-  await ensureLibraryCatalog();
+  await Promise.all([ensureLibraryCatalog(), ensureOverlayVignetteOptions()]);
   document.getElementById('previewBox').style.display = 'none';
   const warnEl = document.getElementById('edSourceWarn');
   if (warnEl) warnEl.style.display = 'none';
-  const nextNum = STATE.channels.reduce((m, c) => Math.max(m, Math.floor(c.number)), 0) + 1;
+  const nextNum = nextAvailableChannelNumber();
   const r = (ch && ch.rules) || {};
   STATE.editingId = ch ? ch.id : null;
+  STATE.previewPage = 0;
   STATE.edPaths = (ch && ch.source_paths) ? [...ch.source_paths] : [];
   document.getElementById('edTitle').textContent = ch ? `Edit Channel ${ch.number}` : 'New Channel';
   document.getElementById('edNum').value = ch ? ch.number : nextNum;
@@ -1888,7 +2321,12 @@ async function openEditor(ch = null) {
   renderPathTags();
   if (ch && ch.source_type) syncAutoSourceType(ch.source_type);
   toggleQuickLibPicker(!ch || !STATE.edPaths.length);
-  document.getElementById('edGroups').value = ch ? (ch.groups || []).join(', ') : 'Custom';
+  populateGroupDatalist();
+  setTagField('groups', ch ? (ch.groups || []) : ['Custom']);
+  for (const k of Object.keys(TAG_FIELDS)) {
+    const inp = document.getElementById(TAG_FIELDS[k].inp);
+    if (inp) inp.value = '';
+  }
   document.getElementById('edLogo').value = ch ? (ch.logo || '') : '';
   document.getElementById('edOrder').value = r.order || 'default';
   document.getElementById('edGrid').value = String(r.grid_align_min || 0);
@@ -1900,8 +2338,10 @@ async function openEditor(ch = null) {
   document.getElementById('edFav').checked = ch ? !!ch.favorite : false;
   document.getElementById('edUnwatched').checked = !!r.exclude_watched;
   document.getElementById('edRatingMax').value = r.rating_max || '';
-  document.getElementById('edVignette').value = r.vignette || (r.mst3k ? 'mst3k' : '');
-  document.getElementById('edKeyword').value = r.keyword_include || '';
+  const vigVal = r.vignette || (r.mst3k ? 'mst3k' : '');
+  populateVignetteDropdown(vigVal);
+  updateVignettePreview();
+  setTagField('kwInc', r.keyword_include || '');
   document.getElementById('edSpacing').value = String(r.programme_spacing || 0);
   document.getElementById('edMinDays').value = String(r.min_days || 0);
   document.getElementById('edForceSubs').checked = !!r.force_subtitles;
@@ -1911,24 +2351,25 @@ async function openEditor(ch = null) {
   document.getElementById('edSkipIntro').checked = !!r.skip_intro;
   document.getElementById('edCommercialBreak').checked = !!r.commercial_break;
   document.getElementById('edHideCh').checked = !!r.hide_channel;
-  document.getElementById('edKwExclude').value = r.keyword_exclude || '';
+  document.getElementById('edMediaVod').checked = !!r.media_vod;
+  setTagField('kwExc', r.keyword_exclude || '');
   document.getElementById('edMaxItems').value = String(r.max_items || 0);
   document.getElementById('edMinDur').value = String(r.min_duration ? Math.round(r.min_duration / 60) : 0);
   document.getElementById('edMaxDur').value = String(r.max_duration ? Math.round(r.max_duration / 60) : 0);
   document.getElementById('edYearMin').value = r.year_min ? String(r.year_min) : '';
   document.getElementById('edYearMax').value = r.year_max ? String(r.year_max) : '';
   document.getElementById('edRatingMin').value = r.rating_min ? String(r.rating_min) : '';
-  document.getElementById('edIncGenres').value = Array.isArray(r.include_genres) ? r.include_genres.join(', ') : (r.include_genres || '');
-  document.getElementById('edExcGenres').value = Array.isArray(r.exclude_genres) ? r.exclude_genres.join(', ') : (r.exclude_genres || '');
+  setTagField('incG', r.include_genres || []);
+  setTagField('excG', r.exclude_genres || []);
   document.getElementById('edPathMode').value = r.path_mode || '';
   document.getElementById('edPathRepeat').checked = !!r.path_repeat;
-  document.getElementById('edActiveHours').value = r.active_hours || '';
-  document.getElementById('edDaysOfWeek').value = r.days_of_week || '';
+  setActiveHoursUI(r.active_hours || '');
+  setTagField('days', r.days_of_week || '');
   document.getElementById('edDedup').checked = r.deduplicate !== false;
-  document.getElementById('edExclSpecials').checked = !!r.exclude_specials;
-  document.getElementById('edExcl3d').checked = !!r.exclude_3d;
-  document.getElementById('edExclStrm').checked = !!r.exclude_strm;
-  document.getElementById('edExclExtras').checked = !!r.exclude_extras;
+  document.getElementById('edExclSpecials').value = r.include_specials ? 'include' : (r.exclude_specials ? 'exclude' : '');
+  document.getElementById('edExcl3d').value = r.include_3d ? 'include' : (r.exclude_3d ? 'exclude' : '');
+  document.getElementById('edExclStrm').value = r.include_strms ? 'include' : (r.exclude_strm ? 'exclude' : '');
+  document.getElementById('edExclExtras').value = r.include_extras ? 'include' : (r.exclude_extras ? 'exclude' : '');
   document.getElementById('edNoOverlay').checked = !!r.disable_overlay;
   document.getElementById('edNoBug').checked = r.show_channel_bug === false;
   toggleOrderBlockField(r);
@@ -2026,6 +2467,7 @@ function collectEditorPayload() {
   if (document.getElementById('edSkipIntro').checked) rules.skip_intro = true;
   if (document.getElementById('edCommercialBreak').checked) rules.commercial_break = true;
   if (document.getElementById('edHideCh').checked) rules.hide_channel = true;
+  if (document.getElementById('edMediaVod').checked) rules.media_vod = true;
   const blk = parseInt(document.getElementById('edBlockCount')?.value || '0', 10);
   if (ord === 'interleave' && blk > 0) rules.interleave_count = blk;
   if (ord === 'series_marathon' && blk > 1) rules.marathon_count = blk;
@@ -2055,10 +2497,14 @@ function collectEditorPayload() {
   const actD = (document.getElementById('edDaysOfWeek')?.value || '').trim();
   if (actD) rules.days_of_week = actD;
   if (!document.getElementById('edDedup')?.checked) rules.deduplicate = false;
-  if (document.getElementById('edExclSpecials')?.checked) rules.exclude_specials = true;
-  if (document.getElementById('edExcl3d')?.checked) rules.exclude_3d = true;
-  if (document.getElementById('edExclStrm')?.checked) rules.exclude_strm = true;
-  if (document.getElementById('edExclExtras')?.checked) rules.exclude_extras = true;
+  const spMode = document.getElementById('edExclSpecials')?.value;
+  if (spMode === 'exclude') rules.exclude_specials = true; else if (spMode === 'include') rules.include_specials = true;
+  const d3Mode = document.getElementById('edExcl3d')?.value;
+  if (d3Mode === 'exclude') rules.exclude_3d = true; else if (d3Mode === 'include') rules.include_3d = true;
+  const stMode = document.getElementById('edExclStrm')?.value;
+  if (stMode === 'exclude') rules.exclude_strm = true; else if (stMode === 'include') rules.include_strms = true;
+  const exMode = document.getElementById('edExclExtras')?.value;
+  if (exMode === 'exclude') rules.exclude_extras = true; else if (exMode === 'include') rules.include_extras = true;
   if (document.getElementById('edNoOverlay')?.checked) rules.disable_overlay = true;
   if (document.getElementById('edNoBug')?.checked) rules.show_channel_bug = false;
   return {
@@ -2093,27 +2539,37 @@ function setFillersValue(csv) {
   onFillerCheckChange();
   document.getElementById('edFillersMenu')?.classList.remove('open');
 }
-document.addEventListener('click', () => { document.getElementById('edFillersMenu')?.classList.remove('open'); });
+document.addEventListener('click', () => {
+  document.querySelectorAll('.ms-menu.open').forEach(m => m.classList.remove('open'));
+});
 
-async function previewEditor() {
+async function previewEditor(page = 0) {
+  STATE.previewPage = Math.max(0, Number(page) || 0);
   const p = collectEditorPayload();
+  p.page = STATE.previewPage;
   const box = document.getElementById('previewBox');
   box.style.display = 'block';
   box.innerHTML = '<span style="color:var(--muted)">Testing lineup...</span>';
-  const res = await fetch(apiUrl('/api/preview'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) }).then(r => r.json());
+  const res = await withBusy('PREVIEWING LINEUP...', () =>
+    fetch(apiUrl('/api/preview'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) }).then(r => r.json())
+  );
   const items = res.items || [];
-  const summary = `<b>Matched ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)`;
+  const curPage = Number(res.page || 0);
+  const pageLim = Number(res.page_limit || 25);
+  const startIdx = Number(res.offset || 0);
+  const nav = `<span style="display:inline-flex;gap:6px;align-items:center"><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${curPage <= 0 ? 'disabled' : ''} onclick="previewEditor(${curPage - 1})">&#9664; Prev</button><span style="color:var(--muted);font-size:0.76rem">Page ${curPage + 1} (${pageLim}/pg)</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${res.has_next ? '' : 'disabled'} onclick="previewEditor(${curPage + 1})">Next &#9654;</button></span>`;
+  const summary = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><b>Matched ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)</span>${nav}</div>`;
   if (!items.length) {
-    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched — check source paths or relax watched/rating/duration rules.</small></div>`;
+    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched on this page — check source paths or relax rules.</small></div>`;
     return;
   }
   const rows = items.map((it, idx) => {
     const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
-    const sub = it.subtitle ? ` — <span style="color:var(--muted)">${it.subtitle}</span>` : '';
-    const se = it.se ? ` <span class="badge">${it.se}</span>` : '';
-    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${idx + 1}.</b> ${it.title}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${metaBits}</div></div>`;
+    const sub = it.subtitle ? ` — <span style="color:var(--muted)">${escHtml(it.subtitle)}</span>` : '';
+    const se = it.se ? ` <span class="badge">${escHtml(it.se)}</span>` : '';
+    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${startIdx + idx + 1}.</b> ${escHtml(it.title)}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${escHtml(metaBits)}</div></div>`;
   }).join('');
-  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div><div style="max-height:190px;overflow-y:auto">${rows}</div>`;
+  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div><div style="max-height:210px;overflow-y:auto">${rows}</div>`;
 }
 
 async function saveEditor() {
@@ -2189,11 +2645,13 @@ async function runAiChannelSearch() {
   if (!promptTxt) { showAiMsg('Enter a channel description first.', true); return; }
   showAiMsg('Generating channel blueprint...');
   document.getElementById('aiPreviewBox').style.display = 'none';
-  const res = await fetch(apiUrl('/api/ai/channel'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: promptTxt, preview_only: true })
-  }).then(r => r.json());
+  const res = await withBusy('GENERATING AI CHANNEL...', () =>
+    fetch(apiUrl('/api/ai/channel'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: promptTxt, preview_only: true })
+    }).then(r => r.json())
+  );
   if (!res.ok || !res.channel) {
     showAiMsg(res.error || 'AI channel generation failed.', true);
     return;
@@ -2278,38 +2736,85 @@ async function runSmartPicks() {
   const box = document.getElementById('spResults');
   box.style.display = 'block';
   box.textContent = 'Searching your Kodi library...';
-  const res = await fetch('/api/recommend', {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q })
-  }).then(r => r.json());
+  const res = await withBusy('FINDING SMART PICKS...', () =>
+    fetch(apiUrl('/api/recommend'), {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q })
+    }).then(r => r.json())
+  );
   STATE.lastSmartSpec = res.suggested_channel || null;
   const picks = res.picks || [];
+  STATE.lastSmartPicks = picks;
   if (!picks.length) { box.textContent = 'No matching library items found.'; return; }
   const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
-  const totalMin = Number(res.total_duration_min || picks.reduce((s, p) => s + Number(p.duration_min || 0), 0));
-  const hdr = `<div style="margin-bottom:6px;color:var(--muted)"><b>${picks.length}</b> picks${totalMin > 0 ? ` · Total: <b>${fmtDur(totalMin)}</b>` : ''}</div>`;
+  const hdr = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,0.12)"><span id="spPickSummary" style="color:var(--muted)"></span><span style="display:flex;gap:6px"><button type="button" class="sec" style="padding:2px 7px;font-size:0.74rem" onclick="toggleAllSmartPicks(true)">All</button><button type="button" class="sec" style="padding:2px 7px;font-size:0.74rem" onclick="toggleAllSmartPicks(false)">None</button></span></div>`;
   box.innerHTML = hdr + picks.map((p, i) => {
     const ep = p.episodes ? `${p.episodes} eps · ` : '';
     const dur = p.duration_min ? `${p.type === 'show' ? '~' : ''}${fmtDur(p.duration_min)}` : 'n/a';
-    return `<div><b>${i+1}. ${p.title}</b> (${p.year || '-'}) · ★${p.rating || 0} · ${ep}${dur} · <span style="color:var(--muted)">${(p.genres||[]).join(', ')} ${p.imdb ? '['+p.imdb+']' : ''}</span></div>`;
+    return `<label style="display:flex;align-items:flex-start;gap:7px;padding:3px 0;cursor:pointer;margin:0"><input type="checkbox" class="sp-pick-chk" data-idx="${i}" checked onchange="updateSmartPicksSummary()" style="width:auto;margin-top:3px;flex:0 0 auto" /><span><b>${i+1}. ${escHtml(p.title)}</b> (${p.year || '-'}) · ★${p.rating || 0} · ${ep}${dur} · <span style="color:var(--muted)">${escHtml((p.genres||[]).join(', '))} ${p.imdb ? '['+escHtml(p.imdb)+']' : ''}</span></span></label>`;
   }).join('');
+  updateSmartPicksSummary();
+}
+
+function toggleAllSmartPicks(checked) {
+  document.querySelectorAll('#spResults .sp-pick-chk').forEach(c => { c.checked = !!checked; });
+  updateSmartPicksSummary();
+}
+
+function updateSmartPicksSummary() {
+  const el = document.getElementById('spPickSummary');
+  const picks = STATE.lastSmartPicks || [];
+  if (!el) return;
+  const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+  let cnt = 0, totalMin = 0;
+  document.querySelectorAll('#spResults .sp-pick-chk:checked').forEach(c => {
+    const p = picks[Number(c.dataset.idx)];
+    if (!p) return;
+    cnt += 1;
+    totalMin += Number(p.duration_min || 0);
+  });
+  el.innerHTML = `<b>${cnt}</b> of ${picks.length} selected${totalMin > 0 ? ` · Total: <b>${fmtDur(totalMin)}</b>` : ''}`;
 }
 
 async function createChannelFromSmartPicks() {
   const q = document.getElementById('spPrompt').value.trim() || 'Friday Night Picks';
-  const res = await fetch('/api/ai/channel', {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q, local_only: true })
-  }).then(r => r.json());
+  const picks = STATE.lastSmartPicks || [];
+  const chks = Array.from(document.querySelectorAll('#spResults .sp-pick-chk'));
+  let selected_items = null;
+  if (picks.length && chks.length) {
+    selected_items = chks.filter(c => c.checked).map(c => {
+      const p = picks[Number(c.dataset.idx)];
+      if (!p) return null;
+      const ids = {};
+      if (p.imdb) ids.imdb = p.imdb;
+      if (p.tmdb) ids.tmdb = p.tmdb;
+      return { title: p.title, year: p.year || 0, type: p.type || 'movie', ids };
+    }).filter(Boolean);
+    if (!selected_items.length) {
+      showToast('Select at least one pick first.', 'error');
+      return;
+    }
+  }
+  const body = { prompt: q, local_only: true };
+  if (selected_items) body.selected_items = selected_items;
+  const res = await withBusy('CREATING CHANNEL...', () =>
+    fetch(apiUrl('/api/ai/channel'), {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    }).then(r => r.json())
+  );
   if (res.ok) {
     document.getElementById('smartPicksModal').classList.remove('open');
+    STATE.highlightChannelId = (res.channel && res.channel.id) || '';
+    switchTab('channels');
     showToast(`Created channel: ${res.channel.number}. ${res.channel.name}`, 'ai');
-    loadAll();
+    await loadAll();
+  } else {
+    showToast(res.error || 'Could not create channel from picks.', 'error');
   }
 }
 
 function goToMdblistKeySetting() {
   document.getElementById('smartPicksModal')?.classList.remove('open');
-  const settingsTab = document.querySelector('.tab[data-tab="settings"]');
-  if (settingsTab) switchTab('settings', settingsTab);
+  switchTab('settings');
   switchSettingsSub('ai');
   const inp = document.getElementById('set_MDBList_APIKEY');
   if (inp) {
@@ -2479,7 +2984,9 @@ async function searchTraktLists(overrideQuery) {
   if (!box) return;
   box.style.display = 'flex';
   box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">Searching Trakt &amp; MDBList lists...</span>';
-  const res = await fetch('/api/trakt/search?q=' + encodeURIComponent(q)).then(r => r.json());
+  const res = await withBusy('SEARCHING LISTS...', () =>
+    fetch(apiUrl('/api/trakt/search?q=' + encodeURIComponent(q))).then(r => r.json())
+  );
   if (!res.ok) {
     box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'List search failed.'}</span>`;
     return;
@@ -2539,11 +3046,14 @@ async function previewTraktList(path, name) {
   box.style.display = 'block';
   const isMdb = String(path).toLowerCase().includes('mdblist');
   box.textContent = `Fetching ${isMdb ? 'MDBList' : 'Trakt'} list & matching IMDb/TMDB/TVDB IDs...`;
-  const res = await fetch('/api/trakt/preview', {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path })
-  }).then(r => r.json());
+  const res = await withBusy(`MATCHING ${isMdb ? 'MDBLIST' : 'TRAKT'} IDS...`, () =>
+    fetch(apiUrl('/api/trakt/preview'), {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path })
+    }).then(r => r.json())
+  );
   if (res.error) { box.textContent = res.error; return; }
   STATE.lastTrakt.matched = res.matched || 0;
+  STATE.lastTrakt.groups = (res.detected_groups && res.detected_groups.length) ? res.detected_groups : [String(path).includes('show') ? 'TV Shows' : 'Movies'];
   const srcLabel = res.source === 'mdblist' ? 'MDBList' : 'Trakt';
   const missHtml = (res.missing && res.missing.length) ? `<br><span style="color:var(--muted);opacity:0.72">Missing (auto-added when scanned into Kodi): ${res.missing.join(' | ')}</span>` : '';
   box.innerHTML = `<b>Matched ${res.matched || 0} of ${res.total || 0} ${srcLabel} items in your Kodi library</b><br>` + ((res.sample || []).join(' | ') || 'No local matches found.') + missHtml;
@@ -2553,22 +3063,33 @@ async function createTraktChannel() {
   const t = STATE.lastTrakt;
   if (!t || !t.path) { showToast('Pick or match a Trakt list first.', 'warn'); return; }
   if (!t.matched) { showToast('No local library items matched this Trakt list. Try another list.', 'warn'); return; }
-  const nextNum = STATE.channels.reduce((m, c) => Math.max(m, Math.floor(c.number)), 0) + 1;
-  await fetch(apiUrl('/api/channels'), {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({
-      id: 'trakt_' + nextNum,
-      number: nextNum,
-      name: t.name || 'Trakt Channel',
-      source_type: 'trakt',
-      source_paths: [t.path],
-      groups: [t.path.includes('show') ? 'TV Shows' : 'Movies'],
-      rules: { order: t.path.includes('show') ? 'interleave' : 'random' }
-    })
-  });
-  document.getElementById('smartPicksModal').classList.remove('open');
-  loadAll();
+  const nextNum = nextAvailableChannelNumber();
+  const newId = 'trakt_' + nextNum + '_' + (Date.now() % 10000);
+  await withBusy('CREATING LIST CHANNEL...', async () => {
+    const res = await fetch(apiUrl('/api/channels'), {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        id: newId,
+        number: nextNum,
+        name: t.name || 'List Channel',
+        source_type: 'trakt',
+        source_paths: [t.path],
+        groups: (t.groups && t.groups.length) ? t.groups : [t.path.includes('show') ? 'TV Shows' : 'Movies'],
+        rules: { order: 'default' },
+        materialize_m3u: true
+      })
+    }).then(r => r.json());
+    if (!res || res.ok === false) {
+      showToast((res && res.error) || 'Failed to create channel.', 'error');
+      return;
+    }
+    document.getElementById('smartPicksModal').classList.remove('open');
+    STATE.highlightChannelId = res.id || newId;
+    switchTab('channels');
+    showToast(`Created channel: ${nextNum}. ${t.name || 'List Channel'}`, 'success');
+    await loadAll();
+  }, 0);
 }
 
 async function cleanStartReset() {
@@ -2783,7 +3304,7 @@ function closeEpgDetail() {
 async function epgDetailTimer(ttype) {
   const p = ACTIVE_EPG_PROG;
   if (!p) return;
-  const res = await fetch('/api/timers', {
+  const res = await fetch(apiUrl('/api/timers'), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ type: ttype, channel_id: p.ch_id, channel_name: p.ch_name, title: p.title, path: p.path, start: p.start, duration: p.duration })
@@ -2800,10 +3321,10 @@ async function epgDetailTimer(ttype) {
 async function epgDetailRecord() {
   const p = ACTIVE_EPG_PROG;
   if (!p) return;
-  const res = await fetch('/api/recordings', {
+  const res = await fetch(apiUrl('/api/recordings'), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ title: p.title, path: p.path, duration: p.duration })
+    body: JSON.stringify({ title: p.title, path: p.path, duration: p.duration, icon: p.icon || '' })
   }).then(r => r.json());
   if (res.ok) {
     showEpgDetMsg('Saved to DVR Recordings!');
@@ -2817,7 +3338,7 @@ async function epgDetailRecord() {
 async function epgDetailPlay() {
   const p = ACTIVE_EPG_PROG;
   if (!p || !p.path) return;
-  const res = await fetch('/api/play', {
+  const res = await fetch(apiUrl('/api/play'), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ path: p.path, channel_id: p.ch_id, title: p.title })
@@ -2863,11 +3384,27 @@ async function loadPeers() {
   renderInstanceTabs();
   document.getElementById('peerUrlInput').value = data.remote_server || '';
   document.getElementById('peerList').innerHTML = (data.peers || []).map(p => {
-    const dotCls = (p.status === 'online' || p.status === 'error') ? p.status : 'offline';
+    const dotCls = (p.status === 'online') ? 'online' : ((p.status === 'offline' || p.status === 'error') ? 'offline' : 'unknown');
     const dotLbl = p.status_detail || dotCls;
-    return `<div class="card" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">` +
-    `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${dotLbl}"></span><b>${p.name}</b> — <code>${p.url}</code> <span class="badge" style="border-color:${p.share_verified ? 'var(--green)' : '#f5b041'};color:${p.share_verified ? 'var(--green)' : '#f5b041'}">${p.share_verified ? 'Shared MySQL + Network Verified' : 'EPG Share Skipped: ' + (p.share_reason || 'unverified')}</span></div>` +
-    `<button class="blue" onclick="document.getElementById('peerUrlInput').value='${p.url}';linkPeer()">Link Direct</button></div>`;
+    const ps = p.stats || null;
+    const pvrMap = { synced: 'Synced', epg_pending: 'EPG Updating', m3u_mismatch: 'Needs Refresh', connection_error: 'PVR Offline', stale_pvr: 'Stale Guide', empty: 'No Channels', unknown: 'Unknown' };
+    const statsHtml = ps ? (
+      `<div class="kv-grid" style="width:100%;margin-top:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08)">` +
+      `<div><span style="color:var(--muted);font-size:0.74rem">Channels</span><br><b>${ps.live_channels} Live</b>${ps.vod_channels ? ` <span style="color:var(--accent)">(+${ps.vod_channels} VOD)</span>` : ''}</div>` +
+      `<div><span style="color:var(--muted);font-size:0.74rem">DVR / Timers</span><br><b>${ps.recordings} / ${ps.timers}</b></div>` +
+      `<div><span style="color:var(--muted);font-size:0.74rem">EPG Items</span><br><b>${ps.programmes}</b></div>` +
+      `<div><span style="color:var(--muted);font-size:0.74rem">RAM / DB</span><br><b>${ps.ram_kb} KB</b> / ${ps.db_kb} KB</div>` +
+      `<div><span style="color:var(--muted);font-size:0.74rem">PVR Sync</span><br><b>${escHtml(pvrMap[ps.pvr_state] || ps.pvr_state)}</b> (${ps.kodi_channels} ch)</div>` +
+      `<div><span style="color:var(--muted);font-size:0.74rem">Mode / Uptime</span><br><b>${ps.multiroom_client ? 'Client' : 'Primary'}</b> · ${ps.uptime_min}m</div>` +
+      `</div>`
+    ) : '';
+    const safeUrl = escHtml(p.url || '');
+    const safeName = escHtml(p.name || p.url || 'Peer');
+    return `<div class="card" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">` +
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">` +
+        `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${escHtml(dotLbl)}"></span><b>${safeName}</b> — <code>${safeUrl}</code> <span class="badge" style="border-color:${p.share_verified ? 'var(--green)' : '#f5b041'};color:${p.share_verified ? 'var(--green)' : '#f5b041'}">${p.share_verified ? 'Shared MySQL + Network Verified' : 'EPG Share Skipped: ' + escHtml(p.share_reason || 'unverified')}</span></div>` +
+        `<div style="display:flex;gap:6px"><button class="sec" onclick="selectInstance('${safeUrl}','${safeName}')" title="Switch Studio view to inspect or edit this peer">Inspect</button><button class="blue" onclick="document.getElementById('peerUrlInput').value='${safeUrl}';linkPeer()">Link Direct</button></div>` +
+      `</div>${statsHtml}</div>`;
   }).join('') || '<p style="color:var(--muted);font-size:0.86rem">No other LAN servers detected via UDP discovery yet.</p>';
 }
 
@@ -2970,14 +3507,14 @@ const SETTINGS_KEYS = [
   ['Enable_PVR_RELOAD', 'bool'], ['Run_While_Playing', 'bool'], ['Clean_Recordings', 'bool'],
   ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
   ['OnNext_Mode', 'int'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'],
-  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'],
+  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
   ['Interleave_Set', 'int'], ['Enable_Even', 'int'], ['Enable_Even_Force_Episode', 'bool'], ['Enable_Even_Force_Random', 'bool'], ['Enable_Preroll', 'int'], ['Random_Pre_Chance', 'int'],
   ['Enable_Postroll', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'],
   ['Resource_Bumpers', 'str'], ['Resource_Ratings', 'str'], ['Resource_Adverts', 'str'], ['Resource_Trailers', 'str'],
-  ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Enable_ZeroConf', 'bool'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
+  ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Enable_ZeroConf', 'bool'], ['Disabled_Peers', 'str'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
   ['Trakt_Client_ID', 'str'], ['Trakt_Username', 'str'], ['Allow_Artificial_Intelligence', 'bool'],
   ['Enable_Generative_Artwork', 'bool'], ['Generative_Contextual_Model', 'str'], ['Generative_Image_Model', 'str'], ['Generative_Image_Style', 'str'],
   ['Debug_Enable', 'bool'], ['Disable_Cache', 'bool'], ['Enable_File_Export', 'bool'],
@@ -3016,10 +3553,142 @@ function toggleOpenRouterField() {
   if (chk && wrap) wrap.style.display = chk.checked ? 'flex' : 'none';
 }
 
+const RESOURCE_PICKERS = [
+  ['Resource_Logos', 'images', 'Select logo resource addons...'],
+  ['Resource_Overlays', 'images', 'Select overlay resource addons...'],
+  ['Resource_Bumpers', 'videos', 'Select bumper resource addons...'],
+  ['Resource_Ratings', 'videos', 'Select rating resource addons...'],
+  ['Resource_Adverts', 'videos', 'Select advert resource addons...'],
+  ['Resource_Trailers', 'videos', 'Select trailer resource addons...'],
+];
+let _resourceAddonsCache = null;
+
+function toggleResourceDrop(key, ev) {
+  if (ev) ev.stopPropagation();
+  const menu = document.getElementById('resMenu_' + key);
+  const wasOpen = menu?.classList.contains('open');
+  document.querySelectorAll('.ms-menu.open').forEach(m => m.classList.remove('open'));
+  if (menu && !wasOpen) menu.classList.add('open');
+}
+
+function updateResourceBtnLabel(key, placeholder) {
+  const btn = document.getElementById('resBtn_' + key);
+  const inp = document.getElementById('set_' + key);
+  if (!btn || !inp) return;
+  const vals = String(inp.value || '').split('|').map(s => s.trim()).filter(Boolean);
+  let label = placeholder;
+  if (vals.length === 1) label = vals[0];
+  else if (vals.length > 1) label = `${vals.length} selected`;
+  btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(label)}</span><span>▾</span>`;
+}
+
+function onResourceCheckChange(key, placeholder) {
+  const menu = document.getElementById('resMenu_' + key);
+  const inp = document.getElementById('set_' + key);
+  if (!menu || !inp) return;
+  const vals = Array.from(menu.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
+  inp.value = vals.join('|');
+  updateResourceBtnLabel(key, placeholder);
+}
+
+function renderResourcePicker(key, kind, placeholder) {
+  const menu = document.getElementById('resMenu_' + key);
+  const inp = document.getElementById('set_' + key);
+  if (!menu || !inp) return;
+  const saved = String(inp.value || '').replace(/,/g, '|').split('|').map(s => s.trim()).filter(Boolean);
+  const dfltList = ((_resourceAddonsCache && _resourceAddonsCache.defaults && _resourceAddonsCache.defaults[key]) || []);
+  const dfltSet = new Set(dfltList);
+  const list = ((_resourceAddonsCache && _resourceAddonsCache[kind]) || []).slice();
+  const knownIds = new Set(list.map(a => a.id));
+  for (const sid of saved) {
+    if (!knownIds.has(sid)) {
+      list.push({ id: sid, name: sid + ' (saved)', summary: '' });
+      knownIds.add(sid);
+    }
+  }
+  const selected = new Set(saved.length ? saved : dfltList.filter(id => knownIds.has(id)));
+  if (!list.length) {
+    menu.innerHTML = `<div style="color:var(--muted);font-size:0.78rem;padding:4px 2px">No installed ${kind === 'images' ? 'resource.images.*' : 'resource.videos.*'} addons found.</div>`;
+  } else {
+    menu.innerHTML = list.map(a => {
+      const chk = selected.has(a.id) ? ' checked' : '';
+      const tip = a.summary ? ` title="${escHtml(a.summary)}"` : ` title="${escHtml(a.id)}"`;
+      const badges = [
+        dfltSet.has(a.id) ? 'default' : '',
+        a.enabled === false ? 'disabled' : '',
+      ].filter(Boolean).join(', ');
+      const sub = (a.name && a.name !== a.id) ? ` <span style="color:var(--muted);font-size:0.74rem">(${escHtml(a.id)}${badges ? ' · ' + badges : ''})</span>` : (badges ? ` <span style="color:var(--muted);font-size:0.74rem">(${badges})</span>` : '');
+      return `<label${tip}><input type="checkbox" value="${escHtml(a.id)}"${chk} onchange="onResourceCheckChange('${key}', '${placeholder}')" /><span>${escHtml(a.name || a.id)}${sub}</span></label>`;
+    }).join('');
+  }
+  const effCount = selected.size;
+  const btn = document.getElementById('resBtn_' + key);
+  if (btn && !saved.length && effCount > 0) {
+    const first = Array.from(selected)[0];
+    const lbl = effCount === 1 ? `${first} (default)` : `${effCount} default selected`;
+    btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(lbl)}</span><span>▾</span>`;
+  } else {
+    updateResourceBtnLabel(key, placeholder);
+  }
+}
+
+function renderAllResourcePickers() {
+  for (const [key, kind, ph] of RESOURCE_PICKERS) renderResourcePicker(key, kind, ph);
+}
+
+async function loadResourceAddons() {
+  try {
+    const res = await fetch(apiUrl('/api/resource-addons')).then(r => r.json());
+    if (res && res.ok) {
+      _resourceAddonsCache = { images: res.images || [], videos: res.videos || [], defaults: res.defaults || {} };
+      renderAllResourcePickers();
+    }
+  } catch (e) {}
+}
+
+function onMultiroomPeerToggle() {
+  const inp = document.getElementById('set_Disabled_Peers');
+  const box = document.getElementById('multiroomPeerList');
+  if (!inp || !box) return;
+  const unchecked = Array.from(box.querySelectorAll('input[type=checkbox]'))
+    .filter(c => !c.checked)
+    .map(c => c.value.trim())
+    .filter(Boolean);
+  inp.value = unchecked.join('|');
+}
+
+async function loadMultiroomPeersSettings() {
+  const box = document.getElementById('multiroomPeerList');
+  const inp = document.getElementById('set_Disabled_Peers');
+  if (!box || !inp) return;
+  try {
+    const res = await fetch(apiUrl('/api/peers?probe=0')).then(r => r.json());
+    const peers = (res && res.peers) || [];
+    const trimSlash = s => String(s || '').trim().replace(new RegExp('/+$'), '');
+    const disabled = new Set(String(inp.value || '').replace(/,/g, '|').split('|').map(trimSlash).filter(Boolean));
+    if (!peers.length) {
+      box.innerHTML = '<span style="color:var(--muted);font-size:0.82rem">No LAN peer instances discovered yet.</span>';
+      return;
+    }
+    box.innerHTML = peers.map(p => {
+      const purl = trimSlash(p.url);
+      const chk = disabled.has(purl) ? '' : ' checked';
+      const badge = p.share_verified ? '<span class="badge" style="color:var(--green);border-color:var(--green)">share-ready</span>' : '<span class="badge">needs shared MySQL</span>';
+      return `<label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer;margin:0"><input type="checkbox" value="${escHtml(purl)}"${chk} onchange="onMultiroomPeerToggle()" style="width:auto;flex:0 0 auto" /><span><strong>${escHtml(p.name || purl)}</strong> <span style="color:var(--muted);font-size:0.76rem">(${escHtml(purl)})</span></span> ${badge}</label>`;
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<span style="color:var(--muted);font-size:0.82rem">Unable to query LAN peers.</span>';
+  }
+}
+
 async function loadSettings() {
   try {
-    const res = await fetch(apiUrl('/api/settings')).then(r => r.json());
+    const [res] = await Promise.all([
+      fetch(apiUrl('/api/settings')).then(r => r.json()),
+      ensureOverlayVignetteOptions(),
+    ]);
     const vals = res.settings || {};
+    populateVignetteSelect(document.getElementById('set_Default_Overlay'), vals.Default_Overlay || '');
     for (const [k, tp] of SETTINGS_KEYS) {
       const el = document.getElementById('set_' + k);
       if (!el) continue;
@@ -3040,6 +3709,9 @@ async function loadSettings() {
     toggleOpenRouterField();
     updateTraktLinkedUI(Boolean(vals.Trakt_Linked));
     syncBugPickerFromHex();
+    renderAllResourcePickers();
+    if (!_resourceAddonsCache) loadResourceAddons();
+    loadMultiroomPeersSettings();
     loadYoutubeCookies();
   } catch (e) {
     showToast('Failed to load settings from instance.', 'error');
@@ -3092,6 +3764,7 @@ async function saveYoutubeCookies() {
 }
 
 async function saveSettings() {
+  _overlayOptionsCache = null;
   const payload = {};
   for (const [k, tp] of SETTINGS_KEYS) {
     const el = document.getElementById('set_' + k);
@@ -3140,9 +3813,16 @@ function importFullJson(ev) {
   reader.readAsText(f);
 }
 
+let _sseLoadTimer = null;
+function scheduleLoadAll() {
+  if (_sseLoadTimer) clearTimeout(_sseLoadTimer);
+  _sseLoadTimer = setTimeout(() => { _sseLoadTimer = null; loadAll(); }, 400);
+}
 try {
   const es = new EventSource('/events');
-  es.onmessage = () => loadAll();
+  es.onopen = () => { STATE.localStatus = 'online'; renderInstanceTabs(); };
+  es.onerror = () => { STATE.localStatus = 'offline'; renderInstanceTabs(); };
+  es.onmessage = () => scheduleLoadAll();
 } catch (e) {}
 
 function setBusy(on, label = 'WORKING...') {
@@ -3151,6 +3831,16 @@ function setBusy(on, label = 'WORKING...') {
   const p = el.querySelector('p');
   if (p) p.textContent = label;
   el.classList.toggle('hidden', !on);
+}
+async function withBusy(label, fn, delayMs = 350) {
+  let shown = false;
+  const t = setTimeout(() => { shown = true; setBusy(true, label); }, delayMs);
+  try {
+    return await fn();
+  } finally {
+    clearTimeout(t);
+    if (shown) setBusy(false);
+  }
 }
 setTimeout(() => { const b = document.getElementById('busy'); if (b) b.classList.add('hidden'); }, 10000);
 
@@ -3381,6 +4071,8 @@ _WEB_SETTINGS_SCHEMA = (
     ("Remote_NAME", "str", ""),
     ("User_Folder", "str", ""),
     ("Resource_Logos", "str", ""),
+    ("Resource_Overlays", "str", "resource.images.overlays.crttv"),
+    ("Default_Overlay", "str", ""),
     ("Min_Days", "int", 3),
     ("Max_Days", "int", 7),
     ("EPG_Artwork", "int", 0),
@@ -3420,7 +4112,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Enable_Even", "int", 0),
     ("Enable_Even_Force_Episode", "bool", False),
     ("Enable_Even_Force_Random", "bool", False),
-    ("Enable_Preroll", "int", 0),
+    ("Enable_Preroll", "int", 1),
     ("Random_Pre_Chance", "int", 100),
     ("Enable_Postroll", "int", 0),
     ("Random_Post_Chance", "int", 100),
@@ -3435,6 +4127,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("TCP_PORT", "int", 50001),
     ("Enable_Client", "bool", False),
     ("Enable_ZeroConf", "bool", True),
+    ("Disabled_Peers", "str", ""),
     ("Remote_M3U", "str", ""),
     ("Remote_XMLTV", "str", ""),
     ("Remote_GENRE", "str", ""),
@@ -3804,11 +4497,12 @@ class MemProxyServer:
                 body: bytes,
                 etag: str | None = None,
                 is_gzip: bool = False,
+                cache_control: str = "no-cache",
             ) -> None:
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Cache-Control", cache_control)
                 self.send_header("Access-Control-Allow-Origin", "*")
                 if etag:
                     self.send_header("ETag", etag)
@@ -3924,16 +4618,53 @@ class MemProxyServer:
                     self._send_bytes(HTTPStatus.OK, "text/css; charset=utf-8", data)
                     return
 
+                if lower_path.startswith("/media/addon-overlay/"):
+                    from .overlay import resolve_overlay_addon_file
+
+                    rest = unquote(path[len("/media/addon-overlay/") :]).lstrip("/")
+                    if "/" in rest:
+                        aid, fname = rest.split("/", 1)
+                        cand = resolve_overlay_addon_file(aid, fname)
+                        if cand and os.path.isfile(cand):
+                            with open(cand, "rb") as fh:
+                                data = fh.read()
+                            low_f = fname.lower()
+                            if low_f.endswith((".jpg", ".jpeg")):
+                                mime = "image/jpeg"
+                            elif low_f.endswith(".gif"):
+                                mime = "image/gif"
+                            elif low_f.endswith(".webp"):
+                                mime = "image/webp"
+                            else:
+                                mime = "image/png"
+                            self._send_bytes(HTTPStatus.OK, mime, data, cache_control="public, max-age=3600")
+                            return
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "media_not_found"})
+                    return
+
                 if lower_path.startswith("/media/"):
-                    fname = os.path.basename(unquote(path[len("/media/") :]))
+                    rel = unquote(path[len("/media/") :]).lstrip("/")
                     media_dir = os.path.join(get_addon_path(), "resources", "skins", "default", "media")
-                    for sub in ("", "backgrounds", "overlays"):
-                        cand = os.path.join(media_dir, sub, fname) if sub else os.path.join(media_dir, fname)
+                    if rel.lower().startswith("overlays/"):
+                        fname = os.path.basename(rel[len("overlays/") :])
+                        cands = [os.path.join(media_dir, "overlays", fname)]
+                    else:
+                        fname = os.path.basename(rel)
+                        cands = [
+                            os.path.join(media_dir, sub, fname) if sub else os.path.join(media_dir, fname)
+                            for sub in ("", "backgrounds", "overlays")
+                        ]
+                    for cand in cands:
                         if os.path.isfile(cand):
                             with open(cand, "rb") as fh:
                                 data = fh.read()
-                            mime = "image/jpeg" if fname.lower().endswith((".jpg", ".jpeg")) else "image/png"
-                            self._send_bytes(HTTPStatus.OK, mime, data)
+                            if fname.lower().endswith((".jpg", ".jpeg")):
+                                mime = "image/jpeg"
+                            elif fname.lower().endswith(".gif"):
+                                mime = "image/gif"
+                            else:
+                                mime = "image/png"
+                            self._send_bytes(HTTPStatus.OK, mime, data, cache_control="public, max-age=3600")
                             return
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "media_not_found"})
                     return
@@ -3942,7 +4673,7 @@ class MemProxyServer:
                     prefix = "/logos/" if lower_path.startswith("/logos/") else "/logo/"
                     name = unquote(path[len(prefix) :])
                     img_bytes, mime = proxy._resolve_logo(name)
-                    self._send_bytes(HTTPStatus.OK, mime, img_bytes)
+                    self._send_bytes(HTTPStatus.OK, mime, img_bytes, cache_control="public, max-age=3600")
                     return
 
                 if lower_path == "/api/thumb":
@@ -4244,6 +4975,7 @@ class MemProxyServer:
                         "arch": platform.machine(),
                         "python": platform.python_version(),
                         "hostname": socket.gethostname(),
+                        "friendly_name": get_setting("Remote_NAME", "").strip() or socket.gethostname(),
                         "port": proxy.actual_port,
                         "sse_clients": sse_cnt,
                         "kodi_build": get_info_label("System.BuildVersion") if IN_KODI else "Standalone",
@@ -4289,6 +5021,34 @@ class MemProxyServer:
                         except Exception:
                             content = ""
                     self._send_json(HTTPStatus.OK, {"ok": True, "path": cpath, "exists": exists, "content": content})
+                    return
+
+                if lower_path == "/api/overlay-options":
+                    from .overlay import list_overlay_vignettes
+
+                    self._send_json(HTTPStatus.OK, {"ok": True, "options": list_overlay_vignettes()})
+                    return
+
+                if lower_path == "/api/resource-addons":
+                    from .fillers import _DEFAULT_ADVERT_ADDONS, _DEFAULT_BUMPER_ADDONS, _DEFAULT_RATING_ADDONS
+                    from .logos import _LOOSE_RESOURCE_ADDONS, _XBT_RESOURCE_ADDONS
+
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "images": KodiRPC.get_resource_addons("images"),
+                            "videos": KodiRPC.get_resource_addons("videos"),
+                            "defaults": {
+                                "Resource_Logos": list(_LOOSE_RESOURCE_ADDONS) + list(_XBT_RESOURCE_ADDONS),
+                                "Resource_Overlays": ["resource.images.overlays.crttv"],
+                                "Resource_Bumpers": list(_DEFAULT_BUMPER_ADDONS),
+                                "Resource_Ratings": list(_DEFAULT_RATING_ADDONS),
+                                "Resource_Adverts": list(_DEFAULT_ADVERT_ADDONS),
+                                "Resource_Trailers": [],
+                            },
+                        },
+                    )
                     return
 
                 if lower_path == "/api/settings":
@@ -4415,31 +5175,32 @@ class MemProxyServer:
 
                 if lower_path == "/api/peers":
                     import concurrent.futures
-                    from .multiroom import get_local_library_profile, is_peer_share_verified, probe_peer_status
+                    from .multiroom import get_local_library_profile, is_peer_share_verified, probe_peer_details
 
                     raw_peers = list(proxy.multiroom.list_peers()) if (proxy.multiroom and get_setting_bool("Enable_ZeroConf", True)) else []
                     remote_cfg = get_setting("Remote_Server_URL", "").strip().rstrip("/")
                     if remote_cfg and not any(str(p.get("url") or "").rstrip("/") == remote_cfg for p in raw_peers):
                         raw_peers.append({"name": remote_cfg, "url": remote_cfg, "last_seen": 0})
                     do_probe = qs.get("probe", ["1"])[0] != "0"
-                    probe_results: dict[int, tuple[str, str]] = {}
+                    probe_results: dict[int, tuple[str, str, dict[str, Any] | None]] = {}
                     if do_probe and raw_peers:
                         with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(raw_peers))) as pool:
-                            futs = {pool.submit(probe_peer_status, p, 0.6): idx for idx, p in enumerate(raw_peers)}
+                            futs = {pool.submit(probe_peer_details, p, 0.8): idx for idx, p in enumerate(raw_peers)}
                             for fut, idx in futs.items():
                                 try:
-                                    probe_results[idx] = fut.result(timeout=1.0)
+                                    probe_results[idx] = fut.result(timeout=1.2)
                                 except Exception:
-                                    probe_results[idx] = ("offline" if int(raw_peers[idx].get("last_seen") or 0) > 0 else "error", "Probe timed out")
+                                    probe_results[idx] = ("offline" if int(raw_peers[idx].get("last_seen") or 0) > 0 else "error", "Probe timed out", None)
                     peers = []
                     for idx, p in enumerate(raw_peers):
                         ok_s, reason_s = is_peer_share_verified(p)
                         if do_probe:
-                            p_status, p_detail = probe_results.get(idx, ("error", "Unknown"))
+                            p_status, p_detail, p_stats = probe_results.get(idx, ("error", "Unknown", None))
                         else:
                             p_status = "offline" if int(p.get("last_seen") or 0) > 0 else "error"
                             p_detail = "Not probed"
-                        peers.append({**p, "share_verified": ok_s, "share_reason": reason_s, "status": p_status, "status_detail": p_detail})
+                            p_stats = None
+                        peers.append({**p, "share_verified": ok_s, "share_reason": reason_s, "status": p_status, "status_detail": p_detail, "stats": p_stats})
                     self._send_json(
                         HTTPStatus.OK,
                         {
@@ -4591,12 +5352,16 @@ class MemProxyServer:
                         stype = str(data.get("source_type", "library"))
                         spaths = [str(p) for p in data.get("source_paths", []) if p]
                         rules = dict(data.get("rules") or {})
+                        page = max(0, int(data.get("page") or 0))
+                        page_limit = max(1, int(data.get("limit") or get_setting_int("Page_Limit", DEFAULT_PAGE_LIMIT) or DEFAULT_PAGE_LIMIT))
+                        offset = page * page_limit
                         items = fetch_source_items(
                             stype,
                             spaths,
-                            limit=40,
+                            limit=page_limit,
                             order=str(rules.get("order") or ""),
                             rules=rules,
+                            offset=offset,
                         )
                         filtered = apply_rules(items, rules)
                         missing_list: list[str] = []
@@ -4624,7 +5389,7 @@ class MemProxyServer:
                         total_sec = 0
                         for i in filtered:
                             total_sec += int(i.get("duration") or 0)
-                        for i in filtered[:15]:
+                        for i in filtered[:25]:
                             meta = i.get("meta") or {}
                             se = ""
                             if meta.get("season") is not None and meta.get("episode") is not None:
@@ -4665,6 +5430,10 @@ class MemProxyServer:
                             {
                                 "ok": True,
                                 "raw_count": len(items),
+                                "page": page,
+                                "page_limit": page_limit,
+                                "offset": offset,
+                                "has_next": len(items) >= page_limit,
                                 "count": len(filtered),
                                 "missing": missing_list[:15],
                                 "total_duration_min": total_min,
@@ -4687,6 +5456,25 @@ class MemProxyServer:
                     if path == "/api/channels":
                         data = self._read_json_body()
                         cfg = ChannelConfig.from_dict(data)
+                        if (
+                            cfg.source_type == "trakt"
+                            and data.get("materialize_m3u")
+                            and cfg.source_paths
+                        ):
+                            from .mdblist import fetch_mdblist_public_list, is_mdblist_path
+                            from .sources import detect_groups_from_items, write_mixed_m3u_playlist
+                            from .trakt import fetch_trakt_public_list, match_trakt_items_to_kodi
+
+                            lp = cfg.source_paths[0]
+                            raw_l = fetch_mdblist_public_list(lp, db=proxy.db) if is_mdblist_path(lp) else fetch_trakt_public_list(lp)
+                            matched_l, _st_l = match_trakt_items_to_kodi(raw_l)
+                            if matched_l:
+                                det_groups = detect_groups_from_items(matched_l)
+                                if not cfg.groups or set(cfg.groups) <= {"Movies", "TV Shows", "Custom"}:
+                                    cfg.groups = det_groups
+                                m3u_file = write_mixed_m3u_playlist(cfg.name, matched_l)
+                                cfg.source_type = "playlist"
+                                cfg.source_paths = [m3u_file]
                         proxy.store.upsert_channel(cfg)
                         if proxy.on_rebuild:
                             proxy.on_rebuild(cfg.id)
@@ -4737,6 +5525,8 @@ class MemProxyServer:
                         proxy.store.add_recording(rec_id, data)
                         if proxy.on_flush:
                             proxy.on_flush()
+                        if proxy.on_pvr_reload:
+                            threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
                         proxy.publish_event("recording_added", {"id": rec_id})
                         self._send_json(HTTPStatus.OK, {"ok": True, "id": rec_id})
                         return
@@ -4835,7 +5625,12 @@ class MemProxyServer:
                             err_msg = (spec or {}).get("error") or "AI channel generation failed. Check Settings → AI & Integrations."
                             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": err_msg})
                             return
-                        if spec.get("items"):
+                        if isinstance(data.get("selected_items"), list) and data["selected_items"]:
+                            spec["source_type"] = "ai"
+                            spec["source_paths"] = []
+                            spec.setdefault("rules", {})["ai_items"] = data["selected_items"]
+                            spec["rules"].setdefault("order", "default")
+                        elif spec.get("items"):
                             spec.setdefault("rules", {})["ai_items"] = spec["items"]
                             spec["rules"].setdefault("order", "default")
                         used = {int(c.number) for c in proxy.store.list_channels()}
@@ -5023,11 +5818,14 @@ class MemProxyServer:
                                 )
                                 return
                             t_items = fetch_trakt_public_list(tpath)
+                        from .sources import detect_groups_from_items
+
                         matched, stats = match_trakt_items_to_kodi(t_items)
                         sample = [i.get("title", "Item") for i in matched[:12]]
                         missing = list((stats.get("missing") or [])[:15])
+                        detected_groups = detect_groups_from_items(matched)
                         src_name = "mdblist" if is_mdblist_path(tpath) else "trakt"
-                        self._send_json(HTTPStatus.OK, {"ok": True, "source": src_name, "matched": stats.get("matched", 0), "total": stats.get("total", 0), "sample": sample, "missing": missing})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "source": src_name, "matched": stats.get("matched", 0), "total": stats.get("total", 0), "sample": sample, "missing": missing, "detected_groups": detected_groups})
                         return
 
                     if path == "/api/peer-proxy":
@@ -5063,6 +5861,8 @@ class MemProxyServer:
                     removed = proxy.store.remove_channel(cid)
                     if removed and proxy.on_flush:
                         proxy.on_flush()
+                    if removed and proxy.on_pvr_reload:
+                        threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
                     proxy.publish_event("channel_deleted", {"id": cid})
                     self._send_json(HTTPStatus.OK, {"ok": removed})
                     return
@@ -5071,6 +5871,8 @@ class MemProxyServer:
                     removed = proxy.store.remove_recording(rid)
                     if removed and proxy.on_flush:
                         proxy.on_flush()
+                    if removed and proxy.on_pvr_reload:
+                        threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
                     proxy.publish_event("recording_deleted", {"id": rid})
                     self._send_json(HTTPStatus.OK, {"ok": removed})
                     return

@@ -1076,3 +1076,594 @@ def test_overlay_scale_pos_keeps_bug_and_onnext_visible_on_pal_720x576():
     nx, ny = _scale_pos(72, 864, 280, 67, 720, 576)
     assert 0 <= nx <= 720 - 280
     assert 0 <= ny <= 576 - 67
+
+
+def test_pvr_ready_toast_held_until_pvr_loads_channels(tmp_path):
+    from unittest.mock import patch
+    from resources.lib.mem_store import ChannelConfig
+    from resources.lib.services import MemService
+
+    svc = MemService(db_path=str(tmp_path / "test.db"), proxy_port=0)
+    svc.store.upsert_channel(ChannelConfig(id="c1", number=1, name="Ch 1", source_type="library", source_paths=["movies"]))
+    svc.store.upsert_channel(ChannelConfig(id="c2", number=2, name="Ch 2", source_type="library", source_paths=["movies"]))
+
+    notified = []
+    with (
+        patch("resources.lib.services.IN_KODI", True),
+        patch("resources.lib.services.notify", side_effect=lambda h, m: notified.append(m)),
+        patch.object(svc.pvr_monitor, "get_kodi_pvr_state", return_value={"has_tv": False, "kodi_channels": 0}),
+    ):
+        assert svc._maybe_notify_pvr_ready() is False
+        assert notified == []
+
+    with (
+        patch("resources.lib.services.IN_KODI", True),
+        patch("resources.lib.services.notify", side_effect=lambda h, m: notified.append(m)),
+        patch.object(svc.pvr_monitor, "get_kodi_pvr_state", return_value={"has_tv": True, "kodi_channels": 2}),
+    ):
+        assert svc._maybe_notify_pvr_ready() is True
+        assert notified == ["Ready — 2 channels online in PVR"]
+
+
+def test_fetch_source_items_xsp_overrides_sort_with_playback_order():
+    from unittest.mock import patch
+    from resources.lib import sources
+
+    captured_sorts = []
+
+    def fake_fetch_xsp_parsed(spec, limit, channel_id="", db=None, source_key=""):
+        captured_sorts.append(spec.get("sort"))
+        return [{"title": "Movie A", "file": "a.mkv", "duration": 6000}]
+
+    xsp_url = 'videodb://movies/genres/?xsp=%7B%22type%22%3A%22movies%22%2C%22order%22%3A%7B%22method%22%3A%22sorttitle%22%7D%7D'
+    with patch("resources.lib.sources._fetch_xsp_parsed", side_effect=fake_fetch_xsp_parsed):
+        sources.fetch_source_items("library", [xsp_url], limit=40, order="random", rules={"order": "random"})
+        sources.fetch_source_items("library", [xsp_url], limit=40, order="recent_first", rules={"order": "recent_first"})
+        sources.fetch_source_items("library", [xsp_url], limit=40, order="default", rules={"order": "default"})
+
+    assert captured_sorts == [
+        {"method": "random"},
+        {"method": "dateadded", "order": "descending"},
+        {"method": "sorttitle"},
+    ]
+
+
+def test_kodi_rpc_get_resource_addons_filters_images_and_videos():
+    from unittest.mock import patch
+    from resources.lib.kodi_rpc import KodiRPC
+
+    def fake_call(method, params=None):
+        assert method == "Addons.GetAddons"
+        t = (params or {}).get("type")
+        if t == "kodi.resource.images":
+            return {"addons": [{"addonid": "resource.images.logos.white", "name": "White Logos", "summary": "Logos"}]}
+        if t is None:
+            return {"addons": [{"addonid": "resource.videos.bumpers.kodi", "name": "Kodi Bumpers", "summary": "Bumpers"}]}
+        return {"addons": []}
+
+    with patch.object(KodiRPC, "call", side_effect=fake_call):
+        imgs = KodiRPC.get_resource_addons("images")
+        vids = KodiRPC.get_resource_addons("videos")
+
+    assert [a["id"] for a in imgs] == ["resource.images.logos.white"]
+    assert [a["id"] for a in vids] == ["resource.videos.bumpers.kodi"]
+
+
+def test_kodi_rpc_get_resource_addons_classifies_video_packs_even_if_tagged_as_images():
+    from unittest.mock import patch
+    from resources.lib.kodi_rpc import KodiRPC
+
+    def fake_call(method, params=None):
+        t = (params or {}).get("type")
+        if t == "kodi.resource.images" or t is None:
+            return {
+                "addons": [
+                    {"addonid": "resource.images.pseudotv.logos", "name": "Logos", "summary": "", "enabled": True},
+                    {"addonid": "resource.videos.bumpers.kodi", "name": "Kodi Bumpers", "summary": "", "enabled": True},
+                ]
+            }
+        return {"addons": []}
+
+    with patch.object(KodiRPC, "call", side_effect=fake_call):
+        imgs = KodiRPC.get_resource_addons("images")
+        vids = KodiRPC.get_resource_addons("videos")
+
+    assert [a["id"] for a in imgs] == ["resource.images.pseudotv.logos"]
+    assert [a["id"] for a in vids] == ["resource.videos.bumpers.kodi"]
+
+
+def test_maybe_prompt_replay_triggers_overlay_and_seeks_zero():
+    from unittest.mock import MagicMock, patch
+    from resources.lib import overlay
+
+    player = overlay.MemPlayer()
+    player._last_file = "movie.mkv"
+    player._ctx = {"chid": "ptv_1"}
+    player.getTotalTime = MagicMock(return_value=1000.0)
+    player.isPlayingVideo = MagicMock(return_value=True)
+    player.getPlayingFile = MagicMock(return_value="movie.mkv")
+    player.seekTime = MagicMock()
+
+    class _SyncThread:
+        def __init__(self, target=None, daemon=None):
+            self._t = target
+        def start(self):
+            self._t()
+
+    fake_xbmc = MagicMock()
+    fake_xbmc.getCondVisibility.side_effect = lambda cond: "fullscreenvideo" in str(cond)
+    with (
+        patch.object(overlay, "IN_KODI", True),
+        patch.object(overlay, "xbmc", fake_xbmc),
+        patch.object(overlay, "xbmcgui", MagicMock()),
+        patch.object(overlay, "get_info_label", return_value="Sample Movie"),
+        patch.object(overlay, "_show_replay_overlay", return_value=True) as mock_ov,
+        patch("time.sleep"),
+        patch("threading.Thread", _SyncThread),
+    ):
+        player._maybe_prompt_replay("Movies", target_sec=900.0, restart_pct=85, live_mode="live")
+
+    mock_ov.assert_called_once()
+    assert mock_ov.call_args[0][2] >= 15
+    played_url = fake_xbmc.Player.return_value.play.call_args[0][0]
+    assert "mode=vod" in played_url and "chid=ptv_1" in played_url and "vid=movie.mkv" in played_url
+
+
+def test_apply_rules_all_playback_sort_orders():
+    from resources.lib.rules import apply_rules
+
+    items = [
+        {"title": "Show B", "path": "b1.mkv", "duration": 1800, "meta": {"season": 1, "episode": 2, "year": 2020, "playcount": 1, "dateadded": "2024-01-01"}},
+        {"title": "Show A", "path": "a2.mkv", "duration": 900, "meta": {"season": 1, "episode": 2, "year": 2022, "playcount": 0, "dateadded": "2024-03-01"}},
+        {"title": "Show A", "path": "a1.mkv", "duration": 2700, "meta": {"season": 1, "episode": 1, "year": 2019, "playcount": 1, "dateadded": "2024-02-01"}},
+    ]
+
+    assert [i["path"] for i in apply_rules(items, {"order": "default"})] == ["b1.mkv", "a2.mkv", "a1.mkv"]
+    assert [i["path"] for i in apply_rules(items, {"order": "episode"})] == ["a1.mkv", "a2.mkv", "b1.mkv"]
+    assert [i["path"] for i in apply_rules(items, {"order": "year"})] == ["a1.mkv", "b1.mkv", "a2.mkv"]
+    assert [i["path"] for i in apply_rules(items, {"order": "duration"})] == ["a2.mkv", "b1.mkv", "a1.mkv"]
+    assert [i["path"] for i in apply_rules(items, {"order": "recent_first"})] == ["a2.mkv", "a1.mkv", "b1.mkv"]
+    assert [i["path"] for i in apply_rules(items, {"order": "unwatched_first"})] == ["a2.mkv", "a1.mkv", "b1.mkv"]
+    assert [i["path"] for i in apply_rules(items, {"order": "interleave", "interleave_count": 1})] == ["a1.mkv", "b1.mkv", "a2.mkv"]
+    assert [i["path"] for i in apply_rules(items, {"order": "random", "seed": 42})] != ["b1.mkv", "a2.mkv", "a1.mkv"]
+
+
+def test_fetch_source_items_xsp_prefers_rpc_sort_over_walk_directory():
+    from unittest.mock import patch
+    from resources.lib import sources
+
+    xsp_url = 'videodb://movies/genres/?xsp=%7B%22type%22%3A%22movies%22%2C%22order%22%3A%7B%22method%22%3A%22sorttitle%22%7D%7D'
+    with (
+        patch("resources.lib.sources._fetch_xsp_parsed", return_value=[{"title": "Sorted", "path": "s.mkv", "duration": 6000}]) as mock_xsp,
+        patch("resources.lib.sources._walk_directory", return_value=[{"title": "Walked", "path": "w.mkv", "duration": 6000}]) as mock_walk,
+    ):
+        res = sources.fetch_source_items("library", [xsp_url], limit=40, order="year", rules={"order": "year"})
+
+    assert [i["path"] for i in res] == ["s.mkv"]
+    mock_xsp.assert_called_once()
+    mock_walk.assert_not_called()
+
+
+def test_fetch_source_items_trakt_and_ai_honor_playback_order_before_slice():
+    from unittest.mock import patch
+    from resources.lib import sources
+
+    matched = [
+        {"title": "Show B", "path": "b1.mkv", "duration": 1800, "meta": {"season": 1, "episode": 2, "year": 2020}},
+        {"title": "Show A", "path": "a2.mkv", "duration": 900, "meta": {"season": 1, "episode": 2, "year": 2022}},
+        {"title": "Show A", "path": "a1.mkv", "duration": 2700, "meta": {"season": 1, "episode": 1, "year": 2019}},
+    ]
+    with (
+        patch("resources.lib.trakt.fetch_trakt_public_list", return_value=[{}]),
+        patch("resources.lib.trakt.match_trakt_items_to_kodi", return_value=(matched, {})),
+    ):
+        trakt_res = sources.fetch_source_items("trakt", ["trakt://trending/shows"], limit=2, order="year", rules={"order": "year"})
+        ai_res = sources.fetch_source_items("ai", [], limit=2, order="duration", rules={"order": "duration", "ai_items": [{"title": "x"}]})
+
+    assert [i["path"] for i in trakt_res] == ["a1.mkv", "b1.mkv"]
+    assert [i["path"] for i in ai_res] == ["a2.mkv", "b1.mkv"]
+
+
+def test_check_progress_skips_filler_for_onnext_artwork():
+    from unittest.mock import MagicMock, patch
+    from resources.lib import overlay
+    from resources.lib.constants import FLAG_FILLER
+
+    ov = MagicMock()
+    player = overlay.MemPlayer(overlay=ov)
+    player._last_file = "ep1.mkv"
+    player.isPlayingVideo = MagicMock(return_value=True)
+    player.getTotalTime = MagicMock(return_value=1800.0)
+    player.getTime = MagicMock(return_value=1770.0)
+
+    upnext = [
+        {"title": "Bumper", "icon": "", "flags": FLAG_FILLER},
+        {"title": "Next Show", "icon": "image://next_thumb.jpg/", "flags": 0},
+    ]
+    with (
+        patch.object(overlay, "IN_KODI", True),
+        patch.object(overlay, "get_property", return_value="ch1"),
+        patch.object(overlay, "get_info_label", return_value="Sci-Fi"),
+    ):
+        player.check_progress(lambda ch, max_next=3: (None, upnext))
+
+    ov.show_onnext.assert_called_once()
+    passed_prog = ov.show_onnext.call_args[0][0]
+    assert passed_prog["title"] == "Next Show"
+    assert passed_prog["icon"] == "image://next_thumb.jpg/"
+
+
+def test_multiroom_merge_peer_m3u_respects_disabled_peers():
+    import gzip
+    from unittest.mock import patch
+    from resources.lib import multiroom
+
+    sync = multiroom.MultiroomSync(proxy_port=50001)
+    sync.peers = {
+        "http://192.168.0.10:50001": {"url": "http://192.168.0.10:50001", "name": "BoxA", "central_db": True, "has_network_sources": True},
+        "http://192.168.0.11:50001": {"url": "http://192.168.0.11:50001", "name": "BoxB", "central_db": True, "has_network_sources": True},
+    }
+    base_gz = gzip.compress(b"#EXTM3U\n")
+    with (
+        patch("resources.lib.multiroom.is_peer_share_verified", return_value=(True, "ok")),
+        patch("resources.lib.multiroom.get_setting", return_value="http://192.168.0.10:50001"),
+        patch.object(sync, "_fetch_peer_text", return_value='#EXTM3U\n#EXTINF:-1 tvg-id="c1",Ch1\nhttp://x/1\n') as mock_fetch,
+    ):
+        merged = gzip.decompress(sync.merge_peer_m3u(base_gz)).decode("utf-8")
+
+    mock_fetch.assert_called_once_with("http://192.168.0.11:50001", multiroom.M3UFLE)
+    assert "Ch1" in merged
+
+
+def test_due_record_timer_adds_recording_and_reloads_pvr(tmp_path):
+    import time
+    from unittest.mock import patch
+    from resources.lib.services import MemService
+
+    svc = MemService(db_path=str(tmp_path / "test.db"), proxy_port=0)
+    svc.store.add_timer(
+        "t1",
+        {"type": "record", "title": "Late Show", "path": "/tv/late.mkv", "duration": 1800, "start": int(time.time()) - 5},
+    )
+    with (
+        patch("resources.lib.services.notify") as mock_notify,
+        patch("resources.lib.services.reload_iptv_simple") as mock_reload,
+    ):
+        svc._process_due_timers()
+
+    recs = svc.store.list_recordings()
+    assert len(recs) == 1
+    assert recs[0]["title"] == "Late Show"
+    assert svc.store.list_timers() == []
+    mock_notify.assert_called_once()
+    mock_reload.assert_called_once()
+
+
+def test_mem_store_raw_epg_cache_avoids_repeat_zlib_decompress():
+    import zlib
+    from unittest.mock import patch
+    from resources.lib.mem_store import ChannelConfig, MemStore
+
+    store = MemStore()
+    cfg = ChannelConfig(id="c1", number=1, name="Ch1", source_type="library", source_paths=["movies"])
+    progs = [{"start": 1000, "duration": 1800, "title": "Show 1", "path": "a.mkv"}]
+    store.upsert_channel(cfg, programmes=progs)
+
+    with patch("resources.lib.mem_store.zlib.decompress", wraps=zlib.decompress) as mock_dec:
+        c1, _ = store.get_playing_and_upnext("c1", now_ts=1100)
+        c2 = store.get_now_playing("c1", now_ts=1200)
+        c3, _ = store.get_playing_and_upnext("c1", now_ts=1300)
+
+    assert c1["title"] == "Show 1"
+    assert c2["title"] == "Show 1"
+    assert c3["title"] == "Show 1"
+    assert mock_dec.call_count == 1
+
+
+def test_media_vod_channel_emits_m3u_media_true_and_omits_from_xmltv():
+    import gzip
+    from resources.lib.mem_store import ChannelConfig, MemStore
+
+    store = MemStore()
+    cfg = ChannelConfig(
+        id="vod1",
+        number=50,
+        name="90s Boxset",
+        source_type="library",
+        source_paths=["movies"],
+        rules={"media_vod": True},
+    )
+    lineup = [{"title": "Matrix", "path": "/movies/matrix.mkv", "duration": 7200, "icon": ""}]
+    progs = [{"start": 1000, "duration": 7200, "title": "Matrix", "path": "/movies/matrix.mkv"}]
+    store.upsert_channel(cfg, lineup_items=lineup, programmes=progs)
+
+    m3u_gz, _ = store.get_m3u("http://127.0.0.1:50001")
+    xml_gz, _ = store.get_xmltv("http://127.0.0.1:50001")
+    m3u_txt = gzip.decompress(m3u_gz).decode("utf-8")
+    xml_txt = gzip.decompress(xml_gz).decode("utf-8")
+
+    assert 'group-title="90s Boxset" media="true",Matrix' in m3u_txt
+    assert "mode=dvr" in m3u_txt
+    assert 'tvg-chno="50"' not in m3u_txt
+    assert 'id="vod1"' not in xml_txt
+
+
+def test_handle_rebuild_triggers_iptv_simple_reload(tmp_path):
+    from unittest.mock import patch
+    from resources.lib.mem_store import ChannelConfig
+    from resources.lib.services import MemService
+
+    svc = MemService(db_path=str(tmp_path / "test.db"), proxy_port=0)
+    svc.store.upsert_channel(ChannelConfig(id="c1", number=1, name="Ch 1", source_type="library", source_paths=["movies"]))
+
+    with (
+        patch.object(svc.builder, "build_channel", return_value=True) as mock_build,
+        patch("resources.lib.services.get_setting_bool", return_value=True),
+        patch("resources.lib.services.reload_iptv_simple") as mock_reload,
+        patch("resources.lib.services.notify"),
+    ):
+        svc._handle_rebuild("c1")
+
+    mock_build.assert_called_once()
+    mock_reload.assert_called_once()
+
+
+def test_match_trakt_items_matches_star_trek_1966_by_normalized_title_and_year():
+    from resources.lib.trakt import match_trakt_items_to_kodi
+
+    kodi_shows = [
+        {"tvshowid": 42, "title": "Star Trek: The Original Series", "year": 1966, "uniqueid": {"tvdb": "77526"}},
+    ]
+    trakt_items = [
+        {"type": "show", "title": "Star Trek", "year": 1966, "ids": {}},
+    ]
+    matched, stats = match_trakt_items_to_kodi(
+        trakt_items,
+        kodi_movies=[],
+        kodi_shows=kodi_shows,
+        fetch_episodes_fn=lambda sid: [{"title": "The Man Trap", "showtitle": "Star Trek: The Original Series", "season": 1, "episode": 1, "file": "tos_s01e01.mkv", "runtime": 3000}],
+    )
+    assert stats["matched"] == 1
+    assert len(matched) == 1
+    assert matched[0]["path"] == "tos_s01e01.mkv"
+
+
+def test_match_trakt_mixed_episode_and_movie_list_preserves_exact_order_and_ids():
+    from resources.lib.trakt import _normalize_trakt_entry, match_trakt_items_to_kodi
+
+    raw_list = [
+        {"episode": {"season": 1, "number": 2, "title": "Ep 2", "ids": {"trakt": 902}}, "show": {"title": "Wrong Name", "ids": {"trakt": 500}}},
+        {"movie": {"title": "Wrong Movie Name", "ids": {"tmdb": 888}}},
+        {"episode": {"season": 1, "number": 1, "title": "Ep 1", "ids": {"trakt": 901}}, "show": {"title": "Wrong Name", "ids": {"trakt": 500}}},
+    ]
+    normed = [_normalize_trakt_entry(r) for r in raw_list]
+    kodi_movies = [{"title": "Star Trek Movie", "file": "mov.mkv", "runtime": 6000, "uniqueid": {"tmdb": "888"}}]
+    kodi_shows = [{"tvshowid": 7, "title": "Star Trek", "uniqueid": {"trakt": "500"}}]
+    kodi_eps = [
+        {"title": "Ep 1", "showtitle": "Star Trek", "season": 1, "episode": 1, "file": "ep1.mkv", "runtime": 2700},
+        {"title": "Ep 2", "showtitle": "Star Trek", "season": 1, "episode": 2, "file": "ep2.mkv", "runtime": 2700},
+    ]
+    matched, stats = match_trakt_items_to_kodi(
+        normed,
+        kodi_movies=kodi_movies,
+        kodi_shows=kodi_shows,
+        fetch_episodes_fn=lambda sid: kodi_eps,
+    )
+    assert stats["matched"] == 3
+    assert [m["path"] for m in matched] == ["ep2.mkv", "mov.mkv", "ep1.mkv"]
+
+
+def test_probe_peer_details_extracts_channels_vod_dvr_and_stats():
+    import io
+    import json
+    from unittest.mock import patch
+    from resources.lib.multiroom import probe_peer_details
+
+    payload = {
+        "ok": True,
+        "uptime_sec": 3600,
+        "multiroom_client": False,
+        "memory": {"channels": 12, "vod_channels": 2, "live_channels": 10, "recordings": 4, "timers": 1, "programmes": 500, "total_payload_bytes": 20480},
+        "system": {"db_bytes": 40960, "hostname": "LivingRoom"},
+        "pvr_sync": {"state": "synced", "kodi_channels": 10},
+    }
+
+    class _Resp(io.BytesIO):
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+    with patch("urllib.request.urlopen", return_value=_Resp(json.dumps(payload).encode("utf-8"))):
+        st, det, stats = probe_peer_details({"url": "http://192.168.0.123:50001"})
+
+    assert st == "online" and det == "Online"
+    assert stats["live_channels"] == 10
+    assert stats["vod_channels"] == 2
+    assert stats["recordings"] == 4
+    assert stats["timers"] == 1
+    assert stats["pvr_state"] == "synced"
+
+
+def test_basic_playlist_m3u_write_and_parse_preserves_mixed_order(tmp_path):
+    from unittest.mock import patch
+    from resources.lib.sources import fetch_source_items, write_mixed_m3u_playlist
+
+    mixed = [
+        {"title": "Star Trek", "subtitle": "Where No Man Has Gone Before", "path": "/tv/tos_s01e03.mkv", "duration": 3000, "icon": "", "genre": "Sci-Fi"},
+        {"title": "Star Trek: The Motion Picture", "subtitle": "", "path": "/movies/tmp.mkv", "duration": 7900, "icon": "", "genre": "Sci-Fi"},
+        {"title": "Star Trek: The Next Generation", "subtitle": "Encounter at Farpoint", "path": "/tv/tng_s01e01.mkv", "duration": 5400, "icon": "", "genre": "Sci-Fi"},
+    ]
+    with patch("resources.lib.kodi_compat.get_addon_data_dir", return_value=str(tmp_path)):
+        m3u_path = write_mixed_m3u_playlist("Star Trek Mix", mixed)
+        fetched = fetch_source_items("playlist", [m3u_path], limit=20)
+
+    assert m3u_path.endswith(".m3u")
+    assert [i["path"] for i in fetched] == ["/tv/tos_s01e03.mkv", "/movies/tmp.mkv", "/tv/tng_s01e01.mkv"]
+
+
+def test_detect_groups_and_fetch_source_items_pagination_offset(tmp_path):
+    from unittest.mock import patch
+    from resources.lib.constants import FLAG_EPISODE, FLAG_MOVIE
+    from resources.lib.sources import detect_groups_from_items, fetch_source_items, write_mixed_m3u_playlist
+
+    mixed = [
+        {"title": "Show 1", "path": "/tv/1.mkv", "duration": 1800, "flags": FLAG_EPISODE, "meta": {"season": 1, "episode": 1}},
+        {"title": "Movie 1", "path": "/movies/1.mkv", "duration": 5400, "flags": FLAG_MOVIE, "meta": {}},
+        {"title": "Movie 2", "path": "/movies/2.mkv", "duration": 5400, "flags": FLAG_MOVIE, "meta": {}},
+    ]
+    assert detect_groups_from_items(mixed) == ["TV Shows", "Movies"]
+
+    with patch("resources.lib.kodi_compat.get_addon_data_dir", return_value=str(tmp_path)):
+        m3u_path = write_mixed_m3u_playlist("Paged Mix", mixed)
+        p0 = fetch_source_items("playlist", [m3u_path], limit=2, offset=0)
+        p1 = fetch_source_items("playlist", [m3u_path], limit=2, offset=2)
+
+    assert [i["path"] for i in p0] == ["/tv/1.mkv", "/movies/1.mkv"]
+    assert [i["path"] for i in p1] == ["/movies/2.mkv"]
+
+
+def test_mst3k_overlay_scales_fullscreen_and_switches_once_to_loop_second():
+    from unittest.mock import MagicMock, patch
+    from resources.lib import overlay
+
+    ov = overlay.OverlayController()
+    fake_win = MagicMock()
+    fake_win.getWidth.return_value = 1920
+    fake_win.getHeight.return_value = 1080
+    fake_xbmcgui = MagicMock()
+    fake_xbmcgui.Window.return_value = fake_win
+    ctrl_inst = MagicMock()
+    fake_xbmcgui.ControlImage.return_value = ctrl_inst
+
+    with (
+        patch.object(overlay, "IN_KODI", True),
+        patch.object(overlay, "xbmcgui", fake_xbmcgui),
+        patch.object(overlay, "get_addon_path", return_value="/addon"),
+        patch.object(ov, "_record_cid"),
+        patch("time.monotonic", side_effect=[100.0, 100.0, 130.0, 160.0, 165.0]),
+    ):
+        ov.show(channel_name="Sci-Fi", rules={"vignette": "mst3k", "show_channel_bug": False})
+        assert fake_xbmcgui.ControlImage.call_args[0][:5] == (-4, -4, 1928, 1088, "/addon/resources/skins/default/media/overlays/MST3K_1.gif")
+        assert fake_xbmcgui.ControlImage.call_args[1]["aspectRatio"] == 0
+        ov.tick()
+        ov.tick()
+        ov._shift_next = 1.0
+        ov.tick()
+
+    ctrl_inst.setImage.assert_called_once_with("/addon/resources/skins/default/media/overlays/MST3K_2.gif", False)
+    assert ov._mst3k_next_flip == 0.0
+    ctrl_inst.setPosition.assert_called_with(-2, -3)
+
+
+def test_overlay_resource_day_night_pairing_and_resolution(tmp_path, monkeypatch):
+    import resources.lib.overlay as ov
+
+    fake_addon = tmp_path / "plugin.video.pseudotv.live"
+    res_dir = tmp_path / "resource.images.overlays.crttv" / "resources"
+    res_dir.mkdir(parents=True)
+    for name in ("exodus_Trinitron_Day.png", "exodus_Trinitron_Night.png", "exodus_cl-justspeakers.png"):
+        (res_dir / name).write_bytes(b"png")
+
+    monkeypatch.setattr(ov, "get_addon_path", lambda: str(fake_addon))
+
+    opts = ov.list_overlay_vignettes("resource.images.overlays.crttv")
+    assert [o["value"] for o in opts] == [
+        "resource://resource.images.overlays.crttv/exodus_Trinitron_Day.png",
+        "resource://resource.images.overlays.crttv/exodus_cl-justspeakers.png",
+    ]
+    trinitron = opts[0]
+    assert "(Day/Night)" in trinitron["label"]
+    assert trinitron["preview_url"].endswith("exodus_Trinitron_Day.png")
+    assert trinitron["night_url"].endswith("exodus_Trinitron_Night.png")
+    assert opts[1]["night_url"] == ""
+
+    day_path = ov.resolve_vignette_path(trinitron["value"], now_hour=12)
+    night_path = ov.resolve_vignette_path(trinitron["value"], now_hour=22)
+    assert day_path.endswith("exodus_Trinitron_Day.png")
+    assert night_path.endswith("exodus_Trinitron_Night.png")
+
+
+def test_compute_overlay_transparent_box_for_crt_vs_fullscreen(tmp_path):
+    from PIL import Image, ImageDraw
+    import resources.lib.overlay as ov
+
+    crt_path = tmp_path / "crt_bezel.png"
+    im = Image.new("RGBA", (200, 100), (20, 20, 20, 255))
+    ImageDraw.Draw(im).rectangle([40, 10, 160, 90], fill=(0, 0, 0, 0))
+    im.save(crt_path)
+
+    full_path = tmp_path / "full_scanlines.png"
+    im2 = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    im2.save(full_path)
+
+    box = ov.compute_overlay_transparent_box(str(crt_path))
+    assert box is not None
+    assert 0.15 <= box[0] <= 0.25 and 0.05 <= box[1] <= 0.15
+    assert 0.75 <= box[2] <= 0.85 and 0.85 <= box[3] <= 0.95
+    assert ov.compute_overlay_transparent_box(str(full_path)) is None
+
+    # Verify stdlib PNG alpha reader fallback (works even if PIL is absent in Kodi)
+    parsed = ov._read_png_alpha_rows(str(crt_path))
+    assert parsed is not None
+    pw, ph, prows = parsed
+    assert (pw, ph) == (200, 100)
+    fb_box = ov._box_from_alpha_grid(pw, ph, lambda x, y: prows[y][x] < 128)
+    assert fb_box == box
+
+
+def test_crt_bezel_window_scaled_rects_and_osd_keeps_open(monkeypatch):
+    from unittest.mock import MagicMock
+    import resources.lib.overlay as ov
+
+    rects = ov.compute_bezel_scaled_rects((0.2, 0.1, 0.8, 0.9))
+    vx, vy, vw, vh = rects["video"]
+    assert (vx, vy, vw, vh) == (384, 108, 1152, 864)
+    for key in ("bug", "osd", "onnext"):
+        rx, ry, rw, rh = rects[key]
+        assert rx >= vx and ry >= vy
+        assert rx + rw <= vx + vw and ry + rh <= vy + vh
+
+    win = ov.CRTBezelWindow("plugin.video.pseudotv.live.crtbezel.xml", "/addon", tex_path="/crt.png", box=(0.2, 0.1, 0.8, 0.9), channel_name="Retro")
+    win.close = MagicMock()
+    ctrls = {cid: MagicMock() for cid in (500, 501, 502, 600, 601, 602, 603)}
+    win.getControl = lambda cid: ctrls[cid]
+    monkeypatch.setattr(ov, "get_info_label", lambda k: "Back to the Future" if "Title" in k else "00:10")
+    win.onAction(11)  # INFO
+    win.close.assert_not_called()
+    ctrls[500].setVisible.assert_called_with(True)
+
+
+def test_format_programme_display_short_ep_and_smart_movie_year():
+    import resources.lib.overlay as ov
+
+    t_ep, ep_tag, sub_ep = ov.format_programme_display({"title": "Seinfeld", "subtitle": "The Contest", "season": 4, "episode": 11}, "NBC")
+    assert t_ep == "Seinfeld"
+    assert ep_tag == "4x11"
+    assert sub_ep == "4x11  •  The Contest"
+
+    t_mov, ep_mov, _ = ov.format_programme_display({"title": "The Matrix", "year": 1999}, "HBO")
+    assert t_mov == "The Matrix (1999)"
+    assert ep_mov == ""
+
+    t_dup, _, _ = ov.format_programme_display({"title": "Blade Runner (1982)", "year": 1982}, "Sci-Fi")
+    assert t_dup == "Blade Runner (1982)"
+
+    t_2001, _, _ = ov.format_programme_display({"title": "2001: A Space Odyssey", "year": 1968}, "TCM")
+    assert t_2001 == "2001: A Space Odyssey"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

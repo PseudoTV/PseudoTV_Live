@@ -38,6 +38,7 @@ from .constants import (
     SRC_IPTV,
     SRC_PLUGIN,
     SRC_SEASONAL,
+    SRC_TRAKT,
     SRC_UPNP,
     SRC_XSP,
 )
@@ -158,6 +159,19 @@ def _empty_source_hint(cfg: ChannelConfig) -> tuple[str, str]:
             "Addon or UPnP source returned no playable items.",
             "Ensure the plugin/UPnP server is enabled and reachable, then run Rebuild Guide.",
         )
+    if st == SRC_TRAKT or any(
+        p.startswith(("trakt://", "https://trakt.tv/", "mdblist://", "https://mdblist.com/", "http://mdblist.com/"))
+        for p in cfg.source_paths
+    ):
+        return (
+            "No items from this Trakt/MDBList list matched your Kodi library.",
+            "Add matching movies/shows to Kodi or choose a different list, then run Rebuild Guide.",
+        )
+    if st == "ai" or cfg.rules.get("ai_items"):
+        return (
+            "No AI-selected titles matched your Kodi library.",
+            "Try a broader AI prompt or scan more media into Kodi, then run Rebuild Guide.",
+        )
     return (
         "No media found in Kodi library for this channel.",
         "Run a Kodi library scan or check the channel source in Channel Manager, then run Rebuild Guide.",
@@ -272,7 +286,8 @@ class ChannelBuilder:
             self.store.upsert_channel(cfg, lineup_items=[], programmes=radio_cells, mark_dirty=True)
             return True
 
-        source_key = f"{cfg.source_type}:{'|'.join(cfg.source_paths)}"
+        eff_order = str((cfg.rules or {}).get("order") or "default").lower()
+        source_key = f"{cfg.source_type}:{'|'.join(cfg.source_paths)}|order={eff_order}"
         items: list[dict[str, Any]] | None = None
         use_cache = not force_refresh and not get_setting_bool("Disable_Cache", False)
         if use_cache and cfg.source_paths:
@@ -325,8 +340,6 @@ class ChannelBuilder:
             days_of_week=str(cfg.rules.get("days_of_week") or ""),
             rules=cfg.rules,
         )
-        if is_radio:
-            schedule = _collapse_radio_blocks(schedule, cfg.name)
         self.store.clear_channel_error(cfg.id)
         self.store.upsert_channel(cfg, lineup_items=filtered, programmes=schedule, mark_dirty=True)
         return True

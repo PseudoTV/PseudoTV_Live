@@ -49,7 +49,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | **Shared Cache Folder** (`User_Folder`) | folder | `special://profile/addon_data/plugin.video.pseudotv.live/cache` | Store the addon cache in a shared location. Default: OFF - recommended: ON to reduce SSD wear. (Help text reads like a toggle; the setting is a path.) |
-| **Logo Resource Packs** (`Resource_Logos`) | addon multiselect | `resource.images.pseudotv.logos\|resource.images.studios.white\|resource.images.studios.coloured\|resource.images.moviegenreicons.white\|resource.images.moviegenreicons.transparent\|resource.images.musicgenreicons.text` | Choose the logo packs used for channel artwork. Default: PseudoTV + studio logos. |
+| **Logo Resource Packs** (`Resource_Logos`) | dropdown checkbox picker | `resource.images.pseudotv.logos\|resource.images.studios.white\|resource.images.studios.coloured\|resource.images.moviegenreicons.white\|resource.images.moviegenreicons.transparent\|resource.images.musicgenreicons.text` | Scans installed `kodi.resource.images` packs (and pre-checks defaults when unset). |
 | **EPG Artwork** (`EPG_Artwork`) | select | `0` (0 = Prefer Landscape, 1 = Prefer Poster) | Prefer landscape or poster artwork in the TV guide. Default: Prefer Landscape. |
 | **Idle Timer** (`Idle_Timer`) | select | `0` (0 = Disabled, 1 = 3 Hours, 2 = 6 Hours, 3 = 12 Hours, 4 = 24 Hours) | Stop playback after the system is idle for this long. Default: OFF - 0 disables; recommended: leave OFF unless you schedule automated stops. |
 | **Detect Compatible Addons** (`Enable_Recommended`) | bool | `true` | Scan for addons that can provide channel content. Default: ON - recommended: ON so AutoTune can discover plugin sources. |
@@ -70,7 +70,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| **Playback Method** (`Playback_Method`) | select | `0` (0 = PVR Callback, 1 = Playlist) | How channels are sent to the player. Default: PVR Callback - plays via PVR; Playlist: queues a playlist instead. |
+| **Playback Method** (`Playback_Method`) | select | `0` (`0` = Playlist (Default), `1` = PVR / Live, `2` = VOD) | `0` plays via single-item PVR callback with live seek; `1` queues a continuous channel playlist; `2` launches the current programme from `0:00` as VOD. |
 | **Seek Tolerance (sec)** (`Seek_Tolerance`) | slider | `60` (range 0–900, step 5) | Seconds to ignore when live timing differs from the offset. Default: 60. |
 | **Seek Threshold (%)** (`Seek_Threshold`) | slider | `98` (range 85–100, step 1) | Skip content near the end past this percent. Default: 98% - 100% disables. |
 | **Disable Trakt Scrobbling** (`Disable_Trakt`) | bool | `false` | Don't send PseudoTV playback to Trakt. Default: OFF - scrobbling active; recommended: leave OFF. |
@@ -79,7 +79,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **Show OnNext** (`OnNext_Mode`) | select | `2` (0 = Disabled, 1 = Text, 2 = Artwork, 3 = OSD, 4 = UpNext) | Show what's up next near the end of a program. Default: Artwork - built-in. UpNext: requires the Up-Next addon. |
 | **OnNext Position** (`OnNext_Position_XY`) | action button | `Auto` | Opens the OnNext position mover (`utilities.py Move_OnNext`). Where the OnNext popup appears. Default: Auto. |
 | **Show OSD on Change** (`Enable_OnInfo`) | bool | `true` | Display the OSD when the channel changes. Default: ON. |
-| **Restart Prompt (%)** (`Replay_Percentage`) | slider | `55` (range 0–95, step 5) | Offer to restart when progress passes this percent. Default: 55% - 0 disables. |
+| **Restart Prompt (%)** (`Replay_Percentage`) | slider | `85` (range 0–100, step 5) | Shows a non-blocking corner **Restart** overlay with an auto-countdown (`OSD_Timer`) to continue live when tuning in past this completion percent (`0` disables). |
 | **Show Channel Bug** (`Enable_ChannelBug`) | bool | `true` | Show the channel logo in a corner during playback. Default: ON. |
 | **Channel Bug Transparency** (`ChannelBug_Transparency`) | slider | `25` (range 15–50, step 5) | Opacity of the channel bug logo. Default: 25%. |
 | **Channel Bug Diffuse Color** (`ChannelBug_Color`) | color button | `FFFFFFFF` | Tint applied to the channel bug. Default: White (#FFFFFFFF). Only enabled when Kodi's build version contains 20. |
@@ -132,6 +132,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **Genre URL** (`Remote_GENRE`) | text | (empty) | Genre mapping URL served by this instance. Default: Generated at startup. Tip: Enables EPG colors. Always greyed out (read-only). |
 | **Multiroom Client Mode** (`Enable_Client`) | bool | `false` | Follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and SSE updates instead of building locally). Default: OFF. |
 | **Enable Peer Instances Over Network** (`Enable_ZeroConf`) | bool | `true` | Broadcast and discover other PseudoTV Live instances on your LAN for the top instance switcher and EPG/seasonal sharing. Default: ON. |
+| **Peers Included in Lineups** (`Disabled_Peers`) | checkbox list (Web Studio) | `""` (all checked) | Per-peer checkboxes in **Settings → Multiroom** to include or exclude individual share-verified LAN peers from merged M3U/XMLTV lineups. |
 | **ZeroConf Status** (`ZeroConf_Status`) | action button | `[COLOR=red][B]Offline[/B][/COLOR]` | Toggles ZeroConf (`multiroom.py Enable_ZeroConf`). Discovery status of this instance. Default: Shows live status. |
 | **Select server** (`Select_server`) | action button | (empty) | Opens the server picker (`multiroom.py Select_Servers`). Choose which discovered servers to use. Default: Auto. |
 | **Auto-Add Servers** (`Auto_Allow_Servers`) | bool | `true` | Add discovered instances without asking. Default: ON - recommended: leave ON on trusted networks. |

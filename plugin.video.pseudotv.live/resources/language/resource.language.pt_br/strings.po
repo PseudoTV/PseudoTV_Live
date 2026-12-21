@@ -1517,3 +1517,19 @@ msgstr "Reproduzir automaticamente o próximo programa"
 msgctxt "#34196"
 msgid "Automatically tune to the next scheduled programme when the current show finishes on a live channel.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B] - recommended: ON for continuous TV playback."
 msgstr "Ajustar automaticamente para o próximo programa agendado quando o programa atual terminar em um canal ao vivo.\n[B]Padrão:[/B] [B][COLOR=white]ATIVADO[/COLOR][/B] - recomendado: ATIVADO para reprodução contínua de TV."
+
+msgctxt "#33503"
+msgid "Optional global overlay effect applied to all channels that do not specify their own Overlay Effect.\n[B]Default:[/B] [B][COLOR=white]Off[/COLOR][/B]."
+msgstr "Efeito de sobreposição global opcional aplicado a todos os canais que não especificam seu próprio Efeito de Sobreposição.\n[B]Padrão:[/B] [B][COLOR=white]Desligado[/COLOR][/B]."
+
+msgctxt "#30503"
+msgid "Default Overlay Effect (All Channels)"
+msgstr "Efeito de Sobreposição Padrão (Todos os Canais)"
+
+msgctxt "#33502"
+msgid "Choose the image resource packs used for Screen Vignette / CRT overlays (supports _Day / _Night pairs).\n[B]Default:[/B] [B][COLOR=white]resource.images.overlays.crttv[/COLOR][/B]."
+msgstr "Escolha os pacotes de recursos de imagem usados nas sobreposições de Vinheta de Tela / CRT (suporta pares _Day / _Night).\n[B]Padrão:[/B] [B][COLOR=white]resource.images.overlays.crttv[/COLOR][/B]."
+
+msgctxt "#30502"
+msgid "Overlay Resource Packs"
+msgstr "Pacotes de Recursos de Sobreposição"

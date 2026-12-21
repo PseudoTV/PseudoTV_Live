@@ -165,6 +165,7 @@ These rules change how the channel is **published** to IPTV Simple (M3U/XMLTV), 
 | Rule key | Type | What it does |
 |---|---|---|
 | `hide_channel` | bool | Keep the channel out of the served lineup entirely (still builds, not exposed). |
+| `media_vod` | bool | Omit the channel from Live TV / EPG (no channel number) and publish its lineup (up to 100 items) into Kodi **PVR → Recordings** as an on-demand folder (`media="true"`). Default: `false`. |
 | `exclude_from_m3u` | bool | Exclude from the M3U playlist (no tune-able channel). |
 | `exclude_from_xmltv` | bool | Exclude from the XMLTV guide. |
 | `hide_groups` | list of names | Drop these group names from the channel's `group-title` (keeps the channel but not the group). |

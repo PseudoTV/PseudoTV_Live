@@ -81,6 +81,7 @@ def _normalize_mdblist_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
     if not title:
         return None
     mtype_raw = str(raw.get("mediatype") or raw.get("type") or "").strip().lower()
+    is_ep = mtype_raw == "episode"
     is_show = mtype_raw in ("show", "shows", "tv", "series") or (not mtype_raw and bool(raw.get("tvdb_id")))
     ids = {
         "imdb": str(raw.get("imdb_id") or raw.get("imdb") or "").strip(),
@@ -88,8 +89,10 @@ def _normalize_mdblist_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
         "tvdb": str(raw.get("tvdb_id") or raw.get("tvdb") or "").strip(),
     }
     return {
-        "type": "show" if is_show else "movie",
-        "title": title,
+        "type": "episode" if is_ep else ("show" if is_show else "movie"),
+        "title": str(raw.get("show_title") or title) if is_ep else title,
+        "season": int(raw.get("season") or 0) if is_ep else 0,
+        "episode": int(raw.get("episode") or 0) if is_ep else 0,
         "year": int(raw.get("release_year") or raw.get("year") or 0),
         "ids": {k: v for k, v in ids.items() if v},
         "overview": str(raw.get("overview") or ""),

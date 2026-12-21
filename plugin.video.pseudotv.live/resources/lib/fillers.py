@@ -495,7 +495,7 @@ def resolve_effective_filler_mode(channel_filler_mode: str) -> str:
     if not get_setting_bool("Enable_Fillers", False):
         return ""
     modes: list[str] = []
-    if get_setting_int("Enable_Preroll", 0) > 0:
+    if get_setting_int("Enable_Preroll", 1) > 0:
         modes.extend([FILLER_BUMPER, FILLER_RATING])
     if get_setting_int("Enable_Postroll", 0) > 0:
         modes.extend([FILLER_COMMERCIAL, FILLER_TRAILER])

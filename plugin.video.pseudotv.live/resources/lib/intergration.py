@@ -418,7 +418,9 @@ def generate_channel_from_prompt(
     ctx = library_context if library_context else _collect_library_summary()
     sys_msg = (
         "You are a media curator for PseudoTV Live (movies, TV shows, episodes, music). "
-        "Given the user's request and their Kodi library context, strictly honor any requested sort order "
+        "Never ask clarifying questions or output conversational prose—if the request is brief or ambiguous, "
+        "make reasonable assumptions and proceed. Given the user's request and their Kodi library context, "
+        "strictly honor any requested sort order "
         "(e.g. stardate, chronological, release, episode, random) and all specifics in the prompt. "
         "Return ONLY one valid JSON object in the exact backend format below, with matching media IDs "
         "(imdb, tmdb, tvdb, trakt) listed in `items` in the EXACT order requested by the user:\n"
@@ -452,6 +454,9 @@ def generate_channel_from_prompt(
         parsed = parse_ai_channel_json(content, fallback_name=prompt_txt[:32].title())
         if parsed:
             return parsed
+        local_fb = generate_channel_locally(prompt_txt)
+        if local_fb:
+            return local_fb
         return {
             "error": "OpenRouter AI returned an invalid channel format. Try rephrasing your prompt or switching the Contextual AI Model in Settings → AI & Integrations."
         }

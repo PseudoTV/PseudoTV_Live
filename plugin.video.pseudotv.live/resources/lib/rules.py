@@ -115,21 +115,26 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
     if max_dur > 0:
         out = [i for i in out if int(i.get("duration", 0)) <= max_dur]
 
-    kw_inc = str(rules.get("keyword_include", "")).strip().lower()
-    if kw_inc:
-        out = [
-            i
-            for i in out
-            if kw_inc in (i.get("title", "") + " " + i.get("show", "") + " " + i.get("path", "") + " " + i.get("plot", "")).lower()
-        ]
+    def _parse_kws(val: Any) -> list[str]:
+        if isinstance(val, (list, tuple)):
+            raw_parts = [str(x) for x in val]
+        else:
+            raw_parts = str(val or "").split(",")
+        return [p.strip().lower() for p in raw_parts if p.strip()]
 
-    kw_exc = str(rules.get("keyword_exclude", "")).strip().lower()
+    def _item_text(it: dict[str, Any]) -> str:
+        return (
+            f"{it.get('title', '')} {it.get('subtitle', '')} "
+            f"{it.get('show', '')} {it.get('path', '')} {it.get('plot', '')}"
+        ).lower()
+
+    kw_inc = _parse_kws(rules.get("keyword_include", ""))
+    if kw_inc:
+        out = [i for i in out if any(k in _item_text(i) for k in kw_inc)]
+
+    kw_exc = _parse_kws(rules.get("keyword_exclude", ""))
     if kw_exc:
-        out = [
-            i
-            for i in out
-            if kw_exc not in (i.get("title", "") + " " + i.get("show", "") + " " + i.get("path", "") + " " + i.get("plot", "")).lower()
-        ]
+        out = [i for i in out if not any(k in _item_text(i) for k in kw_exc)]
 
     rating_max = str(rules.get("rating_max", "")).strip().upper()
     if rating_max in _RATING_RANK:
@@ -192,7 +197,13 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
         )
     elif order == "recent_first":
         out.sort(
-            key=lambda i: str((i.get("meta") or {}).get("dateadded", "")),
+            key=lambda i: str(
+                (i.get("meta") or {}).get("dateadded")
+                or (i.get("meta") or {}).get("aired")
+                or (i.get("meta") or {}).get("premiered")
+                or (i.get("meta") or {}).get("year")
+                or ""
+            ),
             reverse=True,
         )
     elif order == "year":

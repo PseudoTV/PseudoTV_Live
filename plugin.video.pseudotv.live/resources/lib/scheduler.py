@@ -131,7 +131,7 @@ def build_schedule(
             local_hr = datetime.datetime.fromtimestamp(cursor).hour
             pool = daypart_cache.get(local_hr)
             if pool is None:
-                pool = filter_for_daypart(cycle, daypart, local_hr)
+                pool = filter_for_daypart(cycle, daypart, local_hr) or cycle
                 daypart_cache[local_hr] = pool
             item = pool[idx % len(pool)]
         else:

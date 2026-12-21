@@ -159,3 +159,5 @@ THUMB_ART_ORDER = {
     0: ("landscape", "fanart", "thumb", "thumbnail", "poster", "clearlogo", "logo", "logos", "clearart", "keyart", "icon"),
     1: ("poster", "clearlogo", "logo", "logos", "clearart", "keyart", "landscape", "fanart", "thumb", "thumbnail", "icon"),
 }
+
+BASIC_PLAYLISTS = (".cue", ".m3u", ".m3u8", ".strm", ".pls")

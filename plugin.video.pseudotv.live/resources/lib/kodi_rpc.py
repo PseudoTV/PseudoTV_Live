@@ -133,7 +133,7 @@ class KodiRPC:
         if isinstance(items, list) and items:
             cls._file_fields_cache = [f for f in items if f != "streamdetails"]
             return cls._file_fields_cache
-        cls._file_fields_cache = ["title", "file", "runtime", "duration", "plot", "genre", "year", "art", "playcount", "showtitle", "season", "episode"]
+        cls._file_fields_cache = ["title", "file", "runtime", "duration", "plot", "genre", "year", "dateadded", "art", "playcount", "showtitle", "season", "episode"]
         return cls._file_fields_cache
 
     @classmethod
@@ -344,12 +344,18 @@ class KodiRPC:
         cls,
         limit: int = DEFAULT_PAGE_LIMIT,
         start: int = 0,
+        sort: dict[str, Any] | None = None,
         chunk_size: int | None = None,
         meta_out: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {
+            "properties": ["title", "artist", "album", "genre", "runtime", "file", "art", "year", "dateadded", "playcount"],
+        }
+        if sort and sort.get("method") != "episode":
+            params["sort"] = sort
         return cls._paginated_call(
             "VideoLibrary.GetMusicVideos",
-            {"properties": ["title", "artist", "album", "genre", "runtime", "file", "art", "year"]},
+            params,
             "musicvideos",
             limit=limit,
             start=start,
@@ -362,13 +368,16 @@ class KodiRPC:
         cls,
         limit: int = DEFAULT_PAGE_LIMIT,
         start: int = 0,
+        sort: dict[str, Any] | None = None,
         kodi_filter: dict[str, Any] | None = None,
         chunk_size: int | None = None,
         meta_out: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
-            "properties": ["title", "artist", "album", "genre", "duration", "file", "thumbnail", "year"],
+            "properties": ["title", "artist", "album", "genre", "duration", "file", "thumbnail", "year", "dateadded", "playcount"],
         }
+        if sort and sort.get("method") in ("random", "year", "dateadded", "playcount"):
+            params["sort"] = sort
         if kodi_filter:
             params["filter"] = kodi_filter
         return cls._paginated_call(
@@ -464,3 +473,111 @@ class KodiRPC:
                 by_id[aid] = a
 
         return sorted(by_id.values(), key=lambda x: str(x.get("name") or x.get("addonid", "")).lower())
+
+    @classmethod
+    def get_resource_addons(cls, kind: str = "all") -> list[dict[str, Any]]:
+        """List Kodi image/video resource addons from JSON-RPC and Kodi addon folders."""
+        import os
+        import xml.etree.ElementTree as ET
+        from .kodi_compat import translate_path
+
+        want_img = kind in ("all", "images")
+        want_vid = kind in ("all", "videos")
+        by_id: dict[str, dict[str, Any]] = {}
+
+        def _classify(aid: str, ext_type: str = "") -> str | None:
+            low = aid.lower()
+            if low.startswith("resource.videos."):
+                return "videos" if want_vid else None
+            if low.startswith("resource.images."):
+                return "images" if want_img else None
+            if ext_type == "kodi.resource.videos":
+                return "videos" if want_vid else None
+            if ext_type == "kodi.resource.images":
+                return "images" if want_img else None
+            return None
+
+        # Note: Kodi JSON-RPC Addon.Types only includes kodi.resource.images (not kodi.resource.videos);
+        # video resource packs are discovered via untyped Addons.GetAddons and filesystem scan below.
+        if want_img:
+            res = cls.call(
+                "Addons.GetAddons",
+                {"type": "kodi.resource.images", "properties": ["name", "thumbnail", "summary", "enabled"]},
+            )
+            for a in res.get("addons", []):
+                aid = a.get("addonid")
+                if not aid or aid in by_id:
+                    continue
+                eff_kind = _classify(aid, "kodi.resource.images")
+                if eff_kind:
+                    by_id[aid] = {
+                        "id": aid,
+                        "name": a.get("name") or aid,
+                        "summary": a.get("summary") or "",
+                        "enabled": bool(a.get("enabled", True)),
+                        "type": eff_kind,
+                    }
+
+        # Fallback: catch resource.* addons via untyped GetAddons
+        all_res = cls.call(
+            "Addons.GetAddons",
+            {"properties": ["name", "thumbnail", "summary", "enabled"]},
+        )
+        for a in all_res.get("addons", []):
+            aid = a.get("addonid", "")
+            if not aid or aid in by_id:
+                continue
+            rkind = _classify(aid)
+            if rkind:
+                by_id[aid] = {
+                    "id": aid,
+                    "name": a.get("name") or aid,
+                    "summary": a.get("summary") or "",
+                    "enabled": bool(a.get("enabled", True)),
+                    "type": rkind,
+                }
+
+        # Scan both user and system Kodi addon directories
+        for special_root in ("special://home/addons", "special://xbmc/addons", "special://xbmcbinaddons"):
+            addons_dir = translate_path(special_root)
+            if not addons_dir or not os.path.isdir(addons_dir):
+                continue
+            try:
+                entries = os.listdir(addons_dir)
+            except OSError:
+                continue
+            for entry in entries:
+                adir = os.path.join(addons_dir, entry)
+                if not os.path.isdir(adir) or entry in by_id:
+                    continue
+                name = entry
+                summary = ""
+                ext_type = ""
+                axml = os.path.join(adir, "addon.xml")
+                if os.path.isfile(axml):
+                    try:
+                        root = ET.parse(axml).getroot()
+                        name = root.attrib.get("name") or entry
+                        for ext in root.findall("extension"):
+                            pt = ext.attrib.get("point", "")
+                            if pt in ("kodi.resource.images", "kodi.resource.videos"):
+                                ext_type = pt
+                                break
+                            if pt == "xbmc.addon.metadata":
+                                s_el = ext.find("summary")
+                                if s_el is not None and s_el.text:
+                                    summary = s_el.text.strip()
+                    except Exception:
+                        pass
+                rkind = _classify(entry, ext_type)
+                if rkind:
+                    by_id[entry] = {
+                        "id": entry,
+                        "name": name,
+                        "summary": summary,
+                        "enabled": True,
+                        "type": rkind,
+                    }
+
+        return sorted(by_id.values(), key=lambda x: str(x.get("name") or x.get("id", "")).lower())
+

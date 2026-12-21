@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import re
 import urllib.request
@@ -32,6 +33,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .constants import (
+    BASIC_PLAYLISTS,
     DEFAULT_PAGE_LIMIT,
     FLAG_EPISODE,
     FLAG_LIVE,
@@ -175,10 +177,12 @@ def normalize_kodi_item(raw: dict[str, Any], default_flags: int = FLAG_NONE) -> 
 
 
 def parse_m3u_text(text: str) -> list[dict[str, Any]]:
-    """Parse an M3U/M3U8 string into normalized live lineup items."""
+    """Parse an M3U/M3U8 string into normalized lineup items (live URLs or local/Kodi media)."""
     items: list[dict[str, Any]] = []
     pending_title = ""
-    pending_dur = 3600
+    pending_dur = 1800
+    pending_logo = ""
+    pending_genre = ""
     for line in text.splitlines():
         line = line.strip()
         if not line:
@@ -187,30 +191,172 @@ def parse_m3u_text(text: str) -> list[dict[str, Any]]:
             m = _EXTINF_RE.match(line)
             if m:
                 d = int(m.group("dur"))
-                pending_dur = d if d > 0 else 3600
+                pending_dur = d if d > 0 else 1800
                 pending_title = m.group("title").strip()
+            lm = re.search(r'tvg-logo="([^"]*)"', line)
+            pending_logo = lm.group(1) if lm else ""
+            gm = re.search(r'group-title="([^"]*)"', line)
+            pending_genre = gm.group(1) if gm else ""
         elif not line.startswith("#"):
+            is_stream = line.lower().startswith(("http://", "https://", "rtsp://", "rtmp://", "udp://"))
             items.append(
                 {
-                    "duration": pending_dur,
+                    "duration": pending_dur if not is_stream else (pending_dur if pending_dur != 1800 else 3600),
                     "title": pending_title or line,
                     "subtitle": "",
                     "plot": "",
                     "path": line,
-                    "icon": "",
-                    "genre": "Live",
+                    "icon": pending_logo,
+                    "genre": pending_genre or ("Live" if is_stream else ""),
                     "meta": {},
-                    "flags": FLAG_LIVE,
+                    "flags": FLAG_LIVE if is_stream else FLAG_MOVIE,
                 }
             )
             pending_title = ""
-            pending_dur = 3600
+            pending_dur = 1800
+            pending_logo = ""
+            pending_genre = ""
     return items
+
+
+def parse_basic_playlist_file(path: str) -> list[dict[str, Any]]:
+    """Parse .m3u, .m3u8, .pls, .cue, or .strm playlist files into normalized items."""
+    from .kodi_compat import translate_path
+
+    real_path = translate_path(path)
+    if not real_path or not os.path.isfile(real_path):
+        return []
+    try:
+        with open(real_path, "r", encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return []
+
+    low = real_path.lower()
+    if low.endswith((".m3u", ".m3u8")):
+        return parse_m3u_text(text)
+    if low.endswith(".strm"):
+        for raw in text.splitlines():
+            u = raw.strip()
+            if u and not u.startswith("#"):
+                return [{"duration": 1800, "title": os.path.splitext(os.path.basename(real_path))[0], "subtitle": "", "plot": "", "path": u, "icon": "", "genre": "", "meta": {}, "flags": FLAG_MOVIE}]
+        return []
+    if low.endswith(".pls"):
+        files: dict[str, str] = {}
+        titles: dict[str, str] = {}
+        lengths: dict[str, int] = {}
+        for raw in text.splitlines():
+            line = raw.strip()
+            if "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            kl = k.strip().lower()
+            if kl.startswith("file"):
+                files[kl[4:]] = v.strip()
+            elif kl.startswith("title"):
+                titles[kl[5:]] = v.strip()
+            elif kl.startswith("length"):
+                try:
+                    lengths[kl[6:]] = max(60, int(v.strip()))
+                except ValueError:
+                    pass
+        return [
+            {
+                "duration": lengths.get(idx, 1800),
+                "title": titles.get(idx) or fpath,
+                "subtitle": "",
+                "plot": "",
+                "path": fpath,
+                "icon": "",
+                "genre": "",
+                "meta": {},
+                "flags": FLAG_LIVE if fpath.lower().startswith(("http://", "https://")) else FLAG_MOVIE,
+            }
+            for idx, fpath in sorted(files.items(), key=lambda kv: (len(kv[0]), kv[0]))
+            if fpath
+        ]
+    if low.endswith(".cue"):
+        base_dir = os.path.dirname(real_path)
+        cur_file = ""
+        out: list[dict[str, Any]] = []
+        cur_title = ""
+        for raw in text.splitlines():
+            line = raw.strip()
+            if line.upper().startswith("FILE "):
+                m = re.search(r'"([^"]+)"', line)
+                if m:
+                    cand = m.group(1)
+                    cur_file = cand if os.path.isabs(cand) else os.path.join(base_dir, cand)
+            elif line.upper().startswith("TITLE ") and cur_file:
+                m = re.search(r'"([^"]+)"', line)
+                if m:
+                    cur_title = m.group(1)
+                    out.append({"duration": 240, "title": cur_title, "subtitle": "", "plot": "", "path": cur_file, "icon": "", "genre": "Music", "meta": {}, "flags": FLAG_MUSIC})
+        if not out and cur_file:
+            out.append({"duration": 1800, "title": os.path.splitext(os.path.basename(real_path))[0], "subtitle": "", "plot": "", "path": cur_file, "icon": "", "genre": "", "meta": {}, "flags": FLAG_MOVIE})
+        return out
+    return []
+
+
+def write_mixed_m3u_playlist(name: str, items: list[dict[str, Any]]) -> str:
+    """Materialize a mixed lineup into a static .m3u playlist file under addon_data/playlists/."""
+    from .kodi_compat import get_addon_data_dir
+
+    pl_dir = os.path.join(get_addon_data_dir(), "playlists")
+    os.makedirs(pl_dir, exist_ok=True)
+    slug = re.sub(r"[^a-z0-9]+", "_", str(name or "mixed").lower()).strip("_") or "mixed"
+    out_path = os.path.join(pl_dir, f"{slug}.m3u")
+    lines = ["#EXTM3U"]
+    for it in items:
+        fpath = str(it.get("path") or "").strip()
+        if not fpath:
+            continue
+        dur = max(1, int(it.get("duration") or 1800))
+        title = str(it.get("title") or "Item").replace("\n", " ").replace('"', "'")
+        sub = str(it.get("subtitle") or "").strip().replace("\n", " ").replace('"', "'")
+        disp = f"{title} - {sub}" if sub else title
+        logo = str(it.get("icon") or "").replace('"', "")
+        genre = str(it.get("genre") or "").replace('"', "")
+        attrs = []
+        if logo:
+            attrs.append(f'tvg-logo="{logo}"')
+        if genre:
+            attrs.append(f'group-title="{genre}"')
+        attr_s = (" " + " ".join(attrs)) if attrs else ""
+        lines.append(f"#EXTINF:{dur}{attr_s},{disp}")
+        lines.append(fpath)
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return out_path
 
 
 def _cursor_key(channel_id: str, source_key: str) -> str:
     digest = hashlib.md5(source_key.encode("utf-8", errors="ignore")).hexdigest()[:12]
     return f"autopage:{channel_id}:{digest}"
+
+
+def detect_groups_from_items(items: list[dict[str, Any]]) -> list[str]:
+    """Infer channel group tags ('TV Shows', 'Movies', 'Music') from normalized items."""
+    has_tv = False
+    has_mov = False
+    has_mus = False
+    for it in items or []:
+        flags = int(it.get("flags") or 0)
+        meta = it.get("meta") or {}
+        if (flags & FLAG_EPISODE) or meta.get("season") is not None or meta.get("episode") is not None or it.get("type") in ("show", "episode"):
+            has_tv = True
+        elif flags & (FLAG_MUSIC | FLAG_RADIO) or it.get("type") == "music":
+            has_mus = True
+        elif not (flags & FLAG_LIVE):
+            has_mov = True
+    out: list[str] = []
+    if has_tv:
+        out.append("TV Shows")
+    if has_mov:
+        out.append("Movies")
+    if has_mus:
+        out.append("Music")
+    return out or ["Movies"]
 
 
 def _fetch_with_cursor(
@@ -220,12 +366,13 @@ def _fetch_with_cursor(
     db: Any,
     source_key: str,
     sort: dict[str, Any] | None = None,
+    start_override: int | None = None,
     **kwargs: Any,
 ) -> list[dict[str, Any]]:
     """Fetch a paginated KodiRPC list, advancing/wrapping a persistent cursor when total > limit."""
-    start = 0
+    start = max(0, int(start_override)) if start_override is not None else 0
     ckey = ""
-    if channel_id and db is not None and limit > 0:
+    if start_override is None and channel_id and db is not None and limit > 0:
         ckey = _cursor_key(channel_id, source_key)
         saved = db.get_kv(ckey)
         if isinstance(saved, dict):
@@ -242,7 +389,7 @@ def _fetch_with_cursor(
     if sort is not None:
         call_kwargs["sort"] = sort
     rows = rpc_fn(limit=limit, start=start, meta_out=page_meta, **call_kwargs)
-    if start > 0 and not rows:
+    if start > 0 and not rows and start_override is None:
         # Library shrank past saved offset; wrap immediately to 0.
         page_meta.clear()
         rows = rpc_fn(limit=limit, start=0, meta_out=page_meta, **call_kwargs)
@@ -263,6 +410,7 @@ def _walk_directory(
     sort: dict[str, Any] | None = None,
     dflags: int = FLAG_NONE,
     max_dirs: int | None = None,
+    start: int = 0,
 ) -> list[dict[str, Any]]:
     """Bounded BFS directory/plugin walker with loopback protection."""
     dir_cap = max_dirs if max_dirs is not None else (10 if _is_low_ram_soc() else 25)
@@ -280,7 +428,8 @@ def _walk_directory(
         dirs_seen += 1
 
         remaining = (limit - len(out)) if limit > 0 else 0
-        dir_rows = KodiRPC.get_directory(cur, media=media, limit=remaining or DEFAULT_PAGE_LIMIT, sort=sort)
+        dir_start = start if dirs_seen == 1 and start > 0 else 0
+        dir_rows = KodiRPC.get_directory(cur, media=media, limit=remaining or DEFAULT_PAGE_LIMIT, start=dir_start, sort=sort)
         subdirs: list[str] = []
         for r in dir_rows:
             ftype = r.get("filetype", "file")
@@ -309,6 +458,7 @@ def _fetch_xsp_parsed(
     channel_id: str | None = None,
     db: Any = None,
     source_key: str = "xsp",
+    start_override: int | None = None,
 ) -> list[dict[str, Any]]:
     mtype = spec.get("type", "movies")
     lim = spec.get("limit") or default_limit
@@ -316,22 +466,22 @@ def _fetch_xsp_parsed(
     ksort = spec.get("sort")
     out: list[dict[str, Any]] = []
     if mtype in ("movies", "movie"):
-        for r in _fetch_with_cursor(KodiRPC.get_movies, lim, channel_id, db, source_key, sort=ksort, kodi_filter=kfilter):
+        for r in _fetch_with_cursor(KodiRPC.get_movies, lim, channel_id, db, source_key, sort=ksort, start_override=start_override, kodi_filter=kfilter):
             norm = normalize_kodi_item(r, FLAG_MOVIE)
             if norm:
                 out.append(norm)
     elif mtype in ("episodes", "tvshows"):
-        for r in _fetch_with_cursor(KodiRPC.get_episodes, lim, channel_id, db, source_key, sort=ksort, kodi_filter=kfilter):
+        for r in _fetch_with_cursor(KodiRPC.get_episodes, lim, channel_id, db, source_key, sort=ksort, start_override=start_override, kodi_filter=kfilter):
             norm = normalize_kodi_item(r, FLAG_EPISODE)
             if norm:
                 out.append(norm)
     elif mtype in ("songs", "music"):
-        for r in _fetch_with_cursor(KodiRPC.get_songs, lim, channel_id, db, source_key, kodi_filter=kfilter):
+        for r in _fetch_with_cursor(KodiRPC.get_songs, lim, channel_id, db, source_key, sort=ksort, start_override=start_override, kodi_filter=kfilter):
             norm = normalize_kodi_item(r, FLAG_MUSIC | FLAG_RADIO)
             if norm:
                 out.append(norm)
     elif mtype == "musicvideos":
-        for r in _fetch_with_cursor(KodiRPC.get_music_videos, lim, channel_id, db, source_key):
+        for r in _fetch_with_cursor(KodiRPC.get_music_videos, lim, channel_id, db, source_key, sort=ksort, start_override=start_override):
             norm = normalize_kodi_item(r, FLAG_MUSIC)
             if norm:
                 out.append(norm)
@@ -392,16 +542,22 @@ def fetch_source_items(
     db: Any = None,
     order: str | None = None,
     rules: dict[str, Any] | None = None,
+    offset: int = 0,
 ) -> list[dict[str, Any]]:
     """Resolve channel source_type + source_paths into normalized lineup items."""
     rules = rules or {}
+    eff_order = str(order or rules.get("order") or "").lower()
+    st_off = max(0, int(offset or 0))
     ai_items = rules.get("ai_items")
     if isinstance(ai_items, list) and ai_items:
         from .trakt import match_trakt_items_to_kodi
 
         matched, _ = match_trakt_items_to_kodi(ai_items)
-        return matched[:limit] if limit > 0 else matched
-    eff_order = str(order or rules.get("order") or "").lower()
+        if eff_order not in ("", "default"):
+            from .rules import apply_rules
+
+            matched = apply_rules(matched, rules)
+        return matched[st_off : st_off + limit] if limit > 0 else matched[st_off:]
     req_sort: dict[str, Any] | None = _ORDER_TO_RPC_SORT.get(eff_order)
     if req_sort is None and eff_order in ("", "default", "interleave"):
         even_n = get_setting_int("Enable_Even", 0)
@@ -412,6 +568,8 @@ def fetch_source_items(
                 req_sort = {"method": "episode", "order": "ascending"}
     multi_path = len(source_paths) > 1
     per_path_limit = max(1, (limit + len(source_paths) - 1) // len(source_paths)) if (multi_path and limit > 0) else limit
+    per_path_offset = st_off // max(1, len(source_paths)) if (multi_path and st_off > 0) else st_off
+    per_start_ovr = per_path_offset if offset > 0 else None
     per_path_items: list[list[dict[str, Any]]] = []
 
     for sp in source_paths:
@@ -420,7 +578,10 @@ def fetch_source_items(
         if sp.lower().endswith(".xsp"):
             spec = load_xsp_file(sp)
             if spec:
-                cur_items.extend(_fetch_xsp_parsed(spec, per_path_limit, channel_id=channel_id, db=db, source_key=sp))
+                if req_sort:
+                    spec = {**spec, "sort": req_sort}
+                xsp_kw = {"start_override": per_start_ovr} if per_start_ovr is not None else {}
+                cur_items.extend(_fetch_xsp_parsed(spec, per_path_limit, channel_id=channel_id, db=db, source_key=sp, **xsp_kw))
                 if cur_items:
                     per_path_items.append(cur_items)
                 continue
@@ -433,37 +594,40 @@ def fetch_source_items(
 
             t_items = fetch_mdblist_public_list(sp, db=db) if is_mdblist_path(sp) else fetch_trakt_public_list(sp)
             matched, _stats = match_trakt_items_to_kodi(t_items)
-            cur_items.extend(matched[:per_path_limit] if per_path_limit > 0 else matched)
+            if eff_order not in ("", "default"):
+                from .rules import apply_rules
+
+                matched = apply_rules(matched, rules)
+            cur_items.extend(matched[per_path_offset : per_path_offset + per_path_limit] if per_path_limit > 0 else matched[per_path_offset:])
             if cur_items:
                 per_path_items.append(cur_items)
             continue
 
         if source_type in (SRC_LIBRARY, SRC_PREDEFINED, SRC_SEASONAL):
             if sp == "movies":
-                for r in _fetch_with_cursor(KodiRPC.get_movies, per_path_limit, channel_id, db, sp, sort=req_sort):
+                for r in _fetch_with_cursor(KodiRPC.get_movies, per_path_limit, channel_id, db, sp, sort=req_sort, start_override=per_start_ovr):
                     norm = normalize_kodi_item(r, FLAG_MOVIE)
                     if norm:
                         cur_items.append(norm)
             elif sp == "episodes":
-                for r in _fetch_with_cursor(KodiRPC.get_episodes, per_path_limit, channel_id, db, sp, sort=req_sort):
+                for r in _fetch_with_cursor(KodiRPC.get_episodes, per_path_limit, channel_id, db, sp, sort=req_sort, start_override=per_start_ovr):
                     norm = normalize_kodi_item(r, FLAG_EPISODE)
                     if norm:
                         cur_items.append(norm)
             elif sp == "musicvideos":
-                for r in _fetch_with_cursor(KodiRPC.get_music_videos, per_path_limit, channel_id, db, sp):
+                for r in _fetch_with_cursor(KodiRPC.get_music_videos, per_path_limit, channel_id, db, sp, sort=req_sort, start_override=per_start_ovr):
                     norm = normalize_kodi_item(r, FLAG_MUSIC)
                     if norm:
                         cur_items.append(norm)
             elif sp == "songs":
-                for r in _fetch_with_cursor(KodiRPC.get_songs, per_path_limit, channel_id, db, sp):
+                for r in _fetch_with_cursor(KodiRPC.get_songs, per_path_limit, channel_id, db, sp, sort=req_sort, start_override=per_start_ovr):
                     norm = normalize_kodi_item(r, FLAG_MUSIC | FLAG_RADIO)
                     if norm:
                         cur_items.append(norm)
             else:
                 media = "music" if sp.startswith("musicdb://") else "video"
                 dflags = (FLAG_MUSIC | FLAG_RADIO) if media == "music" else FLAG_NONE
-                walked = _walk_directory(sp, media=media, limit=per_path_limit, sort=req_sort, dflags=dflags)
-                if not walked and "?xsp=" in sp:
+                if "?xsp=" in sp:
                     try:
                         q_xsp = parse_qs(urlparse(sp).query).get("xsp", [""])[0]
                         if q_xsp:
@@ -482,26 +646,35 @@ def fetch_source_items(
                                         for r in (rules_obj.get(key) or [])
                                     ]
                                 }
-                            cur_items.extend(
-                                _fetch_xsp_parsed(
-                                    {"type": xspec.get("type", "movies"), "kodi_filter": kfilter, "sort": xspec.get("order")},
-                                    per_path_limit,
-                                    channel_id=channel_id,
-                                    db=db,
-                                    source_key=sp,
-                                )
+                            xsp_kw = {"start_override": per_start_ovr} if per_start_ovr is not None else {}
+                            xsp_items = _fetch_xsp_parsed(
+                                {"type": xspec.get("type", "movies"), "kodi_filter": kfilter, "sort": req_sort or xspec.get("order")},
+                                per_path_limit,
+                                channel_id=channel_id,
+                                db=db,
+                                source_key=sp,
+                                **xsp_kw,
                             )
-                            if cur_items:
+                            if xsp_items:
+                                cur_items.extend(xsp_items)
                                 per_path_items.append(cur_items)
-                            continue
+                                continue
                     except Exception:
                         pass
-                cur_items.extend(walked)
+                cur_items.extend(_walk_directory(sp, media=media, limit=per_path_limit, sort=req_sort, dflags=dflags, start=per_path_offset))
 
         elif source_type in (SRC_XSP, SRC_PLAYLIST, SRC_PLUGIN, SRC_UPNP):
+            if sp.lower().endswith(BASIC_PLAYLISTS):
+                pl_items = parse_basic_playlist_file(sp)
+                if pl_items:
+                    sliced = pl_items[per_path_offset : per_path_offset + per_path_limit] if per_path_limit > 0 else pl_items[per_path_offset:]
+                    cur_items.extend(sliced)
+                    if cur_items:
+                        per_path_items.append(cur_items)
+                    continue
             media = "music" if sp.startswith("musicdb://") else "video"
             dflags = (FLAG_MUSIC | FLAG_RADIO) if media == "music" else FLAG_NONE
-            cur_items.extend(_walk_directory(sp, media=media, limit=per_path_limit, sort=req_sort, dflags=dflags))
+            cur_items.extend(_walk_directory(sp, media=media, limit=per_path_limit, sort=req_sort, dflags=dflags, start=per_path_offset))
 
         elif source_type == SRC_IPTV:
             if sp.startswith(("http://", "https://")):

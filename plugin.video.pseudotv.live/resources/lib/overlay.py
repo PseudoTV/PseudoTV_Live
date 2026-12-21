@@ -26,15 +26,20 @@ surfing, and OSD controls are never intercepted or blocked.
 
 from __future__ import annotations
 
+import os
 import re
+import struct
 import threading
 import time
+import zlib
 from typing import Any, Callable
 from urllib.parse import quote
 
 from .constants import (
+    ADDON_ID,
     DEFAULT_PROXY_HOST,
     DEFAULT_PROXY_PORT,
+    FLAG_FILLER,
     PROP_ACTIVE_CHANNEL,
     PROP_LIVE_DIRECT_CHAIN,
     PROP_LIVE_MODE,
@@ -66,7 +71,312 @@ except ImportError:
     xbmcgui = None
 
 _BasePlayer = xbmc.Player if (IN_KODI and xbmc is not None) else object
+_BaseWindow = xbmcgui.WindowXML if (IN_KODI and xbmcgui is not None) else object
 _POS_RE = re.compile(r"(-?\d+)\s*,\s*(-?\d+)")
+_DAY_RE = re.compile(r"_Day(?=\.[^.]+$)", re.IGNORECASE)
+_NIGHT_RE = re.compile(r"_Night(?=\.[^.]+$)", re.IGNORECASE)
+_OVERLAY_IMG_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+_OVERLAY_BOX_CACHE: dict[str, tuple[float, float, float, float] | None] = {}
+_OVERLAY_VISIBLE_COND = "[Player.Playing + !Window.IsVisible(fullscreeninfo) + !Window.IsVisible(videoosd) + !Window.IsVisible(seekbar)]"
+_OVERLAY_FADE_ANIMS = [
+    ("Visible", "effect=fade start=0 end=100 time=1800 tween=sine reversible=false"),
+    ("Hidden", "effect=fade start=100 end=0 time=400 reversible=false"),
+]
+_BURN_IN_SHIFT_SEC = 45.0
+_BURN_IN_OFFSETS = ((0, 0), (2, 1), (4, 0), (2, -2), (0, -3), (-2, -2), (-4, 0), (-2, 1))
+
+
+def _overlay_addon_resources_dir(addon_id: str) -> str:
+    """Return the local ``resources/`` directory for an overlay image resource addon."""
+    clean_id = os.path.basename(str(addon_id or "").strip())
+    if not clean_id:
+        return ""
+    base_parent = os.path.dirname(get_addon_path().rstrip("/\\"))
+    cand = os.path.join(base_parent, clean_id, "resources")
+    if os.path.isdir(cand):
+        return cand
+    if IN_KODI:
+        try:
+            import xbmcvfs
+
+            k_cand = xbmcvfs.translatePath(f"special://home/addons/{clean_id}/resources").rstrip("/\\")
+            if os.path.isdir(k_cand):
+                return k_cand
+        except Exception:
+            pass
+    return ""
+
+
+def resolve_overlay_addon_file(addon_id: str, filename: str) -> str:
+    """Resolve an image filename inside a configured overlay resource addon."""
+    res_dir = _overlay_addon_resources_dir(addon_id)
+    fname = os.path.basename(str(filename or "").strip())
+    if not res_dir or not fname:
+        return ""
+    cand = os.path.join(res_dir, fname)
+    return cand if os.path.isfile(cand) else ""
+
+
+def _parse_hhmm_minutes(raw: str) -> int | None:
+    """Parse '6:42 AM' or '18:30' into minutes since midnight, or None."""
+    s = str(raw or "").strip().upper()
+    if not s:
+        return None
+    m = re.match(r"^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?", s)
+    if not m:
+        return None
+    hr, mn = int(m.group(1)), int(m.group(2))
+    ampm = m.group(3)
+    if ampm == "PM" and hr < 12:
+        hr += 12
+    elif ampm == "AM" and hr == 12:
+        hr = 0
+    if 0 <= hr <= 23 and 0 <= mn <= 59:
+        return hr * 60 + mn
+    return None
+
+
+def _is_night_time(now_hour: int | None = None) -> bool:
+    """Return True between sunset and sunrise (uses Kodi Weather sunrise/sunset when available)."""
+    if now_hour is not None:
+        hr = int(now_hour)
+        return hr < 6 or hr > 18
+    lt = time.localtime()
+    now_mins = lt.tm_hour * 60 + lt.tm_min
+    if IN_KODI:
+        sr = _parse_hhmm_minutes(get_info_label("Window(Weather).Property(Today.Sunrise)"))
+        ss = _parse_hhmm_minutes(get_info_label("Window(Weather).Property(Today.Sunset)"))
+        if sr is not None and ss is not None and sr < ss:
+            return now_mins < sr or now_mins >= ss
+    return lt.tm_hour < 6 or lt.tm_hour > 18
+
+
+def resolve_vignette_path(vig_val: str, now_hour: int | None = None) -> str:
+    """Resolve a vignette path (including ``resource://<addon>/<file>``) and swap _Day/_Night by sunrise/sunset."""
+    raw = str(vig_val or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("resource://"):
+        rest = raw[len("resource://") :].lstrip("/")
+        if "/" not in rest:
+            return ""
+        addon_id, fname = rest.split("/", 1)
+        path = resolve_overlay_addon_file(addon_id, fname)
+    else:
+        path = raw
+    if not path:
+        return ""
+    if _is_night_time(now_hour):
+        m = _DAY_RE.search(path)
+        if m:
+            alt = path[: m.start()] + "_Night" + path[m.end() :]
+            if os.path.isfile(alt):
+                return alt
+    else:
+        m = _NIGHT_RE.search(path)
+        if m:
+            alt = path[: m.start()] + "_Day" + path[m.end() :]
+            if os.path.isfile(alt):
+                return alt
+    return path
+
+
+def list_overlay_vignettes(resource_addons_str: str | None = None) -> list[dict[str, str]]:
+    """List overlay images from configured ``Resource_Overlays`` addons, pairing _Day/_Night into one entry."""
+    raw_setting = get_setting("Resource_Overlays", "resource.images.overlays.crttv") if resource_addons_str is None else resource_addons_str
+    addon_ids: list[str] = []
+    for part in re.split(r"[|,]", str(raw_setting or "")):
+        aid = part.strip()
+        if aid and aid not in addon_ids:
+            addon_ids.append(aid)
+
+    entries: list[dict[str, str]] = []
+    for aid in addon_ids:
+        res_dir = _overlay_addon_resources_dir(aid)
+        if not res_dir:
+            continue
+        try:
+            files = sorted(f for f in os.listdir(res_dir) if f.lower().endswith(_OVERLAY_IMG_EXTS) and os.path.isfile(os.path.join(res_dir, f)))
+        except OSError:
+            continue
+        groups: dict[tuple[str, str], dict[str, str]] = {}
+        order: list[tuple[str, str]] = []
+        for fname in files:
+            stem, ext = os.path.splitext(fname)
+            m_day = _DAY_RE.search(fname)
+            m_night = _NIGHT_RE.search(fname)
+            if m_day:
+                base_stem = stem[: len(stem) - len(m_day.group(0))]
+                role = "day"
+            elif m_night:
+                base_stem = stem[: len(stem) - len(m_night.group(0))]
+                role = "night"
+            else:
+                base_stem = stem
+                role = "single"
+            key = (base_stem.lower(), ext.lower())
+            if key not in groups:
+                groups[key] = {"base_stem": base_stem}
+                order.append(key)
+            groups[key][role] = fname
+
+        for key in order:
+            grp = groups[key]
+            day_f = grp.get("day", "")
+            night_f = grp.get("night", "")
+            single_f = grp.get("single", "")
+            primary = day_f or single_f or night_f
+            if not primary:
+                continue
+            pretty = grp["base_stem"].replace("_", " ").replace("-", " ").strip()
+            has_pair = bool(day_f and night_f)
+            entries.append(
+                {
+                    "value": f"resource://{aid}/{primary}",
+                    "label": f"{pretty} (Day/Night)" if has_pair else pretty,
+                    "preview_url": f"/media/addon-overlay/{quote(aid)}/{quote(primary)}",
+                    "night_url": f"/media/addon-overlay/{quote(aid)}/{quote(night_f)}" if has_pair else "",
+                    "addon_id": aid,
+                }
+            )
+    return entries
+
+
+def _read_png_alpha_rows(path: str) -> tuple[int, int, list[bytes]] | None:
+    """Pure-Python stdlib PNG alpha extractor (RGBA/GA/indexed+tRNS) for environments without PIL."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return None
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return None
+    pos = 8
+    w = h = bit_depth = color_type = interlace = 0
+    idat = bytearray()
+    trns = b""
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        chunk = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR" and len(chunk) >= 13:
+            w, h, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk[:13])
+        elif ctype == b"tRNS":
+            trns = chunk
+        elif ctype == b"IDAT":
+            idat.extend(chunk)
+        elif ctype == b"IEND":
+            break
+    if w <= 0 or h <= 0 or bit_depth != 8 or interlace != 0 or color_type not in (3, 4, 6):
+        return None
+    bpp = {3: 1, 4: 2, 6: 4}[color_type]
+    stride = w * bpp
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error:
+        return None
+    if len(raw) < h * (stride + 1):
+        return None
+    prev = bytearray(stride)
+    alpha_rows: list[bytes] = []
+    idx = 0
+    for _ in range(h):
+        flt = raw[idx]
+        idx += 1
+        row = bytearray(raw[idx : idx + stride])
+        idx += stride
+        if flt == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif flt == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif flt == 3:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif flt == 4:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                row[i] = (row[i] + pr) & 0xFF
+        prev = row
+        if color_type == 6:
+            alpha_rows.append(bytes(row[3::4]))
+        elif color_type == 4:
+            alpha_rows.append(bytes(row[1::2]))
+        else:
+            alpha_rows.append(bytes(trns[px] if px < len(trns) else 255 for px in row))
+    return w, h, alpha_rows
+
+
+def _box_from_alpha_grid(w: int, h: int, is_trans_fn: Callable[[int, int], bool]) -> tuple[float, float, float, float] | None:
+    step = max(1, min(4, min(w, h) // 64 or 1))
+    min_x, min_y, max_x, max_y = w, h, -1, -1
+    trans_cnt = 0
+    total_cnt = 0
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            total_cnt += 1
+            if is_trans_fn(x, y):
+                trans_cnt += 1
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+    if max_x < min_x or max_y < min_y or total_cnt <= 0:
+        return None
+    cov_w = (max_x - min_x) / float(w)
+    cov_h = (max_y - min_y) / float(h)
+    trans_ratio = trans_cnt / float(total_cnt)
+    if (cov_w >= 0.90 and cov_h >= 0.90) or trans_ratio >= 0.85:
+        return None
+    return (
+        round(min_x / float(w), 4),
+        round(min_y / float(h), 4),
+        round(min(1.0, (max_x + step) / float(w)), 4),
+        round(min(1.0, (max_y + step) / float(h)), 4),
+    )
+
+
+def compute_overlay_transparent_box(image_path: str) -> tuple[float, float, float, float] | None:
+    """Return normalized (x0, y0, x1, y1) of an overlay's transparent opening, or None if fullscreen."""
+    key = str(image_path or "")
+    if not key:
+        return None
+    if key in _OVERLAY_BOX_CACHE:
+        return _OVERLAY_BOX_CACHE[key]
+    res: tuple[float, float, float, float] | None = None
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None  # type: ignore[assignment]
+    if Image is not None and os.path.isfile(key):
+        try:
+            with Image.open(key) as im:
+                rgba = im.convert("RGBA")
+                w, h = rgba.size
+                if w > 0 and h > 0:
+                    px = rgba.split()[3].load()
+                    res = _box_from_alpha_grid(w, h, lambda x, y: px[x, y] < 128)
+        except Exception:
+            res = None
+    elif os.path.isfile(key) and key.lower().endswith(".png"):
+        parsed = _read_png_alpha_rows(key)
+        if parsed is not None:
+            w, h, rows = parsed
+            res = _box_from_alpha_grid(w, h, lambda x, y: rows[y][x] < 128)
+    _OVERLAY_BOX_CACHE[key] = res
+    return res
 
 
 def _scale_pos(raw_x: int, raw_y: int, w: int, h: int, win_w: int, win_h: int) -> tuple[int, int]:
@@ -98,6 +408,182 @@ def _bug_diffuse_hex() -> str:
     return f"0x{color}"
 
 
+def compute_bezel_scaled_rects(box: tuple[float, float, float, float]) -> dict[str, tuple[int, int, int, int]]:
+    """Compute 1080p rects for videowindow, channel bug, mini-OSD, and OnNext scaled inside bezel box."""
+    x0, y0, x1, y1 = box
+    vx = int(round(x0 * 1920))
+    vy = int(round(y0 * 1080))
+    vw = max(160, int(round((x1 - x0) * 1920)))
+    vh = max(90, int(round((y1 - y0) * 1080)))
+    sx = vw / 1920.0
+    sy = vh / 1080.0
+    bug_w = max(48, int(round(136 * sx)))
+    bug_h = max(32, int(round(96 * sy)))
+    bug_mx = max(10, int(round(48 * sx)))
+    bug_my = max(10, int(round(40 * sy)))
+    bug_rect = (vx + vw - bug_w - bug_mx, vy + vh - bug_h - bug_my, bug_w, bug_h)
+    osd_h = max(64, int(round(104 * sy)))
+    osd_pad = max(12, int(round(28 * sx)))
+    osd_rect = (vx + osd_pad, vy + vh - osd_h - max(10, int(round(24 * sy))), max(120, vw - osd_pad * 2), osd_h)
+    next_w = min(max(220, int(round(920 * sx))), max(220, vw - osd_pad * 2))
+    next_h = max(60, int(round(108 * sy)))
+    next_rect = (vx + osd_pad, vy + vh - next_h - max(12, int(round(32 * sy))), next_w, next_h)
+    return {
+        "video": (vx, vy, vw, vh),
+        "bug": bug_rect,
+        "osd": osd_rect,
+        "onnext": next_rect,
+    }
+
+
+def format_programme_display(prog: dict[str, Any], channel_name: str = "") -> tuple[str, str, str]:
+    """Return (display_title, short_ep_tag, sub_line) with 1x01 for episodes and (YYYY) for movies."""
+    title = str(prog.get("title") or "").strip()
+    subtitle = str(prog.get("subtitle") or "").strip()
+    meta = prog.get("meta") or {}
+    s_num = prog.get("season") if prog.get("season") is not None else meta.get("season")
+    e_num = prog.get("episode") if prog.get("episode") is not None else meta.get("episode")
+    ep_tag = ""
+    if s_num is not None and e_num is not None:
+        try:
+            si, ei = int(s_num), int(e_num)
+            if si >= 0 and ei > 0:
+                ep_tag = f"{si}x{ei:02d}"
+        except (TypeError, ValueError):
+            pass
+    if not ep_tag and title:
+        raw_year = prog.get("year") if prog.get("year") is not None else meta.get("year")
+        try:
+            yr = int(raw_year) if raw_year not in (None, "") else 0
+        except (TypeError, ValueError):
+            yr = 0
+        if 1850 <= yr <= 2100 and not re.search(r"\b(?:18|19|20)\d{2}\b", title):
+            title = f"{title} ({yr})"
+    sub_line = f"{ep_tag}  •  {subtitle}" if (ep_tag and subtitle) else (ep_tag or subtitle or channel_name)
+    return title, ep_tag, sub_line
+
+
+class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
+    """Custom WindowXML hosting a resized videowindow and scaled in-bezel overlays."""
+
+    def __init__(
+        self,
+        xmlFilename: str,
+        scriptPath: str,
+        defaultSkin: str = "default",
+        defaultRes: str = "1080i",
+        tex_path: str = "",
+        box: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
+        channel_name: str = "",
+        on_step: Callable[[int], None] | None = None,
+        on_close: Callable[[], None] | None = None,
+    ) -> None:
+        self.tex_path = tex_path
+        self.box = box
+        self.channel_name = channel_name
+        self._on_step = on_step
+        self._on_close = on_close
+        self._osd_until = 0.0
+        self._onnext_until = 0.0
+        if IN_KODI and xbmcgui is not None:
+            try:
+                super().__init__(xmlFilename, scriptPath, defaultSkin, defaultRes)
+            except Exception:
+                pass
+
+    def onInit(self) -> None:
+        self._set_ctrl_visible(500, False)
+        self._set_ctrl_visible(501, False)
+        self._set_ctrl_visible(502, False)
+        self._set_ctrl_visible(600, False)
+        self._set_ctrl_visible(601, False)
+        self._set_ctrl_visible(602, False)
+        self._set_ctrl_visible(603, False)
+
+    def _set_ctrl_visible(self, cid: int, vis: bool) -> None:
+        try:
+            self.getControl(cid).setVisible(vis)
+        except Exception:
+            pass
+
+    def toggle_mini_osd(self, duration: float = 5.0) -> None:
+        if self._osd_until > time.monotonic():
+            self._osd_until = 0.0
+            for cid in (500, 501, 502):
+                self._set_ctrl_visible(cid, False)
+            return
+        title = get_info_label("VideoPlayer.Title") or self.channel_name or "Live TV"
+        sub = f"{self.channel_name}  •  {get_info_label('VideoPlayer.Time')}/{get_info_label('VideoPlayer.Duration')}".strip(" •/")
+        try:
+            self.getControl(501).setLabel(title)
+            self.getControl(502).setLabel(sub)
+        except Exception:
+            pass
+        for cid in (500, 501, 502):
+            self._set_ctrl_visible(cid, True)
+        self._osd_until = time.monotonic() + duration
+
+    def show_scaled_onnext(self, kicker: str, title: str, sub: str, thumb: str, duration: float = 8.0) -> None:
+        try:
+            self.getControl(601).setImage(thumb)
+            self.getControl(602).setLabel(f"{kicker}  •  {title}" if kicker else title)
+            self.getControl(603).setLabel(sub)
+        except Exception:
+            pass
+        for cid in (600, 601, 602, 603):
+            self._set_ctrl_visible(cid, True)
+        self._onnext_until = time.monotonic() + duration
+
+    def tick_timers(self, now_m: float) -> None:
+        if self._osd_until > 0 and now_m >= self._osd_until:
+            self._osd_until = 0.0
+            for cid in (500, 501, 502):
+                self._set_ctrl_visible(cid, False)
+        if self._onnext_until > 0 and now_m >= self._onnext_until:
+            self._onnext_until = 0.0
+            for cid in (600, 601, 602, 603):
+                self._set_ctrl_visible(cid, False)
+
+    def onAction(self, action: Any) -> None:
+        try:
+            aid = int(action.getId()) if hasattr(action, "getId") else int(action)
+        except Exception:
+            aid = 0
+        if aid in (10, 92):  # BACK / PREVIOUS_MENU
+            self.close()
+            if self._on_close:
+                self._on_close()
+            if xbmc is not None:
+                try:
+                    xbmc.Player().stop()
+                except Exception:
+                    pass
+        elif aid == 13 and xbmc is not None:  # STOP
+            self.close()
+            if self._on_close:
+                self._on_close()
+            try:
+                xbmc.Player().stop()
+            except Exception:
+                pass
+        elif aid in (11, 24):  # INFO / OSD -> scaled mini-OSD, bezel stays open
+            self.toggle_mini_osd()
+        elif aid in (3, 5, 184):  # UP / PAGE_UP / CHANNEL_UP
+            if self._on_step:
+                threading.Thread(target=self._on_step, args=(1,), daemon=True).start()
+        elif aid in (4, 6, 185):  # DOWN / PAGE_DOWN / CHANNEL_DOWN
+            if self._on_step:
+                threading.Thread(target=self._on_step, args=(-1,), daemon=True).start()
+        elif aid in (12, 79, 229) and xbmc is not None:
+            xbmc.executebuiltin("Action(PlayPause)")
+        elif aid == 88 and xbmc is not None:
+            xbmc.executebuiltin("Action(VolumeUp)")
+        elif aid == 89 and xbmc is not None:
+            xbmc.executebuiltin("Action(VolumeDown)")
+        elif aid == 91 and xbmc is not None:
+            xbmc.executebuiltin("Action(Mute)")
+
+
 class OverlayController:
     """Manages non-modal Channel Bug & OnNext controls on Kodi Window(12005)."""
 
@@ -106,9 +592,17 @@ class OverlayController:
         self.active = False
         self._bug_ctrl = None
         self._vignette_ctrl = None
+        self._crt_win: CRTBezelWindow | None = None
+        self._crt_tex_path = ""
+        self._crt_box: tuple[float, float, float, float] | None = None
+        self._saved_view_mode: dict[str, Any] | None = None
         self._mst3k_ctrl = None
         self._mst3k_idx: int = 0
         self._mst3k_next_flip: float = 0.0
+        self._shift_idx: int = 0
+        self._shift_next: float = 0.0
+        self._bug_base_pos: tuple[int, int] | None = None
+        self._crt_bug_base_pos: tuple[int, int] | None = None
         self._next_bg_ctrl = None
         self._next_accent_ctrl = None
         self._next_thumb_ctrl = None
@@ -136,6 +630,10 @@ class OverlayController:
         if ctrl is None:
             return
         try:
+            if hasattr(ctrl, "setAnimations"):
+                ctrl.setAnimations([("Conditional", "effect=fade start=0 end=0 time=0 condition=true")])
+            if hasattr(ctrl, "setVisibleCondition"):
+                ctrl.setVisibleCondition("false")
             ctrl.setVisible(False)
             if hasattr(ctrl, "setImage"):
                 ctrl.setImage("", False)
@@ -145,8 +643,8 @@ class OverlayController:
             pass
         try:
             win.removeControl(ctrl)
-        except Exception:
-            pass
+        except Exception as exc:
+            log(f"removeControl failed: {exc}", 1)
 
     def _record_cid(self, prop_name: str, ctrl: Any) -> None:
         try:
@@ -195,6 +693,10 @@ class OverlayController:
                 self.hide()
                 return
             self.active = True
+            self._shift_idx = 0
+            self._shift_next = time.monotonic() + _BURN_IN_SHIFT_SEC
+            self._bug_base_pos = None
+            self._crt_bug_base_pos = None
             set_property("OVERLAY.Running", "true")
             set_property("overlay.channel", channel_name)
 
@@ -206,26 +708,43 @@ class OverlayController:
                 win_w = win.getWidth() or 1920
                 win_h = win.getHeight() or 1080
 
-                # Optional CRT Scanlines / Vignette / MST3K rule
-                vig_mode = str(rules.get("vignette", "")).lower()
+                # Optional CRT Scanlines / Vignette / Resource Overlay / Global Default / MST3K rule
+                vig_raw = str(rules.get("vignette", "") or "").strip()
+                if not vig_raw and not rules.get("mst3k"):
+                    vig_raw = get_setting("Default_Overlay", "").strip()
+                vig_mode = vig_raw.lower()
+                tex_path = ""
                 if vig_mode in ("scanlines", "vignette", "crt"):
                     tex_name = "scanlines.png" if vig_mode in ("scanlines", "crt") else "vignette.png"
                     tex_path = f"{get_addon_path()}/resources/skins/default/media/overlays/{tex_name}"
-                    v_ctrl = xbmcgui.ControlImage(0, 0, win_w, win_h, tex_path, aspectRatio=0)
+                elif vig_raw and vig_mode not in ("off", "mst3k"):
+                    tex_path = resolve_vignette_path(vig_raw)
+                if tex_path:
+                    box = compute_overlay_transparent_box(tex_path)
+                    if box is not None:
+                        img = (
+                            logo_url
+                            or get_info_label("VideoPlayer.ChannelLogo")
+                            or f"{self._proxy_base()}/logos/{quote(channel_name or 'PseudoTV')}.png?v=2"
+                        )
+                        self._open_crt_bezel_window(tex_path, box, channel_name, img if (self.channel_bug_enabled and rules.get("show_channel_bug") is not False) else "")
+                        return
+                    v_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, tex_path, aspectRatio=0)
                     win.addControl(v_ctrl)
                     self._record_cid("overlay_vig_cids", v_ctrl)
-                    v_ctrl.setVisibleCondition("[Player.Playing + !Window.IsVisible(fullscreeninfo)]")
+                    v_ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
+                    v_ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
                     self._vignette_ctrl = v_ctrl
                 if rules.get("mst3k") or vig_mode == "mst3k":
-                    mst_h = int(win_h * 0.28)
                     mst_path = f"{get_addon_path()}/resources/skins/default/media/overlays/MST3K_1.gif"
-                    m_ctrl = xbmcgui.ControlImage(0, win_h - mst_h, win_w, mst_h, mst_path, aspectRatio=2)
+                    m_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, mst_path, aspectRatio=0)
                     win.addControl(m_ctrl)
                     self._record_cid("overlay_vig_cids", m_ctrl)
-                    m_ctrl.setVisibleCondition("[Player.Playing + !Window.IsVisible(fullscreeninfo)]")
+                    m_ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
+                    m_ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
                     self._mst3k_ctrl = m_ctrl
                     self._mst3k_idx = 0
-                    self._mst3k_next_flip = time.monotonic() + 5.0
+                    self._mst3k_next_flip = time.monotonic() + 29.5
 
                 if not self.channel_bug_enabled or rules.get("show_channel_bug") is False:
                     return
@@ -261,22 +780,275 @@ class OverlayController:
                 trans_pct = max(50, min(90, get_setting_int("ChannelBug_Transparency", 60)))
                 fade_peak = max(20, min(55, 100 - trans_pct))
                 fade_low = max(12, fade_peak - 15)
-                ctrl.setVisibleCondition("[Player.Playing + !Window.IsVisible(fullscreeninfo)]")
+                ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
                 ctrl.setAnimations(
                     [
-                        ("Conditional", f"effect=fade start=0 end={fade_peak} time=600 delay=250 condition=Control.IsVisible({cid}) reversible=false"),
-                        ("Conditional", f"effect=fade start={fade_peak} end={fade_low} time=1000 delay=2800 condition=Control.IsVisible({cid}) reversible=false"),
-                        ("Visible", f"effect=fade start={fade_low} end={fade_peak} time=2400 delay=5000 tween=sine loop=true condition=Control.IsVisible({cid}) reversible=false"),
-                        ("Hidden", "effect=fade start=100 end=0 time=300 reversible=false"),
+                        ("Conditional", f"effect=fade start=0 end={fade_peak} time=1800 delay=250 tween=sine condition=Control.IsVisible({cid}) reversible=false"),
+                        ("Conditional", f"effect=fade start={fade_peak} end={fade_low} time=1000 delay=3500 condition=Control.IsVisible({cid}) reversible=false"),
+                        ("Visible", f"effect=fade start={fade_low} end={fade_peak} time=2400 delay=5500 tween=sine loop=true condition=Control.IsVisible({cid}) reversible=false"),
+                        ("Hidden", "effect=fade start=100 end=0 time=400 reversible=false"),
                     ]
                 )
+                self._bug_base_pos = (bx, by)
                 self._bug_ctrl = ctrl
                 log(f"Channel bug attached on Window(12005): {channel_name} -> {img}", -1)
             except Exception as exc:
                 log(f"Channel bug attach failed: {exc}", 1)
                 self._bug_ctrl = None
 
+    def _apply_overlay_view_box(self, tex_path: str) -> None:
+        """Scale Kodi's fullscreen video into the overlay's transparent bezel opening when smaller than fullscreen."""
+        box = compute_overlay_transparent_box(tex_path)
+        if box is None or not IN_KODI:
+            return
+        x0, y0, x1, y1 = box
+        box_w = max(0.1, x1 - x0)
+        box_h = max(0.1, y1 - y0)
+        cy = (y0 + y1) / 2.0
+        zoom = round(max(0.5, min(1.0, min(box_w, box_h))), 3)
+        vshift = round(max(-2.0, min(2.0, (cy - 0.5) * 2.0)), 3)
+        def _apply() -> None:
+            try:
+                if self._saved_view_mode is None:
+                    cur = KodiRPC.call("Player.GetViewMode") or {}
+                    if isinstance(cur, dict) and cur:
+                        self._saved_view_mode = {
+                            k: cur[k]
+                            for k in ("viewmode", "zoom", "verticalshift", "pixelratio", "nonlinearstretch")
+                            if k in cur
+                        }
+                KodiRPC.call(
+                    "Player.SetViewMode",
+                    {
+                        "viewmode": "custom",
+                        "zoom": zoom,
+                        "verticalshift": vshift,
+                        "pixelratio": 1.0,
+                        "nonlinearstretch": False,
+                    },
+                )
+            except Exception as exc:
+                log(f"Player.SetViewMode failed: {exc}", 1)
+
+        t = threading.Timer(0.5, _apply)
+        t.daemon = True
+        t.start()
+
+    def _restore_overlay_view_box(self) -> None:
+        if self._saved_view_mode is None or not IN_KODI:
+            self._saved_view_mode = None
+            return
+        saved = dict(self._saved_view_mode)
+        self._saved_view_mode = None
+        try:
+            if saved:
+                KodiRPC.call("Player.SetViewMode", saved)
+        except Exception:
+            pass
+
+    def _write_crt_bezel_xml(
+        self,
+        addon_root: str,
+        tex_path: str,
+        box: tuple[float, float, float, float],
+        bug_img: str = "",
+    ) -> None:
+        from xml.sax.saxutils import escape as xml_escape
+
+        rects = compute_bezel_scaled_rects(box)
+        vx, vy, vw, vh = rects["video"]
+        bx, by, bw, bh = rects["bug"]
+        ox, oy, ow, oh = rects["osd"]
+        nx, ny, nw, nh = rects["onnext"]
+        bug_vis = "true" if bug_img else "false"
+        bug_diffuse = _bug_diffuse_hex()
+        trans_pct = max(50, min(90, get_setting_int("ChannelBug_Transparency", 60)))
+        fade_peak = max(20, min(55, 100 - trans_pct))
+        fade_low = max(12, fade_peak - 15)
+        next_tw = max(44, int(nh * 1.25))
+        next_tx = nx + next_tw + 16
+        next_lw = max(100, nw - next_tw - 24)
+        xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
+        xml_body = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<window>\n"
+            "\t<coordinates>\n"
+            "\t\t<system>1</system>\n"
+            "\t\t<posx>0</posx>\n"
+            "\t\t<posy>0</posy>\n"
+            "\t</coordinates>\n"
+            "\t<controls>\n"
+            '\t\t<control type="image" id="100">\n'
+            "\t\t\t<posx>0</posx><posy>0</posy><width>1920</width><height>1080</height>\n"
+            '\t\t\t<texture colordiffuse="FF000000">overlays/vignette.png</texture>\n'
+            "\t\t\t<aspectratio>stretch</aspectratio>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="videowindow" id="200">\n'
+            f"\t\t\t<posx>{vx}</posx><posy>{vy}</posy><width>{vw}</width><height>{vh}</height>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="image" id="300">\n'
+            "\t\t\t<posx>-4</posx><posy>-4</posy><width>1928</width><height>1088</height>\n"
+            f"\t\t\t<texture>{xml_escape(tex_path)}</texture>\n"
+            "\t\t\t<aspectratio>stretch</aspectratio>\n"
+            '\t\t\t<animation effect="fade" start="0" end="100" time="1800" tween="sine" reversible="false">WindowOpen</animation>\n'
+            "\t\t</control>\n"
+            '\t\t<control type="image" id="400">\n'
+            f"\t\t\t<posx>{bx}</posx><posy>{by}</posy><width>{bw}</width><height>{bh}</height>\n"
+            f"\t\t\t<colordiffuse>{bug_diffuse}</colordiffuse>\n"
+            f"\t\t\t<texture>{xml_escape(bug_img)}</texture>\n"
+            "\t\t\t<aspectratio>keep</aspectratio>\n"
+            f"\t\t\t<visible>{bug_vis}</visible>\n"
+            f'\t\t\t<animation effect="fade" start="0" end="{fade_peak}" time="1800" delay="250" tween="sine" condition="Control.IsVisible(400)" reversible="false">Conditional</animation>\n'
+            f'\t\t\t<animation effect="fade" start="{fade_peak}" end="{fade_low}" time="1000" delay="3500" condition="Control.IsVisible(400)" reversible="false">Conditional</animation>\n'
+            f'\t\t\t<animation effect="fade" start="{fade_low}" end="{fade_peak}" time="2400" delay="5500" tween="sine" loop="true" condition="Control.IsVisible(400)" reversible="false">Visible</animation>\n'
+            '\t\t\t<animation effect="fade" start="100" end="0" time="400" reversible="false">Hidden</animation>\n'
+            "\t\t</control>\n"
+            '\t\t<control type="image" id="500">\n'
+            f"\t\t\t<posx>{ox}</posx><posy>{oy}</posy><width>{ow}</width><height>{oh}</height>\n"
+            '\t\t\t<texture colordiffuse="CC0B1420">overlays/vignette.png</texture>\n'
+            "\t\t\t<aspectratio>stretch</aspectratio>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="label" id="501">\n'
+            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 10}</posy><width>{max(80, ow - 32)}</width><height>34</height>\n"
+            "\t\t\t<font>font13</font><textcolor>FFFFFFFF</textcolor>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="label" id="502">\n'
+            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 46}</posy><width>{max(80, ow - 32)}</width><height>28</height>\n"
+            "\t\t\t<font>font12</font><textcolor>FF5DADE2</textcolor>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="image" id="600">\n'
+            f"\t\t\t<posx>{nx}</posx><posy>{ny}</posy><width>{nw}</width><height>{nh}</height>\n"
+            '\t\t\t<texture colordiffuse="CC0B1420">overlays/vignette.png</texture>\n'
+            "\t\t\t<aspectratio>stretch</aspectratio>\n"
+            "\t\t\t<visible>false</visible>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="image" id="601">\n'
+            f"\t\t\t<posx>{nx + 8}</posx><posy>{ny + 8}</posy><width>{next_tw}</width><height>{max(34, nh - 16)}</height>\n"
+            "\t\t\t<aspectratio>keep</aspectratio>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="label" id="602">\n'
+            f"\t\t\t<posx>{next_tx}</posx><posy>{ny + 10}</posy><width>{next_lw}</width><height>30</height>\n"
+            "\t\t\t<font>font10</font><textcolor>FFFFFFFF</textcolor><scroll>true</scroll>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="label" id="603">\n'
+            f"\t\t\t<posx>{next_tx}</posx><posy>{ny + 42}</posy><width>{next_lw}</width><height>26</height>\n"
+            "\t\t\t<font>font10</font><textcolor>FFB0C4D8</textcolor><scroll>true</scroll>\n"
+            "\t\t</control>\n"
+            "\t</controls>\n"
+            "</window>\n"
+        )
+        os.makedirs(os.path.dirname(xml_path), exist_ok=True)
+        with open(xml_path, "w", encoding="utf-8") as fh:
+            fh.write(xml_body)
+
+    def _open_crt_bezel_window(
+        self,
+        tex_path: str,
+        box: tuple[float, float, float, float],
+        channel_name: str,
+        bug_img: str,
+    ) -> None:
+        if not (IN_KODI and xbmcgui is not None):
+            return
+        addon_root = get_addon_path().rstrip("/\\")
+        if self._crt_win is not None and self._crt_tex_path == tex_path and self._crt_box == box:
+            self._crt_win.channel_name = channel_name
+            try:
+                self._crt_win.getControl(400).setImage(bug_img)
+                self._crt_win.getControl(400).setVisible(bool(bug_img))
+            except Exception:
+                pass
+            return
+        self._close_crt_window()
+        try:
+            self._write_crt_bezel_xml(addon_root, tex_path, box, bug_img)
+            win = CRTBezelWindow(
+                "plugin.video.pseudotv.live.crtbezel.xml",
+                addon_root,
+                "default",
+                "1080i",
+                tex_path=tex_path,
+                box=box,
+                channel_name=channel_name,
+                on_step=self._step_channel,
+                on_close=self._on_crt_window_closed,
+            )
+            win.show()
+            if xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                xbmc.executebuiltin("Action(Fullscreen)")
+            self._crt_win = win
+            self._crt_tex_path = tex_path
+            self._crt_box = box
+            self._crt_bug_base_pos = compute_bezel_scaled_rects(box)["bug"][:2]
+        except Exception as exc:
+            log(f"CRTBezelWindow open failed: {exc}", 1)
+
+    def _on_crt_window_closed(self) -> None:
+        self._crt_win = None
+        self._crt_tex_path = ""
+        self._crt_box = None
+
+    def _close_crt_window(self) -> None:
+        if self._crt_win is not None:
+            try:
+                self._crt_win.close()
+            except Exception:
+                pass
+            self._on_crt_window_closed()
+
+    def _step_channel(self, delta: int) -> None:
+        """Tune next/prev channel from CRTBezelWindow: keep/resize if bezel, else close & play fullscreen."""
+        import json
+        from urllib.request import urlopen
+
+        try:
+            with urlopen(f"{self._proxy_base()}/api/channels", timeout=3.0) as resp:
+                channels = [c for c in (json.loads(resp.read().decode("utf-8")).get("channels") or []) if c.get("enabled", True)]
+        except Exception:
+            return
+        if not channels or xbmc is None or xbmcgui is None:
+            return
+        cur_chid = get_property(PROP_ACTIVE_CHANNEL)
+        idx = next((i for i, c in enumerate(channels) if c.get("id") == cur_chid), 0)
+        nxt = channels[(idx + delta) % len(channels)]
+        rules = nxt.get("rules") or {}
+        vig_raw = str(rules.get("vignette", "") or "").strip()
+        if not vig_raw and not rules.get("mst3k"):
+            vig_raw = get_setting("Default_Overlay", "").strip()
+        nxt_box = None
+        if vig_raw and vig_raw.lower() not in ("off", "mst3k", "scanlines", "vignette", "crt"):
+            nxt_tex = resolve_vignette_path(vig_raw)
+            if nxt_tex:
+                nxt_box = compute_overlay_transparent_box(nxt_tex)
+        if nxt_box is None:
+            self._close_crt_window()
+            try:
+                pvr_res = KodiRPC.call("PVR.GetChannels", {"channelgroupid": "alltv", "properties": ["channelnumber", "channel"]}) or {}
+                pvr_chs = pvr_res.get("channels") or []
+                nxt_num = int(float(nxt.get("number") or 0))
+                nxt_name = str(nxt.get("name") or "").strip().lower()
+                pvr_cid = None
+                for pc in pvr_chs:
+                    if nxt_num and int(pc.get("channelnumber") or 0) == nxt_num:
+                        pvr_cid = pc.get("channelid")
+                        break
+                    if nxt_name and str(pc.get("channel") or pc.get("label") or "").strip().lower() == nxt_name:
+                        pvr_cid = pc.get("channelid")
+                        break
+                if pvr_cid is not None:
+                    KodiRPC.call("Player.Open", {"item": {"channelid": int(pvr_cid)}})
+                    return
+            except Exception:
+                pass
+            xbmc.executebuiltin("Action(ChannelUp)" if delta > 0 else "Action(ChannelDown)")
+            return
+        url = f"plugin://{ADDON_ID}/?mode=live&chid={quote(str(nxt.get('id') or ''))}&name={quote(str(nxt.get('name') or ''))}"
+        li = xbmcgui.ListItem(label=str(nxt.get("name") or ""))
+        xbmc.Player().play(url, li, windowed=True)
+
     def _remove_vignette(self) -> None:
+        self._close_crt_window()
+        self._restore_overlay_view_box()
         if IN_KODI and xbmcgui is not None:
             win = xbmcgui.Window(12005)
             for attr in ("_vignette_ctrl", "_mst3k_ctrl"):
@@ -286,12 +1058,17 @@ class OverlayController:
                     setattr(self, attr, None)
             self._purge_prop_cids(win, "overlay_vig_cids")
         self._mst3k_next_flip = 0.0
+        self._shift_idx = 0
+        self._shift_next = 0.0
+        self._bug_base_pos: tuple[int, int] | None = None
+        self._crt_bug_base_pos: tuple[int, int] | None = None
 
     def show_onnext(
         self,
         next_prog: dict[str, Any],
         channel_name: str = "",
         duration_sec: int | None = None,
+        kicker: str | None = None,
     ) -> None:
         if not self.enabled or not next_prog:
             return
@@ -299,21 +1076,19 @@ class OverlayController:
             return
         if duration_sec is None:
             duration_sec = min(10, max(5, get_setting_int("OSD_Timer", 8)))
-
-        next_title = str(next_prog.get("title") or "").strip()
+        next_title, ep_tag, sub_line = format_programme_display(next_prog, channel_name)
         next_sub = str(next_prog.get("subtitle") or "").strip()
         meta = next_prog.get("meta") or {}
-        s_num = next_prog.get("season") if next_prog.get("season") is not None else meta.get("season")
-        e_num = next_prog.get("episode") if next_prog.get("episode") is not None else meta.get("episode")
-        ep_tag = ""
-        if s_num is not None and e_num is not None:
-            try:
-                si, ei = int(s_num), int(e_num)
-                if si >= 0 and ei > 0:
-                    ep_tag = f"S{si:02d}E{ei:02d}"
-            except (TypeError, ValueError):
-                pass
-        sub_line = f"{ep_tag}  •  {next_sub}" if (ep_tag and next_sub) else (ep_tag or next_sub or channel_name)
+        if self._crt_win is not None:
+            art = {**(meta.get("art") or {}), **(next_prog.get("art") or {})}
+            thumb = (
+                str(next_prog.get("icon") or "").strip()
+                or get_unified_thumb({**meta, **next_prog, "art": art})
+                or f"{self._proxy_base()}/logos/{quote(channel_name or next_title)}.png?v=2"
+            )
+            self._crt_win.show_scaled_onnext(kicker or "UP NEXT", next_title or channel_name, sub_line, thumb, float(duration_sec))
+            return
+
         start_ts = int(next_prog.get("start") or 0)
         air_str = ""
         if start_ts > 0:
@@ -321,10 +1096,15 @@ class OverlayController:
                 air_str = time.strftime("%I:%M %p", time.localtime(start_ts)).lstrip("0")
             except Exception:
                 air_str = ""
-        kicker_txt = f"COMING UP NEXT  •  {air_str}" if air_str else "COMING UP NEXT"
-        if channel_name and not air_str:
-            kicker_txt = f"COMING UP NEXT  •  {channel_name}"
-        label_txt = f"Up Next on {channel_name}: {next_title}" if channel_name else f"Up Next: {next_title}"
+        kicker_base = (kicker or "COMING UP NEXT").strip()
+        if kicker:
+            kicker_txt = f"{kicker_base}  •  {channel_name}" if channel_name else kicker_base
+            label_txt = f"Now on {channel_name}: {next_title}" if channel_name else f"Now: {next_title}"
+        else:
+            kicker_txt = f"{kicker_base}  •  {air_str}" if air_str else kicker_base
+            if channel_name and not air_str:
+                kicker_txt = f"{kicker_base}  •  {channel_name}"
+            label_txt = f"Up Next on {channel_name}: {next_title}" if channel_name else f"Up Next: {next_title}"
         if ep_tag:
             label_txt = f"{label_txt} ({ep_tag})"
         if next_sub:
@@ -373,8 +1153,14 @@ class OverlayController:
 
                 t_ctrl = xbmcgui.ControlImage(nx, ny, thumb_w, thumb_h, thumb, aspectRatio=2)
                 k_ctrl = xbmcgui.ControlLabel(text_x, ny + max(4, int(round(8 * sy))), text_w, row1_h, kicker_txt, font="font12", textColor="0xFF5DADE2")
-                l_ctrl = xbmcgui.ControlLabel(text_x, row2_y, text_w, row2_h, next_title or channel_name, font="font14", textColor="0xFFFFFFFF")
-                s_ctrl = xbmcgui.ControlLabel(text_x, row3_y, text_w, row3_h, sub_line, font="font12", textColor="0xFFB0C4D8")
+                if hasattr(xbmcgui, "ControlFadeLabel"):
+                    l_ctrl = xbmcgui.ControlFadeLabel(text_x, row2_y, text_w, row2_h, font="font14", textColor="0xFFFFFFFF")
+                    l_ctrl.addLabel(next_title or channel_name)
+                    s_ctrl = xbmcgui.ControlFadeLabel(text_x, row3_y, text_w, row3_h, font="font12", textColor="0xFFB0C4D8")
+                    s_ctrl.addLabel(sub_line)
+                else:
+                    l_ctrl = xbmcgui.ControlLabel(text_x, row2_y, text_w, row2_h, next_title or channel_name, font="font14", textColor="0xFFFFFFFF")
+                    s_ctrl = xbmcgui.ControlLabel(text_x, row3_y, text_w, row3_h, sub_line, font="font12", textColor="0xFFB0C4D8")
 
                 for ctrl in (t_ctrl, k_ctrl, l_ctrl, s_ctrl):
                     win.addControl(ctrl)
@@ -408,24 +1194,54 @@ class OverlayController:
         """Called periodically by service loop to auto-hide expired OnNext banner and cycle MST3K."""
         with self._lock:
             now_m = time.monotonic()
+            if self._crt_win is not None:
+                self._crt_win.tick_timers(now_m)
             if self._onnext_until > 0 and now_m >= self._onnext_until:
                 self._hide_onnext_controls()
                 self._onnext_until = 0.0
+            if self._shift_next > 0 and now_m >= self._shift_next and IN_KODI:
+                self._shift_idx = (self._shift_idx + 1) % len(_BURN_IN_OFFSETS)
+                dx, dy = _BURN_IN_OFFSETS[self._shift_idx]
+                self._shift_next = now_m + _BURN_IN_SHIFT_SEC
+                try:
+                    if self._bug_ctrl is not None and self._bug_base_pos is not None:
+                        self._bug_ctrl.setPosition(self._bug_base_pos[0] + dx, self._bug_base_pos[1] + dy)
+                    for ctrl in (self._vignette_ctrl, self._mst3k_ctrl):
+                        if ctrl is not None:
+                            ctrl.setPosition(-4 + dx, -4 + dy)
+                    if self._crt_win is not None:
+                        try:
+                            self._crt_win.getControl(300).setPosition(-4 + dx, -4 + dy)
+                        except Exception:
+                            pass
+                        if self._crt_bug_base_pos is not None:
+                            try:
+                                self._crt_win.getControl(400).setPosition(
+                                    self._crt_bug_base_pos[0] + dx, self._crt_bug_base_pos[1] + dy
+                                )
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
             if (
                 self._mst3k_ctrl is not None
                 and self._mst3k_next_flip > 0
                 and now_m >= self._mst3k_next_flip
                 and IN_KODI
+                and xbmcgui is not None
             ):
-                self._mst3k_idx = 1 - self._mst3k_idx
-                tex_name = "MST3K_2.gif" if self._mst3k_idx else "MST3K_1.gif"
+                self._mst3k_idx = 1
                 try:
-                    self._mst3k_ctrl.setImage(
-                        f"{get_addon_path()}/resources/skins/default/media/overlays/{tex_name}"
-                    )
-                except Exception:
-                    pass
-                self._mst3k_next_flip = now_m + 5.0
+                    mst2_path = f"{get_addon_path()}/resources/skins/default/media/overlays/MST3K_2.gif"
+                    self._mst3k_ctrl.setImage(mst2_path, False)
+                    log("MST3K switched to MST3K_2.gif (in-place setImage)", -1)
+                except Exception as exc:
+                    log(f"MST3K switch failed: {exc}", 1)
+                self._mst3k_next_flip = 0.0
+        self._shift_idx = 0
+        self._shift_next = 0.0
+        self._bug_base_pos: tuple[int, int] | None = None
+        self._crt_bug_base_pos: tuple[int, int] | None = None
 
     def _hide_onnext_controls(self) -> None:
         if IN_KODI and xbmcgui is not None:
@@ -486,6 +1302,7 @@ class MemPlayer(_BasePlayer):
         self._orig_playcount: tuple[str, int, int] | None = None
         self._onnext_shown_file: str = ""
         self._intro_skipped_file: str = ""
+        self._replay_prompted_file: str = ""
         self.play_gen: int = 0
         self._ctx: dict[str, Any] = {}
         self._ctx_started_at: float = 0.0
@@ -583,6 +1400,7 @@ class MemPlayer(_BasePlayer):
             self._last_file = ""
         self._onnext_shown_file = ""
         self._intro_skipped_file = ""
+        self._replay_prompted_file = ""
         self._ctx = {
             "gen": self.play_gen,
             "chid": chid,
@@ -608,18 +1426,107 @@ class MemPlayer(_BasePlayer):
                     log(f"Realtime PVR seek applied on {ch_name}: {int(target_sec)}s", -1)
             except Exception:
                 pass
+            self._maybe_prompt_replay(ch_name, target_sec, restart_pct, live_mode)
         self.overlay.show(channel_name=ch_name, logo_url=logo_url, rules=rules)
         show_info = rules.get("info_on_change")
         if show_info is None:
             show_info = get_setting_bool("Enable_OnInfo", False)
         if show_info and IN_KODI:
-            now_title = get_info_label("VideoPlayer.Title") or ch_name
-            self.overlay.show_onnext(
-                {"title": now_title, "icon": logo_url},
-                channel_name=ch_name,
-                duration_sec=max(3, get_setting_int("OSD_Timer", 5)),
+            now_title = get_info_label("VideoPlayer.TVShowTitle") or get_info_label("VideoPlayer.Title") or ch_name
+            now_sub = get_info_label("VideoPlayer.Title") if get_info_label("VideoPlayer.TVShowTitle") else ""
+            now_season = get_info_label("VideoPlayer.Season")
+            now_ep = get_info_label("VideoPlayer.Episode")
+            now_year = get_info_label("VideoPlayer.Year")
+            now_thumb = (
+                get_info_label("VideoPlayer.Art(landscape)")
+                or get_info_label("VideoPlayer.Art(thumb)")
+                or get_info_label("VideoPlayer.Cover")
+                or logo_url
             )
+            cur_f = self._last_file
+            info_dur = max(3, get_setting_int("OSD_Timer", 5))
+
+            def _show_now() -> None:
+                if not self._wait_for_osd_clear(cur_f):
+                    return
+                self.overlay.show_onnext(
+                    {
+                        "title": now_title,
+                        "subtitle": now_sub,
+                        "season": now_season if str(now_season).isdigit() else None,
+                        "episode": now_ep if str(now_ep).isdigit() else None,
+                        "year": now_year if str(now_year).isdigit() else None,
+                        "icon": now_thumb,
+                    },
+                    channel_name=ch_name,
+                    duration_sec=info_dur,
+                    kicker="WATCHING NOW",
+                )
+
+            threading.Thread(target=_show_now, daemon=True).start()
         self._snapshot_watched_state(self._last_file)
+
+    def _wait_for_osd_clear(self, cur_file: str, initial_delay: float = 1.5, max_wait: float = 12.0) -> bool:
+        """Wait until Kodi's tune-in OSD/seekbar/info banner hides, or abort if playback changed."""
+        if initial_delay > 0:
+            time.sleep(initial_delay)
+        if xbmc is not None:
+            deadline = time.monotonic() + max_wait
+            while time.monotonic() < deadline:
+                if not (self.isPlayingVideo() and self.getPlayingFile() == cur_file):
+                    return False
+                if not xbmc.getCondVisibility(
+                    "Window.IsVisible(videoosd) | Window.IsVisible(fullscreeninfo) | Window.IsVisible(seekbar)"
+                ):
+                    break
+                time.sleep(0.5)
+        return bool(self.isPlayingVideo() and self.getPlayingFile() == cur_file)
+
+    def _maybe_prompt_replay(self, ch_name: str, target_sec: float, restart_pct: int, live_mode: str) -> None:
+        """Offer to restart from 0:00 as VOD if live tune-in is past Replay_Percentage."""
+        if not IN_KODI or xbmcgui is None or live_mode != "live" or restart_pct <= 0 or target_sec <= 0:
+            return
+        cur_file = self._last_file
+        if not cur_file or self._replay_prompted_file == cur_file:
+            return
+        try:
+            total = float(self.getTotalTime())
+        except Exception:
+            total = 0.0
+        if total <= 60.0:
+            return
+        pct = (target_sec / total) * 100.0
+        if pct < restart_pct:
+            return
+        self._replay_prompted_file = cur_file
+        title = get_info_label("VideoPlayer.Title") or ch_name
+        chid = str((self._ctx or {}).get("chid") or get_property(PROP_ACTIVE_CHANNEL) or "")
+
+        def _ask() -> None:
+            try:
+                if not self._wait_for_osd_clear(cur_file):
+                    return
+                bezel_box = self.overlay._crt_box
+                if bezel_box is not None:
+                    if self.overlay._crt_win is None:
+                        return
+                elif xbmc is not None and not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                    return
+                timeout_sec = max(15, min(30, get_setting_int("OSD_Timer", 15)))
+                restarted = _show_replay_overlay(title, int(pct), timeout_sec, bezel_box=bezel_box)
+                if restarted and self.isPlayingVideo() and self.getPlayingFile() == cur_file:
+                    if xbmc is not None and chid:
+                        vod_url = (
+                            f"plugin://{ADDON_ID}/?mode=vod&chid={quote(chid)}"
+                            f"&vid={quote(cur_file)}&title={quote(title)}"
+                        )
+                        xbmc.Player().play(vod_url)
+                    else:
+                        self.seekTime(0.0)
+            except Exception:
+                pass
+
+        threading.Thread(target=_ask, daemon=True).start()
 
     def check_progress(self, get_upnext_fn: Callable[[str], tuple[Any, list[dict[str, Any]]]]) -> None:
         """Called every ~2s from MemService loop to trigger OnNext near programme end."""
@@ -660,10 +1567,17 @@ class MemPlayer(_BasePlayer):
             self._onnext_shown_file = self._last_file
             if self._active_rules.get("show_onnext") is False:
                 return
-            _curr, upnext = get_upnext_fn(chid)
+            try:
+                _curr, upnext = get_upnext_fn(chid, max_next=8)
+            except TypeError:
+                _curr, upnext = get_upnext_fn(chid)
             if upnext:
+                next_prog = next(
+                    (u for u in upnext if not (int(u.get("flags") or 0) & FLAG_FILLER)),
+                    upnext[0],
+                )
                 ch_name = get_info_label("VideoPlayer.ChannelName") or chid
-                self.overlay.show_onnext(upnext[0], channel_name=ch_name)
+                self.overlay.show_onnext(next_prog, channel_name=ch_name)
 
     def onPlayBackPaused(self) -> None:
         self._record_bookmark()
@@ -704,3 +1618,163 @@ class MemPlayer(_BasePlayer):
         clear_property(PROP_LIVE_DIRECT_CHAIN)
         if IN_KODI and xbmcgui is not None:
             xbmcgui.Window(10000).clearProperty("script.trakt.exclude")
+
+
+def _show_replay_overlay(
+    title: str,
+    pct: int,
+    timeout_sec: int = 8,
+    bezel_box: tuple[float, float, float, float] | None = None,
+) -> bool:
+    """Show a non-blocking corner replay overlay that auto-closes after timeout_sec."""
+    if not IN_KODI or xbmcgui is None:
+        return False
+    import os
+    import threading
+
+    media_dir = os.path.join(get_addon_path(), "resources", "skins", "default", "media")
+    card_tex = os.path.join(media_dir, "overlays", "vignette.png")
+    bg_tex = os.path.join(media_dir, "colors", "white.png")
+    if not os.path.isfile(bg_tex):
+        bg_tex = os.path.join(media_dir, "colors", "black.png")
+    if not os.path.isfile(card_tex):
+        card_tex = bg_tex
+    fo_tex = os.path.join(media_dir, "buttons", "dialogbutton-fo.png")
+    nofo_tex = os.path.join(media_dir, "buttons", "dialogbutton-nofo.png")
+
+    class _ReplayWindow(xbmcgui.WindowDialog):
+        def __init__(self) -> None:
+            super().__init__()
+            self.restarted = False
+            self._closed = threading.Event()
+            win_w = self.getWidth() or 1920
+            win_h = self.getHeight() or 1080
+            self.lbl_timer = None
+            self._bar_ctrl = None
+
+            if bezel_box is not None:
+                rects = compute_bezel_scaled_rects(bezel_box)
+                vx, vy, vw, vh = rects["video"]
+                onx, ony, onw, _onh = rects["onnext"]
+                sx = vw / 1920.0
+                sy = vh / 1080.0
+                sc = min(sx, sy)
+                box_w = onw
+                box_h = max(38, int(round(48 * sy)))
+                nx = onx
+                ny = max(vy + 8, ony - box_h - 2)
+                pad = max(8, int(round(12 * sc)))
+                btn_w = max(86, int(round(118 * sc)))
+                btn_h = max(24, int(round(32 * sy)))
+                btn_font = "font10" if sc < 0.78 else "font12"
+            else:
+                sx = win_w / 1920.0
+                sy = win_h / 1080.0
+                sc = min(sx, sy)
+                thumb_w = max(96, int(round(224 * sx)))
+                thumb_h = max(54, int(round(126 * sy)))
+                gap = max(8, int(round(16 * sx)))
+                pad_r = max(12, int(round(24 * sx)))
+                def_nx = max(12, int(round(72 * sx)))
+                def_ny = max(20, win_h - thumb_h - max(24, int(round(90 * sy))))
+                raw_nx, raw_ny = _parse_xy(get_setting("OnNext_Position_XY", ""), (def_nx, def_ny))
+                onx, ony = _scale_pos(raw_nx, raw_ny, min(win_w, thumb_w + gap + 180), thumb_h, win_w, win_h)
+                text_w = max(160, min(int(round(520 * max(sx, 0.72))), win_w - (onx + thumb_w + gap) - pad_r))
+                box_w = min(win_w - onx - pad_r, thumb_w + gap + text_w)
+                box_h = max(44, int(round(52 * sy)))
+                nx = onx
+                ny = max(16, ony - box_h - 2)
+                pad = max(10, int(round(14 * sx)))
+                btn_w = max(110, int(round(132 * max(sx, 0.75))))
+                btn_h = max(28, int(round(34 * max(sy, 0.75))))
+                btn_font = "font12"
+            bar_h = max(2, int(round(3 * sy)))
+
+            btn_y = ny + max(4, (box_h - bar_h - btn_h) // 2)
+            self.btn_restart = xbmcgui.ControlButton(
+                nx + pad,
+                btn_y,
+                btn_w,
+                btn_h,
+                "Restart",
+                focusTexture=fo_tex if os.path.isfile(fo_tex) else "",
+                noFocusTexture=nofo_tex if os.path.isfile(nofo_tex) else "",
+                alignment=6,
+                font=btn_font,
+                textColor="FFFFFFFF",
+                focusedColor="FF141414",
+            )
+            self.addControl(self.btn_restart)
+            timer_x = nx + pad + btn_w + max(10, int(round(14 * sc)))
+            self.lbl_timer = xbmcgui.ControlLabel(
+                timer_x,
+                btn_y + max(3, int(round(5 * sy))),
+                max(100, box_w - (timer_x - nx) - pad),
+                btn_h,
+                f"Live in {timeout_sec}s",
+                font="font10",
+                textColor="FFB0C4D8",
+            )
+            self.addControl(self.lbl_timer)
+            self._bar_w = box_w
+            self._bar_h = bar_h
+            if os.path.isfile(bg_tex):
+                self.addControl(xbmcgui.ControlImage(nx, ny + box_h - bar_h, box_w, bar_h, bg_tex, colorDiffuse="265DADE2"))
+                self._bar_ctrl = xbmcgui.ControlImage(nx, ny + box_h - bar_h, box_w, bar_h, bg_tex, colorDiffuse="CC5DADE2")
+                self.addControl(self._bar_ctrl)
+            self.setFocus(self.btn_restart)
+
+        def onControl(self, control: Any) -> None:
+            if control == self.btn_restart:
+                self.restarted = True
+                self._closed.set()
+                self.close()
+
+        def onAction(self, action: Any) -> None:
+            try:
+                aid = action.getId()
+            except Exception:
+                aid = 0
+            if aid in (9, 10, 92, 110):
+                self._closed.set()
+                self.close()
+            elif aid in (3, 5, 184):  # MOVE_UP, PAGE_UP, CHANNEL_UP
+                self._closed.set()
+                self.close()
+                if xbmc is not None:
+                    xbmc.executebuiltin("Action(ChannelUp)")
+            elif aid in (4, 6, 185):  # MOVE_DOWN, PAGE_DOWN, CHANNEL_DOWN
+                self._closed.set()
+                self.close()
+                if xbmc is not None:
+                    xbmc.executebuiltin("Action(ChannelDown)")
+
+    dlg = _ReplayWindow()
+
+    def _countdown() -> None:
+        rem = max(1, int(timeout_sec))
+        total_t = float(rem)
+        while rem > 0 and not dlg._closed.is_set():
+            try:
+                if dlg.lbl_timer is not None:
+                    dlg.lbl_timer.setLabel(f"Live in {rem}s")
+                if dlg._bar_ctrl is not None:
+                    dlg._bar_ctrl.setWidth(max(1, int(round(dlg._bar_w * (rem / total_t)))))
+            except Exception:
+                pass
+            if dlg._closed.wait(1.0):
+                return
+            rem -= 1
+        if not dlg._closed.is_set():
+            dlg._closed.set()
+            try:
+                dlg.close()
+            except Exception:
+                pass
+
+    threading.Thread(target=_countdown, daemon=True).start()
+    try:
+        dlg.doModal()
+    finally:
+        dlg._closed.set()
+    return bool(dlg.restarted)
