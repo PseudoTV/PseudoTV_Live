@@ -29,6 +29,7 @@ from typing import Any
 
 from .constants import DEFAULT_PAGE_LIMIT
 from .kodi_compat import execute_jsonrpc, log
+from .mem_store import _is_low_ram_soc
 
 _REQ_COUNTER = itertools.count(1)
 _SAFE_FILE_FIELDS = [
@@ -136,12 +137,100 @@ class KodiRPC:
         return cls._file_fields_cache
 
     @classmethod
+    def _default_chunk_size(cls) -> int:
+        return 50 if _is_low_ram_soc() else 100
+
+    @classmethod
+    def _paginated_call(
+        cls,
+        method: str,
+        base_params: dict[str, Any],
+        result_key: str | tuple[str, ...],
+        limit: int = DEFAULT_PAGE_LIMIT,
+        start: int = 0,
+        chunk_size: int | None = None,
+        meta_out: dict[str, int] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch JSON-RPC list in small chunks while preserving server-side sort order."""
+        chunk = max(1, int(chunk_size or cls._default_chunk_size()))
+        out: list[dict[str, Any]] = []
+        offset = max(0, int(start))
+        total = 0
+        low_ram = _is_low_ram_soc()
+        is_random = isinstance(base_params.get("sort"), dict) and base_params["sort"].get("method") == "random"
+        seen_files: set[str] | None = set() if is_random else None
+
+        while True:
+            remaining = (limit - len(out)) if limit > 0 else chunk
+            if limit > 0 and remaining <= 0:
+                break
+            step = min(chunk, remaining) if limit > 0 else chunk
+            params = dict(base_params)
+            params["limits"] = {"start": offset, "end": offset + step}
+            res = cls.call(method, params)
+            if not isinstance(res, dict):
+                break
+            lim_info = res.get("limits")
+            if isinstance(lim_info, dict) and lim_info.get("total") is not None:
+                try:
+                    total = int(lim_info["total"])
+                except (TypeError, ValueError):
+                    pass
+            if isinstance(result_key, tuple):
+                batch: list[dict[str, Any]] = []
+                for k in result_key:
+                    val = res.get(k)
+                    if val:
+                        batch = val
+                        break
+            else:
+                batch = res.get(result_key) or []
+            if not isinstance(batch, list) or not batch:
+                break
+            raw_count = len(batch)
+            if seen_files is not None:
+                deduped: list[dict[str, Any]] = []
+                for item in batch:
+                    fpath = item.get("file") if isinstance(item, dict) else None
+                    if fpath:
+                        if fpath in seen_files:
+                            continue
+                        seen_files.add(fpath)
+                    deduped.append(item)
+                if not deduped:
+                    break
+                batch = deduped
+            if limit > 0 and len(out) + len(batch) > limit:
+                need = limit - len(out)
+                out.extend(batch[:need])
+                offset += need
+                break
+            out.extend(batch)
+            offset += raw_count
+            # Guard against endpoints/VFS plugins that ignore limits and return all items at once
+            if raw_count > step:
+                break
+            if total > 0 and offset >= total:
+                break
+            if raw_count < step:
+                break
+            if low_ram:
+                time.sleep(0.02)
+
+        if meta_out is not None:
+            meta_out["next_offset"] = 0 if (total > 0 and offset >= total) else offset
+            meta_out["total"] = total
+        return out
+
+    @classmethod
     def get_movies(
         cls,
         limit: int = DEFAULT_PAGE_LIMIT,
         start: int = 0,
         kodi_filter: dict[str, Any] | None = None,
         sort: dict[str, Any] | None = None,
+        chunk_size: int | None = None,
+        meta_out: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
             "properties": [
@@ -158,14 +247,22 @@ class KodiRPC:
                 "dateadded",
                 "uniqueid",
                 "rating",
+                "streamdetails",
             ],
-            "limits": {"start": start, "end": start + limit},
         }
         if kodi_filter:
             params["filter"] = kodi_filter
         if sort:
             params["sort"] = sort
-        return cls.call("VideoLibrary.GetMovies", params).get("movies", [])
+        return cls._paginated_call(
+            "VideoLibrary.GetMovies",
+            params,
+            "movies",
+            limit=limit,
+            start=start,
+            chunk_size=chunk_size,
+            meta_out=meta_out,
+        )
 
     @classmethod
     def get_episodes(
@@ -175,6 +272,8 @@ class KodiRPC:
         start: int = 0,
         kodi_filter: dict[str, Any] | None = None,
         sort: dict[str, Any] | None = None,
+        chunk_size: int | None = None,
+        meta_out: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
             "properties": [
@@ -190,26 +289,39 @@ class KodiRPC:
                 "firstaired",
                 "dateadded",
             ],
-            "limits": {"start": start, "end": start + limit},
+            "sort": sort if sort is not None else {"method": "episode", "order": "ascending"},
         }
         if tvshowid is not None:
             params["tvshowid"] = tvshowid
         if kodi_filter:
             params["filter"] = kodi_filter
-        if sort:
-            params["sort"] = sort
-        return cls.call("VideoLibrary.GetEpisodes", params).get("episodes", [])
+        return cls._paginated_call(
+            "VideoLibrary.GetEpisodes",
+            params,
+            "episodes",
+            limit=limit,
+            start=start,
+            chunk_size=chunk_size,
+            meta_out=meta_out,
+        )
 
     @classmethod
-    def get_tvshows(cls, limit: int = DEFAULT_PAGE_LIMIT, start: int = 0) -> list[dict[str, Any]]:
-        res = cls.call(
+    def get_tvshows(
+        cls,
+        limit: int = DEFAULT_PAGE_LIMIT,
+        start: int = 0,
+        chunk_size: int | None = None,
+        meta_out: dict[str, int] | None = None,
+    ) -> list[dict[str, Any]]:
+        return cls._paginated_call(
             "VideoLibrary.GetTVShows",
-            {
-                "properties": ["title", "genre", "studio", "year", "mpaa", "art", "plot", "uniqueid", "rating"],
-                "limits": {"start": start, "end": start + limit},
-            },
+            {"properties": ["title", "genre", "studio", "year", "mpaa", "art", "plot", "uniqueid", "rating", "episode"]},
+            "tvshows",
+            limit=limit,
+            start=start,
+            chunk_size=chunk_size,
+            meta_out=meta_out,
         )
-        return res.get("tvshows", [])
 
     @classmethod
     def get_tvshow_genres_map(cls) -> dict[str, str]:
@@ -228,15 +340,22 @@ class KodiRPC:
         return mapping
 
     @classmethod
-    def get_music_videos(cls, limit: int = DEFAULT_PAGE_LIMIT, start: int = 0) -> list[dict[str, Any]]:
-        res = cls.call(
+    def get_music_videos(
+        cls,
+        limit: int = DEFAULT_PAGE_LIMIT,
+        start: int = 0,
+        chunk_size: int | None = None,
+        meta_out: dict[str, int] | None = None,
+    ) -> list[dict[str, Any]]:
+        return cls._paginated_call(
             "VideoLibrary.GetMusicVideos",
-            {
-                "properties": ["title", "artist", "album", "genre", "runtime", "file", "art", "year"],
-                "limits": {"start": start, "end": start + limit},
-            },
+            {"properties": ["title", "artist", "album", "genre", "runtime", "file", "art", "year"]},
+            "musicvideos",
+            limit=limit,
+            start=start,
+            chunk_size=chunk_size,
+            meta_out=meta_out,
         )
-        return res.get("musicvideos", [])
 
     @classmethod
     def get_songs(
@@ -244,14 +363,23 @@ class KodiRPC:
         limit: int = DEFAULT_PAGE_LIMIT,
         start: int = 0,
         kodi_filter: dict[str, Any] | None = None,
+        chunk_size: int | None = None,
+        meta_out: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
             "properties": ["title", "artist", "album", "genre", "duration", "file", "thumbnail", "year"],
-            "limits": {"start": start, "end": start + limit},
         }
         if kodi_filter:
             params["filter"] = kodi_filter
-        return cls.call("AudioLibrary.GetSongs", params).get("songs", [])
+        return cls._paginated_call(
+            "AudioLibrary.GetSongs",
+            params,
+            "songs",
+            limit=limit,
+            start=start,
+            chunk_size=chunk_size,
+            meta_out=meta_out,
+        )
 
     @classmethod
     def get_directory(
@@ -259,17 +387,28 @@ class KodiRPC:
         directory: str,
         media: str = "video",
         limit: int = DEFAULT_PAGE_LIMIT,
+        start: int = 0,
+        sort: dict[str, Any] | None = None,
+        chunk_size: int | None = None,
+        meta_out: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
-        res = cls.call(
+        params: dict[str, Any] = {
+            "directory": directory,
+            "media": media,
+            "properties": cls.get_file_fields(),
+        }
+        # Omit empty sort so ?xsp= smart playlists preserve their own <order>
+        if sort:
+            params["sort"] = sort
+        return cls._paginated_call(
             "Files.GetDirectory",
-            {
-                "directory": directory,
-                "media": media,
-                "properties": cls.get_file_fields(),
-            },
+            params,
+            ("files", "filedetails"),
+            limit=limit,
+            start=start,
+            chunk_size=chunk_size,
+            meta_out=meta_out,
         )
-        items = res.get("files") or res.get("filedetails") or []
-        return items[:limit] if limit > 0 else items
 
     @classmethod
     def get_movie_genres(cls) -> list[dict[str, Any]]:

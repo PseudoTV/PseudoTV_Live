@@ -27,6 +27,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 from typing import Any
 
@@ -183,7 +184,24 @@ def parse_ai_channel_json(raw_text: str, fallback_name: str = "AI Channel") -> d
         paths = ["videodb://movies/titles/", "videodb://tvshows/titles/"]
     groups = [str(g).strip() for g in (spec.get("groups") or []) if str(g).strip()] or ["AI Curated"]
     rules = dict(spec.get("rules") or {})
-    return {
+    raw_items = spec.get("items") or []
+    items: list[dict[str, Any]] = []
+    if isinstance(raw_items, list):
+        for it in raw_items:
+            if not isinstance(it, dict):
+                continue
+            ids = it.get("ids") if isinstance(it.get("ids"), dict) else {}
+            items.append(
+                {
+                    "type": str(it.get("type") or "movie").strip().lower(),
+                    "title": str(it.get("title") or "").strip(),
+                    "year": int(it.get("year") or 0) if str(it.get("year") or "").isdigit() else 0,
+                    "season": int(it.get("season") or 0) if str(it.get("season") or "").isdigit() else 0,
+                    "episode": int(it.get("episode") or 0) if str(it.get("episode") or "").isdigit() else 0,
+                    "ids": {k: str(ids.get(k) or it.get(k) or "").strip() for k in ("imdb", "tmdb", "tvdb", "trakt") if str(ids.get(k) or it.get(k) or "").strip()},
+                }
+            )
+    out: dict[str, Any] = {
         "name": str(spec.get("name") or fallback_name).strip()[:48],
         "groups": groups[:3],
         "source_type": str(spec.get("source_type") or "library").strip(),
@@ -191,6 +209,9 @@ def parse_ai_channel_json(raw_text: str, fallback_name: str = "AI Channel") -> d
         "rules": rules,
         "filler_mode": str(spec.get("filler_mode") or "").strip(),
     }
+    if items:
+        out["items"] = items
+    return out
 
 
 _GENRE_HINTS = {
@@ -205,6 +226,27 @@ _GENRE_HINTS = {
     "fantasy": "Fantasy", "western": "Western", "crime": "Crime",
     "romance": "Romance", "holiday": "Holiday", "christmas": "Holiday", "halloween": "Horror",
 }
+
+
+_PROMPT_STOPWORDS = {
+    "in", "on", "with", "and", "or", "the", "a", "an", "for", "to", "of", "from", "by", "all",
+    "chronological", "chronologically", "order", "episode", "episodes", "random", "shuffle",
+    "marathon", "unwatched", "recent", "new", "latest", "tv", "show", "shows", "series",
+    "movie", "movies", "film", "films", "cinema", "music", "radio", "songs", "audio",
+    "after", "before", "pm", "am", "late", "night", "mature", "kids", "family", "pg",
+    "crt", "retro", "scanlines", "mst3k", "bumper", "rating", "commercial", "trailer",
+    "channel", "channels", "stream", "play", "watch", "only", "just", "best", "good",
+}
+
+
+def _extract_subject_keywords(prompt_txt: str) -> str:
+    """Extract franchise/show/topic keywords from a prompt after stripping modifiers & genres."""
+    cleaned = re.sub(r"\b(?:19|20)?[0-9]0'?s\b", " ", prompt_txt, flags=re.I)
+    for kw in sorted(_GENRE_HINTS.keys(), key=len, reverse=True):
+        cleaned = re.sub(r"\b" + re.escape(kw) + r"\b", " ", cleaned, flags=re.I)
+    tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9'&-]*", cleaned)
+    kept = [t for t in tokens if t.lower() not in _PROMPT_STOPWORDS and not t.isdigit()]
+    return " ".join(kept[:4]).strip()
 
 
 def generate_channel_locally(description: str) -> dict[str, Any] | None:
@@ -226,30 +268,42 @@ def generate_channel_locally(description: str) -> dict[str, Any] | None:
 
     is_radio = any(w in low for w in ("music", "radio", "songs", "audio"))
     is_movies = any(w in low for w in ("movie", "movies", "film", "films", "cinema"))
-    is_tv = any(w in low for w in ("tv", "show", "shows", "series", "episode", "episodes", "sitcom", "cartoon"))
+    is_tv = any(w in low for w in ("tv", "show", "shows", "series", "episode", "episodes", "sitcom", "cartoon", "chronological"))
+    subject = _extract_subject_keywords(prompt_txt)
 
     and_rules: list[dict[str, Any]] = []
     if matched_genres:
         and_rules.append({"field": "genre", "operator": "contains", "value": matched_genres[:2]})
 
-    decade_m = re.search(r"\b(19)?([5-9]0)s\b", low)
+    decade_m = re.search(r"\b(19|20)?([0-9]0)'?s\b", low)
+    yr_start = 0
+    yr_end = 0
     if decade_m:
-        yr_start = 1900 + int(decade_m.group(2))
+        prefix = decade_m.group(1)
+        tens = int(decade_m.group(2))
+        yr_start = (int(prefix) * 100 + tens) if prefix else ((2000 + tens) if tens <= 20 else (1900 + tens))
+        yr_end = yr_start + 9
         and_rules.append({"field": "year", "operator": "greaterthan", "value": [str(yr_start - 1)]})
-        and_rules.append({"field": "year", "operator": "lessthan", "value": [str(yr_start + 10)]})
-    elif "2000s" in low:
-        and_rules.append({"field": "year", "operator": "greaterthan", "value": ["1999"]})
-        and_rules.append({"field": "year", "operator": "lessthan", "value": ["2010"]})
+        and_rules.append({"field": "year", "operator": "lessthan", "value": [str(yr_end + 1)]})
 
     rules: dict[str, Any] = {}
+    if matched_genres:
+        rules["include_genres"] = matched_genres[:2]
+    if subject:
+        rules["keyword_include"] = subject
+    if yr_start and yr_end:
+        rules["year_min"] = yr_start
+        rules["year_max"] = yr_end
     if "marathon" in low:
         rules["order"] = "series_marathon"
     elif "unwatched" in low:
         rules["order"] = "unwatched_first"
     elif any(w in low for w in ("recent", "new", "latest")):
         rules["order"] = "recent_first"
-    elif "episode" in low:
-        rules["order"] = "episode"
+    elif any(w in low for w in ("episode", "chronological")):
+        rules["order"] = "year" if (is_movies and not is_tv) else "episode"
+        if not is_movies:
+            rules["exclude_specials"] = True
     else:
         rules["order"] = "random" if (is_movies and not is_tv) else "interleave"
 
@@ -270,14 +324,23 @@ def generate_channel_locally(description: str) -> dict[str, Any] | None:
     paths: list[str] = []
     groups: list[str] = []
     if is_radio:
-        paths.append(build_xsp_url("musicdb://songs/", "songs", and_rules=and_rules or None, order_method="random"))
+        s_rules = list(and_rules)
+        if subject:
+            s_rules.append({"field": "title", "operator": "contains", "value": [subject]})
+        paths.append(build_xsp_url("musicdb://songs/", "songs", and_rules=s_rules or None, order_method="random"))
         groups.append("Music")
     else:
         if is_movies or not is_tv:
-            paths.append(build_xsp_url("videodb://movies/titles/", "movies", and_rules=and_rules or None, order_method="random"))
+            m_rules = list(and_rules)
+            if subject:
+                m_rules.append({"field": "title", "operator": "contains", "value": [subject]})
+            paths.append(build_xsp_url("videodb://movies/titles/", "movies", and_rules=m_rules or None, order_method="random"))
             groups.append("Movies")
         if is_tv or not is_movies:
-            paths.append(build_xsp_url("videodb://tvshows/titles/-1/-1/", "episodes", and_rules=and_rules or None, order_method="episode"))
+            tv_rules = list(and_rules)
+            if subject:
+                tv_rules.append({"field": "tvshow", "operator": "contains", "value": [subject]})
+            paths.append(build_xsp_url("videodb://tvshows/titles/-1/-1/", "episodes", and_rules=tv_rules or None, order_method="episode"))
             groups.append("TV Shows")
 
     return {
@@ -291,35 +354,86 @@ def generate_channel_locally(description: str) -> dict[str, Any] | None:
     }
 
 
+_LIB_SUMMARY_CACHE: tuple[float, dict[str, Any]] | None = None
+
+
+def _collect_library_summary(ttl_sec: float = 300.0) -> dict[str, Any]:
+    """Collect a compact summary of actual Kodi library genres, shows, and movies (cached 5m)."""
+    global _LIB_SUMMARY_CACHE
+    now = time.monotonic()
+    if _LIB_SUMMARY_CACHE is not None and (now - _LIB_SUMMARY_CACHE[0]) < ttl_sec:
+        return _LIB_SUMMARY_CACHE[1]
+
+    summary: dict[str, Any] = {}
+    try:
+        from .kodi_rpc import KodiRPC
+
+        m_genres = [str(g.get("title") or "").strip() for g in KodiRPC.get_movie_genres() if g.get("title")]
+        tv_genres = [str(g.get("title") or "").strip() for g in KodiRPC.get_tv_genres() if g.get("title")]
+        mu_genres = [str(g.get("title") or "").strip() for g in KodiRPC.get_music_genres() if g.get("title")]
+        shows = [
+            f"{s.get('title')} ({s['year']})" if s.get("year") else str(s.get("title") or "")
+            for s in KodiRPC.get_tvshows(limit=40)
+            if s.get("title")
+        ]
+        movies = [
+            f"{m.get('title')} ({m['year']})" if m.get("year") else str(m.get("title") or "")
+            for m in KodiRPC.get_movies(limit=25, sort={"method": "dateadded", "order": "descending"})
+            if m.get("title")
+        ]
+        if m_genres:
+            summary["movie_genres"] = m_genres[:30]
+        if tv_genres:
+            summary["tv_genres"] = tv_genres[:30]
+        if mu_genres:
+            summary["music_genres"] = mu_genres[:20]
+        if shows:
+            summary["tvshows"] = shows[:40]
+        if movies:
+            summary["movies_sample"] = movies[:25]
+    except Exception:
+        pass
+    _LIB_SUMMARY_CACHE = (now, summary)
+    return summary
+
+
 def generate_channel_from_prompt(
     description: str,
     library_context: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Use OpenRouter (:free default) if configured, else zero-key local smart builder."""
+    """Use OpenRouter AI to curate a channel; return {'error': ...} with actionable guidance on failure."""
     prompt_txt = (description or "").strip()
     if not prompt_txt:
-        return None
+        return {"error": "Enter a channel description first."}
     if not is_ai_enabled():
-        return generate_channel_locally(prompt_txt)
+        if not get_setting_bool("Allow_Artificial_Intelligence", False):
+            return {
+                "error": "OpenRouter AI is disabled. Turn on 'Enable OpenRouter AI Channel Builder' in Settings → AI & Integrations."
+            }
+        return {
+            "error": "No OpenRouter API Key is set. Add your OpenRouter API key in Settings → AI & Integrations (or use '+ Smart Picks' for zero-signup local recommendations)."
+        }
 
     model = (get_setting("Generative_Contextual_Model", "") or "").strip() or _DEFAULT_CTX_MODEL
-    ctx = library_context or {}
+    ctx = library_context if library_context else _collect_library_summary()
     sys_msg = (
-        "You design PseudoTV Live TV channels as strict JSON. "
-        "Return ONLY one JSON object with keys: "
-        '"name" (short channel title), '
-        '"groups" (1-2 category strings), '
-        '"source_type" ("library" or "xsp"), '
-        '"source_paths" (1-3 valid Kodi paths such as videodb://movies/genres/<id>/, '
-        'videodb://movies/titles/, videodb://tvshows/titles/, or provided smart playlist paths), '
-        '"rules" (object using optional keys: order [random|interleave|episode|series_marathon|unwatched_first|recent_first], '
-        'keyword_include, rating_max [G|PG|PG-13|TV-14|R], daypart [day_family|night_mature], '
-        'grid_align_min [0|15|30|60], programme_spacing [0-10], vignette [scanlines|vignette|mst3k]), '
-        '"filler_mode" (optional comma list from bumper,rating,trailer,commercial).'
+        "You are a media curator for PseudoTV Live (movies, TV shows, episodes, music). "
+        "Given the user's request and their Kodi library context, strictly honor any requested sort order "
+        "(e.g. stardate, chronological, release, episode, random) and all specifics in the prompt. "
+        "Return ONLY one valid JSON object in the exact backend format below, with matching media IDs "
+        "(imdb, tmdb, tvdb, trakt) listed in `items` in the EXACT order requested by the user:\n"
+        '{"name":"Short Channel Title","groups":["Category"],"source_type":"trakt"|"predefined"|"library",'
+        '"source_paths":["videodb://... or trakt://..."],'
+        '"rules":{"order":"default"|"random"|"episode"|"year"|"interleave",'
+        '"include_genres":[],"year_min":0,"year_max":0,"keyword_include":"","exclude_specials":true},'
+        '"items":[{"type":"movie"|"show"|"episode"|"song","title":"Title","year":1999,"season":1,"episode":1,'
+        '"ids":{"imdb":"tt...","tmdb":"","tvdb":"","trakt":""}}],'
+        '"filler_mode":""}\n'
+        "Set rules.order='default' whenever `items` or a curated list is already in the requested order."
     )
     user_msg = (
-        f"User request: {prompt_txt}\n"
-        f"Available library summary: {json.dumps(ctx, ensure_ascii=False)[:1800]}"
+        f"Request: {prompt_txt}\n"
+        f"Library Context: {json.dumps(ctx, ensure_ascii=False)[:1800]}"
     )
     payload = {
         "model": model,
@@ -327,21 +441,32 @@ def generate_channel_from_prompt(
             {"role": "system", "content": sys_msg},
             {"role": "user", "content": user_msg},
         ],
-        "temperature": 0.4,
-        "max_tokens": 500,
+        "temperature": 0.2,
+        "max_tokens": 1200,
     }
     try:
         res = _or_request("/chat/completions", payload=payload, timeout=20.0)
         content = (
             ((res.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
         )
-        return parse_ai_channel_json(content, fallback_name=prompt_txt[:32].title()) or generate_channel_locally(prompt_txt)
+        parsed = parse_ai_channel_json(content, fallback_name=prompt_txt[:32].title())
+        if parsed:
+            return parsed
+        return {
+            "error": "OpenRouter AI returned an invalid channel format. Try rephrasing your prompt or switching the Contextual AI Model in Settings → AI & Integrations."
+        }
     except Exception as exc:
-        log(f"OpenRouter channel generation failed, falling back to local builder: {exc}", 1)
-        return generate_channel_locally(prompt_txt)
+        log(f"OpenRouter channel generation failed: {exc}", 1)
+        return {
+            "error": f"OpenRouter AI request failed: {exc}. Check your OpenRouter API key, internet connection, or model in Settings → AI & Integrations."
+        }
 
 
-def generate_channel_artwork(channel_name: str, art_type: str = "clearlogo") -> bytes | None:
+def generate_channel_artwork(
+    channel_name: str,
+    art_type: str = "clearlogo",
+    channel_meta: dict[str, Any] | None = None,
+) -> bytes | None:
     """Optional OpenRouter image-generation fallback, cached on disk under ai_logos/."""
     if not is_ai_artwork_enabled() or not channel_name:
         return None
@@ -357,10 +482,40 @@ def generate_channel_artwork(channel_name: str, art_type: str = "clearlogo") -> 
         except OSError:
             pass
 
+    meta = channel_meta or {}
+    ch_type = str(meta.get("type") or "TV")
+    genre = str(meta.get("genre") or meta.get("groups") or "")
+    groups = str(meta.get("groups") or genre)
+    order = str(meta.get("order") or "")
+    theme = str(meta.get("theme") or "")
+    rating = str(meta.get("rating") or "")
+    ctx = {
+        "name": channel_name,
+        "channel": channel_name,
+        "genre": genre or "general entertainment",
+        "groups": groups or "TV",
+        "order": order or "default",
+        "theme": theme,
+        "type": ch_type,
+        "rating": rating,
+        "art_type": art_type,
+    }
+
     model = (get_setting("Generative_Image_Model", "") or "").strip() or _DEFAULT_IMG_MODEL
-    style = (get_setting("Generative_Image_Style", "") or "").strip() or "modern broadcast TV"
+    raw_style = (get_setting("Generative_Image_Style", "") or "").strip() or "modern broadcast TV"
+    style = re.sub(r"\{([a-z_]+)\}", lambda m: ctx.get(m.group(1).lower(), m.group(0)), raw_style, flags=re.IGNORECASE)
     spec = _ART_SPECS.get(art_type, _ART_SPECS["clearlogo"])
-    prompt = f"Create a {art_type} for TV channel '{channel_name}'. Style: {style}. Layout: {spec}."
+
+    desc_parts = [f"Create a network channel {art_type} for a {ch_type} channel named '{channel_name}'"]
+    if genre:
+        desc_parts.append(f"which airs {genre} programmes")
+    if order and order.lower() != "default":
+        desc_parts.append(f"in {order} order")
+    if theme:
+        desc_parts.append(f"(theme: {theme})")
+    if rating:
+        desc_parts.append(f"rated up to {rating}")
+    prompt = f"{' '.join(desc_parts)}. Style: {style}. Layout: {spec}."
 
     payload = {
         "model": model,

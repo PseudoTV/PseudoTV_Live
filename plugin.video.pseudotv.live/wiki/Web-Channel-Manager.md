@@ -33,7 +33,7 @@ Switching tabs or instances while the channel form has unsaved edits prompts for
 | **Channels** | Filter/search box, channel table (number, logo, name, groups, source badge + rule summary), **+ Create with AI**, **Smart Picks & Trakt**, **Delete All** (clean-slate reset). Selecting a row opens the editor (below). |
 | **Live EPG Guide** | Scrollable EPG grid with group filter, channel/show search, a moving "now" line, and a programme detail modal with **Watch on Kodi** (plays via catch-up VOD from the start), **Auto-Tune Timer**, **Schedule Recording**, **Save to DVR** and **Edit Channel**. |
 | **DVR & Timers** | DVR recordings table (PseudoTV's own recordings, served as M3U VOD entries) and scheduled watch/record timers. |
-| **Settings** | Six sub-tabs — **General**, **Playback & Overlays**, **Fillers & Media**, **Multiroom**, **AI & Trakt**, **Diagnostics** — mirroring the Kodi settings dialog. See [Settings](Settings). |
+| **Settings** | Six sub-tabs — **General**, **Playback & Overlays**, **Fillers & Media**, **Multiroom**, **AI & Integrations**, **Diagnostics** — mirroring the Kodi settings dialog. See [Settings](Settings). |
 | **Seasonal Calendar** | Month grid of holidays/seasons; click a day to edit (date key `MM-DD` or `YYYY-MM-DD`, theme name, search keyword, genres, tagline, logo, media query rules with sort). **+ Add Custom Season** creates your own recurring dates. |
 | **Multiroom Proxy** | Peer list with status dots, online/offline detail, share verification (central DB / shared paths), and actions to view a peer's channels as if local. |
 | **Backup & RAM** | Download/import **Channels JSON**, **Full System Dump** (channels + custom seasons + duration cache), **Clean Start (Reset Channels & PVR)**, host/environment details, and a store/cache RAM breakdown bar. |
@@ -57,7 +57,7 @@ Switching tabs or instances while the channel form has unsaved edits prompts for
 
 ### AI channel creation
 
-**+ Create with AI** describes a channel in plain English ("90s sci-fi shows after 8pm", "cozy family movies"). It needs **Allow AI Integration** in Settings → AI & Trakt (OpenRouter); without a key the free local builder is used where available. The result opens in the editor for review — nothing is saved until you press Save.
+**+ Create with AI** describes a channel in plain English ("90s sci-fi shows after 8pm", "cozy family movies"). It needs **Allow AI Integration** in Settings → AI & Integrations (OpenRouter); without a key the free local builder is used where available. The result opens in the editor for review — nothing is saved until you press Save.
 
 ## Multi-room behaviour
 

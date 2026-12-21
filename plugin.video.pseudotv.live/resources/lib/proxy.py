@@ -97,7 +97,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <style>
   :root { --bg-dark:#002b4d; --bg-light:#005a92; --panel:rgba(0,18,36,0.62); --input-bg:#123d61; --border:rgba(255,255,255,0.22); --accent:#5dade2; --green:#27ae60; --red:#e74c3c; --text:#ffffff; --muted:rgba(255,255,255,0.65); --epg-bg:#00182b; --epg-prog:#003b64; }
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', system-ui, sans-serif; background: linear-gradient(135deg, rgba(0,40,72,0.52), rgba(0,18,36,0.72)), url('https://github.com/PseudoTV/PseudoTV_Artwork/blob/master/PseudoTV%20Live/Flat/pstvlBackground.png?raw=true') center/cover fixed no-repeat, url('/media/background.jpg') center/cover fixed no-repeat; background-color: #031526; color: var(--text); margin: 0; padding: 0; min-height: 100vh; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: linear-gradient(135deg, rgba(0,40,72,0.52), rgba(0,18,36,0.72)), url('https://github.com/PseudoTV/PseudoTV_Artwork/blob/master/PseudoTV%20Live/Flat/pstvlBackground.png?raw=true') center/cover fixed no-repeat; background-color: #031526; color: var(--text); margin: 0; padding: 0; min-height: 100vh; }
   .banner { text-align: center; padding: 16px 16px 6px; }
   .banner img { max-height: 54px; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55)); }
   header { max-width: 1400px; margin: 0 auto; padding: 8px 22px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -149,17 +149,36 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .epg-cell { background: var(--epg-prog); border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 7px 10px; min-width: 155px; cursor: pointer; overflow: hidden; border-left: 4px solid rgba(255,255,255,0.22); }
   .epg-cell:hover { border-color: var(--accent); filter: brightness(1.15); }
   .epg-cell.unavail { background: rgba(231,76,60,0.2); border-color: var(--red); border-left-color: var(--red); }
-  .epg-cell[data-gid="0x10"] { background: #1d4e89; border-left-color: #5dade2; }
-  .epg-cell[data-gid="0x20"] { background: #145a5a; border-left-color: #48c9b0; }
-  .epg-cell[data-gid="0x30"] { background: #5b2c6f; border-left-color: #bb8fce; }
-  .epg-cell[data-gid="0x40"] { background: #1e6b3a; border-left-color: #58d68d; }
-  .epg-cell[data-gid="0x50"] { background: #875a12; border-left-color: #f5b041; }
-  .epg-cell[data-gid="0x60"] { background: #7b245c; border-left-color: #f1948a; }
-  .epg-cell[data-gid="0x70"] { background: #4a3569; border-left-color: #a569bd; }
-  .epg-cell[data-gid="0x80"] { background: #3b5343; border-left-color: #82e0aa; }
-  .epg-cell[data-gid="0x90"] { background: #1b4f72; border-left-color: #5499c7; }
-  .epg-cell[data-gid="0xA0"] { background: #6e4e1e; border-left-color: #eb984e; }
-  .epg-cell[data-gid="0xB0"] { background: #7b241c; border-left-color: #f1948a; }
+  .epg-cell[data-gid="0x10"], .epg-program[data-gid="0x10"] { background: #1d4e89; border-left-color: #5dade2; }
+  .epg-cell[data-gid="0x20"], .epg-program[data-gid="0x20"] { background: #145a5a; border-left-color: #48c9b0; }
+  .epg-cell[data-gid="0x30"], .epg-program[data-gid="0x30"] { background: #5b2c6f; border-left-color: #bb8fce; }
+  .epg-cell[data-gid="0x40"], .epg-program[data-gid="0x40"] { background: #1e6b3a; border-left-color: #58d68d; }
+  .epg-cell[data-gid="0x50"], .epg-program[data-gid="0x50"] { background: #875a12; border-left-color: #f5b041; }
+  .epg-cell[data-gid="0x60"], .epg-program[data-gid="0x60"] { background: #7b245c; border-left-color: #f1948a; }
+  .epg-cell[data-gid="0x70"], .epg-program[data-gid="0x70"] { background: #4a3569; border-left-color: #a569bd; }
+  .epg-cell[data-gid="0x80"], .epg-program[data-gid="0x80"] { background: #3b5343; border-left-color: #82e0aa; }
+  .epg-cell[data-gid="0x90"], .epg-program[data-gid="0x90"] { background: #1b4f72; border-left-color: #5499c7; }
+  .epg-cell[data-gid="0xA0"], .epg-program[data-gid="0xA0"] { background: #6e4e1e; border-left-color: #eb984e; }
+  .epg-cell[data-gid="0xB0"], .epg-program[data-gid="0xB0"] { background: #7b241c; border-left-color: #f1948a; }
+  .epg-outer { position: relative; border: 1px solid var(--border); border-radius: 8px; height: 560px; overflow: auto; background: var(--epg-bg); }
+  .epg-table { display: flex; flex-direction: column; width: fit-content; min-width: 100%; position: relative; }
+  .epg-header-row { display: flex; position: sticky; top: 0; z-index: 20; background: #003355; height: 34px; border-bottom: 1px solid var(--border); }
+  .epg-corner { width: 195px; flex-shrink: 0; background: #002b4d; border-right: 2px solid var(--accent); position: sticky; left: 0; z-index: 21; display: flex; align-items: center; padding: 0 10px; font-size: 0.72rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.6px; }
+  .time-slots-container { display: flex; }
+  .time-slot { width: 170px; flex-shrink: 0; border-right: 1px solid rgba(255,255,255,0.12); display: flex; align-items: center; padding-left: 8px; font-size: 0.74rem; font-weight: 600; color: var(--text); box-sizing: border-box; }
+  .epg-data-row { display: flex; height: 58px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .epg-channel-name { width: 195px; flex-shrink: 0; background: #002b4d; border-right: 2px solid var(--accent); position: sticky; left: 0; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 0 10px; box-sizing: border-box; }
+  .epg-channel-name img { width: 32px; height: 24px; object-fit: contain; border-radius: 4px; background: rgba(0,0,0,0.28); flex-shrink: 0; padding: 1px; }
+  .epg-ch-label { min-width: 0; }
+  .epg-ch-num { font-size: 0.65rem; color: var(--accent); font-weight: 700; }
+  .epg-ch-title { font-size: 0.78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .epg-programs-container { position: relative; height: 100%; }
+  .epg-program { position: absolute; height: 84%; top: 8%; background: var(--epg-prog); border: 1px solid rgba(255,255,255,0.16); border-left: 4px solid rgba(255,255,255,0.28); padding: 4px 7px; font-size: 0.74rem; overflow: hidden; border-radius: 5px; color: #fff; cursor: pointer; white-space: nowrap; text-overflow: ellipsis; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }
+  .epg-program:hover { filter: brightness(1.18); border-color: var(--accent); z-index: 3; }
+  .epg-program.unavail { background: rgba(231,76,60,0.22); border-color: var(--red); border-left-color: var(--red); }
+  .epg-program .epg-pm { font-size: 0.66rem; color: rgba(255,255,255,0.75); overflow: hidden; text-overflow: ellipsis; }
+  .now-timebar { position: absolute; top: 0; bottom: 0; width: 2px; background: #e74c3c; z-index: 15; pointer-events: none; }
+  .now-head { position: sticky; top: 4px; background: #e74c3c; color: #fff; font-size: 0.64rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; transform: translateX(-50%); width: fit-content; }
   .epg-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; font-size: 0.74rem; }
   .epg-leg-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.12); color: var(--muted); }
   .epg-leg-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -179,6 +198,11 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .modal-bg.open { display: flex; }
   .modal { background: linear-gradient(180deg, #003b66 0%, #00203a 100%); border: 1px solid var(--accent); border-radius: 10px; width: 100%; max-width: 700px; max-height: 90vh; overflow-y: auto; padding: 20px 22px; box-shadow: 0 22px 54px rgba(0,0,0,0.75); }
   .modal h2 { margin: 0 0 14px; font-size: 1.1rem; color: var(--accent); }
+  #editorModal .modal { max-width: 980px; max-height: 94vh; padding: 16px 20px; }
+  #editorModal h2 { margin: 0 0 10px; }
+  #editorModal .field { margin-bottom: 7px; gap: 3px; }
+  .modal label[title], #pane-settings label[title] { cursor: help; }
+  .modal label[title]::after, #pane-settings label[title]::after { content: " \\24D8"; font-size: 0.78em; opacity: 0.55; }
   .lib-tree { max-height: 210px; overflow-y: auto; background: rgba(0,0,0,0.26); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
   .lib-grp { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 2px 0; }
   .lib-grp:last-child { border-bottom: none; }
@@ -196,8 +220,17 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .path-tag .tag-x { background: transparent; border: 0; color: var(--muted); padding: 0 2px; font-size: 0.95rem; line-height: 1; cursor: pointer; }
   .path-tag .tag-x:hover { color: var(--red); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 8px; }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
+  .ms-drop { position: relative; }
+  .ms-btn { width: 100%; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 8px 11px; border-radius: 6px; font-size: 0.88rem; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 400; }
+  .ms-btn:hover { opacity: 1; border-color: var(--accent); }
+  .ms-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 80; background: #00233f; border: 1px solid var(--accent); border-radius: 6px; padding: 6px 8px; box-shadow: 0 12px 28px rgba(0,0,0,0.65); flex-direction: column; gap: 5px; }
+  .ms-menu.open { display: flex; }
+  .ms-menu label { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; color: var(--text); text-transform: none; letter-spacing: 0; cursor: pointer; margin: 0; }
   .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
   .field label { font-size: 0.73rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .hint { font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
   .codebox { background: rgba(0,0,0,0.45); border: 1px solid var(--border); padding: 9px 11px; border-radius: 6px; font-family: monospace; font-size: 0.82rem; word-break: break-all; }
   .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
   .kv-item { background: rgba(0,0,0,0.34); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; padding: 8px 10px; }
@@ -218,7 +251,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .wiki-layout { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
   .wiki-layout > * { min-width: 0; }
   @media (max-width: 860px) { .wiki-layout { grid-template-columns: 1fr; } }
-  .wiki-nav { display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow-y: auto; }
+  .wiki-nav { display: flex; flex-direction: column; gap: 4px; }
   .wiki-nav-cat { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.7px; color: var(--accent); font-weight: 700; margin: 10px 4px 4px; }
   .wiki-nav-item { text-align: left; background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 8px 10px; cursor: pointer; color: var(--text); transition: border-color .15s, background .15s; overflow-wrap: anywhere; }
   .wiki-nav-item:hover { border-color: var(--accent); background: rgba(93,173,226,0.12); }
@@ -270,6 +303,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   #busy img { width: 72px; height: 72px; animation: ptvSpin 1.1s linear infinite; }
   #busy p { margin-top: 14px; font-weight: 700; letter-spacing: 1.2px; color: var(--accent); font-size: 0.9rem; }
 </style>
+<link id="customThemeLink" rel="stylesheet" href="/custom.css" />
 </head>
 <body>
 <div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p>WORKING...</p></div>
@@ -277,9 +311,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <header>
   <h1>Channel Studio <span class="pill">Manager</span></h1>
   <div class="toolbar" style="margin:0">
-    <button class="blue" onclick="openEditor()">+ New Channel</button>
-    <button class="sec" onclick="runAutotune()">Autotune</button>
-    <button class="sec" onclick="rebuildAll()">Rebuild Guide</button>
+    <button class="sec" onclick="rebuildAll()" title="Re-scan sources and rebuild M3U/XMLTV guide schedules for all enabled channels">Rebuild Guide</button>
   </div>
 </header>
 
@@ -287,12 +319,11 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <div class="tab active" data-tab="channels" onclick="switchTab('channels', this)">Channels</div>
   <div class="tab" data-tab="guide" onclick="switchTab('guide', this)">Live EPG Guide</div>
   <div class="tab" data-tab="dvr" onclick="switchTab('dvr', this)">DVR &amp; Timers</div>
-  <div class="tab" data-tab="settings" onclick="switchTab('settings', this)">Settings</div>
   <div class="tab" data-tab="seasonal" onclick="switchTab('seasonal', this)">Seasonal Calendar</div>
   <div class="tab" data-tab="multiroom" onclick="switchTab('multiroom', this)">Multiroom Proxy</div>
+  <div class="tab" data-tab="settings" onclick="switchTab('settings', this)">Settings</div>
   <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">Backup &amp; RAM</div>
-  <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Wiki &amp; Help</div>
-  <div class="tab" data-tab="about" onclick="switchTab('about', this)">About</div>
+  <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Help &amp; About</div>
 </div>
 
 <main>
@@ -305,10 +336,12 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <!-- CHANNELS TAB -->
   <section id="pane-channels" class="pane active">
     <div class="toolbar">
-      <input id="searchBox" placeholder="Filter channels by name, group, or #..." oninput="renderChannels()" style="min-width:260px" />
-      <button class="blue" onclick="createAiChannel()">+ Create with AI</button>
-      <button class="sec" onclick="openSmartPicks()">Smart Picks &amp; Trakt</button>
-      <button class="danger" onclick="clearAllChannels()" style="margin-left:auto" title="Delete all channels to start clean">Delete All</button>
+      <input id="searchBox" placeholder="Filter channels by name, group, or #..." oninput="renderChannels()" style="min-width:260px" title="Filter channels by channel number, name, or group" />
+      <button class="blue" onclick="openEditor()" title="Create a new custom channel from library paths, playlists, plugins, or streams">+ New Channel</button>
+      <button class="blue" onclick="createAiChannel()" title="Describe a channel in plain English and build it against your Kodi library">+ Create with AI</button>
+      <button class="blue" onclick="openSmartPicks()" title="Build channels from Smart Picks, Trakt &amp; MDBList lists">+ Smart Picks</button>
+      <button class="sec" onclick="runAutotune()" style="margin-left:auto" title="Auto-scan your Kodi library to add missing genre, network, studio, show, playlist &amp; seasonal channels (keeps existing channels, rebuilds guide)">Autotune</button>
+      <button class="danger" onclick="clearAllChannels()" title="Delete all channels to start clean">Delete All</button>
     </div>
     <table>
       <thead><tr><th>#</th><th>Channel</th><th>Groups</th><th>Rules &amp; Sources</th><th>Now Playing</th><th>Actions</th></tr></thead>
@@ -319,9 +352,10 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <!-- GUIDE TAB -->
   <section id="pane-guide" class="pane">
     <div class="toolbar">
-      <select id="guideGroupFilter" onchange="renderGuideGrid()" style="min-width:160px"><option value="">All Groups</option></select>
-      <input id="guideSearch" placeholder="Filter guide channels or shows..." oninput="renderGuideGrid()" style="min-width:220px" />
-      <button class="sec" onclick="loadGuide()">Refresh Guide</button>
+      <select id="guideGroupFilter" onchange="renderGuideGrid()" style="min-width:160px" title="Filter the guide by channel group"><option value="">All Groups</option></select>
+      <input id="guideSearch" placeholder="Filter guide channels or shows..." oninput="renderGuideGrid()" style="min-width:220px" title="Search channels or programme titles in the guide" />
+      <select id="guideViewMode" onchange="setGuideViewMode(this.value)" style="min-width:155px" title="Switch EPG layout"><option value="cards">View: Compact Cards</option><option value="timeline">View: TV Timeline</option></select>
+      <button class="sec" onclick="loadGuide()" title="Reload live guide schedule from the proxy">Refresh Guide</button>
       <span style="color:var(--muted);font-size:0.82rem">Click any show to Record DVR or Schedule Timer.</span>
     </div>
     <div class="epg-legend">
@@ -363,9 +397,9 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     <div class="card">
       <h3 style="margin-top:0">Link This Box as a Multiroom Client</h3>
       <div class="toolbar">
-        <input id="peerUrlInput" placeholder="http://192.168.0.51:50001" style="min-width:260px" />
-        <button class="blue" onclick="linkPeer()">Link Direct to Remote Server</button>
-        <button class="sec" onclick="unlinkPeer()">Use Local Standalone</button>
+        <input id="peerUrlInput" placeholder="http://192.168.0.51:50001" style="min-width:260px" title="Base URL of the primary PseudoTV Live box on your LAN (e.g. http://192.168.0.51:50001)" />
+        <button class="blue" onclick="linkPeer()" title="Follow the primary server's M3U/XMLTV and live SSE guide updates">Link Direct to Remote Server</button>
+        <button class="sec" onclick="unlinkPeer()" title="Switch this box back to standalone local mode">Use Local Standalone</button>
       </div>
       <div id="peerList"></div>
     </div>
@@ -375,27 +409,27 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <section id="pane-seasonal" class="pane">
     <div class="toolbar" style="justify-content:space-between">
       <div class="toolbar" style="margin:0">
-        <button class="sec" onclick="stepSeasonMonth(-1)">◀ Prev</button>
+        <button class="sec" onclick="stepSeasonMonth(-1)" title="Previous month">◀ Prev</button>
         <b id="seasonMonthLabel" style="font-size:1.05rem;min-width:150px;text-align:center;color:var(--accent)"></b>
-        <button class="sec" onclick="stepSeasonMonth(1)">Next ▶</button>
+        <button class="sec" onclick="stepSeasonMonth(1)" title="Next month">Next ▶</button>
       </div>
-      <button class="blue" onclick="openSeasonEditor()">+ Add Custom Season</button>
+      <button class="blue" onclick="openSeasonEditor()" title="Create a custom holiday or themed seasonal channel date">+ Add Custom Season</button>
     </div>
     <div id="seasonMonthGrid" class="cal-grid" style="margin-bottom:14px"></div>
     <div id="seasonEditBox" class="card" style="display:none">
       <h3 id="seTitle" style="margin-top:0">Edit Seasonal Entry</h3>
       <div class="grid2">
-        <div class="field"><label>Date Key (MM-DD recurring or YYYY-MM-DD)</label><input id="seKey" placeholder="12-25 or 2026-12-25" /></div>
-        <div class="field"><label>Theme Name</label><input id="seName" placeholder="e.g. Cozy Christmas Eve" /></div>
+        <div class="field"><label title="Calendar date key: MM-DD repeats every year, or YYYY-MM-DD for a single year.">Date Key (MM-DD recurring or YYYY-MM-DD)</label><input id="seKey" placeholder="12-25 or 2026-12-25" /></div>
+        <div class="field"><label title="Display name for this seasonal holiday/event channel.">Theme Name</label><input id="seName" placeholder="e.g. Cozy Christmas Eve" /></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Search Keyword</label><input id="seKeyword" placeholder="e.g. Christmas" /></div>
-        <div class="field"><label>Genres (comma-separated)</label><input id="seGenres" placeholder="Family, Holiday, Comedy" /></div>
+        <div class="field"><label title="Primary keyword matched against library titles/plots on this date.">Search Keyword</label><input id="seKeyword" placeholder="e.g. Christmas" /></div>
+        <div class="field"><label title="Comma-separated genres associated with this seasonal theme.">Genres (comma-separated)</label><input id="seGenres" placeholder="Family, Holiday, Comedy" /></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Tagline / EPG Description</label><input id="seTagline" placeholder="Holiday classics all day..." /></div>
+        <div class="field"><label title="Short tagline or EPG description shown for this seasonal theme.">Tagline / EPG Description</label><input id="seTagline" placeholder="Holiday classics all day..." /></div>
         <div class="field">
-          <label>Logo URL (optional)</label>
+          <label title="Optional custom logo URL or /logos/... path for this seasonal channel.">Logo URL (optional)</label>
           <div style="display:flex;gap:8px;align-items:center">
             <input id="seLogo" style="flex:1" oninput="updateSeasonLogoPreview(this.value)" placeholder="https://... or /logos/..." />
             <img id="seLogoPreview" class="cal-icon" style="display:none;width:36px;height:36px" alt="" onerror="this.style.display='none'" />
@@ -406,12 +440,12 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.5px;font-weight:700;display:block;margin-bottom:8px">Library Filter Rules (What Plays on This Day)</label>
         <div id="seRuleList" class="tag-list" style="margin-bottom:10px"></div>
         <div class="toolbar" style="margin-bottom:6px">
-          <select id="sfMedia">
+          <select id="sfMedia" title="Whether this rule matches Movies, TV Episodes, or both">
             <option value="both">Movies &amp; TV</option>
             <option value="movies">Movies Only</option>
             <option value="episodes">TV Episodes Only</option>
           </select>
-          <select id="sfField">
+          <select id="sfField" title="Kodi metadata field to match against">
             <option value="title">Title</option>
             <option value="tvshow">TV Show</option>
             <option value="plot">Plot / Description</option>
@@ -420,23 +454,23 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             <option value="tag">Tag</option>
             <option value="year">Year</option>
           </select>
-          <select id="sfOp">
+          <select id="sfOp" title="Comparison operator for the filter rule">
             <option value="contains">contains</option>
             <option value="is">equals</option>
             <option value="greaterthan">after (&gt;)</option>
             <option value="lessthan">before (&lt;)</option>
           </select>
-          <input id="sfVals" placeholder="Keywords (comma-separated, e.g. Christmas, Elf)" style="flex:1;min-width:190px" onkeydown="if(event.key==='Enter'){event.preventDefault();addSeasonFilterRule();}" />
-          <select id="sfSort"><option value="random">Sort: Random</option><option value="episode">Sort: Episode</option><option value="year">Sort: Year</option></select>
-          <button type="button" class="sec" onclick="addSeasonFilterRule()">+ Add Rule</button>
-          <button type="button" class="blue" onclick="testSeasonFilter()">Test Library Match</button>
+          <input id="sfVals" placeholder="Keywords (comma-separated, e.g. Christmas, Elf)" style="flex:1;min-width:190px" onkeydown="if(event.key==='Enter'){event.preventDefault();addSeasonFilterRule();}" title="Comma-separated match values for this rule" />
+          <select id="sfSort" title="Sort order for matched seasonal items"><option value="random">Sort: Random</option><option value="episode">Sort: Episode</option><option value="year">Sort: Year</option></select>
+          <button type="button" class="sec" onclick="addSeasonFilterRule()" title="Add this filter rule to the seasonal entry">+ Add Rule</button>
+          <button type="button" class="blue" onclick="testSeasonFilter()" title="Preview which items in your Kodi library match these rules">Test Library Match</button>
         </div>
         <div id="seTestOut" class="codebox" style="display:none;margin-top:8px"></div>
       </div>
       <div class="toolbar" style="justify-content:flex-end;margin:0">
-        <button class="danger" id="seDelBtn" onclick="deleteSeasonEntry()">Delete Override</button>
-        <button class="sec" onclick="document.getElementById('seasonEditBox').style.display='none'">Cancel</button>
-        <button onclick="saveSeasonEntry()">Save &amp; Sync to Network</button>
+        <button class="danger" id="seDelBtn" onclick="deleteSeasonEntry()" title="Remove custom override for this date">Delete Override</button>
+        <button class="sec" onclick="document.getElementById('seasonEditBox').style.display='none'" title="Discard unsaved changes">Cancel</button>
+        <button onclick="saveSeasonEntry()" title="Save seasonal entry and push to LAN peers">Save &amp; Sync to Network</button>
       </div>
     </div>
   </section>
@@ -447,16 +481,16 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <div class="card">
         <h3 style="margin-top:0">Channel Backup (Channels &amp; DVR)</h3>
         <div class="toolbar">
-          <button class="blue" onclick="window.open('/api/export')">Download Channels JSON</button>
-          <input type="file" id="importFile" accept=".json" onchange="importJson(event)" />
+          <button class="blue" onclick="window.open('/api/export')" title="Export channels, recordings, and timers to a JSON file">Download Channels JSON</button>
+          <input type="file" id="importFile" accept=".json" onchange="importJson(event)" title="Import a previously exported channels JSON backup" />
         </div>
         <h3>Full System Dump (Channels + Custom Seasons + Durations)</h3>
         <div class="toolbar">
-          <button onclick="window.open('/api/export/full')">Download Full Backup</button>
-          <input type="file" id="importFullFile" accept=".json" onchange="importFullJson(event)" />
+          <button onclick="window.open('/api/export/full')" title="Export channels, custom seasonal dates, and cached media durations">Download Full Backup</button>
+          <input type="file" id="importFullFile" accept=".json" onchange="importFullJson(event)" title="Restore a full system backup JSON file" />
         </div>
         <div class="toolbar" style="margin-bottom:0">
-          <button class="danger" onclick="cleanStartReset()">Clean Start (Reset Channels &amp; PVR)</button>
+          <button class="danger" onclick="cleanStartReset()" title="Wipe all channels, DB cache, AI logos, and multiroom link to start fresh">Clean Start (Reset Channels &amp; PVR)</button>
         </div>
       </div>
       <div class="card">
@@ -473,18 +507,21 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <!-- SETTINGS TAB -->
   <section id="pane-settings" class="pane">
     <div class="toolbar" style="justify-content:space-between">
-      <div style="color:var(--muted);font-size:0.86rem">Configure settings for the currently selected Kodi instance above.</div>
+      <div style="color:var(--muted);font-size:0.86rem">Configure <strong>Global Defaults</strong> for the selected Kodi instance.</div>
       <div class="toolbar" style="margin:0">
-        <button class="sec" onclick="loadSettings()">Reload</button>
-        <button onclick="saveSettings()">Save Settings</button>
+        <button class="sec" onclick="loadSettings()" title="Reload saved settings from Kodi">Reload</button>
+        <button onclick="saveSettings()" title="Save all modified settings on this page to Kodi">Save Settings</button>
       </div>
+    </div>
+    <div style="margin:0 0 12px;padding:9px 12px;border-radius:7px;background:rgba(93,173,226,0.12);border:1px solid rgba(93,173,226,0.35);font-size:0.82rem;line-height:1.4;color:#d6eaf8">
+      <strong>Global vs. Per-Channel Rules:</strong> Settings on this page are <em>global defaults</em> applied to all channels. Any rule configured per-channel in <strong>Channels → Edit</strong> always overrides the matching global setting here.
     </div>
     <div class="inst-tabs" id="settingsSubTabs" style="margin-bottom:14px">
       <button type="button" class="inst-tab active" data-sub="general" onclick="switchSettingsSub('general', this)">General</button>
       <button type="button" class="inst-tab" data-sub="playback" onclick="switchSettingsSub('playback', this)">Playback &amp; Overlays</button>
       <button type="button" class="inst-tab" data-sub="fillers" onclick="switchSettingsSub('fillers', this)">Fillers &amp; Media</button>
       <button type="button" class="inst-tab" data-sub="multiroom" onclick="switchSettingsSub('multiroom', this)">Multiroom</button>
-      <button type="button" class="inst-tab" data-sub="ai" onclick="switchSettingsSub('ai', this)">AI &amp; Trakt</button>
+      <button type="button" class="inst-tab" data-sub="ai" onclick="switchSettingsSub('ai', this)">AI &amp; Integrations</button>
       <button type="button" class="inst-tab" data-sub="diag" onclick="switchSettingsSub('diag', this)">Diagnostics</button>
     </div>
 
@@ -492,67 +529,100 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <div class="grid2">
         <div class="card">
           <h3 style="margin-top:0">General &amp; Guide</h3>
-          <div class="field"><label>Friendly Instance Name</label><input id="set_Remote_NAME" placeholder="KSG-Desktop" /></div>
-          <div class="field"><label>User Folder</label><input id="set_User_Folder" placeholder="special://userdata/addon_data/..." /></div>
-          <div class="field"><label>Logo Resource Addons (pipe-separated)</label><input id="set_Resource_Logos" placeholder="resource.images.pseudotv.logos|..." /></div>
+          <div class="field"><label title="Display name for this Kodi box in Multiroom discovery and the top instance switcher.">Friendly Instance Name</label><input id="set_Remote_NAME" placeholder="KSG-Desktop" /></div>
+          <div class="field"><label title="Custom folder path where PseudoTV Live stores exports, logos, and user data.">User Folder</label><input id="set_User_Folder" placeholder="special://userdata/addon_data/..." /></div>
+          <div class="field"><label title="Pipe-separated Kodi logo resource addon IDs searched when matching channel logos.">Logo Resource Addons (pipe-separated)</label><input id="set_Resource_Logos" placeholder="resource.images.pseudotv.logos|..." /></div>
           <div class="grid2">
-            <div class="field"><label>Min Guide Days</label><input id="set_Min_Days" type="number" min="1" max="14" /></div>
-            <div class="field"><label>Max Guide Days</label><input id="set_Max_Days" type="number" min="1" max="14" /></div>
+            <div class="field"><label title="Minimum number of days of EPG guide kept built ahead (per-channel min_days can override).">Min Guide Days</label><input id="set_Min_Days" type="number" min="1" max="14" /><small class="hint">Minimum EPG horizon kept built ahead (overridden by channel <code>min_days</code>).</small></div>
+            <div class="field"><label title="Target number of days of EPG guide generated during full builds or top-ups.">Max Guide Days</label><input id="set_Max_Days" type="number" min="1" max="14" /><small class="hint">Target EPG horizon built during full/top-up runs.</small></div>
           </div>
           <div class="grid2">
-            <div class="field"><label>EPG Artwork Style</label><select id="set_EPG_Artwork"><option value="0">Landscape / Fanart</option><option value="1">Poster / Clearlogo</option></select></div>
-            <div class="field"><label>OSD / OnNext Timer (s)</label><input id="set_OSD_Timer" type="number" min="5" max="120" /></div>
+            <div class="field"><label title="Chooses whether EPG cells and Next-Up banners prefer wide Landscape/Fanart or tall Poster/Clearlogo artwork.">EPG Artwork Style</label><select id="set_EPG_Artwork"><option value="0">Landscape / Fanart</option><option value="1">Poster / Clearlogo</option></select><small class="hint">Preferred image type for EPG cells and Next-Up.</small></div>
+            <div class="field"><label title="How many seconds Info/OnNext overlays stay visible before auto-hiding.">OSD / OnNext Timer (s)</label><input id="set_OSD_Timer" type="number" min="5" max="120" /><small class="hint">Seconds before overlay banners auto-hide.</small></div>
           </div>
         </div>
         <div class="card">
           <h3 style="margin-top:0">Behavior &amp; Discovery</h3>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label><input type="checkbox" id="set_Enable_Autotune" /> Enable Autotune Discovery</label>
-            <label><input type="checkbox" id="set_Enable_Grouping" /> Enable EPG Channel Groups</label>
-            <label><input type="checkbox" id="set_Nearest_Holiday" /> Nearest Holiday Fallback (Seasonal)</label>
-            <label><input type="checkbox" id="set_Build_Filler_Folders" /> Auto-Create Filler Folders</label>
-            <label><input type="checkbox" id="set_Enable_PVR_RELOAD" /> Auto-Reload IPTV Simple on Changes</label>
-            <label><input type="checkbox" id="set_Run_While_Playing" /> Build Guide While Playing</label>
-            <label><input type="checkbox" id="set_Clean_Recordings" /> Auto-Prune Old Recordings (14d)</label>
+            <label title="Automatically scans your Kodi library on startup/schedules to discover missing predefined channels."><input type="checkbox" id="set_Enable_Autotune" /> Enable Autotune Discovery</label>
+            <label title="Exposes channel group tags in M3U so Kodi Live TV shows category filter tabs."><input type="checkbox" id="set_Enable_Grouping" /> Enable EPG Channel Groups</label>
+            <label title="Falls back to the nearest upcoming seasonal holiday channel when no holiday is active today."><input type="checkbox" id="set_Nearest_Holiday" /> Nearest Holiday Fallback (Seasonal)</label>
+            <label title="Creates local filler folders (bumpers, commercials, trailers, ratings) under User Folder if missing."><input type="checkbox" id="set_Build_Filler_Folders" /> Auto-Create Filler Folders</label>
+            <label title="Automatically tells PVR IPTV Simple to reload when channels or guide data change."><input type="checkbox" id="set_Enable_PVR_RELOAD" /> Auto-Reload IPTV Simple on Changes</label>
+            <label title="Allows background guide builds and top-ups to run while video or radio is playing."><input type="checkbox" id="set_Run_While_Playing" /> Build Guide While Playing</label>
+            <label title="Automatically removes DVR recording entries older than 14 days."><input type="checkbox" id="set_Clean_Recordings" /> Auto-Prune Old Recordings (14d)</label>
           </div>
         </div>
       </div>
+      <details class="card" style="margin-top:12px" ontoggle="if(this.open)loadCustomCss()">
+        <summary style="cursor:pointer;font-weight:600;color:var(--accent)">Custom Web UI CSS (Optional — <code>custom.css</code>)</summary>
+        <p style="color:var(--muted);font-size:0.8rem;margin:8px 0">Override theme colors or styles without changing the default UI. Saved to <code>addon_data/.../custom.css</code>. Example: <code>:root { --accent: #f39c12; --bg-dark: #1a1025; }</code></p>
+        <textarea id="customCssText" rows="6" style="width:100%;font-family:monospace;font-size:0.8rem" placeholder=":root {&#10;  --accent: #5dade2;&#10;}"></textarea>
+        <div class="toolbar" style="margin:8px 0 0">
+          <button type="button" onclick="saveCustomCss()">Save &amp; Apply CSS</button>
+          <button type="button" class="sec" onclick="resetCustomCss()">Reset to Default</button>
+        </div>
+      </details>
     </div>
 
     <div id="set-sub-playback" class="set-sub" style="display:none">
       <div class="grid2">
         <div class="card">
           <h3 style="margin-top:0">Playback &amp; Seek</h3>
-          <div class="field"><label>Playback Method</label><select id="set_Playback_Method"><option value="0">Playlist (Default)</option><option value="1">PVR / Live</option><option value="2">VOD</option></select></div>
+          <div class="field"><label title="How Kodi launches tuned channels: Playlist keeps PVR OSD + seamless auto-next; PVR/Live uses single-item live stream; VOD plays from start.">Playback Method</label><select id="set_Playback_Method"><option value="0">Playlist (Default)</option><option value="1">PVR / Live</option><option value="2">VOD</option></select><small class="hint">Default tune behavior for all channels unless launched as VOD/catchup.</small></div>
           <div class="grid2">
-            <div class="field"><label>Seek Tolerance (s)</label><input id="set_Seek_Tolerance" type="number" min="0" max="600" /></div>
-            <div class="field"><label>Seek Threshold (%)</label><input id="set_Seek_Threshold" type="number" min="50" max="100" /></div>
+            <div class="field"><label title="Minimum live offset (seconds) before PseudoTV seeks into a programme instead of starting at 0:00.">Seek Tolerance (s)</label><input id="set_Seek_Tolerance" type="number" min="0" max="600" /><small class="hint">Minimum offset before seeking into a live slot.</small></div>
+            <div class="field"><label title="If a live programme is already past this % complete, tune directly to the next programme instead.">Seek Threshold (%)</label><input id="set_Seek_Threshold" type="number" min="50" max="100" /><small class="hint">Skip to next show if live slot is past this %.</small></div>
           </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label><input type="checkbox" id="set_Enable_Auto_Next" /> Auto-Play Next Programme on Channel End</label>
-            <label><input type="checkbox" id="set_Disable_Trakt" /> Disable Trakt Scrobbling</label>
-            <label><input type="checkbox" id="set_Rollback_Watched" /> Rollback Watched Status</label>
+            <label title="Automatically starts the next scheduled show when the current one ends so channels run continuously."><input type="checkbox" id="set_Enable_Auto_Next" /> Auto-Play Next Programme on Channel End</label>
+            <label title="Prevents PseudoTV channel playback from scrobbling to Trakt globally (per-channel disable_trakt can also set this)."><input type="checkbox" id="set_Disable_Trakt" /> Disable Trakt Scrobbling</label>
+            <label title="Restores Kodi's previous watched status after PseudoTV finishes playing an item."><input type="checkbox" id="set_Rollback_Watched" /> Rollback Watched Status</label>
           </div>
         </div>
         <div class="card">
           <h3 style="margin-top:0">Overlays &amp; Channel Bug</h3>
           <div class="grid2">
-            <div class="field"><label>OnNext Mode</label><select id="set_OnNext_Mode"><option value="0">Off</option><option value="1">Info Banner</option><option value="2">Popup</option><option value="3">Play</option></select></div>
-            <div class="field"><label>Replay Prompt (%)</label><input id="set_Replay_Percentage" type="number" min="0" max="100" /></div>
+            <div class="field"><label title="Controls the Up-Next notification shown near the end of a show (Off, Info Banner, Popup, or Auto-Play).">OnNext Mode</label><select id="set_OnNext_Mode"><option value="0">Off</option><option value="1">Info Banner</option><option value="2">Popup</option><option value="3">Play</option></select><small class="hint">Global Up-Next prompt (overridden by channel <code>show_onnext</code>).</small></div>
+            <div class="field"><label title="Prompts to restart a show from the beginning if you tune in past this completion percentage.">Replay Prompt (%)</label><input id="set_Replay_Percentage" type="number" min="0" max="100" /><small class="hint">Ask to restart if past this % (overridden by <code>restart_percentage</code>).</small></div>
           </div>
           <div class="grid2">
-            <div class="field"><label>Channel Bug Transparency (%)</label><input id="set_ChannelBug_Transparency" type="number" min="0" max="95" /></div>
-            <div class="field"><label>Channel Bug Color (Hex)</label><input id="set_ChannelBug_Color" placeholder="FFFFFFFF" /></div>
+            <div class="field"><label title="Opacity/fade percentage for the corner channel bug logo (0 = solid, 95 = nearly invisible).">Channel Bug Transparency (%)</label><input id="set_ChannelBug_Transparency" type="number" min="0" max="95" /></div>
+            <div class="field">
+              <label title="Hex tint color (AARRGGBB) applied to the corner channel bug when Force Diffuse Color is enabled.">Channel Bug Color (Hex AARRGGBB)</label>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <input type="color" id="bugColorPicker" value="#ffffff" oninput="syncBugHexFromPicker(this.value)" title="Pick color" style="width:42px;height:34px;padding:2px;border-radius:6px;cursor:pointer;flex-shrink:0" />
+                <input id="set_ChannelBug_Color" placeholder="FFFFFFFF" maxlength="8" oninput="syncBugPickerFromHex()" style="flex:1;min-width:110px;font-family:monospace;text-transform:uppercase" />
+                <div style="display:flex;gap:4px;align-items:center" title="Quick color palette">
+                  <button type="button" onclick="syncBugHexFromPicker('#FFFFFF')" style="width:20px;height:20px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:#FFFFFF" title="White (FFFFFF)"></button>
+                  <button type="button" onclick="syncBugHexFromPicker('#5DADE2')" style="width:20px;height:20px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:#5DADE2" title="PseudoTV Blue"></button>
+                  <button type="button" onclick="syncBugHexFromPicker('#F5B041')" style="width:20px;height:20px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:#F5B041" title="Amber"></button>
+                  <button type="button" onclick="syncBugHexFromPicker('#58D68D')" style="width:20px;height:20px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:#58D68D" title="Green"></button>
+                  <button type="button" onclick="syncBugHexFromPicker('#EC7063')" style="width:20px;height:20px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:#EC7063" title="Coral Red"></button>
+                  <button type="button" onclick="syncBugHexFromPicker('#BB8FCE')" style="width:20px;height:20px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:#BB8FCE" title="Purple"></button>
+                  <button type="button" onclick="syncBugHexFromPicker('#D0D3D4')" style="width:20px;height:20px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,0.4);background:#D0D3D4" title="Silver"></button>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label><input type="checkbox" id="set_Overlay_Enable" /> Enable Channel Overlays</label>
-            <label><input type="checkbox" id="set_Enable_ChannelBug" /> Show Channel Bug Logo</label>
-            <label><input type="checkbox" id="set_Force_Diffuse" /> Force Channel Bug Diffuse Color</label>
-            <label><input type="checkbox" id="set_Enable_OnInfo" /> Show Info Overlay on Tune</label>
-            <label><input type="checkbox" id="set_Enable_Skip_Intro" /> Auto-Skip Intro (EDL Sidecars)</label>
+            <label title="Master switch for PseudoTV's custom playback overlays (channel bug, vignettes, info banners)."><input type="checkbox" id="set_Overlay_Enable" /> Enable Channel Overlays</label>
+            <label title="Displays the channel's corner watermark/logo during playback."><input type="checkbox" id="set_Enable_ChannelBug" /> Show Channel Bug Logo</label>
+            <label title="Tints the channel bug logo with the chosen Channel Bug Color hex value."><input type="checkbox" id="set_Force_Diffuse" /> Force Channel Bug Diffuse Color</label>
+            <label title="Briefly shows the programme info banner whenever you tune to a channel."><input type="checkbox" id="set_Enable_OnInfo" /> Show Info Overlay on Tune</label>
+            <label title="Uses EDL sidecar files (when present) to automatically skip TV show intros."><input type="checkbox" id="set_Enable_Skip_Intro" /> Auto-Skip Intro (EDL Sidecars)</label>
           </div>
         </div>
       </div>
+      <details class="card" style="margin-top:12px" ontoggle="if(this.open)loadCustomCss()">
+        <summary style="cursor:pointer;font-weight:600;color:var(--accent)">Custom Web UI CSS (Optional — <code>custom.css</code>)</summary>
+        <p style="color:var(--muted);font-size:0.8rem;margin:8px 0">Override theme colors or styles without changing the default UI. Saved to <code>addon_data/.../custom.css</code>. Example: <code>:root { --accent: #f39c12; --bg-dark: #1a1025; }</code></p>
+        <textarea id="customCssText" rows="6" style="width:100%;font-family:monospace;font-size:0.8rem" placeholder=":root {&#10;  --accent: #5dade2;&#10;}"></textarea>
+        <div class="toolbar" style="margin:8px 0 0">
+          <button type="button" onclick="saveCustomCss()">Save &amp; Apply CSS</button>
+          <button type="button" class="sec" onclick="resetCustomCss()">Reset to Default</button>
+        </div>
+      </details>
     </div>
 
     <div id="set-sub-fillers" class="set-sub" style="display:none">
@@ -560,13 +630,13 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div class="card">
           <h3 style="margin-top:0">Media &amp; Durations</h3>
           <div class="grid2">
-            <div class="field"><label>Page Limit</label><input id="set_Page_Limit" type="number" min="25" max="1000" /></div>
-            <div class="field"><label>Duration Source</label><select id="set_Duration_Type"><option value="0">Kodi Metadata (Fast)</option><option value="1">Parse Actual Runtime / Headers</option></select></div>
+            <div class="field"><label title="Maximum number of items fetched per channel build (chunked in 50-item batches on low-RAM SoCs).">Page Limit</label><input id="set_Page_Limit" type="number" min="25" max="1000" /><small class="hint">Max items fetched per channel build (50-item chunks on SoC).</small></div>
+            <div class="field"><label title="Uses fast Kodi library runtimes or probes actual media file headers when runtimes are missing.">Duration Source</label><select id="set_Duration_Type"><option value="0">Kodi Metadata (Fast)</option><option value="1">Parse Actual Runtime / Headers</option></select><small class="hint">How item runtimes are resolved during channel builds.</small></div>
           </div>
-          <div class="field"><label>Duration Storage Target</label><select id="set_Store_Duration_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select></div>
-          <div class="field"><label>YouTube Cookies File</label><input id="set_Youtube_Cookies" placeholder="Path to cookies.txt" /></div>
+          <div class="field"><label title="Where parsed media durations are saved: fast local SQLite DB, Kodi's library metadata, or both.">Duration Storage Target</label><select id="set_Store_Duration_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select></div>
+          <div class="field"><label title="Path to an exported Netscape cookies.txt file used for YouTube trailer/stream playback.">YouTube Cookies File</label><input id="set_Youtube_Cookies" placeholder="Path to cookies.txt" /></div>
           <div class="field">
-            <label>YouTube Cookies Contents (Netscape cookies.txt — Copy / Paste)</label>
+            <label title="View, paste, or save your youtube.com cookies.txt contents directly from the browser.">YouTube Cookies Contents (Netscape cookies.txt — Copy / Paste)</label>
             <textarea id="ytCookieContent" rows="3" style="width:100%;font-family:monospace;font-size:0.78rem" placeholder="# Netscape HTTP Cookie File — paste exported youtube.com cookies.txt here"></textarea>
             <div class="toolbar" style="margin:6px 0 0;justify-content:flex-end">
               <button type="button" class="sec" onclick="loadYoutubeCookies()">Reload</button>
@@ -576,42 +646,43 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             </div>
           </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label><input type="checkbox" id="set_Store_Duration" /> Cache Parsed Durations in Database</label>
-            <label><input type="checkbox" id="set_Enable_Extras" /> Include Extras</label>
-            <label><input type="checkbox" id="set_Enable_Strms" /> Include .strm Files</label>
-            <label><input type="checkbox" id="set_Enable_3D" /> Include 3D Media</label>
+            <label title="Saves resolved item durations in PseudoTV's database so future builds skip re-probing."><input type="checkbox" id="set_Store_Duration" /> Cache Parsed Durations in Database</label>
+            <label title="Global default for ignoring bonus features/extras (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_Extras" /> Ignore Extras <small class="hint">(Global default; channel <code>include_extras</code>/<code>exclude_extras</code> overrides)</small></label>
+            <label title="Global default for ignoring Season 0 (S00) specials (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Ignore_Specials" /> Ignore Specials (S00) <small class="hint">(Global default; channel <code>include_specials</code>/<code>exclude_specials</code> overrides)</small></label>
+            <label title="Global default for ignoring .strm internet/plugin shortcut files (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_Strms" /> Ignore .strm Files <small class="hint">(Global default; channel <code>include_strms</code>/<code>exclude_strm</code> overrides)</small></label>
+            <label title="Global default for ignoring 3D video files (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_3D" /> Ignore 3D Media <small class="hint">(Global default; channel <code>include_3d</code>/<code>exclude_3d</code> overrides)</small></label>
           </div>
         </div>
         <div class="card">
-          <h3 style="margin-top:0">Interleave &amp; Fillers</h3>
+          <h3 style="margin-top:0">Interleave &amp; Fillers <small class="hint" style="font-weight:400">(Global Defaults)</small></h3>
           <div class="grid2">
-            <div class="field"><label>Interleave Count</label><input id="set_Interleave_Set" type="number" min="1" max="20" /></div>
-            <div class="field"><label>Even Distribution</label><input id="set_Enable_Even" type="number" min="0" max="10" /></div>
+            <div class="field"><label title="Default number of consecutive episodes/items per show or path before alternating to the next.">Interleave Count</label><input id="set_Interleave_Set" type="number" min="1" max="20" /><small class="hint">Global block size per show/path (overridden by channel <code>interleave_count</code>).</small></div>
+            <div class="field"><label title="When set above 1, automatically enables Even Shows Interleave on multi-show channels with order=default.">Even Distribution</label><input id="set_Enable_Even" type="number" min="0" max="10" /><small class="hint">&gt;1 auto-enables interleave on channels with <code>order=default</code>.</small></div>
           </div>
           <div class="grid2">
-            <div class="field"><label>Pre-Roll Mode</label><input id="set_Enable_Preroll" type="number" min="0" max="5" /></div>
-            <div class="field"><label>Pre-Roll Chance (%)</label><input id="set_Random_Pre_Chance" type="number" min="0" max="100" /></div>
+            <div class="field"><label title="Global pre-roll filler level before programmes (0 = Off, 1+ = enabled).">Pre-Roll Mode</label><input id="set_Enable_Preroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = enabled before shows (overridden by channel <code>filler_mode</code>).</small></div>
+            <div class="field"><label title="Percentage chance (0–100) of inserting a bumper/rating pre-roll clip before a show.">Pre-Roll Chance (%)</label><input id="set_Random_Pre_Chance" type="number" min="0" max="100" /><small class="hint">Probability of inserting pre-roll clips.</small></div>
           </div>
           <div class="grid2">
-            <div class="field"><label>Post-Roll Mode</label><input id="set_Enable_Postroll" type="number" min="0" max="5" /></div>
-            <div class="field"><label>Post-Roll Chance (%)</label><input id="set_Random_Post_Chance" type="number" min="0" max="100" /></div>
+            <div class="field"><label title="Global post-roll filler level after programmes and inside TV Grid Padding gaps (0 = Off).">Post-Roll Mode</label><input id="set_Enable_Postroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = commercials/trailers after shows &amp; in grid gaps.</small></div>
+            <div class="field"><label title="Percentage chance (0–100) of inserting a commercial/trailer post-roll clip after a show.">Post-Roll Chance (%)</label><input id="set_Random_Post_Chance" type="number" min="0" max="100" /><small class="hint">Probability of inserting post-roll clips.</small></div>
           </div>
           <div class="grid2">
-            <div class="field"><label>Mid-Roll Min Duration (min)</label><input id="set_Midroll_Min_Minutes" type="number" min="5" max="240" /></div>
-            <div class="field" style="display:flex;align-items:flex-end;padding-bottom:8px"><label><input type="checkbox" id="set_Enable_Midroll" /> Insert EDL Mid-Roll Breaks</label></div>
+            <div class="field"><label title="Minimum show runtime (minutes) required before EDL mid-roll commercial breaks are inserted.">Mid-Roll Min Duration (min)</label><input id="set_Midroll_Min_Minutes" type="number" min="5" max="240" /><small class="hint">Min runtime before EDL mid-rolls fire (channel <code>commercial_break_min</code> overrides).</small></div>
+            <div class="field" style="display:flex;align-items:flex-end;padding-bottom:8px"><label title="Inserts mid-roll filler breaks at EDL scene/commercial markers on long programmes."><input type="checkbox" id="set_Enable_Midroll" /> Insert EDL Mid-Roll Breaks</label></div>
           </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label><input type="checkbox" id="set_Enable_Fillers" /> Enable Fillers (Bumpers, Trailers, Adverts)</label>
-            <label><input type="checkbox" id="set_Include_Trailers_KODI" /> Include Kodi Movie Trailers (YouTube &amp; Local)</label>
-            <label><input type="checkbox" id="set_Enable_Even_Force_Episode" /> Even Distribution: Force Episode Mode</label>
-            <label><input type="checkbox" id="set_Enable_Even_Force_Random" /> Even Distribution: Force Random Order</label>
+            <label title="Master switch allowing bumpers, ratings, commercials, and trailers to play between shows and in grid gaps."><input type="checkbox" id="set_Enable_Fillers" /> Enable Fillers (Bumpers, Trailers, Adverts)</label>
+            <label title="Allows trailers from your Kodi movie library (local or YouTube) to be used as trailer fillers."><input type="checkbox" id="set_Include_Trailers_KODI" /> Include Kodi Movie Trailers (YouTube &amp; Local)</label>
+            <label title="Forces interleaved shows to keep strict episode sequence across rotations."><input type="checkbox" id="set_Enable_Even_Force_Episode" /> Even Distribution: Force Episode Mode</label>
+            <label title="Shuffles the source order when using Even Distribution interleave."><input type="checkbox" id="set_Enable_Even_Force_Random" /> Even Distribution: Force Random Order</label>
           </div>
           <details class="lib-grp" style="margin-top:8px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
             <summary><span>Filler Resource Addons</span><span class="cnt">optional</span></summary>
-            <div class="field" style="margin-top:6px"><label>Bumpers Resource Addons</label><input id="set_Resource_Bumpers" placeholder="resource.videos.bumpers|..." /></div>
-            <div class="field"><label>Ratings Resource Addons</label><input id="set_Resource_Ratings" placeholder="resource.videos.ratings|..." /></div>
-            <div class="field"><label>Adverts Resource Addons</label><input id="set_Resource_Adverts" placeholder="resource.videos.adverts|..." /></div>
-            <div class="field"><label>Trailers Resource Addons</label><input id="set_Resource_Trailers" placeholder="resource.videos.trailers|..." /></div>
+            <div class="field" style="margin-top:6px"><label title="Pipe-separated Kodi resource addons providing channel bumpers.">Bumpers Resource Addons</label><input id="set_Resource_Bumpers" placeholder="resource.videos.bumpers|..." /></div>
+            <div class="field"><label title="Pipe-separated Kodi resource addons providing MPAA/TV rating cards.">Ratings Resource Addons</label><input id="set_Resource_Ratings" placeholder="resource.videos.ratings|..." /></div>
+            <div class="field"><label title="Pipe-separated Kodi resource addons providing commercial/advert clips.">Adverts Resource Addons</label><input id="set_Resource_Adverts" placeholder="resource.videos.adverts|..." /></div>
+            <div class="field"><label title="Pipe-separated Kodi resource addons providing movie trailers.">Trailers Resource Addons</label><input id="set_Resource_Trailers" placeholder="resource.videos.trailers|..." /></div>
           </details>
         </div>
       </div>
@@ -620,143 +691,190 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     <div id="set-sub-multiroom" class="set-sub" style="display:none">
       <div class="card" style="max-width:620px">
         <h3 style="margin-top:0">Multiroom &amp; HTTP Proxy</h3>
-        <div class="field"><label>HTTP Proxy Port (Restart Required)</label><input id="set_TCP_PORT" type="number" min="1024" max="65535" /></div>
-        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-          <label><input type="checkbox" id="set_Enable_Client" /> Multiroom Client Mode</label>
+        <div class="field"><label title="TCP port used by PseudoTV Live's HTTP proxy and Web Studio (default 50001). Requires Kodi restart.">HTTP Proxy Port (Restart Required)</label><input id="set_TCP_PORT" type="number" min="1024" max="65535" /></div>
+        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:9px">
+          <label title="Makes this Kodi box follow a primary PseudoTV Live server on your LAN instead of building channels locally."><input type="checkbox" id="set_Enable_Client" /> Multiroom Client Mode <small class="hint" style="display:block;margin-left:20px">Makes this Kodi box follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and guide updates instead of building locally). Leave unchecked on your main or standalone box.</small></label>
+          <label title="Broadcasts and discovers other PseudoTV Live instances on your LAN (enabled by default)."><input type="checkbox" id="set_Enable_ZeroConf" /> Enable Peer Instances Over Network (LAN Discovery) <small class="hint" style="display:block;margin-left:20px">Enabled by default. Broadcasts and discovers other PseudoTV Live boxes on your local network for the instance switcher bar and EPG/seasonal sharing. Uncheck to disable network peer instances.</small></label>
         </div>
-        <div class="field"><label>Remote M3U URL</label><input id="set_Remote_M3U" placeholder="http://host:port/pseudotv.m3u" /></div>
-        <div class="field"><label>Remote XMLTV URL</label><input id="set_Remote_XMLTV" placeholder="http://host:port/pseudotv.xml" /></div>
-        <div class="field"><label>Remote Genre URL</label><input id="set_Remote_GENRE" placeholder="http://host:port/genres.xml" /></div>
+        <div class="field"><label title="Optional external/remote M3U playlist URL to merge or follow.">Remote M3U URL</label><input id="set_Remote_M3U" placeholder="http://host:port/pseudotv.m3u" /></div>
+        <div class="field"><label title="Optional external/remote XMLTV EPG URL to merge or follow.">Remote XMLTV URL</label><input id="set_Remote_XMLTV" placeholder="http://host:port/pseudotv.xml" /></div>
+        <div class="field"><label title="Optional external/remote genre colors XML URL.">Remote Genre URL</label><input id="set_Remote_GENRE" placeholder="http://host:port/genres.xml" /></div>
       </div>
     </div>
 
     <div id="set-sub-ai" class="set-sub" style="display:none">
       <div class="grid2">
         <div class="card">
-          <h3 style="margin-top:0">Trakt Integration</h3>
-          <p style="margin:0 0 10px;color:var(--muted);font-size:0.84rem">Link your Trakt account via QR code or browser authorization for public/custom lists.</p>
-          <div class="toolbar" style="margin:0 0 10px"><button type="button" class="blue" onclick="openTraktAuthModal()">Link Trakt (QR / Mobile)</button></div>
+          <h3 style="margin-top:0">Trakt &amp; MDBList Integration</h3>
+          <p style="margin:0 0 10px;color:var(--muted);font-size:0.84rem"><strong>Public lists</strong> (Trakt public URLs &amp; MDBList <code>/lists/...</code>) work with <strong>no key</strong>. Link Trakt or add an optional MDBList API key for <strong>private / user lists</strong>.</p>
+          <div class="toolbar" style="margin:0 0 10px"><button type="button" class="blue trakt-link-btn" onclick="openTraktAuthModal()">Link Trakt (QR / Mobile)</button><span id="traktLinkedBadge" class="badge" style="display:none;color:var(--green);border-color:var(--green)">✓ Trakt Linked</span></div>
           <details class="lib-grp" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
-            <summary><span>Advanced: Trakt App &amp; Username</span><span class="cnt">optional</span></summary>
-            <div class="field" style="margin-top:8px"><label>Trakt Client ID (Public Lists, Optional)</label><input id="set_Trakt_Client_ID" placeholder="Optional Trakt App Client ID" /></div>
-            <div class="field"><label>Trakt Username (For Your Lists)</label><input id="set_Trakt_Username" placeholder="Optional Trakt username" /></div>
+            <summary><span>Advanced: Trakt &amp; MDBList Keys</span><span class="cnt">optional</span></summary>
+            <div class="field" style="margin-top:8px"><label title="Optional Trakt API Client ID (only needed for OAuth device linking or private Trakt lists).">Trakt Client ID (Public/User Lists, Optional)</label><input id="set_Trakt_Client_ID" placeholder="Optional Trakt App Client ID" /></div>
+            <div class="field"><label title="Your Trakt username used to fetch your personal and liked lists.">Trakt Username (For Your Lists)</label><input id="set_Trakt_Username" placeholder="Optional Trakt username" /></div>
+            <div class="field"><label title="Optional MDBList API key for private or personal MDBList lists (public URLs need no key).">MDBList API Key (Optional — Private / User Lists)</label><input id="set_MDBList_APIKEY" type="password" placeholder="Optional — public MDBList URLs need no key" /><small class="hint">Public MDBList URLs work with no key; add your MDBList key for private/user lists.</small></div>
           </details>
         </div>
         <div class="card">
           <h3 style="margin-top:0">OpenRouter AI</h3>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label><input type="checkbox" id="set_Allow_Artificial_Intelligence" onchange="toggleOpenRouterField()" /> Enable OpenRouter AI Channel Builder</label>
+            <label title="Uses OpenRouter AI (when key is set) to design smart channel specs matched against your Kodi library."><input type="checkbox" id="set_Allow_Artificial_Intelligence" onchange="toggleOpenRouterField()" /> Enable OpenRouter AI Channel Builder</label>
             <div id="openRouterKeyWrap" class="field" style="display:none;width:100%;margin:4px 0 4px 22px">
-              <label>OpenRouter API Key (Optional — blank keeps existing / uses free local builder)</label>
+              <label title="Your OpenRouter API key. Leave blank to keep existing key or use the free local library builder.">OpenRouter API Key (Optional — blank keeps existing / uses free local builder)</label>
               <input id="set_Open_Router_APIKEY" type="password" placeholder="sk-or-v1-..." />
             </div>
-            <label><input type="checkbox" id="set_Enable_Generative_Artwork" /> Enable AI Artwork Fallback</label>
+            <label title="Generates custom AI channel logos/artwork when no matching logo is found in resource packs."><input type="checkbox" id="set_Enable_Generative_Artwork" /> Enable AI Artwork Fallback</label>
           </div>
-          <div class="field"><label>Contextual AI Model</label><input id="set_Generative_Contextual_Model" placeholder="openrouter/free" /></div>
+          <div class="field"><label title="OpenRouter text model ID used for AI channel building (e.g. openrouter/free).">Contextual AI Model</label><input id="set_Generative_Contextual_Model" placeholder="openrouter/free" /></div>
           <div class="grid2">
-            <div class="field"><label>Image Model</label><input id="set_Generative_Image_Model" /></div>
-            <div class="field"><label>Image Style</label><input id="set_Generative_Image_Style" /></div>
+            <div class="field"><label title="OpenRouter image model ID used when generating fallback channel logos.">Image Model</label><input id="set_Generative_Image_Model" /></div>
+            <div class="field"><label title="Prompt template for AI artwork. Supports {name}, {genre}, {groups}, {order}, {theme}, {type}, {rating}, {art_type}.">Image Style</label><input id="set_Generative_Image_Style" placeholder="modern broadcast TV — optional: {name}, {genre}, {order}, {theme}" /><small class="hint">Supports placeholders: <code>{name}</code>, <code>{genre}</code>, <code>{groups}</code>, <code>{order}</code>, <code>{theme}</code>, <code>{type}</code>, <code>{rating}</code>, <code>{art_type}</code>.</small></div>
           </div>
         </div>
       </div>
+      <details class="card" style="margin-top:12px" ontoggle="if(this.open)loadCustomCss()">
+        <summary style="cursor:pointer;font-weight:600;color:var(--accent)">Custom Web UI CSS (Optional — <code>custom.css</code>)</summary>
+        <p style="color:var(--muted);font-size:0.8rem;margin:8px 0">Override theme colors or styles without changing the default UI. Saved to <code>addon_data/.../custom.css</code>. Example: <code>:root { --accent: #f39c12; --bg-dark: #1a1025; }</code></p>
+        <textarea id="customCssText" rows="6" style="width:100%;font-family:monospace;font-size:0.8rem" placeholder=":root {&#10;  --accent: #5dade2;&#10;}"></textarea>
+        <div class="toolbar" style="margin:8px 0 0">
+          <button type="button" onclick="saveCustomCss()">Save &amp; Apply CSS</button>
+          <button type="button" class="sec" onclick="resetCustomCss()">Reset to Default</button>
+        </div>
+      </details>
     </div>
 
     <div id="set-sub-diag" class="set-sub" style="display:none">
-      <div class="card" style="max-width:620px">
-        <h3 style="margin-top:0">Diagnostics &amp; Cache</h3>
-        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-          <label><input type="checkbox" id="set_Debug_Enable" /> Enable Debug Logging</label>
-          <label><input type="checkbox" id="set_Disable_Cache" /> Disable Library Query Cache</label>
-          <label><input type="checkbox" id="set_Enable_File_Export" /> Enable Static File Export</label>
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">Diagnostics &amp; Cache</h3>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:9px">
+            <label title="Logs detailed channel builds, JSON-RPC calls, and playback traces (turn off when done to save log space)."><input type="checkbox" id="set_Debug_Enable" /> Enable Debug Logging <small class="hint" style="display:block;margin-left:20px">Logs detailed channel builds, JSON-RPC calls, and playback traces (turn off when done to save log space).</small></label>
+            <label title="Bypasses short-term RPC cache during channel builds so newly added media appears immediately."><input type="checkbox" id="set_Disable_Cache" /> Disable Library Query Cache <small class="hint" style="display:block;margin-left:20px">Bypasses short-term RPC cache during channel builds. Useful if newly added media isn't appearing yet.</small></label>
+            <label title="Writes static M3U/XMLTV copies to disk for external tools alongside the live HTTP proxy."><input type="checkbox" id="set_Enable_File_Export" /> Enable Static File Export <small class="hint" style="display:block;margin-left:20px">Writes static M3U/XMLTV copies to disk for external tools alongside the live HTTP proxy.</small></label>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Troubleshooting Guide</h3>
+          <ul style="margin:0;padding-left:18px;font-size:0.82rem;line-height:1.55;color:var(--muted)">
+            <li><b style="color:var(--text)">Missing EPG / empty guide:</b> Click <b>Rebuild Guide</b> in the header, then check <b>Errors &amp; Warnings</b> below for <code>iptvsimple</code> or XMLTV issues.</li>
+            <li><b style="color:var(--text)">Playback or radio fails to start:</b> Enable <b>Debug Logging</b>, save settings, reproduce the issue, then inspect <b>PseudoTV Activity</b> or <b>PseudoTV Lines (kodi.log)</b>.</li>
+            <li><b style="color:var(--text)">New media not showing up:</b> Temporarily check <b>Disable Library Query Cache</b> and run <b>Rebuild Guide</b>.</li>
+            <li><b style="color:var(--text)">Multiroom box offline:</b> Confirm both boxes share the same subnet, port <code>50001</code> is reachable, and click <b>Scan Peers</b>.</li>
+          </ul>
         </div>
       </div>
-    </div>
-  </section>
-
-  <!-- WIKI & HELP TAB -->
-  <section id="pane-wiki" class="pane">
-    <div class="card" style="margin-bottom:14px">
-      <div class="toolbar" style="justify-content:space-between;margin:0;flex-wrap:wrap;gap:10px">
-        <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:240px">
-          <input id="wikiSearch" placeholder="Search wiki pages (rules, settings, EPG, catchup, multiroom)..." oninput="filterWikiList()" style="flex:1;max-width:420px" />
-        </div>
-        <div class="toolbar" style="margin:0;gap:8px;flex-wrap:wrap">
-          <a id="wikiForumLink" href="https://forum.kodi.tv/showthread.php?tid=355549" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#001a2d;padding:7px 13px;border-radius:6px;font-weight:700;text-decoration:none;font-size:0.83rem">Kodi Forum Support &rarr;</a>
-          <a id="wikiGithubLink" href="https://github.com/PseudoTV/PseudoTV_Live/wiki" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">GitHub Wiki &rarr;</a>
-          <a id="wikiRepoLink" href="https://github.com/PseudoTV/PseudoTV_Live" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">GitHub Repo &rarr;</a>
-        </div>
-      </div>
-    </div>
-    <div class="wiki-layout">
-      <div class="card" style="padding:12px">
-        <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);margin-bottom:8px;font-weight:700">Documentation Pages</div>
-        <div id="wikiNav" class="wiki-nav"><span style="color:var(--muted);font-size:0.84rem">Loading wiki...</span></div>
-      </div>
-      <div class="card" style="min-height:420px">
-        <div class="toolbar" style="justify-content:space-between;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--border)">
+      <div class="card" style="margin-top:12px">
+        <div class="toolbar" style="justify-content:space-between;margin-bottom:8px">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span id="wikiPageTitle" style="font-size:1.1rem;font-weight:700;color:#fff">Wiki</span>
-            <span id="wikiPageCat" class="badge"></span>
+            <h3 style="margin:0">Live Logs</h3>
+            <select id="diagLogMode" onchange="loadDiagLogs()" style="min-width:210px">
+              <option value="addon">PseudoTV Activity (In-Memory)</option>
+              <option value="errors">Errors &amp; Warnings (kodi.log)</option>
+              <option value="pseudotv">PseudoTV &amp; IPTV Simple (kodi.log)</option>
+              <option value="all">Recent kodi.log Tail</option>
+            </select>
           </div>
-          <a id="wikiPageExtLink" href="https://github.com/PseudoTV/PseudoTV_Live/wiki" target="_blank" rel="noopener" style="font-size:0.8rem;color:var(--accent);text-decoration:none">View on GitHub &rarr;</a>
+          <div class="toolbar" style="margin:0">
+            <button type="button" class="sec" onclick="loadDiagLogs()">Refresh Logs</button>
+            <button type="button" class="sec" onclick="copyDiagLogs()">Copy Logs</button>
+          </div>
         </div>
-        <div id="wikiContent" class="wiki-md"><p style="color:var(--muted)">Select a documentation page from the left.</p></div>
+        <div id="diagLogMeta" style="font-size:0.78rem;color:var(--muted);margin-bottom:6px"></div>
+        <pre id="diagLogOut" style="margin:0;padding:10px;border-radius:6px;background:rgba(0,0,0,0.42);border:1px solid var(--border);max-height:320px;overflow:auto;font-size:0.76rem;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:#d6eaf8">Select Diagnostics to load recent logs...</pre>
       </div>
     </div>
   </section>
 
-  <!-- ABOUT TAB -->
-  <section id="pane-about" class="pane">
-    <div class="card" style="margin-bottom:14px">
-      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between">
-        <div style="display:flex;align-items:center;gap:14px">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="PseudoTV Live" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:rgba(0,0,0,0.35);padding:6px;border:1px solid var(--border)" onerror="this.style.display='none'" />
-          <div>
-            <h2 style="margin:0;color:#fff;font-size:1.25rem">PseudoTV Live <span class="badge" style="vertical-align:middle;margin-left:6px">GPL-3.0</span></h2>
-            <div style="color:var(--muted);font-size:0.86rem;margin-top:4px">PseudoTV Live acts like a set-top box for Kodi &mdash; In-Memory Channel Studio, EPG &amp; Multiroom PVR.</div>
+  <!-- HELP, WIKI & ABOUT TAB -->
+  <section id="pane-wiki" class="pane">
+    <div class="inst-tabs" id="helpSubTabs" style="margin-bottom:14px">
+      <button type="button" class="inst-tab active" data-sub="docs" onclick="switchHelpSub('docs', this)">Wiki &amp; Docs</button>
+      <button type="button" class="inst-tab" data-sub="about" onclick="switchHelpSub('about', this)">About &amp; Community</button>
+    </div>
+
+    <div id="help-sub-docs" class="help-sub">
+      <div class="card" style="margin-bottom:14px">
+        <div class="toolbar" style="justify-content:space-between;margin:0;flex-wrap:wrap;gap:10px">
+          <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:240px">
+            <input id="wikiSearch" placeholder="Search wiki pages (rules, settings, EPG, catchup, multiroom)..." oninput="filterWikiList()" style="flex:1;max-width:420px" />
+          </div>
+          <div class="toolbar" style="margin:0;gap:8px;flex-wrap:wrap">
+            <a id="wikiForumLink" href="https://forum.kodi.tv/showthread.php?tid=355549" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#001a2d;padding:7px 13px;border-radius:6px;font-weight:700;text-decoration:none;font-size:0.83rem">Kodi Forum Support &rarr;</a>
+            <a id="wikiGithubLink" href="https://github.com/PseudoTV/PseudoTV_Live/wiki" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">GitHub Wiki &rarr;</a>
+            <a id="wikiRepoLink" href="https://github.com/PseudoTV/PseudoTV_Live" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">GitHub Repo &rarr;</a>
           </div>
         </div>
-        <div class="toolbar" style="margin:0">
-          <a href="https://github.com/PseudoTV/PseudoTV_Live/raw/master/plugin.video.pseudotv.live/changelog.txt" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">Changelog &rarr;</a>
-          <button type="button" class="blue" onclick="switchTab('wiki', document.querySelectorAll('.tab')[7])">Open Wiki &amp; Help</button>
+      </div>
+      <div class="wiki-layout">
+        <div class="card" style="padding:12px">
+          <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);margin-bottom:8px;font-weight:700">Documentation Pages</div>
+          <div id="wikiNav" class="wiki-nav"><span style="color:var(--muted);font-size:0.84rem">Loading wiki...</span></div>
+        </div>
+        <div class="card" style="min-height:420px">
+          <div class="toolbar" style="justify-content:space-between;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--border)">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span id="wikiPageTitle" style="font-size:1.1rem;font-weight:700;color:#fff">Wiki</span>
+              <span id="wikiPageCat" class="badge"></span>
+            </div>
+            <a id="wikiPageExtLink" href="https://github.com/PseudoTV/PseudoTV_Live/wiki" target="_blank" rel="noopener" style="font-size:0.8rem;color:var(--accent);text-decoration:none">View on GitHub &rarr;</a>
+          </div>
+          <div id="wikiContent" class="wiki-md"><p style="color:var(--muted)">Select a documentation page from the left.</p></div>
         </div>
       </div>
     </div>
-    <div class="card">
-      <h3 style="margin-top:0">Community &amp; Official Links</h3>
-      <div class="about-grid">
-        <a class="about-card" href="https://www.pseudotvlive.com" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="Website" />
-          <div><span class="ac-title">PseudoTVLive.com</span><span class="ac-sub">Official project website</span></div>
-        </a>
-        <a class="about-card" href="https://github.com/PseudoTV/PseudoTV_Live" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/github.png" alt="GitHub" />
-          <div><span class="ac-title">GitHub Repository</span><span class="ac-sub">Source code, releases &amp; issues</span></div>
-        </a>
-        <a class="about-card" href="https://github.com/PseudoTV/PseudoTV_Live/discussions" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/github.png" alt="GitHub Discussions" />
-          <div><span class="ac-title">GitHub Discussions</span><span class="ac-sub">Feature ideas &amp; Q&amp;A</span></div>
-        </a>
-        <a class="about-card" href="https://www.youtube.com/@PseudoTVLive" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/youtube.png" alt="YouTube" />
-          <div><span class="ac-title">YouTube (@PseudoTVLive)</span><span class="ac-sub">Demos, guides &amp; previews</span></div>
-        </a>
-        <a class="about-card" href="https://bsky.app/profile/pseudotv.com" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/bluesky.png" alt="Bluesky" />
-          <div><span class="ac-title">Bluesky (@pseudotv.com)</span><span class="ac-sub">Updates &amp; announcements</span></div>
-        </a>
-        <a class="about-card" href="https://forum.kodi.tv/showthread.php?tid=355549" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/kodi.png" alt="Kodi Forum" />
-          <div><span class="ac-title">Kodi Support Thread</span><span class="ac-sub">Community support &amp; help</span></div>
-        </a>
-        <a class="about-card" href="https://www.reddit.com/r/PseudoTV" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/reddit.png" alt="Reddit" />
-          <div><span class="ac-title">Reddit (r/PseudoTV)</span><span class="ac-sub">Community discussions</span></div>
-        </a>
-        <a class="about-card" href="https://discord.com/channels/726310663605190662/726310664032878602" target="_blank" rel="noopener">
-          <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/discord.png" alt="Discord" />
-          <div><span class="ac-title">Discord</span><span class="ac-sub">Real-time chat &amp; help</span></div>
-        </a>
+
+    <div id="help-sub-about" class="help-sub" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between">
+          <div style="display:flex;align-items:center;gap:14px">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="PseudoTV Live" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:rgba(0,0,0,0.35);padding:6px;border:1px solid var(--border)" onerror="this.style.display='none'" />
+            <div>
+              <h2 style="margin:0;color:#fff;font-size:1.25rem">PseudoTV Live <span class="badge" style="vertical-align:middle;margin-left:6px">GPL-3.0</span></h2>
+              <div style="color:var(--muted);font-size:0.86rem;margin-top:4px">PseudoTV Live acts like a set-top box for Kodi &mdash; In-Memory Channel Studio, EPG &amp; Multiroom PVR.</div>
+            </div>
+          </div>
+          <div class="toolbar" style="margin:0">
+            <a href="https://github.com/PseudoTV/PseudoTV_Live/raw/master/plugin.video.pseudotv.live/changelog.txt" target="_blank" rel="noopener" style="display:inline-block;background:rgba(255,255,255,0.08);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:6px;font-weight:600;text-decoration:none;font-size:0.83rem">Changelog &rarr;</a>
+            <button type="button" class="blue" onclick="switchHelpSub('docs')">Open Wiki &amp; Docs</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Community &amp; Official Links</h3>
+        <div class="about-grid">
+          <a class="about-card" href="https://www.pseudotvlive.com" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="Website" />
+            <div><span class="ac-title">PseudoTVLive.com</span><span class="ac-sub">Official project website</span></div>
+          </a>
+          <a class="about-card" href="https://github.com/PseudoTV/PseudoTV_Live" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/github.png" alt="GitHub" />
+            <div><span class="ac-title">GitHub Repository</span><span class="ac-sub">Source code, releases &amp; issues</span></div>
+          </a>
+          <a class="about-card" href="https://github.com/PseudoTV/PseudoTV_Live/discussions" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/github.png" alt="GitHub Discussions" />
+            <div><span class="ac-title">GitHub Discussions</span><span class="ac-sub">Feature ideas &amp; Q&amp;A</span></div>
+          </a>
+          <a class="about-card" href="https://www.youtube.com/@PseudoTVLive" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/youtube.png" alt="YouTube" />
+            <div><span class="ac-title">YouTube (@PseudoTVLive)</span><span class="ac-sub">Demos, guides &amp; previews</span></div>
+          </a>
+          <a class="about-card" href="https://bsky.app/profile/pseudotv.com" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/bluesky.png" alt="Bluesky" />
+            <div><span class="ac-title">Bluesky (@pseudotv.com)</span><span class="ac-sub">Updates &amp; announcements</span></div>
+          </a>
+          <a class="about-card" href="https://forum.kodi.tv/showthread.php?tid=355549" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/kodi.png" alt="Kodi Forum" />
+            <div><span class="ac-title">Kodi Support Thread</span><span class="ac-sub">Community support &amp; help</span></div>
+          </a>
+          <a class="about-card" href="https://www.reddit.com/r/PseudoTV" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/reddit.png" alt="Reddit" />
+            <div><span class="ac-title">Reddit (r/PseudoTV)</span><span class="ac-sub">Community discussions</span></div>
+          </a>
+          <a class="about-card" href="https://discord.com/channels/726310663605190662/726310664032878602" target="_blank" rel="noopener">
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/discord.png" alt="Discord" />
+            <div><span class="ac-title">Discord</span><span class="ac-sub">Real-time chat &amp; help</span></div>
+          </a>
+        </div>
       </div>
     </div>
   </section>
@@ -780,18 +898,30 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <div class="modal-bg" id="editorModal">
   <div class="modal">
     <h2 id="edTitle">Edit Channel</h2>
-    <div class="grid2">
-      <div class="field"><label>Channel #</label><input id="edNum" type="number" step="1" min="1" max="999" /></div>
-      <div class="field"><label>Channel Name</label><input id="edName" /></div>
+    <div class="grid3">
+      <div class="field"><label title="Channel number in your EPG guide (1–999). Must be unique so channels don't collide.">Channel #</label><input id="edNum" type="number" step="1" min="1" max="999" title="Channel number in your EPG guide (1–999)." /></div>
+      <div class="field"><label title="Display name shown in Kodi's Live TV guide, channel bug, and OSD.">Channel Name</label><input id="edName" title="Display name shown in Kodi's Live TV guide and OSD." /></div>
+      <div class="field">
+        <label title="How PseudoTV Live reads the Source Paths above (Kodi library, Smart Filter, .xsp playlist, plugin:// addon, UPnP, IPTV stream, or Trakt list).">Source Type</label>
+        <select id="edType" title="How PseudoTV Live resolves the Source Paths above.">
+          <option value="library">Library</option>
+          <option value="predefined">Smart Filter (?xsp=)</option>
+          <option value="xsp">Smart Playlist (.xsp)</option>
+          <option value="plugin">Plugin (plugin://)</option>
+          <option value="upnp">UPnP</option>
+          <option value="iptv">IPTV / M3U / Stream</option>
+          <option value="trakt">Trakt Public List</option>
+        </select>
+      </div>
     </div>
     <div class="field">
-      <label>Source Paths (ordered tags — click × to remove, add in sequence)</label>
+      <label title="Media folders, Kodi library paths (?xsp=), .xsp playlists, plugins, or stream URLs used to populate this channel. Multi-path channels combine all listed sources.">Source Paths (ordered tags — click × to remove, add in sequence)</label>
       <div id="edPathTags" class="tag-list"></div>
       <div id="edSourceWarn" class="epg-det-msg" style="margin-top:6px;background:rgba(245,176,65,0.18);border-color:#f5b041;color:#fdebd0"></div>
-      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-        <input id="edNewPath" placeholder="Enter path/URL or pick from library..." onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomPathTag();}" style="flex:1;min-width:200px" />
-        <button type="button" class="sec" onclick="addCustomPathTag()">+ Add</button>
-        <button type="button" class="blue" onclick="toggleQuickLibPicker()">+ Library Picker</button>
+      <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
+        <input id="edNewPath" placeholder="Enter path/URL or pick from library..." onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomPathTag();}" style="flex:1;min-width:200px" title="Paste a Kodi path, plugin:// URL, .xsp path, or M3U/stream URL and press Enter or + Add." />
+        <button type="button" class="sec" onclick="addCustomPathTag()" title="Add the typed path or URL to this channel's Source Paths">+ Add</button>
+        <button type="button" class="blue" onclick="toggleQuickLibPicker()" title="Browse your Kodi shows, genres, studios, networks, and smart playlists">+ Library Picker</button>
       </div>
     </div>
     <div id="quickLibWrap" class="field" style="display:none">
@@ -799,26 +929,12 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <input id="edQuickFilter" placeholder="Filter shows, networks, genres, XSP..." oninput="renderQuickLibTree(this.value)" style="margin-bottom:6px" />
       <div id="edQuickLibTree" class="lib-tree"><span style="color:var(--muted);font-size:0.8rem">Loading library...</span></div>
     </div>
-    <div class="field">
-      <label>Source Type</label>
-      <select id="edType">
-        <option value="library">Library</option>
-        <option value="predefined">Smart Filter (?xsp=)</option>
-        <option value="xsp">Smart Playlist (.xsp)</option>
-        <option value="plugin">Plugin (plugin://)</option>
-        <option value="upnp">UPnP</option>
-        <option value="iptv">IPTV / M3U / Stream</option>
-        <option value="trakt">Trakt Public List</option>
-      </select>
-    </div>
-    <div class="grid2">
-      <div class="field"><label>Groups (comma-separated)</label><input id="edGroups" /></div>
-      <div class="field"><label>Custom Logo URL (blank = auto-match)</label><input id="edLogo" /></div>
-    </div>
-    <div class="grid2">
+    <div class="grid3">
+      <div class="field"><label title="EPG category tabs in Kodi PVR (e.g. Movies, Comedy, Sci-Fi). Separate multiple groups with commas.">Groups (comma-separated)</label><input id="edGroups" title="EPG category tabs in Kodi PVR (comma-separated)." /></div>
+      <div class="field"><label title="Direct image URL or local path for the channel logo. Leave blank to auto-match from resource packs or library artwork.">Custom Logo URL (blank = auto-match)</label><input id="edLogo" title="Direct image URL or local path for the channel logo (blank = auto-match)." /></div>
       <div class="field">
-        <label>Playback Order</label>
-        <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()">
+        <label title="Controls how items are ordered in the schedule: Random shuffles, Episode Order keeps S01E01 sequence, Even Shows Interleave alternates across multiple shows/paths, Series Marathon plays blocks per show.">Playback Order</label>
+        <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()" title="Controls how items are ordered in the schedule.">
           <option value="default">Default</option>
           <option value="random">Random</option>
           <option value="interleave">Even Shows Interleave</option>
@@ -830,28 +946,40 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <option value="duration">Runtime (Duration)</option>
         </select>
       </div>
+    </div>
+    <div id="edBlockWrap" class="field" style="display:none">
+      <label id="edBlockLabel" title="Number of consecutive episodes or items played per show/source before rotating to the next.">Block Size</label>
+      <input id="edBlockCount" type="number" min="1" max="20" value="2" oninput="scheduleRulePreview()" />
+    </div>
+    <div class="grid4">
       <div class="field">
-        <label>TV Grid Padding</label>
-        <select id="edGrid" onchange="scheduleRulePreview()">
+        <label title="Rounds program end times up to the next 15, 30, or 60-minute TV clock boundary and fills remaining time with bumpers/trailers/adverts.">TV Grid Padding</label>
+        <select id="edGrid" onchange="scheduleRulePreview()" title="Rounds program end times up to 15/30/60-min TV clock boundaries.">
           <option value="0">Off</option>
           <option value="15">15 Minutes</option>
           <option value="30">30 Minutes</option>
           <option value="60">60 Minutes</option>
         </select>
       </div>
-    </div>
-    <div id="edBlockWrap" class="field" style="display:none">
-      <label id="edBlockLabel">Block Size</label>
-      <input id="edBlockCount" type="number" min="1" max="20" value="2" oninput="scheduleRulePreview()" />
-    </div>
-    <div class="grid2">
-      <div class="field"><label>Fillers (e.g. bumper,rating,commercial,trailer)</label><input id="edFillers" placeholder="bumper,commercial" /></div>
-      <div class="field"><label>PIN Lock (optional 4 digits)</label><input id="edPin" maxlength="8" /></div>
-    </div>
-    <div class="grid2">
       <div class="field">
-        <label>Max Content Rating</label>
-        <select id="edRatingMax" onchange="scheduleRulePreview()">
+        <label title="Per-channel filler types inserted between shows or into TV Grid Padding gaps (bumper, rating, commercial, trailer).">Fillers</label>
+        <div class="ms-drop" id="edFillersDrop">
+          <input type="hidden" id="edFillers" value="" />
+          <button type="button" class="ms-btn" id="edFillersBtn" onclick="toggleFillersMenu(event)" title="Select one or more filler types (leave empty to use Global Settings)"><span id="edFillersLbl">Global Default</span><span>&#9662;</span></button>
+          <div class="ms-menu" id="edFillersMenu" onclick="event.stopPropagation()">
+            <label><input type="checkbox" value="bumper" onchange="onFillerCheckChange()" /> Bumpers</label>
+            <label><input type="checkbox" value="rating" onchange="onFillerCheckChange()" /> Ratings &amp; Codecs</label>
+            <label><input type="checkbox" value="commercial" onchange="onFillerCheckChange()" /> Commercials</label>
+            <label><input type="checkbox" value="trailer" onchange="onFillerCheckChange()" /> Trailers</label>
+            <label><input type="checkbox" value="preroll" onchange="onFillerCheckChange()" /> Pre-Roll</label>
+            <label><input type="checkbox" value="postroll" onchange="onFillerCheckChange()" /> Post-Roll</label>
+          </div>
+        </div>
+      </div>
+      <div class="field"><label title="Requires a PIN code before tuning to this channel in Kodi.">PIN Lock (4 digits)</label><input id="edPin" maxlength="8" title="Optional PIN required before tuning this channel." /></div>
+      <div class="field">
+        <label title="Filters out any movie or episode rated higher than this MPAA/TV rating.">Max Content Rating</label>
+        <select id="edRatingMax" onchange="scheduleRulePreview()" title="Excludes items rated higher than this rating.">
           <option value="">Any</option>
           <option value="G">G / TV-G</option>
           <option value="PG">PG / TV-PG</option>
@@ -860,74 +988,80 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <option value="R">R / TV-MA</option>
         </select>
       </div>
+    </div>
+    <div class="grid4">
       <div class="field">
-        <label>CRT / Vignette / MST3K Overlay</label>
-        <select id="edVignette">
+        <label title="Applies a retro visual overlay during playback on this channel (CRT scanlines, vignette, or MST3K theater silhouette).">Overlay Effect</label>
+        <select id="edVignette" title="Optional retro video overlay during playback.">
           <option value="">Off</option>
           <option value="scanlines">CRT Scanlines</option>
           <option value="vignette">Screen Vignette</option>
           <option value="mst3k">MST3K Silhouette</option>
         </select>
       </div>
+      <div class="field"><label title="Only includes items whose title, plot, or genres match these comma-separated keywords.">Keyword Filter (Include)</label><input id="edKeyword" placeholder="e.g. holiday, batman" oninput="scheduleRulePreview()" title="Comma-separated keywords an item must match to be included." /></div>
+      <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = no extra spacing).">Repeat Spacing</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
+      <div class="field"><label title="Overrides the global Min Guide Days setting for this channel (0 = use global default).">Min Guide Days</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
     </div>
-    <div class="grid2">
-      <div class="field"><label>Keyword Filter (Include)</label><input id="edKeyword" placeholder="e.g. holiday, batman" oninput="scheduleRulePreview()" /></div>
-      <div class="grid2" style="gap:8px">
-        <div class="field"><label>Repeat Spacing (slots)</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label>Min Guide Days</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
-      </div>
-    </div>
-    <div class="toolbar" style="margin-top:8px">
-      <label><input type="checkbox" id="edEnabled" checked /> Enabled</label>
-      <label><input type="checkbox" id="edCatchup" checked /> VOD Catchup</label>
-      <label><input type="checkbox" id="edRadio" /> Radio</label>
-      <label><input type="checkbox" id="edFav" /> Favorite</label>
-      <label><input type="checkbox" id="edUnwatched" onchange="scheduleRulePreview()" /> Exclude Watched</label>
-      <label><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
-      <label><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
-      <label><input type="checkbox" id="edRollback" /> Rollback Watched</label>
-      <label><input type="checkbox" id="edInfoTune" /> Info on Tune</label>
-      <label><input type="checkbox" id="edSkipIntro" /> Skip Intro (EDL)</label>
-      <label><input type="checkbox" id="edCommercialBreak" /> EDL Mid-Rolls</label>
-      <label><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
+    <div class="toolbar" style="margin-top:4px;margin-bottom:8px;gap:6px 12px;font-size:0.82rem">
+      <label title="Include this channel in the M3U/XMLTV guide. Uncheck to temporarily hide it without deleting."><input type="checkbox" id="edEnabled" checked /> Enabled</label>
+      <label title="Allows clicking past/future shows in the EPG to launch as on-demand VOD from the start instead of live-seeking."><input type="checkbox" id="edCatchup" checked /> VOD Catchup</label>
+      <label title="Marks this as a Music / Radio channel using dynamic music playlists and Kodi's music visualisation window."><input type="checkbox" id="edRadio" /> Radio</label>
+      <label title="Pins this channel to the Favorites group for quick filtering."><input type="checkbox" id="edFav" /> Favorite</label>
+      <label title="Skips movies and episodes already marked watched in Kodi's library."><input type="checkbox" id="edUnwatched" onchange="scheduleRulePreview()" /> Exclude Watched</label>
+      <label title="Automatically turns on subtitles whenever this channel starts playing."><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
+      <label title="Prevents PseudoTV playback on this channel from scrobbling to Trakt."><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
+      <label title="Restores Kodi's original watched status after PseudoTV finishes playing an item on this channel."><input type="checkbox" id="edRollback" /> Rollback Watched</label>
+      <label title="Briefly displays the program info / OnNext banner when tuning into this channel."><input type="checkbox" id="edInfoTune" /> Info on Tune</label>
+      <label title="Uses EDL markers (if present) to automatically skip show intros on this channel."><input type="checkbox" id="edSkipIntro" /> Skip Intro (EDL)</label>
+      <label title="Inserts mid-roll filler breaks at EDL commercial/scene markers when available."><input type="checkbox" id="edCommercialBreak" /> EDL Mid-Rolls</label>
+      <label title="Keeps this channel in your studio list but hides it from the M3U/XMLTV guide sent to Kodi PVR."><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
     </div>
     <details id="edAdvRules" class="lib-grp" style="margin:8px 0 10px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
       <summary><span>Advanced Rules &amp; Filters</span><span class="cnt">durations, exclude keywords, caps &amp; overrides</span></summary>
       <div class="grid2" style="margin-top:8px">
-        <div class="field"><label>Exclude Keywords</label><input id="edKwExclude" placeholder="e.g. trailer, promo" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label>Max Items Cap (0 = unlimited)</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes any item whose title, plot, or genres match these comma-separated words.">Exclude Keywords</label><input id="edKwExclude" placeholder="e.g. trailer, promo" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Caps the maximum number of items scheduled on this channel per build (0 = unlimited).">Max Items Cap (0 = unlimited)</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Min Runtime (minutes)</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label>Max Runtime (minutes)</label><input id="edMaxDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes movies or episodes shorter than this many minutes (0 = no minimum).">Min Runtime (minutes)</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes movies or episodes longer than this many minutes (0 = no maximum).">Max Runtime (minutes)</label><input id="edMaxDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div class="grid2">
         <div class="grid2" style="gap:8px">
-          <div class="field"><label>Year From</label><input id="edYearMin" type="number" min="0" max="2099" placeholder="e.g. 1990" oninput="scheduleRulePreview()" /></div>
-          <div class="field"><label>Year To</label><input id="edYearMax" type="number" min="0" max="2099" placeholder="e.g. 1999" oninput="scheduleRulePreview()" /></div>
+          <div class="field"><label title="Only include items released in or after this year (e.g. 1990).">Year From</label><input id="edYearMin" type="number" min="0" max="2099" placeholder="e.g. 1990" oninput="scheduleRulePreview()" /></div>
+          <div class="field"><label title="Only include items released in or before this year (e.g. 1999).">Year To</label><input id="edYearMax" type="number" min="0" max="2099" placeholder="e.g. 1999" oninput="scheduleRulePreview()" /></div>
         </div>
-        <div class="field"><label>Min Rating (0–10)</label><input id="edRatingMin" type="number" min="0" max="10" step="0.5" placeholder="e.g. 7.0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes items with a Kodi/IMDb rating below this score (0–10).">Min Rating (0–10)</label><input id="edRatingMin" type="number" min="0" max="10" step="0.5" placeholder="e.g. 7.0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Active Hours (e.g. 18-23)</label><input id="edActiveHours" placeholder="e.g. 18-23 or 20-02" /></div>
-        <div class="field"><label>Active Days (e.g. fri,sat)</label><input id="edDaysOfWeek" placeholder="e.g. mon,wed,fri" /></div>
+        <div class="field"><label title="Requires items to have at least one of these comma-separated genres.">Include Genres (comma-separated)</label><input id="edIncGenres" placeholder="e.g. Sci-Fi, Action" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes items tagged with any of these comma-separated genres.">Exclude Genres (comma-separated)</label><input id="edExcGenres" placeholder="e.g. Horror, Documentary" oninput="scheduleRulePreview()" /></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label title="How multiple Source Paths are combined: Interleave alternates items across paths, Balanced caps each path equally, Append plays one path after another.">Multi-Path Mode</label><select id="edPathMode" onchange="scheduleRulePreview()"><option value="">Auto (Interleave)</option><option value="interleave">Interleave Paths</option><option value="balanced">Balanced (Equal Cap)</option><option value="append">Append Sequential</option></select></div>
+        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:8px"><label title="Loops shorter source paths so they keep repeating alongside longer paths during interleaving."><input type="checkbox" id="edPathRepeat" onchange="scheduleRulePreview()" /> Cycle Shorter Paths</label></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label title="Restricts this channel to specific hours of the day (e.g. 18-23 or 20-02). Leave blank for 24/7.">Active Hours (e.g. 18-23)</label><input id="edActiveHours" placeholder="e.g. 18-23 or 20-02" /></div>
+        <div class="field"><label title="Restricts this channel to specific days of the week (e.g. fri,sat). Leave blank for every day.">Active Days (e.g. fri,sat)</label><input id="edDaysOfWeek" placeholder="e.g. mon,wed,fri" /></div>
       </div>
       <div class="toolbar" style="margin-bottom:4px">
-        <label><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
-        <label><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Exclude Specials (S00)</label>
-        <label><input type="checkbox" id="edExcl3d" onchange="scheduleRulePreview()" /> Exclude 3D</label>
-        <label><input type="checkbox" id="edExclStrm" onchange="scheduleRulePreview()" /> Exclude .strm</label>
-        <label><input type="checkbox" id="edExclExtras" onchange="scheduleRulePreview()" /> Exclude Extras</label>
-        <label><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
-        <label><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
+        <label title="Removes duplicate file paths or titles if multiple sources return the same item."><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
+        <label title="Skips Season 0 (Specials) episodes on TV show channels."><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Exclude Specials (S00)</label>
+        <label title="Skips 3D media files on this channel, overriding the global Include 3D setting."><input type="checkbox" id="edExcl3d" onchange="scheduleRulePreview()" /> Exclude 3D</label>
+        <label title="Skips .strm shortcut files on this channel, overriding the global Include .strm setting."><input type="checkbox" id="edExclStrm" onchange="scheduleRulePreview()" /> Exclude .strm</label>
+        <label title="Skips bonus features/extras on this channel, overriding the global Include Extras setting."><input type="checkbox" id="edExclExtras" onchange="scheduleRulePreview()" /> Exclude Extras</label>
+        <label title="Suppresses channel bug and info overlays on this channel even when global overlays are enabled."><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
+        <label title="Hides the corner channel bug logo on this channel even when global Channel Bug is enabled."><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
       </div>
     </details>
     <div id="edLiveStats" class="badge" style="display:none;margin-bottom:8px;padding:6px 10px"></div>
     <div id="previewBox" class="codebox" style="display:none;margin-bottom:10px"></div>
     <div class="toolbar" style="justify-content:flex-end;margin:0">
-      <button class="sec" type="button" onclick="previewEditor()">Preview Lineup</button>
-      <button class="sec" type="button" onclick="closeEditor()">Cancel</button>
-      <button type="button" onclick="saveEditor()">Save Channel</button>
+      <button class="sec" type="button" onclick="previewEditor()" title="Test-build this channel's sources and rules to preview the resulting lineup">Preview Lineup</button>
+      <button class="sec" type="button" onclick="closeEditor()" title="Close without saving changes">Cancel</button>
+      <button type="button" onclick="saveEditor()" title="Save channel configuration and update the guide">Save Channel</button>
     </div>
   </div>
 </div>
@@ -958,14 +1092,14 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     <div id="epgDetMsg" class="epg-det-msg"></div>
     <div class="toolbar" style="justify-content:space-between;margin:14px 0 0">
       <div class="toolbar" style="margin:0">
-        <button id="epgBtnPlay" class="blue" onclick="epgDetailPlay()">&#9654; Watch on Kodi</button>
-        <button id="epgBtnAutoTune" onclick="epgDetailTimer('watch')">&#9200; Auto-Tune Timer</button>
-        <button id="epgBtnRecTimer" class="sec" onclick="epgDetailTimer('record')">&#9210; Schedule Recording</button>
-        <button id="epgBtnDvrNow" class="sec" onclick="epgDetailRecord()">+ Save to DVR</button>
+        <button id="epgBtnPlay" class="blue" onclick="epgDetailPlay()" title="Start playback on Kodi (live seek for current show, or VOD from start for past/future shows)">&#9654; Watch on Kodi</button>
+        <button id="epgBtnAutoTune" onclick="epgDetailTimer('watch')" title="Automatically switch Kodi to this channel when the show begins">&#9200; Auto-Tune Timer</button>
+        <button id="epgBtnRecTimer" class="sec" onclick="epgDetailTimer('record')" title="Schedule a DVR recording timer for when this show airs">&#9210; Schedule Recording</button>
+        <button id="epgBtnDvrNow" class="sec" onclick="epgDetailRecord()" title="Save this item directly to your DVR Recordings list">+ Save to DVR</button>
       </div>
       <div class="toolbar" style="margin:0">
-        <button class="sec" onclick="epgDetailEditChannel()">Edit Channel</button>
-        <button class="sec" onclick="closeEpgDetail()">Close</button>
+        <button class="sec" onclick="epgDetailEditChannel()" title="Open this channel in the Channel Editor">Edit Channel</button>
+        <button class="sec" onclick="closeEpgDetail()" title="Close programme details">Close</button>
       </div>
     </div>
   </div>
@@ -978,31 +1112,31 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     <div class="card" style="margin-bottom:12px">
       <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px">Describe Your Channel</label>
       <div class="toolbar" style="margin-bottom:0">
-        <input id="aiPromptInput" placeholder='e.g. "90s sci-fi shows after 8pm" or "Cozy family movies"' style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')runAiChannelSearch()" />
-        <button class="blue" type="button" onclick="runAiChannelSearch()">Generate &amp; Review</button>
+        <input id="aiPromptInput" placeholder='e.g. "90s sci-fi shows after 8pm" or "Cozy family movies"' style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')runAiChannelSearch()" title="Describe the genre, era, mood, or shows you want on this channel" />
+        <button class="blue" type="button" onclick="runAiChannelSearch()" title="Generate a channel spec matched against your Kodi library">Generate &amp; Review</button>
       </div>
     </div>
     <div id="aiReviewBox" class="card" style="display:none;margin-bottom:12px">
       <div class="grid2">
-        <div class="field"><label>Channel Name</label><input id="aiRevName" /></div>
-        <div class="field"><label>Channel #</label><input id="aiRevNum" type="number" step="0.1" /></div>
+        <div class="field"><label title="Editable name for the generated channel">Channel Name</label><input id="aiRevName" /></div>
+        <div class="field"><label title="Editable channel number in your guide">Channel #</label><input id="aiRevNum" type="number" step="0.1" /></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Groups</label><input id="aiRevGroups" /></div>
-        <div class="field"><label>Source Type</label><input id="aiRevSrcType" readonly /></div>
+        <div class="field"><label title="EPG category groups assigned to this channel">Groups</label><input id="aiRevGroups" /></div>
+        <div class="field"><label title="Source resolution method chosen by the builder">Source Type</label><input id="aiRevSrcType" readonly /></div>
       </div>
-      <div class="field"><label>Generated Source Paths</label><div id="aiRevPaths" class="codebox" style="max-height:90px;overflow-y:auto"></div></div>
-      <div class="field" style="margin-bottom:0"><label>Rules</label><div id="aiRevRules" style="font-size:0.82rem;color:var(--muted)"></div></div>
+      <div class="field"><label title="Library paths and filters selected for this channel">Generated Source Paths</label><div id="aiRevPaths" class="codebox" style="max-height:90px;overflow-y:auto"></div></div>
+      <div class="field" style="margin-bottom:0"><label title="Schedule rules applied to this channel">Rules</label><div id="aiRevRules" style="font-size:0.82rem;color:var(--muted)"></div></div>
     </div>
     <div id="aiPreviewBox" class="codebox" style="display:none;margin-bottom:12px;max-height:190px;overflow-y:auto"></div>
     <div id="aiBuildMsg" class="epg-det-msg" style="margin-bottom:10px"></div>
     <div class="toolbar" style="justify-content:space-between;margin:0">
       <div class="toolbar" style="margin:0">
-        <button id="aiBtnPreview" class="sec" type="button" style="display:none" onclick="previewAiBuild()">Preview Channel Build</button>
+        <button id="aiBtnPreview" class="sec" type="button" style="display:none" onclick="previewAiBuild()" title="Check which items in your Kodi library match this generated channel">Preview Channel Build</button>
       </div>
       <div class="toolbar" style="margin:0">
-        <button class="sec" type="button" onclick="closeAiBuilder()">Cancel</button>
-        <button id="aiBtnApprove" type="button" style="display:none" onclick="approveAiChannel()">Approve &amp; Create Channel</button>
+        <button class="sec" type="button" onclick="closeAiBuilder()" title="Close without creating the channel">Cancel</button>
+        <button id="aiBtnApprove" type="button" style="display:none" onclick="approveAiChannel()" title="Save this generated channel to your lineup">Approve &amp; Create Channel</button>
       </div>
     </div>
   </div>
@@ -1011,41 +1145,43 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <!-- SMART PICKS & TRAKT MODAL -->
 <div class="modal-bg" id="smartPicksModal">
   <div class="modal">
-    <h2>Zero-Signup Smart Picks &amp; Trakt ID Matcher</h2>
+    <h2>Smart Picks &amp; List Matcher</h2>
     <div class="card" style="margin-bottom:12px">
       <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px">Ask Your Library (No Sign-Up Needed)</label>
       <div class="toolbar" style="margin-bottom:6px">
-        <input id="spPrompt" placeholder='e.g. "Which movies are good on a Friday?" or "Unwatched 90s sci-fi"' style="flex:1;min-width:220px" />
-        <button class="blue" onclick="runSmartPicks()">Find Picks</button>
-        <button onclick="createChannelFromSmartPicks()">+ Make Channel</button>
+        <input id="spPrompt" placeholder='e.g. "Which movies are good on a Friday?" or "Unwatched 90s sci-fi"' style="flex:1;min-width:220px" title="Ask for recommendations by mood, decade, genre, runtime, or unwatched status" />
+        <button class="blue" onclick="runSmartPicks()" title="Search your local Kodi library for matching picks and total runtime">Find Picks</button>
+        <button onclick="createChannelFromSmartPicks()" title="Turn the suggested Smart Picks rules into a new channel">+ Make Channel</button>
       </div>
       <div id="spResults" class="codebox" style="display:none;max-height:170px;overflow-y:auto"></div>
     </div>
     <div class="card" style="margin-bottom:12px">
-      <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px">Trakt Public Lists (Matched by IMDb / TMDB / TVDB ID)</label>
+      <label style="font-size:0.75rem;color:var(--accent);text-transform:uppercase;font-weight:700;display:block;margin-bottom:4px">Trakt &amp; MDBList Lists (Matched by IMDb / TMDB / TVDB ID)</label>
+      <p style="margin:0 0 8px;color:var(--muted);font-size:0.78rem"><strong>Public URLs work with no key</strong> (e.g. <code>https://mdblist.com/lists/user/slug</code> or <code>trakt://...</code>). Add your Trakt login or MDBList API key in <strong>Settings → AI &amp; Integrations</strong> for private/user lists.</p>
       <div class="toolbar" style="margin-bottom:8px">
-        <button class="sec" onclick="previewTraktList('trakt://trending/movies', 'Trending Movies')">Trending Movies</button>
-        <button class="sec" onclick="previewTraktList('trakt://popular/movies', 'Popular Movies')">Popular Movies</button>
-        <button class="sec" onclick="previewTraktList('trakt://trending/shows', 'Trending TV')">Trending TV</button>
-        <button class="sec" onclick="previewTraktList('trakt://popular/shows', 'Popular TV')">Popular TV</button>
-        <button class="blue" onclick="openTraktAuthModal()">Link Trakt (QR / Mobile)</button>
+        <button class="sec" onclick="previewPresetLists('trending/movies', 'Trending Movies')" title="Preview combined Trakt &amp; MDBList trending movies matched to your library">Trending Movies</button>
+        <button class="sec" onclick="previewPresetLists('popular/movies', 'Popular Movies')" title="Preview combined Trakt &amp; MDBList popular movies matched to your library">Popular Movies</button>
+        <button class="sec" onclick="previewPresetLists('trending/shows', 'Trending TV')" title="Preview combined Trakt &amp; MDBList trending TV shows matched to your library">Trending TV</button>
+        <button class="sec" onclick="previewPresetLists('popular/shows', 'Popular TV')" title="Preview combined Trakt &amp; MDBList popular TV shows matched to your library">Popular TV</button>
+        <button class="blue trakt-link-btn" onclick="openTraktAuthModal()" title="Connect your Trakt account via QR code or device code">Link Trakt (QR / Mobile)</button>
+        <button class="sec" onclick="goToMdblistKeySetting()" title="Open Settings → AI &amp; Integrations to enter your MDBList API Key">MDBList Key</button>
       </div>
       <div class="toolbar" style="margin-bottom:8px">
-        <input id="traktSearchInput" placeholder='Search public Trakt lists (e.g. "90s", "marvel", "top 250")...' onkeydown="if(event.key==='Enter')searchTraktLists()" style="flex:1;min-width:220px" />
-        <button class="blue" onclick="searchTraktLists()">Search Lists</button>
-        <button class="sec" onclick="searchTraktLists('')">Trending Lists</button>
-        <button class="sec" onclick="loadMyTraktLists()">My Trakt Lists</button>
+        <input id="traktSearchInput" placeholder='Search Trakt &amp; MDBList lists (e.g. "90s", "marvel", "top 250")...' onkeydown="if(event.key==='Enter')searchTraktLists()" style="flex:1;min-width:220px" title="Search public lists across Trakt and MDBList by keyword" />
+        <button class="blue" onclick="searchTraktLists()" title="Search public Trakt &amp; MDBList lists for your query">Search Lists</button>
+        <button class="sec" onclick="searchTraktLists('')" title="Browse trending public lists from Trakt &amp; MDBList">Trending Lists</button>
+        <button class="sec" onclick="loadMyLists()" title="Load your personal/liked lists from Trakt and MDBList">My Lists</button>
       </div>
       <div id="traktSearchLists" class="lib-items" style="display:none;max-height:130px;overflow-y:auto;background:rgba(0,0,0,0.25);border:1px solid var(--border);border-radius:6px;margin-bottom:8px"></div>
       <div class="toolbar" style="margin-bottom:6px">
-        <input id="traktUrl" placeholder="Or paste public Trakt list URL (https://trakt.tv/users/.../lists/...)" style="flex:1;min-width:220px" />
-        <button class="blue" onclick="previewTraktList(document.getElementById('traktUrl').value, '')">Match Library</button>
-        <button id="btnMakeTraktCh" onclick="createTraktChannel()">+ Make Trakt Channel</button>
+        <input id="traktUrl" placeholder="Or paste Trakt or MDBList URL (https://trakt.tv/users/.../lists/... or https://mdblist.com/lists/...)" style="flex:1;min-width:220px" title="Paste any public Trakt or MDBList list URL or trakt:// / mdblist:// path" />
+        <button class="blue" onclick="previewTraktList(document.getElementById('traktUrl').value, '')" title="Match the selected list against your Kodi library by IMDb/TMDB/TVDB ID">Match Library</button>
+        <button id="btnMakeTraktCh" onclick="createTraktChannel()" title="Create a channel from this list (missing items stay queued so future library additions auto-appear)">+ Make List Channel</button>
       </div>
       <div id="traktResults" class="codebox" style="display:none;max-height:150px;overflow-y:auto"></div>
     </div>
     <div class="toolbar" style="justify-content:flex-end;margin:0">
-      <button class="sec" onclick="document.getElementById('smartPicksModal').classList.remove('open')">Close</button>
+      <button class="sec" onclick="document.getElementById('smartPicksModal').classList.remove('open')" title="Close Smart Picks">Close</button>
     </div>
   </div>
 </div>
@@ -1061,24 +1197,24 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div id="traktDeviceCodeBox" class="codebox" style="display:none;margin-bottom:8px;font-size:1.25rem;letter-spacing:3px;text-align:center;color:var(--accent);font-weight:700"></div>
         <div id="traktDeviceStatus" style="font-size:0.8rem;color:var(--muted);margin-bottom:10px"></div>
         <div class="toolbar" style="margin:0">
-          <a id="traktAuthLink" href="https://trakt.tv/activate" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#001a2d;padding:8px 14px;border-radius:6px;font-weight:700;text-decoration:none;font-size:0.84rem">Open Authorize Page &rarr;</a>
-          <button type="button" class="sec" onclick="startTraktDeviceFlow()">New Code</button>
+          <a id="traktAuthLink" href="https://trakt.tv/activate" target="_blank" rel="noopener" style="display:inline-block;background:var(--accent);color:#001a2d;padding:8px 14px;border-radius:6px;font-weight:700;text-decoration:none;font-size:0.84rem" title="Open Trakt's device activation page in a new tab">Open Authorize Page &rarr;</a>
+          <button type="button" class="sec" onclick="startTraktDeviceFlow()" title="Generate a fresh QR &amp; activation code">New Code</button>
         </div>
       </div>
     </div>
     <details class="lib-grp" style="margin-bottom:10px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
       <summary><span>Advanced: Custom Trakt App &amp; Manual Username</span><span class="cnt">optional</span></summary>
       <div class="grid2" style="margin-top:8px">
-        <div class="field"><label>Custom Trakt Client ID</label><input id="traktModalCid" placeholder="Optional override (built-in by default)" oninput="refreshTraktQr()" /></div>
-        <div class="field"><label>Custom Trakt Client Secret</label><input id="traktModalSecret" type="password" placeholder="Optional Client Secret" /></div>
+        <div class="field"><label title="Optional custom Trakt OAuth Client ID (leave blank for built-in default).">Custom Trakt Client ID</label><input id="traktModalCid" placeholder="Optional override (built-in by default)" oninput="refreshTraktQr()" /></div>
+        <div class="field"><label title="Optional custom Trakt OAuth Client Secret matching your Client ID.">Custom Trakt Client Secret</label><input id="traktModalSecret" type="password" placeholder="Optional Client Secret" /></div>
       </div>
-      <div class="field"><label>Trakt Username (Auto-filled on Auth, or enter manually)</label><input id="traktModalUser" placeholder="Your Trakt username" /></div>
+      <div class="field"><label title="Your Trakt username for fetching personal/liked lists.">Trakt Username (Auto-filled on Auth, or enter manually)</label><input id="traktModalUser" placeholder="Your Trakt username" /></div>
       <div class="toolbar" style="justify-content:flex-end;margin:0 0 6px">
-        <button type="button" onclick="saveTraktAuthModal()">Save &amp; Connect</button>
+        <button type="button" onclick="saveTraktAuthModal()" title="Save Trakt credentials and start device authorization">Save &amp; Connect</button>
       </div>
     </details>
     <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0">
-      <button class="sec" type="button" onclick="closeTraktAuthModal()">Close</button>
+      <button class="sec" type="button" onclick="closeTraktAuthModal()" title="Close Trakt setup">Close</button>
     </div>
   </div>
 </div>
@@ -1445,7 +1581,7 @@ async function loadAll() {
 
 const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Trakt', seasonal:'Seasonal' };
 const ORD_LABELS = { interleave:'Interleave', random:'Random', episode:'Episode Order', series_marathon:'Series Marathon', unwatched_first:'Unwatched First', recent_first:'Recent First', year:'Release Year', duration:'Runtime' };
-function formatRulesSummary(r) {
+function formatRulesList(r) {
   const bits = [];
   if (r.order && r.order !== 'default') bits.push(ORD_LABELS[r.order] || r.order);
   if (r.exclude_watched) bits.push('Unwatched');
@@ -1457,7 +1593,17 @@ function formatRulesSummary(r) {
   if (r.keyword_exclude) bits.push('-' + r.keyword_exclude);
   if (r.grid_align_min) bits.push(r.grid_align_min + 'm Grid');
   if (r.pin_lock) bits.push('PIN');
-  return bits.join(' · ') || 'Standard';
+  return bits.length ? bits : ['Standard'];
+}
+function formatRulesSummary(r) {
+  return formatRulesList(r).join(' · ');
+}
+
+function channelLogoUrl(rawLogo, chName) {
+  const fallback = `/logos/${encodeURIComponent(chName || '')}.png?v=2`;
+  const s = String(rawLogo || '').trim();
+  const chosen = (/^(https?:|\\/|data:)/i.test(s)) ? s : fallback;
+  return (STATE.activePeer && chosen.startsWith('/')) ? apiUrl(chosen) : chosen;
 }
 
 function renderChannels() {
@@ -1467,18 +1613,19 @@ function renderChannels() {
   for (const c of STATE.channels) {
     const hay = `${c.number} ${c.name} ${(c.groups||[]).join(' ')}`.toLowerCase();
     if (q && !hay.includes(q)) continue;
-    const rawLogo = c.logo || `/logos/${encodeURIComponent(c.name)}.png?v=2`;
-    const logo = (STATE.activePeer && rawLogo.startsWith('/')) ? apiUrl(rawLogo) : rawLogo;
+    const logo = channelLogoUrl(c.logo, c.name);
+    const fb = channelLogoUrl('', c.name).replace(/'/g, "\\'");
+    const onErr = `if(!this.dataset.fb){this.dataset.fb='1';if(this.src!=='${fb}'){this.src='${fb}';return;}}this.style.opacity='0.2'`;
     const errBadge = c.error ? `<div class="badge err" title="${c.error}">Unavailable</div>` : '';
     const disBadge = !c.enabled ? `<span class="badge">Disabled</span>` : '';
     const srcLabel = SRC_LABELS[c.source_type] || c.source_type || 'Library';
-    const rulesTxt = formatRulesSummary(c.rules || {});
+    const ruleBadges = formatRulesList(c.rules || {}).map(b => `<span class="badge">${b}</span>`).join('');
     const tr = document.createElement('tr');
     tr.innerHTML =
       `<td><b>${c.number}</b></td>` +
-      `<td><img class="logo-sm" src="${logo}" alt=""/><b>${c.name}</b> ${c.favorite ? '★' : ''} ${disBadge} ${errBadge}</td>` +
+      `<td><img class="logo-sm" src="${logo}" alt="" loading="lazy" onerror="${onErr}"/><b>${c.name}</b> ${c.favorite ? '★' : ''} ${disBadge} ${errBadge}</td>` +
       `<td>${(c.groups||[]).join(', ')}</td>` +
-      `<td><span class="badge">${srcLabel}</span> <small style="color:var(--muted)">${rulesTxt}</small></td>` +
+      `<td><div style="display:flex;flex-wrap:wrap;gap:4px"><span class="badge">${srcLabel}</span>${ruleBadges}</div></td>` +
       `<td>${c.now_playing || '-'}</td>` +
       `<td style="display:flex;gap:6px">` +
         `<button class="sec" onclick='openEditor(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Edit</button>` +
@@ -1749,7 +1896,7 @@ async function openEditor(ch = null) {
   document.getElementById('edLogo').value = ch ? (ch.logo || '') : '';
   document.getElementById('edOrder').value = r.order || 'default';
   document.getElementById('edGrid').value = String(r.grid_align_min || 0);
-  document.getElementById('edFillers').value = ch ? (ch.filler_mode || '') : '';
+  setFillersValue(ch ? (ch.filler_mode || '') : '');
   document.getElementById('edPin').value = r.pin_lock || '';
   document.getElementById('edEnabled').checked = ch ? ch.enabled !== false : true;
   document.getElementById('edCatchup').checked = ch ? ch.catchup !== false : true;
@@ -1775,6 +1922,10 @@ async function openEditor(ch = null) {
   document.getElementById('edYearMin').value = r.year_min ? String(r.year_min) : '';
   document.getElementById('edYearMax').value = r.year_max ? String(r.year_max) : '';
   document.getElementById('edRatingMin').value = r.rating_min ? String(r.rating_min) : '';
+  document.getElementById('edIncGenres').value = Array.isArray(r.include_genres) ? r.include_genres.join(', ') : (r.include_genres || '');
+  document.getElementById('edExcGenres').value = Array.isArray(r.exclude_genres) ? r.exclude_genres.join(', ') : (r.exclude_genres || '');
+  document.getElementById('edPathMode').value = r.path_mode || '';
+  document.getElementById('edPathRepeat').checked = !!r.path_repeat;
   document.getElementById('edActiveHours').value = r.active_hours || '';
   document.getElementById('edDaysOfWeek').value = r.days_of_week || '';
   document.getElementById('edDedup').checked = r.deduplicate !== false;
@@ -1896,6 +2047,13 @@ function collectEditorPayload() {
   if (yMax > 0) rules.year_max = yMax;
   const rMin = parseFloat(document.getElementById('edRatingMin')?.value || '0');
   if (rMin > 0) rules.rating_min = rMin;
+  const incG = (document.getElementById('edIncGenres')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (incG.length) rules.include_genres = incG;
+  const excG = (document.getElementById('edExcGenres')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (excG.length) rules.exclude_genres = excG;
+  const pMode = (document.getElementById('edPathMode')?.value || '').trim();
+  if (pMode) rules.path_mode = pMode;
+  if (document.getElementById('edPathRepeat')?.checked) rules.path_repeat = true;
   const actH = (document.getElementById('edActiveHours')?.value || '').trim();
   if (actH) rules.active_hours = actH;
   const actD = (document.getElementById('edDaysOfWeek')?.value || '').trim();
@@ -1923,6 +2081,23 @@ function collectEditorPayload() {
     rules
   };
 }
+
+function toggleFillersMenu(ev) {
+  if (ev) ev.stopPropagation();
+  document.getElementById('edFillersMenu')?.classList.toggle('open');
+}
+function onFillerCheckChange() {
+  const vals = Array.from(document.querySelectorAll('#edFillersMenu input[type=checkbox]:checked')).map(c => c.value);
+  document.getElementById('edFillers').value = vals.join(',');
+  document.getElementById('edFillersLbl').textContent = vals.length ? vals.join(', ') : 'Global Default';
+}
+function setFillersValue(csv) {
+  const wanted = new Set(String(csv || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  document.querySelectorAll('#edFillersMenu input[type=checkbox]').forEach(c => { c.checked = wanted.has(c.value); });
+  onFillerCheckChange();
+  document.getElementById('edFillersMenu')?.classList.remove('open');
+}
+document.addEventListener('click', () => { document.getElementById('edFillersMenu')?.classList.remove('open'); });
 
 async function previewEditor() {
   const p = collectEditorPayload();
@@ -2063,19 +2238,23 @@ async function previewAiBuild() {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
   }).then(r => r.json());
   const items = res.items || [];
+  const missing = res.missing || [];
+  const missHtml = missing.length
+    ? `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(255,255,255,0.12);color:var(--muted);opacity:0.75;font-size:0.78rem">Missing (auto-added when scanned into Kodi): ${missing.join(' | ')}</div>`
+    : '';
   const summary = `<b>Matched ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)`;
   if (!items.length) {
-    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched — try another description or inspect paths.</small></div>`;
-    if (approveBtn) approveBtn.style.display = 'none';
-    showAiMsg('This generated channel yields no reachable media and cannot be approved/added. Try another description.', true);
-    return false;
+    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched — try another description or inspect paths.</small></div>${missHtml}`;
+    if (approveBtn) approveBtn.style.display = missing.length ? 'inline-block' : 'none';
+    showAiMsg(missing.length ? 'No local matches yet, but missing list items will auto-populate when added to Kodi.' : 'This generated channel yields no reachable media and cannot be approved/added. Try another description.', !missing.length);
+    return missing.length > 0;
   }
   const rows = items.map((it, idx) => {
     const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
     const se = it.se ? ` <span class="badge">${it.se}</span>` : '';
     return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${idx + 1}.</b> ${it.title}${se}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${metaBits}</div></div>`;
   }).join('');
-  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div>${rows}`;
+  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div>${rows}${missHtml}`;
   document.getElementById('aiBuildMsg').style.display = 'none';
   if (approveBtn) approveBtn.style.display = 'inline-block';
   return true;
@@ -2109,18 +2288,38 @@ async function runSmartPicks() {
   STATE.lastSmartSpec = res.suggested_channel || null;
   const picks = res.picks || [];
   if (!picks.length) { box.textContent = 'No matching library items found.'; return; }
-  box.innerHTML = picks.map((p, i) => `<div><b>${i+1}. ${p.title}</b> (${p.year || '-'}) · ★${p.rating || 0} · ${p.duration_min || 0}m · <span style="color:var(--muted)">${(p.genres||[]).join(', ')} ${p.imdb ? '['+p.imdb+']' : ''}</span></div>`).join('');
+  const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+  const totalMin = Number(res.total_duration_min || picks.reduce((s, p) => s + Number(p.duration_min || 0), 0));
+  const hdr = `<div style="margin-bottom:6px;color:var(--muted)"><b>${picks.length}</b> picks${totalMin > 0 ? ` · Total: <b>${fmtDur(totalMin)}</b>` : ''}</div>`;
+  box.innerHTML = hdr + picks.map((p, i) => {
+    const ep = p.episodes ? `${p.episodes} eps · ` : '';
+    const dur = p.duration_min ? `${p.type === 'show' ? '~' : ''}${fmtDur(p.duration_min)}` : 'n/a';
+    return `<div><b>${i+1}. ${p.title}</b> (${p.year || '-'}) · ★${p.rating || 0} · ${ep}${dur} · <span style="color:var(--muted)">${(p.genres||[]).join(', ')} ${p.imdb ? '['+p.imdb+']' : ''}</span></div>`;
+  }).join('');
 }
 
 async function createChannelFromSmartPicks() {
   const q = document.getElementById('spPrompt').value.trim() || 'Friday Night Picks';
   const res = await fetch('/api/ai/channel', {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q })
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q, local_only: true })
   }).then(r => r.json());
   if (res.ok) {
     document.getElementById('smartPicksModal').classList.remove('open');
     showToast(`Created channel: ${res.channel.number}. ${res.channel.name}`, 'ai');
     loadAll();
+  }
+}
+
+function goToMdblistKeySetting() {
+  document.getElementById('smartPicksModal')?.classList.remove('open');
+  const settingsTab = document.querySelector('.tab[data-tab="settings"]');
+  if (settingsTab) switchTab('settings', settingsTab);
+  switchSettingsSub('ai');
+  const inp = document.getElementById('set_MDBList_APIKEY');
+  if (inp) {
+    const det = inp.closest('details');
+    if (det) det.open = true;
+    setTimeout(() => { inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); inp.focus(); }, 60);
   }
 }
 
@@ -2204,6 +2403,7 @@ async function startTraktDeviceFlow() {
         if (setUsr) setUsr.value = pr.username;
       }
       document.getElementById('traktDeviceStatus').textContent = `Authorized! Connected as @${pr.username || 'trakt_user'}.`;
+      updateTraktLinkedUI(true);
       showToast(`Trakt device authorized${pr.username ? ' as @' + pr.username : ''}!`, 'success');
       if (document.getElementById('smartPicksModal')?.classList.contains('open')) loadMyTraktLists(true);
     } else if (pr.status === 'expired' || pr.status === 'error') {
@@ -2238,15 +2438,15 @@ async function saveTraktAuthModal() {
   }
 }
 
-async function loadMyTraktLists(silent = false) {
+async function loadMyLists(silent = false) {
   const box = document.getElementById('traktSearchLists');
   if (!box) return;
   try {
-    const res = await fetch('/api/trakt/user-lists').then(r => r.json());
+    const res = await fetch('/api/lists/user').then(r => r.json());
     if (!res.ok) {
       if (!silent) {
         box.style.display = 'flex';
-        box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'Set Trakt Client ID & Username in Settings first.'}</span>`;
+        box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'Set Trakt Client ID or MDBList API Key in Settings first.'}</span>`;
       }
       return;
     }
@@ -2254,7 +2454,7 @@ async function loadMyTraktLists(silent = false) {
     if (!lists.length) {
       if (!silent) {
         box.style.display = 'flex';
-        box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No user lists found. Set Trakt Username in Settings.</span>';
+        box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No user lists found across Trakt or MDBList.</span>';
       }
       return;
     }
@@ -2264,7 +2464,8 @@ async function loadMyTraktLists(silent = false) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'lib-item';
-      btn.textContent = `${lst.name}` + (lst.item_count ? ` (${lst.item_count})` : '');
+      const srcTag = (lst.source === 'mdblist') ? '[MDBList]' : '[Trakt]';
+      btn.textContent = `${srcTag} ${lst.name}` + (lst.item_count ? ` (${lst.item_count})` : '');
       btn.onclick = () => {
         document.getElementById('traktUrl').value = lst.path;
         previewTraktList(lst.path, lst.name);
@@ -2274,20 +2475,22 @@ async function loadMyTraktLists(silent = false) {
   } catch (e) {}
 }
 
+async function loadMyTraktLists(silent = false) { return loadMyLists(silent); }
+
 async function searchTraktLists(overrideQuery) {
   const q = (overrideQuery !== undefined) ? overrideQuery : (document.getElementById('traktSearchInput')?.value || '').trim();
   const box = document.getElementById('traktSearchLists');
   if (!box) return;
   box.style.display = 'flex';
-  box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">Searching Trakt public lists...</span>';
+  box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">Searching Trakt &amp; MDBList lists...</span>';
   const res = await fetch('/api/trakt/search?q=' + encodeURIComponent(q)).then(r => r.json());
   if (!res.ok) {
-    box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'Trakt search failed.'}</span>`;
+    box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'List search failed.'}</span>`;
     return;
   }
   const lists = res.lists || [];
   if (!lists.length) {
-    box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No matching public Trakt lists found.</span>';
+    box.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No matching Trakt or MDBList lists found.</span>';
     return;
   }
   box.innerHTML = '';
@@ -2295,7 +2498,8 @@ async function searchTraktLists(overrideQuery) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'lib-item';
-    btn.textContent = `${lst.name} (@${lst.user} · ${lst.item_count || 0})`;
+    const srcTag = (lst.source === 'mdblist') ? '[MDBList]' : '[Trakt]';
+    btn.textContent = `${srcTag} ${lst.name} (@${lst.user} · ${lst.item_count || 0})`;
     btn.onclick = () => {
       document.getElementById('traktUrl').value = lst.path;
       previewTraktList(lst.path, lst.name);
@@ -2304,18 +2508,49 @@ async function searchTraktLists(overrideQuery) {
   }
 }
 
+async function previewPresetLists(kind, label) {
+  const box = document.getElementById('traktResults');
+  const listsBox = document.getElementById('traktSearchLists');
+  box.style.display = 'block';
+  box.textContent = `Fetching ${label} across Trakt & MDBList & matching library...`;
+  const res = await fetch('/api/lists/preset?kind=' + encodeURIComponent(kind)).then(r => r.json());
+  if (!res.ok) { box.textContent = res.error || 'Preset lookup failed.'; return; }
+  const firstPath = res.path || ('trakt://' + kind);
+  STATE.lastTrakt = { path: firstPath, name: label, matched: res.matched || 0 };
+  document.getElementById('traktUrl').value = firstPath;
+  const srcs = (res.sources || []).join(' + ') || 'Trakt';
+  const missHtml = (res.missing && res.missing.length) ? `<br><span style="color:var(--muted);opacity:0.72">Missing (auto-added when scanned into Kodi): ${res.missing.join(' | ')}</span>` : '';
+  box.innerHTML = `<b>Matched ${res.matched || 0} of ${res.total || 0} items (${srcs}) in your Kodi library</b><br>` + ((res.sample || []).join(' | ') || 'No local matches found.') + missHtml;
+  if (listsBox && (res.lists || []).length) {
+    listsBox.style.display = 'flex';
+    listsBox.innerHTML = '';
+    for (const lst of res.lists) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lib-item';
+      const srcTag = (lst.source === 'mdblist') ? '[MDBList]' : '[Trakt]';
+      btn.textContent = `${srcTag} ${lst.name}` + (lst.item_count ? ` (${lst.item_count})` : '');
+      btn.onclick = () => { document.getElementById('traktUrl').value = lst.path; previewTraktList(lst.path, lst.name); };
+      listsBox.appendChild(btn);
+    }
+  }
+}
+
 async function previewTraktList(path, name) {
   if (!path) return;
   STATE.lastTrakt = { path, name: name || path.split('/').pop(), matched: 0 };
   const box = document.getElementById('traktResults');
   box.style.display = 'block';
-  box.textContent = 'Fetching Trakt list & matching IMDb/TMDB/TVDB IDs...';
+  const isMdb = String(path).toLowerCase().includes('mdblist');
+  box.textContent = `Fetching ${isMdb ? 'MDBList' : 'Trakt'} list & matching IMDb/TMDB/TVDB IDs...`;
   const res = await fetch('/api/trakt/preview', {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path })
   }).then(r => r.json());
   if (res.error) { box.textContent = res.error; return; }
   STATE.lastTrakt.matched = res.matched || 0;
-  box.innerHTML = `<b>Matched ${res.matched || 0} of ${res.total || 0} Trakt items in your Kodi library</b><br>` + ((res.sample || []).join(' | ') || 'No local matches found.');
+  const srcLabel = res.source === 'mdblist' ? 'MDBList' : 'Trakt';
+  const missHtml = (res.missing && res.missing.length) ? `<br><span style="color:var(--muted);opacity:0.72">Missing (auto-added when scanned into Kodi): ${res.missing.join(' | ')}</span>` : '';
+  box.innerHTML = `<b>Matched ${res.matched || 0} of ${res.total || 0} ${srcLabel} items in your Kodi library</b><br>` + ((res.sample || []).join(' | ') || 'No local matches found.') + missHtml;
 }
 
 async function createTraktChannel() {
@@ -2363,23 +2598,112 @@ async function loadGuide() {
   renderGuideGrid();
 }
 
+function setGuideViewMode(mode) {
+  try { localStorage.setItem('ptvl_guide_view', mode); } catch (_) {}
+  renderGuideGrid();
+}
+
 function renderGuideGrid() {
   const grid = document.getElementById('guideGrid');
   if (!grid) return;
+  const viewSel = document.getElementById('guideViewMode');
+  let viewMode = viewSel ? viewSel.value : 'cards';
+  try {
+    const saved = localStorage.getItem('ptvl_guide_view');
+    if (saved && (saved === 'cards' || saved === 'timeline')) {
+      viewMode = saved;
+      if (viewSel && viewSel.value !== saved) viewSel.value = saved;
+    }
+  } catch (_) {}
+
   const gFilter = document.getElementById('guideGroupFilter')?.value || '';
   const q = (document.getElementById('guideSearch')?.value || '').trim().toLowerCase();
   grid.innerHTML = '';
   STATE.guideItems = {};
-  for (const ch of (STATE.guide || [])) {
-    if (gFilter && !(ch.groups || []).includes(gFilter)) continue;
+
+  const filteredChs = (STATE.guide || []).filter(ch => {
+    if (gFilter && !(ch.groups || []).includes(gFilter)) return false;
     if (q) {
       const chMatch = `${ch.number} ${ch.name}`.toLowerCase().includes(q);
       const pMatch = (ch.programmes || []).some(p => (p.title || '').toLowerCase().includes(q));
-      if (!chMatch && !pMatch) continue;
+      if (!chMatch && !pMatch) return false;
     }
+    return true;
+  });
+
+  if (viewMode === 'timeline') {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const winStart = Math.floor((nowSec - 1800) / 1800) * 1800;
+    const slotCount = 13; // 6.5 hours in 30-min slots
+    const winEnd = winStart + slotCount * 1800;
+    const pxPerMin = 340 / 60;
+    const trackWidth = slotCount * 170;
+
+    const outer = document.createElement('div');
+    outer.className = 'epg-outer';
+    const table = document.createElement('div');
+    table.className = 'epg-table';
+
+    const hdrRow = document.createElement('div');
+    hdrRow.className = 'epg-header-row';
+    let slotsHtml = '';
+    for (let i = 0; i < slotCount; i++) {
+      const t = new Date((winStart + i * 1800) * 1000);
+      const h12 = t.getHours() % 12 || 12;
+      const mins = String(t.getMinutes()).padStart(2, '0');
+      const ap = t.getHours() >= 12 ? 'PM' : 'AM';
+      slotsHtml += `<div class="time-slot">${h12}:${mins} ${ap}</div>`;
+    }
+    hdrRow.innerHTML = `<div class="epg-corner">Channels</div><div class="time-slots-container">${slotsHtml}</div>`;
+    table.appendChild(hdrRow);
+
+    const rowsWrap = document.createElement('div');
+    for (const ch of filteredChs) {
+      const logo = channelLogoUrl(ch.logo, ch.name);
+      const fb = channelLogoUrl('', ch.name).replace(/'/g, "\\'");
+      const onErr = `if(!this.dataset.fb){this.dataset.fb='1';if(this.src!=='${fb}'){this.src='${fb}';return;}}this.style.display='none'`;
+      const row = document.createElement('div');
+      row.className = 'epg-data-row';
+      const blocks = (ch.programmes || []).map((p, idx) => {
+        const pStart = Number(p.start || 0);
+        const pStop = pStart + Number(p.duration || 0);
+        if (pStop <= winStart || pStart >= winEnd) return '';
+        const visStart = Math.max(pStart, winStart);
+        const visStop = Math.min(pStop, winEnd);
+        const leftPx = ((visStart - winStart) / 60) * pxPerMin;
+        const widthPx = Math.max(24, ((visStop - visStart) / 60) * pxPerMin);
+        const cls = p.unavailable ? 'epg-program unavail' : 'epg-program';
+        const gidAttr = (!p.unavailable && p.genre_id) ? ` data-gid="${p.genre_id}"` : '';
+        const key = `${ch.id}::${idx}`;
+        STATE.guideItems[key] = {ch_id:ch.id, ch_number:ch.number, ch_name:ch.name, ch_logo:logo, ...p};
+        const t0 = new Date(pStart * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        const gBadge = p.genre ? ` · ${p.genre}` : '';
+        return `<div class="${cls}"${gidAttr} style="left:${leftPx.toFixed(1)}px;width:${widthPx.toFixed(1)}px" onclick="onGuideClick('${key.replace(/'/g, "\\'")}')" title="${(p.plot || p.title || '').replace(/"/g, '&quot;')}"><div class="epg-t">${p.title}</div><div class="epg-pm">${t0} (${Math.round(p.duration/60)}m)${gBadge}</div></div>`;
+      }).join('');
+      row.innerHTML = `<div class="epg-channel-name"><img src="${logo}" alt="" loading="lazy" onerror="${onErr}"/><div class="epg-ch-label"><div class="epg-ch-num">Ch ${ch.number}</div><div class="epg-ch-title">${ch.name}</div></div></div><div class="epg-programs-container" style="width:${trackWidth}px">${blocks}</div>`;
+      rowsWrap.appendChild(row);
+    }
+    table.appendChild(rowsWrap);
+
+    if (nowSec >= winStart && nowSec <= winEnd) {
+      const bar = document.createElement('div');
+      bar.className = 'now-timebar';
+      bar.style.left = (195 + ((nowSec - winStart) / 60) * pxPerMin).toFixed(1) + 'px';
+      const nowDt = new Date(nowSec * 1000);
+      bar.innerHTML = `<div class="now-head">${nowDt.getHours()%12||12}:${String(nowDt.getMinutes()).padStart(2,'0')}</div>`;
+      table.appendChild(bar);
+    }
+    outer.appendChild(table);
+    grid.appendChild(outer);
+    return;
+  }
+
+  for (const ch of filteredChs) {
     const row = document.createElement('div');
     row.className = 'epg-row';
-    const logo = ch.logo || `/logos/${encodeURIComponent(ch.name)}.png?v=2`;
+    const logo = channelLogoUrl(ch.logo, ch.name);
+    const fb = channelLogoUrl('', ch.name).replace(/'/g, "\\'");
+    const onErr = `if(!this.dataset.fb){this.dataset.fb='1';if(this.src!=='${fb}'){this.src='${fb}';return;}}this.style.opacity='0.2'`;
     const cells = (ch.programmes || []).map((p, idx) => {
       const t0 = new Date(p.start * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
       const cls = p.unavailable ? 'epg-cell unavail' : 'epg-cell';
@@ -2389,7 +2713,7 @@ function renderGuideGrid() {
       const gBadge = p.genre ? ` · ${p.genre}` : '';
       return `<div class="${cls}"${gidAttr} onclick="onGuideClick('${key.replace(/'/g, "\\'")}')" title="${(p.plot || '').replace(/"/g, '&quot;')}"><div class="epg-t">${p.title}</div><div class="epg-m">${t0} (${Math.round(p.duration/60)}m)${gBadge}</div></div>`;
     }).join('');
-    row.innerHTML = `<div class="epg-ch"><img class="logo-sm" src="${logo}" alt=""/><span>${ch.number}. ${ch.name}</span></div><div class="epg-track">${cells}</div>`;
+    row.innerHTML = `<div class="epg-ch"><img class="logo-sm" src="${logo}" alt="" loading="lazy" onerror="${onErr}"/><span>${ch.number}. ${ch.name}</span></div><div class="epg-track">${cells}</div>`;
     grid.appendChild(row);
   }
 }
@@ -2411,7 +2735,7 @@ function onGuideClick(keyOrProg) {
   const nowSec = Math.floor(Date.now() / 1000);
   const isFuture = p.start > nowSec + 60;
   const isLive = !p.unavailable && p.start <= nowSec && (p.stop || (p.start + p.duration)) > nowSec;
-  const chLogo = p.ch_logo || `/logos/${encodeURIComponent(p.ch_name || '')}.png?v=2`;
+  const chLogo = channelLogoUrl(p.ch_logo, p.ch_name);
   document.getElementById('epgDetChLogo').src = chLogo;
   document.getElementById('epgDetChName').textContent = `${p.ch_number ? p.ch_number + '. ' : ''}${p.ch_name || ''}`;
   const stEl = document.getElementById('epgDetStatus');
@@ -2564,7 +2888,51 @@ async function unlinkPeer() {
 }
 
 async function rebuildAll() { await fetch(apiUrl('/api/rebuild'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}); loadAll(); showToast('Guide rebuild started.', 'info'); }
-async function runAutotune() { await fetch(apiUrl('/api/autotune'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}); loadAll(); showToast('Autotune started.', 'info'); }
+async function runAutotune() {
+  if (!confirm(
+    'Run Autotune?\\n\\n' +
+    '• Scans your Kodi library (genres, studios, networks, shows, smart playlists & seasonal) and adds any missing auto-channels.\\n' +
+    '• Existing channels are kept and will not be overwritten.\\n' +
+    '• Note: Deleted auto-channels may be re-added starting at #1, which can share numbers with custom channels.\\n' +
+    '• Rebuilds the TV guide for all channels.'
+  )) return;
+  await fetch(apiUrl('/api/autotune'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+  loadAll();
+  showToast('Autotune started.', 'info');
+}
+
+async function loadCustomCss() {
+  const txt = await fetch(apiUrl('/custom.css?t=' + Date.now())).then(r => r.text()).catch(() => '');
+  const el = document.getElementById('customCssText');
+  if (el) el.value = txt.trim() === '/* Custom PseudoTV Live Web UI CSS */' ? '' : txt;
+}
+function _reloadThemeLink() {
+  const lk = document.getElementById('customThemeLink');
+  if (lk) lk.href = '/custom.css?t=' + Date.now();
+}
+async function saveCustomCss() {
+  const css = (document.getElementById('customCssText')?.value || '');
+  await fetch(apiUrl('/api/custom-css'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({css})});
+  _reloadThemeLink();
+  showToast('Custom CSS applied.', 'success');
+}
+async function resetCustomCss() {
+  await fetch(apiUrl('/api/custom-css'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({css:''})});
+  const el = document.getElementById('customCssText');
+  if (el) el.value = '';
+  _reloadThemeLink();
+  showToast('Reset to default UI theme.', 'info');
+}
+
+function switchHelpSub(name, btn) {
+  if (!btn) btn = document.querySelector(`#helpSubTabs .inst-tab[data-sub="${name}"]`);
+  document.querySelectorAll('#helpSubTabs .inst-tab').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.querySelectorAll('#pane-wiki .help-sub').forEach(p => { p.style.display = 'none'; });
+  const pane = document.getElementById('help-sub-' + name);
+  if (pane) pane.style.display = 'block';
+  try { localStorage.setItem('pstvl_help_sub', name); } catch (e) {}
+}
 
 function switchSettingsSub(name, btn) {
   if (!btn) btn = document.querySelector(`#settingsSubTabs .inst-tab[data-sub="${name}"]`);
@@ -2574,6 +2942,30 @@ function switchSettingsSub(name, btn) {
   const pane = document.getElementById('set-sub-' + name);
   if (pane) pane.style.display = 'block';
   try { localStorage.setItem('pstvl_settings_sub', name); } catch (e) {}
+  if (name === 'diag') loadDiagLogs();
+}
+
+async function loadDiagLogs() {
+  const mode = document.getElementById('diagLogMode')?.value || 'addon';
+  const out = document.getElementById('diagLogOut');
+  const meta = document.getElementById('diagLogMeta');
+  if (out) out.textContent = 'Loading logs...';
+  try {
+    const res = await fetch(apiUrl('/api/logs?mode=' + encodeURIComponent(mode))).then(r => r.json());
+    const lines = res.lines || [];
+    if (meta) {
+      meta.textContent = `Debug Logging: ${res.debug_enabled ? 'ON' : 'OFF'} · Showing ${lines.length} line(s)${res.log_path ? ' · ' + res.log_path : ''}`;
+    }
+    if (out) out.textContent = lines.length ? lines.join('\\n') : 'No matching log entries found yet.';
+  } catch (e) {
+    if (out) out.textContent = 'Failed to load logs: ' + e.message;
+  }
+}
+
+function copyDiagLogs() {
+  const txt = document.getElementById('diagLogOut')?.textContent || '';
+  if (!txt) return;
+  navigator.clipboard?.writeText(txt).then(() => showToast('Diagnostic logs copied.', 'success')).catch(() => showToast('Clipboard unavailable.', 'error'));
 }
 
 const SETTINGS_KEYS = [
@@ -2585,15 +2977,42 @@ const SETTINGS_KEYS = [
   ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Youtube_Cookies', 'str'],
-  ['Enable_Extras', 'bool'], ['Enable_Strms', 'bool'], ['Enable_3D', 'bool'],
+  ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
   ['Interleave_Set', 'int'], ['Enable_Even', 'int'], ['Enable_Even_Force_Episode', 'bool'], ['Enable_Even_Force_Random', 'bool'], ['Enable_Preroll', 'int'], ['Random_Pre_Chance', 'int'],
   ['Enable_Postroll', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'],
   ['Resource_Bumpers', 'str'], ['Resource_Ratings', 'str'], ['Resource_Adverts', 'str'], ['Resource_Trailers', 'str'],
-  ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
+  ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Enable_ZeroConf', 'bool'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
   ['Trakt_Client_ID', 'str'], ['Trakt_Username', 'str'], ['Allow_Artificial_Intelligence', 'bool'],
   ['Enable_Generative_Artwork', 'bool'], ['Generative_Contextual_Model', 'str'], ['Generative_Image_Model', 'str'], ['Generative_Image_Style', 'str'],
   ['Debug_Enable', 'bool'], ['Disable_Cache', 'bool'], ['Enable_File_Export', 'bool'],
 ];
+
+function syncBugHexFromPicker(hex6) {
+  const inp = document.getElementById('set_ChannelBug_Color');
+  const pk = document.getElementById('bugColorPicker');
+  const clean6 = String(hex6 || '#FFFFFF').replace('#', '').toUpperCase().slice(0, 6).padEnd(6, 'F');
+  if (pk) pk.value = '#' + clean6;
+  if (inp) {
+    const cur = String(inp.value || '').trim().replace(/^#/, '');
+    const alpha = /^[0-9a-fA-F]{8}$/.test(cur) ? cur.slice(0, 2).toUpperCase() : 'FF';
+    inp.value = alpha + clean6;
+  }
+}
+
+function syncBugPickerFromHex() {
+  const inp = document.getElementById('set_ChannelBug_Color');
+  const pk = document.getElementById('bugColorPicker');
+  if (!inp || !pk) return;
+  const raw = String(inp.value || '').trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{8}$/.test(raw)) pk.value = '#' + raw.slice(2);
+  else if (/^[0-9a-fA-F]{6}$/.test(raw)) pk.value = '#' + raw;
+}
+
+function updateTraktLinkedUI(linked) {
+  document.querySelectorAll('.trakt-link-btn').forEach(b => { b.style.display = linked ? 'none' : ''; });
+  const badge = document.getElementById('traktLinkedBadge');
+  if (badge) badge.style.display = linked ? 'inline-block' : 'none';
+}
 
 function toggleOpenRouterField() {
   const chk = document.getElementById('set_Allow_Artificial_Intelligence');
@@ -2609,6 +3028,7 @@ async function loadSettings() {
       const el = document.getElementById('set_' + k);
       if (!el) continue;
       if (tp === 'bool') el.checked = Boolean(vals[k]);
+      else if (tp === 'invbool') el.checked = !Boolean(vals[k]);
       else el.value = (vals[k] !== undefined && vals[k] !== null) ? String(vals[k]) : '';
     }
     const keyEl = document.getElementById('set_Open_Router_APIKEY');
@@ -2616,7 +3036,14 @@ async function loadSettings() {
       keyEl.value = '';
       keyEl.placeholder = vals.Open_Router_APIKEY_set ? '•••••••• (Saved — enter new key to replace)' : 'sk-or-v1-... (optional)';
     }
+    const mdbEl = document.getElementById('set_MDBList_APIKEY');
+    if (mdbEl) {
+      mdbEl.value = '';
+      mdbEl.placeholder = vals.MDBList_APIKEY_set ? '•••••••• (Saved — enter new key to replace)' : 'Optional — public MDBList URLs need no key';
+    }
     toggleOpenRouterField();
+    updateTraktLinkedUI(Boolean(vals.Trakt_Linked));
+    syncBugPickerFromHex();
     loadYoutubeCookies();
   } catch (e) {
     showToast('Failed to load settings from instance.', 'error');
@@ -2674,11 +3101,14 @@ async function saveSettings() {
     const el = document.getElementById('set_' + k);
     if (!el) continue;
     if (tp === 'bool') payload[k] = el.checked;
+    else if (tp === 'invbool') payload[k] = !el.checked;
     else if (tp === 'int') payload[k] = parseInt(el.value || '0', 10);
     else payload[k] = el.value.trim();
   }
   const keyVal = (document.getElementById('set_Open_Router_APIKEY')?.value || '').trim();
   if (keyVal) payload.Open_Router_APIKEY = keyVal;
+  const mdbVal = (document.getElementById('set_MDBList_APIKEY')?.value || '').trim();
+  if (mdbVal) payload.MDBList_APIKEY = mdbVal;
   const res = await fetch(apiUrl('/api/settings'), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
   }).then(r => r.json());
@@ -2777,7 +3207,7 @@ async function loadWikiIndex() {
   }
   nav.innerHTML = '<span style="color:var(--muted);font-size:0.84rem">Loading wiki...</span>';
   try {
-    const res = await fetch('/api/wiki').then(r => r.json());
+    const res = await fetch(apiUrl('/api/wiki')).then(r => r.json());
     _WIKI_CACHE.pages = res.pages || [];
     if (res.forum_url) document.getElementById('wikiForumLink').href = res.forum_url;
     if (res.wiki_url) document.getElementById('wikiGithubLink').href = res.wiki_url;
@@ -2791,7 +3221,7 @@ async function loadWikiIndex() {
       document.getElementById('wikiContent').innerHTML = '<p style="color:var(--muted)">No local wiki markdown files found. Use the GitHub Wiki or Kodi Forum buttons above.</p>';
     }
   } catch (e) {
-    nav.innerHTML = `<span style="color:var(--red);font-size:0.84rem">Failed to load wiki: ${_wikiEsc(e.message)}</span>`;
+    nav.innerHTML = `<span style="color:var(--red);font-size:0.84rem">Failed to load wiki: ${_wikiEsc(e.message)}</span> <button type="button" class="sec" style="margin-top:6px" onclick="_WIKI_CACHE.pages=[];loadWikiIndex()">Retry</button>`;
   }
 }
 
@@ -2825,7 +3255,7 @@ async function loadWikiPage(slug) {
   filterWikiList();
   box.innerHTML = '<p style="color:var(--muted)">Loading page...</p>';
   try {
-    const res = await fetch('/api/wiki?page=' + encodeURIComponent(slug)).then(r => r.json());
+    const res = await fetch(apiUrl('/api/wiki?page=' + encodeURIComponent(slug))).then(r => r.json());
     if (!res.ok) {
       box.innerHTML = `<p style="color:var(--red)">${_wikiEsc(res.error || 'Page not found')}</p>`;
       return;
@@ -2987,7 +3417,8 @@ _WEB_SETTINGS_SCHEMA = (
     ("Store_Duration_Mode", "int", 0),
     ("Youtube_Cookies", "str", ""),
     ("Enable_Extras", "bool", False),
-    ("Enable_Strms", "bool", True),
+    ("Ignore_Specials", "bool", True),
+    ("Enable_Strms", "bool", False),
     ("Enable_3D", "bool", False),
     ("Interleave_Set", "int", 1),
     ("Enable_Even", "int", 0),
@@ -3007,6 +3438,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Resource_Trailers", "str", ""),
     ("TCP_PORT", "int", 50001),
     ("Enable_Client", "bool", False),
+    ("Enable_ZeroConf", "bool", True),
     ("Remote_M3U", "str", ""),
     ("Remote_XMLTV", "str", ""),
     ("Remote_GENRE", "str", ""),
@@ -3026,6 +3458,45 @@ _WEB_SETTINGS_SCHEMA = (
 class _ThreadingHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    # Bounded handler threads: plain thread-per-request is unbounded, which is
+    # how low-RAM Android boxes end up with dozens of idle handler threads
+    # (and native stacks) during browser bursts + IPTV Simple polls. 16 slots
+    # cover normal load (IPTV Simple + SSE + a browser tab); beyond that callers
+    # get a clean 503 and retry (IPTV Simple re-polls every ~10s).
+    _slots = threading.BoundedSemaphore(16)
+
+    def handle_error(self, request, client_address):
+        import sys
+
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            try:
+                request.settimeout(1.0)
+                request.recv(4096)  # drain the request so close() sends FIN, not RST
+            except OSError:
+                pass
+            try:
+                request.sendall(b"HTTP/1.1 503 Server Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 
 class MemProxyServer:
@@ -3089,14 +3560,27 @@ class MemProxyServer:
                     pass
 
     def _resolve_logo(self, raw_name: str, is_radio: bool | None = None) -> tuple[bytes, str]:
+        stem = os.path.splitext(os.path.basename(raw_name.replace("\\", "/")))[0].lower()
+        matched_ch = next(
+            (ch for ch in self.store.list_channels() if (ch.name or "").strip().lower() == stem),
+            None,
+        )
         if is_radio is None:
-            stem = os.path.splitext(os.path.basename(raw_name.replace("\\", "/")))[0].lower()
-            is_radio = any(
-                bool(ch.radio)
-                for ch in self.store.list_channels()
-                if (ch.name or "").strip().lower() == stem
-            )
-        return self.logos.resolve(raw_name, is_radio=bool(is_radio))
+            is_radio = bool(matched_ch.radio) if matched_ch else False
+        ch_meta: dict[str, Any] | None = None
+        if matched_ch is not None:
+            rules = matched_ch.rules or {}
+            genres = list(rules.get("include_genres") or []) or list(matched_ch.groups or [])
+            ch_meta = {
+                "name": matched_ch.name,
+                "groups": ", ".join(str(g) for g in (matched_ch.groups or []) if g),
+                "genre": ", ".join(str(g) for g in genres if g),
+                "order": str(rules.get("order") or "default"),
+                "theme": str(rules.get("keyword_include") or ""),
+                "type": "Radio" if matched_ch.radio else "TV",
+                "rating": str(rules.get("rating_max") or ""),
+            }
+        return self.logos.resolve(raw_name, is_radio=bool(is_radio), channel_meta=ch_meta)
 
     def _forward_peer_request(
         self, method: str, peer_url: str, target_path: str, body: bytes | None = None
@@ -3387,6 +3871,7 @@ class MemProxyServer:
                 share_peers = (
                     not peer_raw
                     and not get_setting_bool("Enable_Client", False)
+                    and get_setting_bool("Enable_ZeroConf", True)
                     and proxy.multiroom is not None
                     and get_setting_bool("Enable_ZeroConf", True)
                 )
@@ -3432,6 +3917,15 @@ class MemProxyServer:
                 if lower_path in ("/providers", f"/{PROVIDERFLE}"):
                     gz, etag = proxy.store.get_providers_xml()
                     self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
+                    return
+
+                if lower_path == "/custom.css":
+                    css_path = os.path.join(get_addon_data_dir(), "custom.css")
+                    data = b"/* Custom PseudoTV Live Web UI CSS */\n"
+                    if os.path.isfile(css_path):
+                        with open(css_path, "rb") as fh:
+                            data = fh.read()
+                    self._send_bytes(HTTPStatus.OK, "text/css; charset=utf-8", data)
                     return
 
                 if lower_path.startswith("/media/"):
@@ -3505,6 +3999,17 @@ class MemProxyServer:
                     max_raw = qs.get("limit", [""])[0]
                     lim = max(1, min(500, int(max_raw))) if max_raw.isdigit() else 250
                     items = proxy.store.get_lineup(cid)[:lim]
+                    if not items:
+                        cfg = proxy.store.get_channel(cid)
+                        if cfg and (cfg.radio or any(p.lower().startswith("musicdb://") for p in cfg.source_paths)):
+                            items = fetch_source_items(
+                                cfg.source_type,
+                                cfg.source_paths,
+                                limit=lim,
+                                channel_id=cfg.id,
+                                db=proxy.db,
+                                order="random",
+                            )[:lim]
                     self._send_json(HTTPStatus.OK, {"items": items})
                     return
 
@@ -3567,6 +4072,95 @@ class MemProxyServer:
                     self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html_ok)
                     return
 
+                if lower_path == "/api/lists/preset":
+                    from .mdblist import fetch_mdblist_public_list, fetch_mdblist_public_preset, get_mdblist_api_key
+                    from .trakt import fetch_trakt_public_list, get_trakt_client_id, match_trakt_items_to_kodi
+
+                    kind = qs.get("kind", ["trending/movies"])[0].strip()
+                    sources_used: list[str] = []
+                    merged_lists: list[dict[str, Any]] = []
+                    seen_paths: set[str] = set()
+                    sample: list[str] = []
+                    missing_all: list[str] = []
+                    total_raw = 0
+
+                    if get_trakt_client_id():
+                        t_uri = f"trakt://{kind}"
+                        t_raw = fetch_trakt_public_list(t_uri)
+                        if t_raw:
+                            sources_used.append("Trakt")
+                            total_raw += len(t_raw)
+                            t_matched, t_stats = match_trakt_items_to_kodi(t_raw)
+                            merged_lists.append({"source": "trakt", "name": kind.replace("/", " ").title(), "item_count": len(t_raw), "path": t_uri})
+                            for it in t_matched:
+                                p = it.get("path") or ""
+                                if p and p not in seen_paths:
+                                    seen_paths.add(p)
+                                    sample.append(f"[Trakt] {it.get('title', 'Item')}")
+                            missing_all.extend(f"[Trakt] {m}" for m in (t_stats.get("missing") or [])[:8])
+
+                    m_lists = fetch_mdblist_public_preset(kind)[:3]
+                    for ml in m_lists:
+                        merged_lists.append(ml)
+                        m_raw = fetch_mdblist_public_list(ml["path"])
+                        if m_raw:
+                            if "MDBList" not in sources_used:
+                                sources_used.append("MDBList")
+                            total_raw += len(m_raw)
+                            m_matched, m_stats = match_trakt_items_to_kodi(m_raw)
+                            for it in m_matched:
+                                p = it.get("path") or ""
+                                if p and p not in seen_paths:
+                                    seen_paths.add(p)
+                                    sample.append(f"[MDBList] {it.get('title', 'Item')}")
+                            missing_all.extend(f"[MDBList] {m}" for m in (m_stats.get("missing") or [])[:6])
+
+                    if not sources_used and not get_trakt_client_id() and not get_mdblist_api_key():
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "Set Trakt Client ID or MDBList API Key in Settings -> AI & Integrations first."},
+                        )
+                        return
+
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "path": merged_lists[0]["path"] if merged_lists else f"trakt://{kind}",
+                            "sources": sources_used,
+                            "matched": len(seen_paths),
+                            "total": total_raw,
+                            "sample": sample[:12],
+                            "missing": missing_all[:15],
+                            "lists": merged_lists,
+                        },
+                    )
+                    return
+
+                if lower_path == "/api/lists/user":
+                    from .mdblist import fetch_mdblist_user_lists, get_mdblist_api_key
+                    from .trakt import fetch_trakt_user_lists, get_trakt_client_id, get_trakt_username
+
+                    has_trakt = bool(get_trakt_client_id())
+                    has_mdb = bool(get_mdblist_api_key())
+                    if not has_trakt and not has_mdb:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "Set Trakt Client ID or MDBList API Key in Settings -> AI & Integrations first."},
+                        )
+                        return
+                    uname = qs.get("username", [""])[0] or get_trakt_username()
+                    t_lists = [{"source": "trakt", **l} for l in fetch_trakt_user_lists(uname)] if has_trakt else []
+                    m_lists = fetch_mdblist_user_lists() if has_mdb else []
+                    merged: list[dict[str, Any]] = []
+                    for i in range(max(len(t_lists), len(m_lists))):
+                        if i < len(t_lists):
+                            merged.append(t_lists[i])
+                        if i < len(m_lists):
+                            merged.append(m_lists[i])
+                    self._send_json(HTTPStatus.OK, {"ok": True, "lists": merged})
+                    return
+
                 if lower_path == "/api/trakt/user-lists":
                     from .trakt import fetch_trakt_user_lists, get_trakt_client_id, get_trakt_username
 
@@ -3577,22 +4171,59 @@ class MemProxyServer:
                         )
                         return
                     uname = qs.get("username", [""])[0] or get_trakt_username()
-                    lists = fetch_trakt_user_lists(uname)
+                    lists = [{"source": "trakt", **l} for l in fetch_trakt_user_lists(uname)]
                     self._send_json(HTTPStatus.OK, {"ok": True, "username": uname, "lists": lists})
                     return
 
-                if lower_path == "/api/trakt/search":
-                    from .trakt import get_trakt_client_id, search_trakt_public_lists
+                if lower_path == "/api/mdblist/user-lists":
+                    from .mdblist import fetch_mdblist_user_lists, get_mdblist_api_key
 
-                    if not get_trakt_client_id():
+                    if not get_mdblist_api_key():
                         self._send_json(
                             HTTPStatus.BAD_REQUEST,
-                            {"ok": False, "error": "Set Trakt Client ID in the Settings tab first (no Trakt login needed)."},
+                            {"ok": False, "error": "Set MDBList API Key in Settings -> AI & Integrations first."},
                         )
                         return
-                    q_txt = qs.get("q", [""])[0]
-                    lists = search_trakt_public_lists(q_txt)
+                    lists = fetch_mdblist_user_lists()
                     self._send_json(HTTPStatus.OK, {"ok": True, "lists": lists})
+                    return
+
+                if lower_path == "/api/trakt/search":
+                    from .mdblist import search_mdblist_lists
+                    from .trakt import get_trakt_client_id, search_trakt_public_lists
+
+                    has_trakt = bool(get_trakt_client_id())
+                    q_txt = qs.get("q", [""])[0]
+                    t_lists = [{"source": "trakt", **l} for l in search_trakt_public_lists(q_txt)] if has_trakt else []
+                    m_lists = search_mdblist_lists(q_txt)
+                    merged: list[dict[str, Any]] = []
+                    for i in range(max(len(t_lists), len(m_lists))):
+                        if i < len(t_lists):
+                            merged.append(t_lists[i])
+                        if i < len(m_lists):
+                            merged.append(m_lists[i])
+                    self._send_json(HTTPStatus.OK, {"ok": True, "lists": merged})
+                    return
+
+                if lower_path == "/api/logs":
+                    from .kodi_compat import get_recent_logs, read_kodi_log_tail
+
+                    mode = qs.get("mode", ["addon"])[0].lower()
+                    if mode == "addon":
+                        lines = get_recent_logs("all")
+                        log_path = "in-memory ring buffer"
+                    else:
+                        log_path, lines = read_kodi_log_tail(mode=mode)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "mode": mode,
+                            "debug_enabled": get_setting_bool("Debug_Enable", False),
+                            "log_path": log_path,
+                            "lines": lines,
+                        },
+                    )
                     return
 
                 if lower_path == "/api/status":
@@ -3675,6 +4306,8 @@ class MemProxyServer:
                             vals[k] = get_setting(k, str(dflt))
                     vals["Open_Router_APIKEY_set"] = bool(get_setting("Open_Router_APIKEY", "").strip())
                     vals["Trakt_Client_Secret_set"] = bool(get_setting("Trakt_Client_Secret", "").strip())
+                    vals["Trakt_Linked"] = bool(get_setting("Trakt_Access_Token", "").strip())
+                    vals["MDBList_APIKEY_set"] = bool(get_setting("MDBList_APIKEY", "").strip())
                     self._send_json(HTTPStatus.OK, {"ok": True, "settings": vals})
                     return
 
@@ -3788,7 +4421,7 @@ class MemProxyServer:
                     import concurrent.futures
                     from .multiroom import get_local_library_profile, is_peer_share_verified, probe_peer_status
 
-                    raw_peers = list(proxy.multiroom.list_peers()) if proxy.multiroom else []
+                    raw_peers = list(proxy.multiroom.list_peers()) if (proxy.multiroom and get_setting_bool("Enable_ZeroConf", True)) else []
                     remote_cfg = get_setting("Remote_Server_URL", "").strip().rstrip("/")
                     if remote_cfg and not any(str(p.get("url") or "").rstrip("/") == remote_cfg for p in raw_peers):
                         raw_peers.append({"name": remote_cfg, "url": remote_cfg, "last_seen": 0})
@@ -3962,8 +4595,34 @@ class MemProxyServer:
                         stype = str(data.get("source_type", "library"))
                         spaths = [str(p) for p in data.get("source_paths", []) if p]
                         rules = dict(data.get("rules") or {})
-                        items = fetch_source_items(stype, spaths, limit=40)
+                        items = fetch_source_items(
+                            stype,
+                            spaths,
+                            limit=40,
+                            order=str(rules.get("order") or ""),
+                            rules=rules,
+                        )
                         filtered = apply_rules(items, rules)
+                        missing_list: list[str] = []
+                        ai_items = rules.get("ai_items")
+                        if isinstance(ai_items, list) and ai_items:
+                            from .trakt import match_trakt_items_to_kodi
+
+                            _m_ai, st_ai = match_trakt_items_to_kodi(ai_items)
+                            missing_list.extend(st_ai.get("missing") or [])
+                        list_paths = [
+                            sp for sp in spaths
+                            if sp.startswith(("trakt://", "https://trakt.tv/", "mdblist://", "https://mdblist.com/", "http://mdblist.com/"))
+                        ]
+                        if list_paths:
+                            from .mdblist import fetch_mdblist_public_list, is_mdblist_path
+                            from .trakt import fetch_trakt_public_list, match_trakt_items_to_kodi
+
+                            for lp in list_paths[:2]:
+                                raw_l = fetch_mdblist_public_list(lp, db=proxy.db) if is_mdblist_path(lp) else fetch_trakt_public_list(lp)
+                                if raw_l:
+                                    _m, st_l = match_trakt_items_to_kodi(raw_l)
+                                    missing_list.extend(st_l.get("missing") or [])
                         sample = []
                         rich_items = []
                         total_sec = 0
@@ -4011,6 +4670,7 @@ class MemProxyServer:
                                 "ok": True,
                                 "raw_count": len(items),
                                 "count": len(filtered),
+                                "missing": missing_list[:15],
                                 "total_duration_min": total_min,
                                 "avg_duration_min": avg_min,
                                 "ratings": ratings,
@@ -4061,6 +4721,9 @@ class MemProxyServer:
                         if "Trakt_Client_Secret" in data and str(data["Trakt_Client_Secret"]).strip():
                             set_setting("Trakt_Client_Secret", str(data["Trakt_Client_Secret"]).strip())
                             updated.append("Trakt_Client_Secret")
+                        if "MDBList_APIKEY" in data and str(data["MDBList_APIKEY"]).strip():
+                            set_setting("MDBList_APIKEY", str(data["MDBList_APIKEY"]).strip())
+                            updated.append("MDBList_APIKEY")
                         proxy.publish_event("settings_updated", {"keys": updated})
                         self._send_json(HTTPStatus.OK, {"ok": True, "updated": updated})
                         return
@@ -4161,17 +4824,24 @@ class MemProxyServer:
                         return
 
                     if path == "/api/ai/channel":
-                        from .intergration import generate_channel_from_prompt
+                        from .intergration import generate_channel_from_prompt, generate_channel_locally
 
                         data = self._read_json_body()
                         prompt_txt = str(data.get("prompt") or "").strip()
                         if not prompt_txt:
-                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "missing_prompt"})
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Enter a channel description first."})
                             return
-                        spec = generate_channel_from_prompt(prompt_txt, library_context=data.get("context"))
-                        if not spec:
-                            self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": "ai_generation_failed"})
+                        if data.get("local_only"):
+                            spec = generate_channel_locally(prompt_txt)
+                        else:
+                            spec = generate_channel_from_prompt(prompt_txt, library_context=data.get("context"))
+                        if not spec or spec.get("error"):
+                            err_msg = (spec or {}).get("error") or "AI channel generation failed. Check Settings → AI & Integrations."
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": err_msg})
                             return
+                        if spec.get("items"):
+                            spec.setdefault("rules", {})["ai_items"] = spec["items"]
+                            spec["rules"].setdefault("order", "default")
                         used = {int(c.number) for c in proxy.store.list_channels()}
                         req_slot = int(data.get("slot") or 0)
                         slot_num = req_slot if (req_slot > 0 and req_slot not in used) else next(
@@ -4198,6 +4868,19 @@ class MemProxyServer:
                             proxy.on_flush()
                         proxy.publish_event("channel_updated", {"id": cid})
                         self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict()})
+                        return
+
+                    if path == "/api/custom-css":
+                        data = self._read_json_body()
+                        css_text = str(data.get("css") or "")
+                        css_path = os.path.join(get_addon_data_dir(), "custom.css")
+                        if css_text.strip():
+                            os.makedirs(os.path.dirname(css_path), exist_ok=True)
+                            with open(css_path, "w", encoding="utf-8") as fh:
+                                fh.write(css_text)
+                        elif os.path.isfile(css_path):
+                            os.remove(css_path)
+                        self._send_json(HTTPStatus.OK, {"ok": True})
                         return
 
                     if path == "/api/autotune":
@@ -4325,20 +5008,30 @@ class MemProxyServer:
                         return
 
                     if path == "/api/trakt/preview":
-                        from .trakt import fetch_trakt_public_list, get_trakt_client_id, match_trakt_items_to_kodi
+                        from .mdblist import fetch_mdblist_public_list, is_mdblist_path
+                        from .trakt import (
+                            fetch_trakt_public_list,
+                            get_trakt_client_id,
+                            match_trakt_items_to_kodi,
+                        )
 
                         data = self._read_json_body()
                         tpath = str(data.get("path") or "").strip()
-                        if not get_trakt_client_id():
-                            self._send_json(
-                                HTTPStatus.BAD_REQUEST,
-                                {"ok": False, "error": "Set Trakt Client ID in Settings -> Integrations first (no Trakt login needed)."},
-                            )
-                            return
-                        t_items = fetch_trakt_public_list(tpath)
+                        if is_mdblist_path(tpath):
+                            t_items = fetch_mdblist_public_list(tpath, db=proxy.db)
+                        else:
+                            if not get_trakt_client_id():
+                                self._send_json(
+                                    HTTPStatus.BAD_REQUEST,
+                                    {"ok": False, "error": "Set Trakt Client ID in Settings -> Integrations first (no Trakt login needed)."},
+                                )
+                                return
+                            t_items = fetch_trakt_public_list(tpath)
                         matched, stats = match_trakt_items_to_kodi(t_items)
                         sample = [i.get("title", "Item") for i in matched[:12]]
-                        self._send_json(HTTPStatus.OK, {"ok": True, **stats, "sample": sample})
+                        missing = list((stats.get("missing") or [])[:15])
+                        src_name = "mdblist" if is_mdblist_path(tpath) else "trakt"
+                        self._send_json(HTTPStatus.OK, {"ok": True, "source": src_name, "matched": stats.get("matched", 0), "total": stats.get("total", 0), "sample": sample, "missing": missing})
                         return
 
                     if path == "/api/peer-proxy":

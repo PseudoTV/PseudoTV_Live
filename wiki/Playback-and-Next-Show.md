@@ -42,7 +42,7 @@ Rules and safeguards:
 - **Skip Intro (EDL)** — if the file (or its `.edl` sidecar) marks an intro, PseudoTV auto-skips it when **Enable Auto-Skip Intro** is on (global) or `skip_intro` is set on the channel. `skip_intro_max` (default 300 s) bounds the search window.
 - **EDL mid-rolls** — **Insert EDL Mid-Roll Breaks** (global, default OFF) or the per-channel `commercial_break` rule uses existing EDL marks to schedule mid-programme breaks; `Midroll_Min_Minutes` (default 45) sets the shortest programme that gets them.
 - **PIN channels** — a channel with `pin_lock` prompts for the PIN on tune (see [Rules](Rules)).
-- **Trakt** — scrobbling follows the global **Disable Trakt Scrobbling** toggle and the per-channel `disable_trakt` rule. Trakt device authorization is configured in Settings → AI & Trakt (scan the QR, approve, done — no typing).
+- **Trakt** — scrobbling follows the global **Disable Trakt Scrobbling** toggle and the per-channel `disable_trakt` rule. Trakt device authorization is configured in Settings → AI & Integrations (scan the QR, approve, done — no typing).
 
 ## Troubleshooting
 

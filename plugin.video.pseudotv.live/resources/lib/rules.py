@@ -64,7 +64,7 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
 
     # Global media hygiene filters (overridable per-channel)
     inc_extras = False if rules.get("exclude_extras") else rules.get("include_extras", get_setting_bool("Enable_Extras", False))
-    inc_strms = False if rules.get("exclude_strm") else rules.get("include_strms", get_setting_bool("Enable_Strms", True))
+    inc_strms = False if rules.get("exclude_strm") else rules.get("include_strms", get_setting_bool("Enable_Strms", False))
     inc_3d = False if rules.get("exclude_3d") else rules.get("include_3d", get_setting_bool("Enable_3D", False))
 
     if not inc_strms:
@@ -85,7 +85,8 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
     if rules.get("exclude_watched"):
         out = [i for i in out if int((i.get("meta") or {}).get("playcount", 0)) == 0]
 
-    if rules.get("exclude_specials"):
+    excl_specials = False if rules.get("include_specials") else rules.get("exclude_specials", get_setting_bool("Ignore_Specials", True))
+    if excl_specials:
         out = [
             i
             for i in out
@@ -119,7 +120,7 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
         out = [
             i
             for i in out
-            if kw_inc in (i.get("title", "") + " " + i.get("path", "") + " " + i.get("plot", "")).lower()
+            if kw_inc in (i.get("title", "") + " " + i.get("show", "") + " " + i.get("path", "") + " " + i.get("plot", "")).lower()
         ]
 
     kw_exc = str(rules.get("keyword_exclude", "")).strip().lower()
@@ -127,7 +128,7 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
         out = [
             i
             for i in out
-            if kw_exc not in (i.get("title", "") + " " + i.get("path", "") + " " + i.get("plot", "")).lower()
+            if kw_exc not in (i.get("title", "") + " " + i.get("show", "") + " " + i.get("path", "") + " " + i.get("plot", "")).lower()
         ]
 
     rating_max = str(rules.get("rating_max", "")).strip().upper()
@@ -139,7 +140,23 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
             if _rating_level(str((i.get("meta") or {}).get("mpaa", ""))) <= max_lvl
         ]
 
-    if rules.get("deduplicate", True):
+    inc_genres = {str(g).strip().lower() for g in (rules.get("include_genres") or []) if str(g).strip()}
+    if inc_genres:
+        out = [
+            i
+            for i in out
+            if any(g.strip().lower() in inc_genres for g in str(i.get("genre") or "").replace(",", "/").split("/") if g.strip())
+        ]
+
+    exc_genres = {str(g).strip().lower() for g in (rules.get("exclude_genres") or []) if str(g).strip()}
+    if exc_genres:
+        out = [
+            i
+            for i in out
+            if not any(g.strip().lower() in exc_genres for g in str(i.get("genre") or "").replace(",", "/").split("/") if g.strip())
+        ]
+
+    if rules.get("deduplicate", not bool(rules.get("path_repeat"))):
         seen: set[str] = set()
         deduped: list[dict[str, Any]] = []
         for i in out:

@@ -12,6 +12,14 @@ Fillers are the short clips that play **between** programmes to make a channel f
 
 Everything is gated by the master toggle **Include Fillers** (Settings → Global) — turn that off to disable all filler activity at once.
 
+**Visual timeline examples:**
+
+```text
+Pre + Post-Roll : [Rating 5s] → [Show 22m] → [Bumper 10s] → [Ad 30s] → [Next Show]
+EDL Mid-Roll    : [Movie Pt 1 (24m)] → [Commercial 30s] → [Movie Pt 2 (24m)]
+Grid Gap (30m)  : [12:00 Show 25m] → [12:25 Trailer 2m + Ad 1m + Ad 2m] → [12:30 Next Show]
+```
+
 ## Where the clips come from
 
 PseudoTV keeps a **FillerPool** of candidate clips collected from:

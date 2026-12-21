@@ -53,8 +53,10 @@ v.0.9.0+mem
 - Tweaked Version 0.9.0+mem.
 - Improved Autotune can be re-run at any time; it only adds newly discovered channels and never overwrites existing ones.
 - Tweaked Miscellaneous improvements and tweaks.
-
 --- History (earlier versions) ---
+- Added CI release packaging script (.github/scripts/build_zips.py) that builds addon zips for GitHub Actions, keeping the bundled Wiki docs while skipping tests, dev files and git-ignored paths.
+- Removed Unused remotes/ template files (channels, m3u, library, groups, instance settings, feeds, genres, servers) that were sample/placeholder configs overwritten at runtime.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.8.0+nightly
 - Removed Pseudotv Live Web Interface addon
 - Improved Channel build time budget (10 min limit) to prevent runaway builds on low-power devices

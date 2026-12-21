@@ -326,6 +326,11 @@ class MultiroomSync:
         local_prof = get_local_library_profile()
 
         while not self._stop_evt.is_set():
+            if not get_setting_bool("Enable_ZeroConf", True):
+                if self.peers:
+                    self.peers.clear()
+                self._stop_evt.wait(1.0)
+                continue
             now = time.time()
             if now - last_bcast >= 15.0:
                 payload = json.dumps(

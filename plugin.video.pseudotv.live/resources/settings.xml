@@ -571,6 +571,11 @@
                     <default>false</default>
                     <control type="toggle" />
                 </setting>
+                <setting id="Ignore_Specials" type="boolean" label="Ignore Specials (S00)" help="Exclude Season 0 specials by default across all channels.">
+                    <level>1</level>
+                    <default>true</default>
+                    <control type="toggle" />
+                </setting>
                 <setting id="Interleave_Set" type="integer" label="30179" help="33179">
                     <level>3</level>
                     <default>1</default>
@@ -1047,6 +1052,12 @@
                 </setting>
                 <setting id="Trakt_Refresh_Token" type="string" label="Trakt Refresh Token" help="34188">
                     <level>4</level>
+                    <default />
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <control type="edit" format="string"><hidden>true</hidden></control>
+                </setting>
+                <setting id="MDBList_APIKEY" type="string" label="MDBList API Key (Optional)" help="Public MDBList URLs work without a key. Enter your MDBList API key to access private/user lists.">
+                    <level>2</level>
                     <default />
                     <constraints><allowempty>true</allowempty></constraints>
                     <control type="edit" format="string"><hidden>true</hidden></control>

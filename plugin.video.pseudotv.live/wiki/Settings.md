@@ -1,6 +1,6 @@
 # Settings
 
-PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-ons → PseudoTV Live → Configure), defined by `resources/settings.xml` in the Kodi 19+ (`version="1"`) format — and are mirrored in **Channel Studio → Settings** (six sub-tabs: General, Playback & Overlays, Fillers & Media, Multiroom, AI & Trakt, Diagnostics), so you can edit them from any browser on your LAN. These are global defaults: most everyday options are mirrored by per-channel rules in Channel Studio, which override the globals for individual channels — see [Rules](Rules).
+PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-ons → PseudoTV Live → Configure), defined by `resources/settings.xml` in the Kodi 19+ (`version="1"`) format — and are mirrored in **Channel Studio → Settings** (six sub-tabs: General, Playback & Overlays, Fillers & Media, Multiroom, AI & Integrations, Diagnostics), so you can edit them from any browser on your LAN. These are global defaults: most everyday options are mirrored by per-channel rules in Channel Studio, which override the globals for individual channels — see [Rules](Rules).
 
 > **Tip:** Kodi hides some settings until you raise the settings level (bottom-left of the settings dialog) to *Advanced* or *Expert*.
 
@@ -14,7 +14,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | Playback & Overlays | Global | Playback method, seek, overlays, channel bug, OnNext, durations, skip intro |
 | Fillers & Media | Fillers | Pre/post-roll, resource packs, EDL mid-rolls, YouTube cookies (copy/paste), include toggles |
 | Multiroom | Multi-room | Server status, port, instance info, discovery |
-| AI & Trakt | Integrations | OpenRouter AI models + Trakt client ID/username (advanced) |
+| AI & Integrations | Integrations | OpenRouter AI models + Trakt & MDBList keys (optional) |
 | Diagnostics | Miscellaneous (subset) | Debug logging, cache, static file export |
 
 ## Settings sections
@@ -165,7 +165,7 @@ Carried over from the original Settings page.
 
 PseudoTV talks to Trakt for Smart Picks (public/user lists) and scrobbling. The easiest setup is the **device flow** in Channel Studio:
 
-1. Open Channel Studio → **Smart Picks & Trakt** → authorize (or Settings → AI & Trakt in Kodi).
+1. Open Channel Studio → **Smart Picks & Lists** → authorize (or Settings → AI & Integrations).
 2. Scan the QR code (or click the link) on your phone and approve the device — PseudoTV receives and stores the tokens automatically.
 
 Manual fields (Integrations group, also under *Advanced* in Channel Studio):

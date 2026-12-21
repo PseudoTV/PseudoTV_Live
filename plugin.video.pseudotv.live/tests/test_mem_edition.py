@@ -951,7 +951,7 @@ def test_trakt_id_cross_match_and_zero_signup_recommendations():
         {"type": "movie", "title": "Unowned Film", "year": 2024, "ids": {"imdb": "tt9999999"}},
     ]
     matched, stats = match_trakt_items_to_kodi(trakt_list, kodi_movies=kodi_movies, kodi_shows=[])
-    assert stats == {"matched": 1, "total": 2}
+    assert stats == {"matched": 1, "total": 2, "missing": ["Unowned Film (2024)"]}
     assert matched[0]["title"] == "The Matrix"
 
     recs = recommend_from_prompt("unwatched 90s sci-fi movies for friday", kodi_movies=kodi_movies, kodi_shows=[])

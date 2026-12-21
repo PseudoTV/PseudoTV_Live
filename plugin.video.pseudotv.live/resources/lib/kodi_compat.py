@@ -25,6 +25,7 @@ import time
 import logging
 import tempfile
 import threading
+from collections import deque
 from pathlib import Path
 
 from .constants import ADDON_ID
@@ -60,10 +61,56 @@ class _FallbackSettings:
 
 _FALLBACK_SETTINGS = _FallbackSettings()
 _FALLBACK_PROPS: dict[str, str] = {}
+_LOG_RING_LOCK = threading.Lock()
+_RECENT_LOGS: deque[str] = deque(maxlen=200)
+
+
+def _record_log(level: int, msg: str) -> None:
+    tag = "ERROR" if level > 0 else ("DEBUG" if level < 0 else "INFO")
+    ts = time.strftime("%H:%M:%S")
+    with _LOG_RING_LOCK:
+        _RECENT_LOGS.append(f"[{ts}] [{tag}] {msg}")
+
+
+def get_recent_logs(level_filter: str = "all") -> list[str]:
+    """Return recent in-memory PseudoTV Live log lines."""
+    with _LOG_RING_LOCK:
+        items = list(_RECENT_LOGS)
+    lf = (level_filter or "all").lower()
+    if lf == "error":
+        return [x for x in items if "[ERROR]" in x]
+    if lf == "debug":
+        return [x for x in items if "[DEBUG]" in x]
+    return items
+
+
+def read_kodi_log_tail(mode: str = "pseudotv", max_bytes: int = 65536, max_lines: int = 160) -> tuple[str, list[str]]:
+    """Read tail of kodi.log (<=64KB) filtered by mode ('pseudotv', 'errors', or 'all')."""
+    log_path = translate_path("special://logpath/kodi.log")
+    if not log_path or not os.path.isfile(log_path):
+        return log_path, []
+    try:
+        size = os.path.getsize(log_path)
+        with open(log_path, "rb") as fh:
+            if size > max_bytes:
+                fh.seek(size - max_bytes)
+            raw = fh.read().decode("utf-8", errors="replace")
+        lines = raw.splitlines()
+        if size > max_bytes and lines:
+            lines = lines[1:]
+        m = (mode or "pseudotv").lower()
+        if m == "errors":
+            lines = [ln for ln in lines if " error <" in ln.lower() or " warning <" in ln.lower() or "[error]" in ln.lower() or "traceback" in ln.lower()]
+        elif m == "pseudotv":
+            lines = [ln for ln in lines if "pseudotv" in ln.lower() or "iptvsimple" in ln.lower()]
+        return log_path, lines[-max_lines:]
+    except Exception:
+        return log_path, []
 
 
 def log(msg: str, level: int = 0) -> None:
     """Log message to Kodi log or Python logger (honours Debug_Enable)."""
+    _record_log(level, msg)
     if IN_KODI:
         if level < 0 and get_setting_bool("Debug_Enable", False):
             xbmc_level = xbmc.LOGINFO

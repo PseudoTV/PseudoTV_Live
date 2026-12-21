@@ -71,6 +71,35 @@ Order meanings:
 - `year` / `duration` — ascending year or runtime.
 - `random` — shuffle (use `seed` for a stable shuffle).
 
+**Visual output examples** (given `Show A [E1, E2, E3]`, `Show B [E1, E2]`):
+
+```text
+episode          → A-E1, A-E2, A-E3, B-E1, B-E2
+interleave (1)   → A-E1, B-E1, A-E2, B-E2, A-E3
+interleave (2)   → A-E1, A-E2, B-E1, B-E2, A-E3
+series_marathon  → A-E1..E4, B-E1..E4, A-E5..E8
+unwatched_first  → [all playcount=0 in episode order], then [watched]
+random           → B-E2, A-E1, B-E1, A-E3, A-E2  (server-side + deduped)
+```
+
+### Multi-path integration (`path_mode` & `path_repeat`)
+
+When a channel combines multiple `source_paths`, `path_mode` controls how they merge:
+
+| Rule key | Values | What it does |
+|---|---|---|
+| `path_mode` | `interleave` (default) \| `balanced` \| `append` | How multiple paths are combined at fetch time. |
+| `path_repeat` | bool (or global `Interleave_Repeat`) | Cycle shorter paths so they don't drop out early. |
+
+**Visual output examples** (given `Path A [A1, A2, A3]`, `Path B [B1]`):
+
+```text
+interleave              → A1, B1, A2, A3
+interleave + path_repeat→ A1, B1, A2, B1, A3, B1
+balanced                → A1, B1   (equal cap per path)
+append                  → A1, A2, A3, B1
+```
+
 **Example — two episodes of each show, rotating:**
 
 ```json
@@ -93,6 +122,14 @@ Order meanings:
 
 ```json
 { "active_hours": "15-18", "days_of_week": "mon,tue,wed,thu,fri", "grid_align_min": 30, "rating_max": "TV-PG" }
+```
+
+**Visual schedule examples:**
+
+```text
+programme_spacing=2 : [Seinfeld, Friends, Cheers, Seinfeld, ...] (never < 2 slots apart)
+grid_align_min=30   : 12:00 Show (25m) → 12:25 Ads/Trailer (5m) → 12:30 Next Show
+active_hours="20-06": 06:00–20:00 "Channel — Off-Air" → 20:00–06:00 Scheduled Shows
 ```
 
 ## Player rules (during playback)

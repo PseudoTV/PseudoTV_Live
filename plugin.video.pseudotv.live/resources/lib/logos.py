@@ -36,6 +36,7 @@ import struct
 import threading
 import urllib.parse
 import urllib.request
+from typing import Any
 import zlib
 from collections import OrderedDict
 
@@ -346,7 +347,12 @@ class LogoResolver:
         with self._lock:
             self._byte_cache.clear()
 
-    def resolve(self, raw_name: str, is_radio: bool = False) -> tuple[bytes, str]:
+    def resolve(
+        self,
+        raw_name: str,
+        is_radio: bool = False,
+        channel_meta: dict[str, Any] | None = None,
+    ) -> tuple[bytes, str]:
         """Return (image_bytes, mime_type) for a channel name.
 
         Music image packs (musicgenreicons, recordlabels, etc.) are restricted to radio channels.
@@ -407,7 +413,7 @@ class LogoResolver:
 
             if is_ai_artwork_enabled():
                 stem = os.path.splitext(clean_key)[0]
-                found_bytes = generate_channel_artwork(stem, art_type="clearlogo")
+                found_bytes = generate_channel_artwork(stem, art_type="clearlogo", channel_meta=channel_meta)
 
         if found_bytes:
             result = (found_bytes, _detect_mime(found_bytes))

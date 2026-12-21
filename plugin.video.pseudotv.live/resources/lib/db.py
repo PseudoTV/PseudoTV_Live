@@ -38,7 +38,7 @@ from typing import Any
 
 from .constants import DB_FILENAME, DB_SCHEMA_VERSION
 from .kodi_compat import get_addon_data_dir, log
-from .mem_store import ChannelConfig, MemStore, StringTable
+from .mem_store import ChannelConfig, MemStore, StringTable, PROG_FMT_VERSION
 
 
 class MemDatabase:
@@ -50,6 +50,7 @@ class MemDatabase:
         self.db_path = db_path
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._lock = threading.RLock()
+        self._last_flushed_strings_sig: tuple[int, int] | None = None
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False, timeout=15.0)
         self._conn.row_factory = sqlite3.Row
         self._init_pragmas()
@@ -178,6 +179,24 @@ class MemDatabase:
             ).fetchone()
             if row and row["value"]:
                 store.strings = StringTable.load(bytes(row["value"]))
+            self._last_flushed_strings_sig = (id(store.strings), store.strings._gen)
+
+            # Packed schedule format migration: drop blobs written by an older
+            # PROG/LINEUP layout once; the builder top-up rebuilds them.
+            fmt_row = self._conn.execute("SELECT value FROM meta WHERE key = 'prog_fmt'").fetchone()
+            fmt_ver =0
+            if fmt_row:
+                try:
+                    fmt_ver = int(bytes(fmt_row["value"]))
+                except (TypeError, ValueError):
+                    fmt_ver =0
+            if fmt_ver != PROG_FMT_VERSION:
+                self._conn.execute("UPDATE channel_data SET lineup_blob = X'', epg_blob = X'', content_hash = ''")
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO meta(key, value) VALUES ('prog_fmt', ?)",
+                    (str(PROG_FMT_VERSION).encode("utf-8"),),
+                )
+                self._conn.commit()
 
             rec_rows = self._conn.execute("SELECT id, rec_blob FROM recordings").fetchall()
             for rr in rec_rows:
@@ -216,13 +235,15 @@ class MemDatabase:
             return loaded
 
     def flush(self, store: MemStore, force_all: bool = False) -> int:
-        """Persist dirty (or all) channels + StringTable + recordings atomically."""
-        dirty, deleted, meta_dirty = store.drain_dirty()
+        """Persist dirty (or all) channels + changed StringTable/recordings/timers atomically."""
+        dirty, deleted, meta_dirty, rec_dirty, tmr_dirty = store.drain_dirty_granular()
         if force_all:
             dirty = set(store.channels.keys())
             meta_dirty = True
+            rec_dirty = True
+            tmr_dirty = True
 
-        if not dirty and not deleted and not meta_dirty:
+        if not dirty and not deleted and not meta_dirty and not rec_dirty and not tmr_dirty:
             return 0
 
         now = int(time.time())
@@ -230,17 +251,26 @@ class MemDatabase:
             cur = self._conn.cursor()
             try:
                 cur.execute("BEGIN IMMEDIATE;")
-                if meta_dirty or dirty:
+                str_sig = (id(store.strings), store.strings._gen)
+                wrote_strings = force_all or str_sig != self._last_flushed_strings_sig
+                if wrote_strings:
                     st_blob = store.strings.dump()
                     cur.execute(
                         "INSERT OR REPLACE INTO meta(key, value) VALUES ('string_table', ?)",
                         (sqlite3.Binary(st_blob),),
                     )
-                    cur.execute(
-                        "INSERT OR REPLACE INTO meta(key, value) VALUES ('last_flush', ?)",
-                        (str(now).encode("utf-8"),),
-                    )
-                    # Sync DVR recordings snapshot
+
+                cur.execute(
+                    "INSERT OR REPLACE INTO meta(key, value) VALUES ('last_flush', ?)",
+                    (str(now).encode("utf-8"),),
+                )
+                cur.execute(
+                    "INSERT OR REPLACE INTO meta(key, value) VALUES ('prog_fmt', ?)",
+                    (str(PROG_FMT_VERSION).encode("utf-8"),),
+                )
+
+                if rec_dirty:
+                    # Sync DVR recordings snapshot only when recordings changed
                     cur.execute("DELETE FROM recordings;")
                     for rec in store.list_recordings():
                         rid = str(rec["id"])
@@ -251,7 +281,9 @@ class MemDatabase:
                             "INSERT INTO recordings(id, rec_blob, added_at) VALUES (?, ?, ?)",
                             (rid, sqlite3.Binary(rblob), int(rec.get("added_at", now))),
                         )
-                    # Sync Scheduled Timers snapshot
+
+                if tmr_dirty:
+                    # Sync Scheduled Timers snapshot only when timers changed
                     cur.execute("DELETE FROM timers;")
                     for tmr in store.list_timers():
                         tid = str(tmr["id"])
@@ -326,6 +358,8 @@ class MemDatabase:
                     written += 1
 
                 self._conn.commit()
+                if wrote_strings:
+                    self._last_flushed_strings_sig = str_sig
                 return written
             except Exception:
                 self._conn.rollback()

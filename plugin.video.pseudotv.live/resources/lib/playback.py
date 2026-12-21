@@ -53,6 +53,7 @@ from .kodi_compat import (
     execute_builtin,
     get_info_bool,
     get_info_label,
+    get_monitor,
     get_property,
     get_setting,
     get_setting_bool,
@@ -415,8 +416,19 @@ def _build_kodi_music_listitem(track: dict[str, Any]):
     return li
 
 
+def _focus_playback_window(player: Any, is_audio: bool = False, timeout_sec: float = 5.0) -> None:
+    """Wait briefly for Kodi playback to start, then focus the visualisation/fullscreen window."""
+    mon = get_monitor()
+    deadline = time.monotonic() + timeout_sec
+    while not mon.abortRequested() and not player.isPlaying():
+        if time.monotonic() >= deadline or mon.waitForAbort(0.25):
+            return
+    window = "visualisation" if (is_audio or player.isPlayingAudio()) else "fullscreenvideo"
+    execute_builtin(f"ActivateWindow({window})")
+
+
 def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT) -> None:
-    """Queue radio station tracks into Kodi PLAYLIST_MUSIC (shuffled), matching nightly playRadio."""
+    """Queue radio station tracks into Kodi PLAYLIST_MUSIC (shuffled) and open visualisation."""
     items = fetch_lineup_from_proxy(channel_id, limit=limit)
     if not items:
         curr, upnext = fetch_upnext_from_proxy(channel_id, max_next=20)
@@ -438,7 +450,9 @@ def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT) -> None:
         set_property(PROP_LIVE_MODE, "playlist")
         set_property(PROP_LIVE_PROG_START, "0")
         set_property(PROP_LIVE_DIRECT_CHAIN, "0")
-        xbmc.Player().play(pl)
+        player = xbmc.Player()
+        player.play(pl)
+        _focus_playback_window(player, is_audio=True)
 
 
 def handle_plugin_call(argv: list[str] | None = None) -> None:
@@ -554,18 +568,10 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
             p_stop = 0
         now_epoch = int(time.time())
         is_outside_live_window = p_start > 0 and p_stop > 0 and not (p_start <= now_epoch < p_stop)
-        is_other_epg_cell = bool(
-            (p_start == 0 or p_stop == 0)
-            and clicked_path
-            and live_vid_path
-            and clicked_path != live_vid_path
-            and (not clicked_chid or clicked_chid == channel_id)
-        )
-        if (vid_path and is_outside_live_window) or is_other_epg_cell:
-            play_target = clicked_path if is_other_epg_cell else vid_path
+        if vid_path and is_outside_live_window:
             vod_title = unquote(params.get("title", "")) or str(plot_meta.get("t", "")) or get_info_label("ListItem.Title")
             resolved = resolve_channel_play(
-                channel_id, force_vod_path=play_target, explicit_seek=0, explicit_title=vod_title
+                channel_id, force_vod_path=vid_path, explicit_seek=0, explicit_title=vod_title
             )
             if resolved:
                 if not resolved.get("duration") and p_dur > 0:
@@ -573,12 +579,27 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
                 _launch_vod_detached(channel_id, resolved, handle=handle)
                 return
 
+        resolved = resolve_channel_play(channel_id)
+        if (
+            clicked_path
+            and (not clicked_chid or clicked_chid == channel_id)
+            and (not resolved or clicked_path != str(resolved.get("path") or ""))
+        ):
+            vod_title = unquote(params.get("title", "")) or str(plot_meta.get("t", "")) or get_info_label("ListItem.Title")
+            vod_resolved = resolve_channel_play(
+                channel_id, force_vod_path=clicked_path, explicit_seek=0, explicit_title=vod_title
+            )
+            if vod_resolved:
+                if not vod_resolved.get("duration") and int(plot_meta.get("d") or 0) > 0:
+                    vod_resolved["duration"] = int(plot_meta["d"])
+                _launch_vod_detached(channel_id, vod_resolved, handle=handle)
+                return
+
         if mode in ("live", "tv") and get_setting_int("Playback_Method", 0) == 1:
             if IN_KODI and xbmcplugin and handle >= 0:
                 xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
             play_continuous_playlist(channel_id)
             return
-        resolved = resolve_channel_play(channel_id)
         if not resolved and plot_meta.get("f"):
             resolved = resolve_channel_play(
                 channel_id, force_vod_path=str(plot_meta["f"]), explicit_seek=0

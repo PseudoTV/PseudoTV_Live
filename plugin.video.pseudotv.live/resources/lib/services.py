@@ -77,7 +77,7 @@ from .kodi_compat import (
     set_setting,
 )
 from .kodi_rpc import KodiRPC
-from .mem_store import MemStore
+from .mem_store import MemStore, _is_low_ram_soc
 from .multiroom import MultiroomSync, detect_lan_ip, publish_remote_feed_settings
 from .overlay import MemPlayer, OverlayController
 from .playback import fetch_upnext_from_proxy
@@ -352,6 +352,13 @@ class MemService:
         with BackgroundProgress("PseudoTV Live", "Starting service...", delay_sec=0.0) as prog:
             prog.update(10, message="Loading channels from database...")
             loaded = self.db.hydrate(self.store)
+            if loaded > 0 and _is_low_ram_soc():
+                self.store.evict_cold_blobs(
+                    max_ram_bytes=512 * 1024,
+                    cold_age_sec=0.0,
+                    evict_lineups_after_sec=0.0,
+                )
+                self.store.strings.drop_index()
             if get_setting_bool("Clean_Recordings", False) and self.store.recordings:
                 cutoff = int(time.time()) - 14 * 86400
                 for rid, rec in list(self.store.recordings.items()):
@@ -414,12 +421,17 @@ class MemService:
                 ).start()
             elif loaded > 0:
                 def _deferred_verify() -> None:
-                    if get_monitor().waitForAbort(15.0):
+                    delay = 45.0 if _is_low_ram_soc() else 15.0
+                    if get_monitor().waitForAbort(delay):
                         return
                     try:
                         self.builder.build_all(force_refresh=False, flush=True)
                     except Exception as exc:
                         log(f"Deferred schedule verify error: {exc}", 1)
+                    if _is_low_ram_soc() and IN_KODI and xbmc is not None:
+                        while xbmc.Player().isPlayingVideo():
+                            if get_monitor().waitForAbort(5.0):
+                                return
                     try:
                         self.fillers.populate_from_kodi()
                     except Exception:
@@ -439,7 +451,12 @@ class MemService:
 
             if IN_KODI and get_setting_bool("Enable_ZeroConf", True):
                 self.multiroom.start_beacon()
-                MultiroomSync.push_media_caches_to_peers(self.multiroom.list_peers(), self.db)
+                threading.Thread(
+                    target=MultiroomSync.push_media_caches_to_peers,
+                    args=(self.multiroom.list_peers(), self.db),
+                    name="ptvl-peer-sync",
+                    daemon=True,
+                ).start()
 
             self._export_feeds_if_enabled()
             self._update_status_settings()
@@ -457,6 +474,10 @@ class MemService:
         last_flush = time.monotonic()
         last_topup = time.monotonic()
         last_mem_chk = time.monotonic()
+        last_gc = time.monotonic()
+        last_logo_clear = time.monotonic()
+        low_ram = _is_low_ram_soc()
+        low_kb = 400_000 if low_ram else 280_000
 
         while not monitor.abortRequested():
             if monitor.waitForAbort(2.0):
@@ -464,25 +485,42 @@ class MemService:
             self.player.check_progress(self.store.get_playing_and_upnext)
             self._process_due_timers()
             now = time.monotonic()
-            if now - last_mem_chk >= 10.0:
+            mem_due = now - last_mem_chk >= 10.0
+            flush_due = now - last_flush >= FLUSH_INTERVAL_SEC
+            topup_due = now - last_topup >= 900
+            if not (mem_due or flush_due or topup_due):
+                continue
+
+            is_playing = bool(IN_KODI and xbmc is not None and xbmc.Player().isPlayingVideo())
+            if mem_due and (not (low_ram and is_playing) or now - last_mem_chk >= 15.0):
                 last_mem_chk = now
                 avail_kb = _read_mem_available_kb()
-                if avail_kb is not None and avail_kb < 280_000:
+                if avail_kb is not None and avail_kb < low_kb:
                     self.store.evict_cold_blobs(
                         max_ram_bytes=512 * 1024,
                         cold_age_sec=0.0,
                         evict_lineups_after_sec=0.0,
                     )
-                    self.proxy.logos.clear_cache()
-                    gc.collect()
-            if now - last_flush >= FLUSH_INTERVAL_SEC:
+                    if now - last_logo_clear >= 60.0 and not (low_ram and is_playing):
+                        last_logo_clear = now
+                        self.proxy.logos.clear_cache()
+                    # Avoid gen-2 GC hitches during active playback on SoCs;
+                    # only force full collect in critical low-memory emergencies.
+                    if now - last_gc >= 30.0:
+                        last_gc = now
+                        if avail_kb < (120_000 if (low_ram and is_playing) else 150_000):
+                            gc.collect()
+                        elif not (low_ram and is_playing):
+                            gc.collect(1)
+            if flush_due:
                 try:
-                    self.store.compact_strings()
+                    if not (low_ram and is_playing):
+                        self.store.compact_strings()
                     flushed = self.db.flush(self.store)
                     if flushed:
                         log(f"Periodic WAL flush: {flushed} channels", -1)
                     self.store.evict_cold_blobs()
-                    if not get_setting_bool("Enable_Client", False):
+                    if not (low_ram and is_playing) and not get_setting_bool("Enable_Client", False):
                         self.pvr_monitor.reconcile(
                             self.store,
                             self.proxy.pvr_telemetry,
@@ -494,8 +532,10 @@ class MemService:
                     log(f"Periodic WAL flush error: {exc}", 1)
                 last_flush = now
 
-            if now - last_topup >= 900 and not get_setting_bool("Enable_Client", False):
-                if get_setting_bool("Run_While_Playing", True) or not (IN_KODI and xbmc and xbmc.Player().isPlaying()):
+            if topup_due and not get_setting_bool("Enable_Client", False):
+                if (not (low_ram and is_playing)) and (
+                    get_setting_bool("Run_While_Playing", True) or not (IN_KODI and xbmc and xbmc.Player().isPlaying())
+                ):
                     try:
                         self.builder.build_all(force_refresh=False, flush=True)
                     except Exception as exc:

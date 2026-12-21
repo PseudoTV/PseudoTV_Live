@@ -63,30 +63,56 @@ from .kodi_compat import get_addon_path, get_setting_bool
 # 38 bytes per programme:
 # start_ts(I), duration(I), title_id(I), subtitle_id(I), plot_id(I),
 # path_id(I), icon_id(I), genre_id(I), meta_id(I), flags(H)
-PROG_STRUCT = struct.Struct("<IIIIIIIIIH")
+PROG_STRUCT = struct.Struct("<IIIIIIII24sH")  # v2: inline 24-byte quantized meta record
 PROG_SIZE = PROG_STRUCT.size
+PROG_FMT_VERSION = 2
 
-# 34 bytes per lineup media item:
+# 54 bytes per lineup media item (v2):
 # duration(I), title_id(I), subtitle_id(I), plot_id(I),
-# path_id(I), icon_id(I), genre_id(I), meta_id(I), flags(H)
-LINEUP_STRUCT = struct.Struct("<IIIIIIIIH")
+# path_id(I), icon_id(I), genre_id(I), meta(24s), flags(H)
+LINEUP_STRUCT = struct.Struct("<IIIIIII24sH")
 LINEUP_SIZE = LINEUP_STRUCT.size
+
+# Fixed 24-byte quantized programme meta record — JSON only for rare extras:
+# season_enc(B)=season+1, episode(H), year(H), playcount(B;255=absent),
+# block_tracks(H;0=absent), dateadded_id(I), mpaa_id(I),
+# episode_xmltv_id(I), extras_id(I)
+META_STRUCT = struct.Struct("<BHHBHIIII")
+META_SIZE = META_STRUCT.size
+# Explicit sentinels: an all-zero record would decode playcount=0 (present).
+_EMPTY_META_BIN = META_STRUCT.pack(0, 0, 0, 255, 0, 0, 0, 0, 0)
+_EPXML_AUTO_SENTINEL = 0xFFFFFFFF
+_META_FIXED_KEYS = frozenset(
+    {"season", "episode", "year", "playcount", "block_tracks", "dateadded", "mpaa", "episode_xmltv"}
+)
 
 _EPOCH_OFFSET_FMT = "%Y%m%d%H%M%S +0000"
 
 
+_LOW_RAM_SOC: bool | None = None
+
+
 def _is_low_ram_soc() -> bool:
+    """True on Android boxes and desktops with <4.2GB RAM (memoized)."""
+    global _LOW_RAM_SOC
+    if _LOW_RAM_SOC is not None:
+        return _LOW_RAM_SOC
+    result = False
     if os.path.exists("/system/build.prop"):
-        return True
-    try:
-        with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as fh:
-            for line in fh:
-                if line.startswith("MemTotal:"):
-                    kb = int(line.split()[1])
-                    return kb < 4_200_000
-    except OSError:
-        pass
-    return False
+        result = True
+    else:
+        try:
+            with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as fh:
+                for line in fh:
+                    if line.startswith("MemTotal:"):
+                        kb = int(line.split()[1])
+                        result = kb < 4_200_000
+                        break
+        except OSError:
+            result = False
+    _LOW_RAM_SOC = result
+    return result
+
 _PLOT_ITEM_RE = re.compile(r'\[COLOR item="([^"]+)"\]\[/COLOR\]')
 
 
@@ -131,12 +157,13 @@ def decode_plot_meta(plot_text: str) -> dict[str, Any]:
 class StringTable:
     """Bi-directional interning table mapping strings <-> uint32 IDs with zlib quantization & lazy index."""
 
-    __slots__ = ("_strings", "_index")
+    __slots__ = ("_strings", "_index", "_gen")
     _ZLIB_THRESHOLD = 128
 
     def __init__(self) -> None:
         self._strings: list[str | bytes] = [""]
         self._index: dict[str, int] | None = {"": 0}
+        self._gen: int = 0
 
     def __len__(self) -> int:
         return len(self._strings)
@@ -169,6 +196,7 @@ class StringTable:
             stored = value
         self._strings.append(stored)
         index[value] = idx
+        self._gen += 1
         return idx
 
     def get(self, idx: int) -> str:
@@ -182,7 +210,8 @@ class StringTable:
     def dump(self) -> bytes:
         parts = [struct.pack("<I", len(self._strings))]
         for i in range(1, len(self._strings)):
-            b = self.get(i).encode("utf-8", errors="replace")
+            val = self._strings[i]
+            b = zlib.decompress(val) if isinstance(val, bytes) else val.encode("utf-8", errors="replace")
             parts.append(struct.pack("<I", len(b)))
             parts.append(b)
         return zlib.compress(b"".join(parts), level=6)
@@ -266,6 +295,76 @@ class ChannelConfig:
         )
 
 
+def pack_meta(meta: dict[str, Any] | None, st: StringTable) -> bytes:
+    """Quantize programme/item metadata into a fixed 24-byte record.
+
+    Common fields become narrow ints or interned string IDs; derivable
+    ``episode_xmltv`` values are omitted from StringTable via sentinel;
+    rare extras fall back to one interned JSON blob.
+    """
+    if not meta:
+        return _EMPTY_META_BIN
+    season = meta.get("season")
+    season_enc = (int(season) + 1) if isinstance(season, int) and not isinstance(season, bool) and 0 <= season <= 254 else 0
+    episode = meta.get("episode")
+    ep = int(episode) if isinstance(episode, int) and not isinstance(episode, bool) and 0 <= episode <= 65535 else 0
+    try:
+        year = min(max(int(meta.get("year") or 0), 0), 65535)
+    except (TypeError, ValueError):
+        year = 0
+    pc_raw = meta.get("playcount")
+    playcount = min(int(pc_raw), 254) if isinstance(pc_raw, int) and not isinstance(pc_raw, bool) and pc_raw >= 0 else 255
+    bt_raw = meta.get("block_tracks")
+    block_tracks = min(int(bt_raw), 65535) if isinstance(bt_raw, int) and not isinstance(bt_raw, bool) and bt_raw > 0 else 0
+    dateadded_id = st.intern(str(meta["dateadded"])) if meta.get("dateadded") else 0
+    mpaa_id = st.intern(str(meta["mpaa"])) if meta.get("mpaa") else 0
+    ep_xmltv = meta.get("episode_xmltv")
+    if ep_xmltv:
+        ep_xmltv_s = str(ep_xmltv)
+        if season_enc and ep_xmltv_s == f"{max(0, (season_enc - 1) - 1)}.{max(0, ep - 1)}.":
+            epnum_id = _EPXML_AUTO_SENTINEL
+        else:
+            epnum_id = st.intern(ep_xmltv_s)
+    else:
+        epnum_id = 0
+    extras = {k: v for k, v in meta.items() if k not in _META_FIXED_KEYS}
+    extra_id = st.intern(json.dumps(extras, separators=(",", ":"))) if extras else 0
+    return META_STRUCT.pack(season_enc, ep, year, playcount, block_tracks, dateadded_id, mpaa_id, epnum_id, extra_id)
+
+
+def unpack_meta(raw: bytes, st: StringTable) -> dict[str, Any]:
+    """Rebuild a metadata dict from its packed 24-byte record (inverse of pack_meta)."""
+    if not raw or len(raw) < META_SIZE or raw[:META_SIZE] == _EMPTY_META_BIN:
+        return {}
+    season_enc, episode, year, playcount, block_tracks, d_id, m_id, e_id, x_id = META_STRUCT.unpack(raw[:META_SIZE])
+    out: dict[str, Any] = {}
+    if season_enc:
+        out["season"] = season_enc - 1
+        out["episode"] = episode
+    if year:
+        out["year"] = year
+    if playcount != 255:
+        out["playcount"] = playcount
+    if block_tracks:
+        out["block_tracks"] = block_tracks
+    if d_id:
+        out["dateadded"] = st.get(d_id)
+    if m_id:
+        out["mpaa"] = st.get(m_id)
+    if e_id == _EPXML_AUTO_SENTINEL and season_enc:
+        out["episode_xmltv"] = f"{max(0, (season_enc - 1) - 1)}.{max(0, episode - 1)}."
+    elif e_id:
+        out["episode_xmltv"] = st.get(e_id)
+    if x_id:
+        try:
+            extra = json.loads(st.get(x_id))
+            if isinstance(extra, dict):
+                out.update(extra)
+        except (ValueError, TypeError):
+            pass
+    return out
+
+
 def pack_programmes(programmes: Iterable[dict[str, Any]], st: StringTable) -> bytes:
     """Quantize & zlib-compress a channel's programme schedule."""
     buf = bytearray()
@@ -281,9 +380,7 @@ def pack_programmes(programmes: Iterable[dict[str, Any]], st: StringTable) -> by
         if isinstance(genre_val, (list, tuple)):
             genre_val = " / ".join(str(g) for g in genre_val if g)
         genre_id = st.intern(str(genre_val))
-        meta = p.get("meta")
-        meta_str = json.dumps(meta, separators=(",", ":")) if meta else ""
-        meta_id = st.intern(meta_str)
+        meta_bin = pack_meta(p.get("meta"), st)
         flags = int(p.get("flags", FLAG_NONE)) & 0xFFFF
         buf.extend(
             PROG_STRUCT.pack(
@@ -295,7 +392,7 @@ def pack_programmes(programmes: Iterable[dict[str, Any]], st: StringTable) -> by
                 path_id,
                 icon_id,
                 genre_id,
-                meta_id,
+                meta_bin,
                 flags,
             )
         )
@@ -312,10 +409,9 @@ def _unpack_prog_at(raw: bytes, idx: int, st: StringTable, target_ts: int | None
         path_id,
         icon_id,
         genre_id,
-        meta_id,
+        meta_bin,
         flags,
     ) = PROG_STRUCT.unpack_from(raw, idx * PROG_SIZE)
-    meta_str = st.get(meta_id)
     d: dict[str, Any] = {
         "start": start_ts,
         "duration": duration,
@@ -326,7 +422,7 @@ def _unpack_prog_at(raw: bytes, idx: int, st: StringTable, target_ts: int | None
         "path": st.get(path_id),
         "icon": st.get(icon_id),
         "genre": st.get(genre_id),
-        "meta": json.loads(meta_str) if meta_str else {},
+        "meta": unpack_meta(meta_bin, st),
         "flags": flags,
     }
     if target_ts is not None:
@@ -419,9 +515,7 @@ def pack_lineup(items: Iterable[dict[str, Any]], st: StringTable) -> bytes:
         if isinstance(genre_val, (list, tuple)):
             genre_val = " / ".join(str(g) for g in genre_val if g)
         genre_id = st.intern(str(genre_val))
-        meta = item.get("meta")
-        meta_str = json.dumps(meta, separators=(",", ":")) if meta else ""
-        meta_id = st.intern(meta_str)
+        meta_bin = pack_meta(item.get("meta"), st)
         flags = int(item.get("flags", FLAG_NONE)) & 0xFFFF
         buf.extend(
             LINEUP_STRUCT.pack(
@@ -432,7 +526,7 @@ def pack_lineup(items: Iterable[dict[str, Any]], st: StringTable) -> bytes:
                 path_id,
                 icon_id,
                 genre_id,
-                meta_id,
+                meta_bin,
                 flags,
             )
         )
@@ -453,10 +547,9 @@ def unpack_lineup(blob: bytes, st: StringTable) -> list[dict[str, Any]]:
         path_id,
         icon_id,
         genre_id,
-        meta_id,
+        meta_bin,
         flags,
     ) in LINEUP_STRUCT.iter_unpack(raw):
-        meta_str = st.get(meta_id)
         out.append(
             {
                 "duration": duration,
@@ -466,7 +559,7 @@ def unpack_lineup(blob: bytes, st: StringTable) -> list[dict[str, Any]]:
                 "path": st.get(path_id),
                 "icon": st.get(icon_id),
                 "genre": st.get(genre_id),
-                "meta": json.loads(meta_str) if meta_str else {},
+                "meta": unpack_meta(meta_bin, st),
                 "flags": flags,
             }
         )
@@ -609,6 +702,8 @@ class MemStore:
         self.dirty_channels: set[str] = set()
         self.deleted_channels: set[str] = set()
         self.meta_dirty: bool = False
+        self.recordings_dirty: bool = False
+        self.timers_dirty: bool = False
         # key -> (gzip_bytes, etag)
         self._render_cache: dict[str, tuple[bytes, str]] = {}
         self.version: int = 0
@@ -776,6 +871,8 @@ class MemStore:
             self._swapped_lineups.clear()
             self._string_churn = 0
             self.meta_dirty = False
+            self.recordings_dirty = False
+            self.timers_dirty = False
             self._invalidate_renders()
 
     def upsert_channel(
@@ -890,6 +987,7 @@ class MemStore:
             self.recordings[rec_id] = rec_copy
             if mark_dirty:
                 self.meta_dirty = True
+                self.recordings_dirty = True
             self._invalidate_renders()
 
     def remove_recording(self, rec_id: str) -> bool:
@@ -897,6 +995,7 @@ class MemStore:
             removed = self.recordings.pop(rec_id, None) is not None
             if removed:
                 self.meta_dirty = True
+                self.recordings_dirty = True
                 self._invalidate_renders()
             return removed
 
@@ -913,12 +1012,14 @@ class MemStore:
             self.timers[timer_id] = t_copy
             if mark_dirty:
                 self.meta_dirty = True
+                self.timers_dirty = True
 
     def remove_timer(self, timer_id: str) -> bool:
         with self._lock:
             removed = self.timers.pop(timer_id, None) is not None
             if removed:
                 self.meta_dirty = True
+                self.timers_dirty = True
             return removed
 
     def list_timers(self) -> list[dict[str, Any]]:
@@ -936,6 +1037,7 @@ class MemStore:
                     due.append(self.timers.pop(tid))
             if due:
                 self.meta_dirty = True
+                self.timers_dirty = True
         return due
 
     # --- Channel & Schedule Readers ---
@@ -1051,7 +1153,7 @@ class MemStore:
                         f"plugin://{ADDON_ID}/?mode=vod&name={qname}&chid={qchid}"
                         "&vid={catchup-id}&start={utc}&duration={duration}&stop={utcend}.pvr"
                     )
-                    catchup_attr = f' catchup="vod" catchup-days="-1" catchup-source="{csource}"'
+                    catchup_attr = f' catchup="vod" catchup-days="5" catchup-source="{csource}"'
 
                 lines.append(
                     f'#EXTINF:-1 tvg-id="{ch.id}" tvg-chno="{ch_num}" '
@@ -1066,9 +1168,8 @@ class MemStore:
                     if vopt:
                         lines.append(f"#EXTVLCOPT:{vopt}")
                 play_mode = "radio" if ch.radio else "live"
-                live_vid = "&vid={catchup-id}&start={utc}&duration={duration}&stop={utcend}" if (ch.catchup and not ch.radio) else ""
                 lines.append(
-                    f"plugin://{ADDON_ID}/?mode={play_mode}&name={qname}&chid={qchid}{live_vid}&channel={qchid}.pvr"
+                    f"plugin://{ADDON_ID}/?mode={play_mode}&name={qname}&chid={qchid}&channel={qchid}.pvr"
                 )
 
             # Append DVR Pseudo-Recordings (IPTV Simple media="true" entries with optional seek)
@@ -1156,7 +1257,7 @@ class MemStore:
                     path_id,
                     icon_id,
                     genre_id,
-                    meta_id,
+                    meta_bin,
                     flags,
                 ) in PROG_STRUCT.iter_unpack(raw):
                     start_s = _fmt_xmltv_time(start_ts)
@@ -1165,8 +1266,7 @@ class MemStore:
                     sub = self.strings.get(sub_id)
                     icon = self.strings.get(icon_id)
                     genre = self.strings.get(genre_id)
-                    meta_str = self.strings.get(meta_id)
-                    meta = json.loads(meta_str) if meta_str else {}
+                    meta = unpack_meta(meta_bin, self.strings)
 
                     catchup_attr = ""
                     if ch.catchup and path_id and not (flags & FLAG_LIVE):
@@ -1208,51 +1308,52 @@ class MemStore:
                         parts.append(f'    <icon src="{xml_escape(icon)}" />\n')
                     if duration > 0:
                         parts.append(f'    <length units="seconds">{duration}</length>\n')
-                    ep_num = meta.get("episode_xmltv")
-                    if ep_num:
-                        parts.append(
-                            f'    <episode-num system="xmltv_ns">{xml_escape(str(ep_num))}</episode-num>\n'
-                        )
-                    s_val, e_val = meta.get("season"), meta.get("episode")
-                    if s_val is not None and e_val is not None:
-                        try:
-                            si, ei = int(s_val), int(e_val)
-                            if si > 0 and ei > 0:
-                                parts.append(f'    <episode-num system="onscreen">S{si:02d}E{ei:02d}</episode-num>\n')
-                        except (TypeError, ValueError):
-                            pass
-                    if meta.get("year"):
-                        parts.append(f"    <date>{xml_escape(str(meta['year']))}</date>\n")
-                    mpaa_val = str(meta.get("mpaa") or "").strip()
-                    if mpaa_val and mpaa_val.upper() != "NA":
-                        rsys = "VCHIP" if mpaa_val.upper().startswith("TV-") else "MPAA"
-                        parts.append(
-                            f'    <rating system="{rsys}"><value>{xml_escape(mpaa_val)}</value></rating>\n'
-                        )
-                    star_val = meta.get("rating")
-                    if star_val:
-                        try:
-                            s_score = int(round(float(star_val)))
-                            if s_score > 0:
-                                parts.append(f"    <star-rating><value>{s_score}/10</value></star-rating>\n")
-                        except (TypeError, ValueError):
-                            pass
-                    if meta.get("playcount") == 0:
-                        parts.append("    <new />\n")
-                    dirs = (meta.get("director") or [])[:5]
-                    wrts = (meta.get("writer") or [])[:5]
-                    acts = (meta.get("cast") or [])[:5]
-                    if dirs or wrts or acts:
-                        parts.append("    <credits>\n")
-                        for d_name in dirs:
-                            parts.append(f"      <director>{xml_escape(str(d_name))}</director>\n")
-                        for w_name in wrts:
-                            parts.append(f"      <writer>{xml_escape(str(w_name))}</writer>\n")
-                        for a_item in acts:
-                            a_name = a_item.get("name") if isinstance(a_item, dict) else a_item
-                            if a_name:
-                                parts.append(f"      <actor>{xml_escape(str(a_name))}</actor>\n")
-                        parts.append("    </credits>\n")
+                    if meta:
+                        ep_num = meta.get("episode_xmltv")
+                        if ep_num:
+                            parts.append(
+                                f'    <episode-num system="xmltv_ns">{xml_escape(str(ep_num))}</episode-num>\n'
+                            )
+                        s_val, e_val = meta.get("season"), meta.get("episode")
+                        if s_val is not None and e_val is not None:
+                            try:
+                                si, ei = int(s_val), int(e_val)
+                                if si > 0 and ei > 0:
+                                    parts.append(f'    <episode-num system="onscreen">S{si:02d}E{ei:02d}</episode-num>\n')
+                            except (TypeError, ValueError):
+                                pass
+                        if meta.get("year"):
+                            parts.append(f"    <date>{xml_escape(str(meta['year']))}</date>\n")
+                        mpaa_val = str(meta.get("mpaa") or "").strip()
+                        if mpaa_val and mpaa_val.upper() != "NA":
+                            rsys = "VCHIP" if mpaa_val.upper().startswith("TV-") else "MPAA"
+                            parts.append(
+                                f'    <rating system="{rsys}"><value>{xml_escape(mpaa_val)}</value></rating>\n'
+                            )
+                        star_val = meta.get("rating")
+                        if star_val:
+                            try:
+                                s_score = int(round(float(star_val)))
+                                if s_score > 0:
+                                    parts.append(f"    <star-rating><value>{s_score}/10</value></star-rating>\n")
+                            except (TypeError, ValueError):
+                                pass
+                        if meta.get("playcount") == 0:
+                            parts.append("    <new />\n")
+                        dirs = (meta.get("director") or [])[:5]
+                        wrts = (meta.get("writer") or [])[:5]
+                        acts = (meta.get("cast") or [])[:5]
+                        if dirs or wrts or acts:
+                            parts.append("    <credits>\n")
+                            for d_name in dirs:
+                                parts.append(f"      <director>{xml_escape(str(d_name))}</director>\n")
+                            for w_name in wrts:
+                                parts.append(f"      <writer>{xml_escape(str(w_name))}</writer>\n")
+                            for a_item in acts:
+                                a_name = a_item.get("name") if isinstance(a_item, dict) else a_item
+                                if a_name:
+                                    parts.append(f"      <actor>{xml_escape(str(a_name))}</actor>\n")
+                            parts.append("    </credits>\n")
                     parts.append("  </programme>\n")
 
             parts.append("</tv>\n")
@@ -1390,14 +1491,23 @@ class MemStore:
 
     def drain_dirty(self) -> tuple[set[str], set[str], bool]:
         """Return and clear dirty/deleted channel sets for DB flushing."""
+        dirty, deleted, meta, _rec, _tmr = self.drain_dirty_granular()
+        return dirty, deleted, meta
+
+    def drain_dirty_granular(self) -> tuple[set[str], set[str], bool, bool, bool]:
+        """Return and clear dirty/deleted channels plus granular meta/recordings/timers flags."""
         with self._lock:
             dirty = set(self.dirty_channels)
             deleted = set(self.deleted_channels)
             meta = self.meta_dirty
+            rec = self.recordings_dirty
+            tmr = self.timers_dirty
             self.dirty_channels.clear()
             self.deleted_channels.clear()
             self.meta_dirty = False
-            return dirty, deleted, meta
+            self.recordings_dirty = False
+            self.timers_dirty = False
+            return dirty, deleted, meta, rec, tmr
 
     def memory_stats(self) -> dict[str, int]:
         with self._lock:

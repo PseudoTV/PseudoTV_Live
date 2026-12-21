@@ -44,7 +44,7 @@ from .constants import (
 from .db import MemDatabase
 from .fillers import FillerPool
 from .kodi_compat import BackgroundProgress, IN_KODI, get_monitor, get_setting_bool, get_setting_int, log
-from .mem_store import ChannelConfig, MemStore
+from .mem_store import ChannelConfig, MemStore, _is_low_ram_soc
 from .rules import apply_rules
 from .scheduler import build_schedule
 from .sources import fetch_source_items
@@ -56,6 +56,33 @@ _IS_ANDROID = os.path.exists("/system/build.prop") or "android" in platform.plat
 
 def _is_radio_channel(cfg: ChannelConfig) -> bool:
     return bool(cfg.radio or any(p.lower().startswith("musicdb://") for p in cfg.source_paths))
+
+
+def _build_radio_epg_cells(
+    cfg: ChannelConfig,
+    start_ts: int,
+    days: int,
+    block_sec: int = _RADIO_BLOCK_SEC,
+) -> list[dict[str, Any]]:
+    """Generate lean 3-hour EPG placeholder cells for dynamic smart-playlist radio channels."""
+    slot_start = start_ts - (start_ts % block_sec)
+    total_cells = max(1, int(days) * 8)
+    src_path = cfg.source_paths[0] if cfg.source_paths else ""
+    return [
+        {
+            "start": slot_start + i * block_sec,
+            "duration": block_sec,
+            "title": cfg.name,
+            "subtitle": "Dynamic Music Mix",
+            "plot": f"Dynamic shuffled radio mix for {cfg.name}.",
+            "path": src_path,
+            "icon": cfg.logo or "",
+            "genre": "Music",
+            "meta": {"block_tracks": 0},
+            "flags": FLAG_MUSIC | FLAG_RADIO,
+        }
+        for i in range(total_cells)
+    ]
 
 
 def _collapse_radio_blocks(
@@ -215,15 +242,9 @@ class ChannelBuilder:
         is_radio = _is_radio_channel(cfg)
         if not force_refresh and not cfg.rules.get("force_rebuild"):
             _min_start, max_stop, prog_count = self.store.get_channel_bounds(cfg.id)
-            if is_radio and prog_count > 0 and ((max_stop - _min_start) / prog_count) < 3600:
-                collapsed = _collapse_radio_blocks(self.store.get_programmes(cfg.id), cfg.name)
-                if collapsed:
-                    self.store.upsert_channel(cfg, programmes=collapsed, mark_dirty=True)
-                    _min_start, max_stop, prog_count = self.store.get_channel_bounds(cfg.id)
             if prog_count > 0 and max_stop >= now + min_days * 86400:
                 return True
-            # If we already have a packed lineup and future horizon, top-up only missing hours!
-            if prog_count > 0 and max_stop > now:
+            if not is_radio and prog_count > 0 and max_stop > now:
                 existing_lineup = self.store.get_lineup(cfg.id)
                 if existing_lineup:
                     target_end = now + max_days * 86400
@@ -234,16 +255,22 @@ class ChannelBuilder:
                         filler_pool=self.filler_pool,
                         filler_mode=cfg.filler_mode,
                         channel_name=cfg.name,
+                        groups=cfg.groups,
                         grid_align_min=grid_align,
                         active_hours=str(cfg.rules.get("active_hours") or ""),
                         days_of_week=str(cfg.rules.get("days_of_week") or ""),
                         rules=cfg.rules,
                     )
-                    if is_radio:
-                        ext = _collapse_radio_blocks(ext, cfg.name)
                     prune_before = now - 5 * 86400  # retain 5-day VOD catchup window
                     self.store.extend_channel_schedule(cfg.id, ext, prune_before_ts=prune_before)
                     return True
+
+        if is_radio:
+            # Lean dynamic radio: emit 3-hour EPG blocks and resolve tracks on-demand at tune time.
+            radio_cells = _build_radio_epg_cells(cfg, start_ts=now, days=max_days)
+            self.store.clear_channel_error(cfg.id)
+            self.store.upsert_channel(cfg, lineup_items=[], programmes=radio_cells, mark_dirty=True)
+            return True
 
         source_key = f"{cfg.source_type}:{'|'.join(cfg.source_paths)}"
         items: list[dict[str, Any]] | None = None
@@ -253,7 +280,15 @@ class ChannelBuilder:
 
         if items is None:
             if cfg.source_paths:
-                items = fetch_source_items(cfg.source_type, cfg.source_paths, limit=page_limit)
+                items = fetch_source_items(
+                    cfg.source_type,
+                    cfg.source_paths,
+                    limit=page_limit,
+                    channel_id=cfg.id,
+                    db=self.db,
+                    order=str(cfg.rules.get("order") or ""),
+                    rules=cfg.rules,
+                )
                 if items and get_setting_int("Duration_Type", 0) == 1 and get_setting_bool("Store_Duration", False) and get_setting_int("Store_Duration_Mode", 0) in (0, 2):
                     for it in items:
                         if it.get("path") and int(it.get("duration", 0)) > 0:
@@ -284,6 +319,7 @@ class ChannelBuilder:
             filler_pool=self.filler_pool,
             filler_mode=cfg.filler_mode,
             channel_name=cfg.name,
+            groups=cfg.groups,
             grid_align_min=grid_align,
             active_hours=str(cfg.rules.get("active_hours") or ""),
             days_of_week=str(cfg.rules.get("days_of_week") or ""),
@@ -313,7 +349,7 @@ class ChannelBuilder:
         total = len(channels)
         done_cnt = 0
         mon = get_monitor()
-        yield_on_play = _IS_ANDROID or not get_setting_bool("Run_While_Playing", True)
+        yield_on_play = _IS_ANDROID or _is_low_ram_soc() or not get_setting_bool("Run_While_Playing", True)
 
         def _wait_if_playing() -> bool:
             if not (IN_KODI and yield_on_play):
@@ -357,9 +393,9 @@ class ChannelBuilder:
                     if flush and done_cnt % 10 == 0:
                         self.db.flush(self.store)
                         self.store.evict_cold_blobs(max_ram_bytes=2 * 1024 * 1024, evict_lineups_after_sec=30)
-                        gc.collect()
-                    if _IS_ANDROID:
-                        time.sleep(0.05)
+                        gc.collect(1)
+                    if _IS_ANDROID or _is_low_ram_soc():
+                        time.sleep(0.08)
             else:
                 with ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="ptvl-build") as ex:
                     futures = {
@@ -387,13 +423,13 @@ class ChannelBuilder:
                         if flush and done_cnt % 25 == 0:
                             self.db.flush(self.store)
                             self.store.evict_cold_blobs(max_ram_bytes=4 * 1024 * 1024, evict_lineups_after_sec=30)
-                            gc.collect()
+                            gc.collect(1)
 
             if flush and built > 0:
                 prog.update(95, message="Saving guide to database...")
                 self.db.flush(self.store)
                 self.store.evict_cold_blobs(max_ram_bytes=2 * 1024 * 1024 if _IS_ANDROID else 4 * 1024 * 1024, evict_lineups_after_sec=60)
-                gc.collect()
+                gc.collect(1)
             prog.update(100, message=f"Guide ready ({built}/{total} channels)")
 
         elapsed_ms = int((time.monotonic() - t0) * 1000)

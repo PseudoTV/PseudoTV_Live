@@ -25,8 +25,9 @@ import datetime
 import time
 from typing import Any
 
-from .constants import DEFAULT_MAX_DAYS, FILLER_COMMERCIAL, FLAG_LIVE
-from .fillers import FillerPool, inject_fillers
+from .constants import DEFAULT_MAX_DAYS, FLAG_FILLER, FLAG_LIVE
+from .fillers import FillerPool, inject_fillers, pack_gap_fillers
+from .rules import filter_for_daypart
 
 
 def _parse_hour_window(active_hours: str) -> tuple[int, int] | None:
@@ -74,6 +75,7 @@ def build_schedule(
     filler_pool: FillerPool | None = None,
     filler_mode: str = "",
     channel_name: str = "",
+    groups: list[str] | tuple[str, ...] = (),
     grid_align_min: int = 0,
     active_hours: str = "",
     days_of_week: str = "",
@@ -88,7 +90,7 @@ def build_schedule(
     end_ts = end_ts_override if end_ts_override is not None else (cursor + max(1, days) * 86400)
     grid_sec = max(0, int(grid_align_min)) * 60
 
-    cycle = inject_fillers(lineup, filler_pool, filler_mode=filler_mode, rules=rules)
+    cycle = inject_fillers(lineup, filler_pool, filler_mode=filler_mode, rules=rules, channel_name=channel_name, groups=groups)
     if not cycle:
         return []
 
@@ -98,6 +100,8 @@ def build_schedule(
     max_entries = 12000
     hour_win = _parse_hour_window(active_hours)
     day_set = _parse_days(days_of_week)
+    daypart = str((rules or {}).get("daypart") or "").strip()
+    daypart_cache: dict[int, list[dict[str, Any]]] = {}
 
     while cursor < end_ts and len(schedule) < max_entries:
         if (hour_win or day_set) and not _slot_in_window(cursor, hour_win, day_set):
@@ -123,7 +127,15 @@ def build_schedule(
             cursor += off_dur
             continue
 
-        item = cycle[idx % n]
+        if daypart:
+            local_hr = datetime.datetime.fromtimestamp(cursor).hour
+            pool = daypart_cache.get(local_hr)
+            if pool is None:
+                pool = filter_for_daypart(cycle, daypart, local_hr)
+                daypart_cache[local_hr] = pool
+            item = pool[idx % len(pool)]
+        else:
+            item = cycle[idx % n]
         dur = max(30, int(item.get("duration", 1800)))
         if (item.get("flags", 0) & FLAG_LIVE) and dur < 1800:
             dur = 3600
@@ -144,30 +156,32 @@ def build_schedule(
         )
         cursor += dur
 
-        # Optional TV grid alignment (e.g. pad to next 15/30 min boundary)
-        if grid_sec > 0 and (cursor % grid_sec) != 0 and cursor < end_ts:
-            rem = grid_sec - (cursor % grid_sec)
-            filler = filler_pool.pick(FILLER_COMMERCIAL) if filler_pool else None
-            if filler:
-                schedule.append(
-                    {
-                        "start": cursor,
-                        "duration": rem,
-                        "title": filler.get("title") or "Intermission",
-                        "subtitle": "",
-                        "plot": "",
-                        "path": filler.get("path", ""),
-                        "icon": filler.get("icon", ""),
-                        "genre": "Intermission",
-                        "meta": {},
-                        "flags": int(filler.get("flags", 0)),
-                    }
-                )
-                cursor += rem
-            else:
-                # Pad the preceding programme slot cleanly to grid boundary
-                schedule[-1]["duration"] += rem
-                cursor += rem
+        # Optional TV grid alignment (pack real-duration fillers into gap before padding)
+        if grid_sec > 0 and (cursor % grid_sec) != 0 and cursor < end_ts and not (int(item.get("flags", 0)) & FLAG_FILLER):
+            rem = min(grid_sec - (cursor % grid_sec), end_ts - cursor)
+            if rem > 0:
+                gap_fillers = pack_gap_fillers(filler_pool, rem, filler_mode=filler_mode, prog=schedule[-1], channel_name=channel_name, groups=groups)
+                for gf in gap_fillers:
+                    gdur = max(1, int(gf.get("duration") or 30))
+                    schedule.append(
+                        {
+                            "start": cursor,
+                            "duration": gdur,
+                            "title": gf.get("title") or "Intermission",
+                            "subtitle": gf.get("subtitle", ""),
+                            "plot": gf.get("plot", ""),
+                            "path": gf.get("path", ""),
+                            "icon": gf.get("icon", ""),
+                            "genre": gf.get("genre") or "Intermission",
+                            "meta": gf.get("meta") or {},
+                            "flags": int(gf.get("flags", FLAG_FILLER)),
+                        }
+                    )
+                    cursor += gdur
+                    rem -= gdur
+                if rem > 0:
+                    schedule[-1]["duration"] += rem
+                    cursor += rem
 
         idx += 1
 
