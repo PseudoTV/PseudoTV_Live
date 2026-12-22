@@ -259,11 +259,15 @@ def is_peer_share_verified(peer: dict[str, Any]) -> tuple[bool, str]:
 class MultiroomSync:
     """UDP LAN peer discovery + Direct Proxy client linking + SSE event follower."""
 
-    def __init__(self, proxy_port: int, instance_name: str = "") -> None:
+    def __init__(self, proxy_port: int, instance_name: str = "", db: Any = None) -> None:
         self.proxy_port = proxy_port
         self.instance_name = detect_friendly_name(instance_name)
+        self.db = db
         self.peers: dict[str, dict[str, Any]] = {}
         self._peer_feed_cache: dict[str, tuple[float, str]] = {}
+        self._peer_sync_ts: dict[str, float] = {}
+        self._syncing_peers: set[str] = set()
+        self._sync_lock = threading.Lock()
         self._stop_evt = threading.Event()
         self._sse_stop_evt = threading.Event()
         self._thread: threading.Thread | None = None
@@ -386,7 +390,7 @@ class MultiroomSync:
                     if p_ip == my_ip and p_port == self.proxy_port:
                         continue
                     peer_url = f"http://{p_ip}:{p_port}"
-                    self.peers[peer_url] = {
+                    peer_rec = {
                         "name": str(info.get("name", p_ip)),
                         "ip": p_ip,
                         "port": p_port,
@@ -399,6 +403,8 @@ class MultiroomSync:
                         "has_network_sources": bool(info.get("has_network_sources")),
                         "last_seen": int(now),
                     }
+                    self.peers[peer_url] = peer_rec
+                    self._maybe_schedule_peer_sync(peer_rec)
             except (socket.timeout, ValueError, KeyError, OSError):
                 continue
 
@@ -545,9 +551,29 @@ class MultiroomSync:
                 data = json.loads(resp.read().decode("utf-8"))
             durs = data.get("durations")
             trls = data.get("trailers")
+            ai_logos = data.get("ai_logos")
             d_cnt = db.restore_durations(durs) if isinstance(durs, dict) and durs else 0
             t_cnt = db.save_trailers(trls) if isinstance(trls, list) and trls else 0
-            return {"durations": d_cnt, "trailers": t_cnt}
+            l_cnt = 0
+            if isinstance(ai_logos, dict) and ai_logos:
+                import base64
+                from .kodi_compat import get_addon_data_dir
+
+                ai_dir = os.path.join(get_addon_data_dir(), "ai_logos")
+                os.makedirs(ai_dir, exist_ok=True)
+                for fn, b64 in ai_logos.items():
+                    safe_fn = os.path.basename(str(fn or ""))
+                    if not safe_fn or not isinstance(b64, str):
+                        continue
+                    dst_p = os.path.join(ai_dir, safe_fn)
+                    if not os.path.isfile(dst_p):
+                        try:
+                            with open(dst_p, "wb") as fh:
+                                fh.write(base64.b64decode(b64))
+                            l_cnt += 1
+                        except Exception:
+                            pass
+            return {"durations": d_cnt, "trailers": t_cnt, "ai_logos": l_cnt}
         except Exception as exc:
             log(f"Media cache peer sync failed ({peer_url}): {exc}", -1)
             return {"durations": 0, "trailers": 0}
@@ -584,13 +610,36 @@ class MultiroomSync:
 
         threading.Thread(target=_exchange, name="ptvl-cache-sync", daemon=True).start()
 
-    def _fetch_peer_text(self, peer_url: str, feed_path: str, ttl_sec: float = 120.0) -> str:
+    @staticmethod
+    def _parse_xmltv_max_stop(xmltv_txt: str, now_ts: int | None = None) -> int:
+        """Return max programme stop epoch from XMLTV, or now + 3 days fallback."""
+        import calendar
+
+        now = int(time.time() if now_ts is None else now_ts)
+        max_ts = 0
+        for m in re.finditer(r'stop="(\d{14})(?:\s*([+-]\d{4}))?"', xmltv_txt or ""):
+            try:
+                t_struct = time.strptime(m.group(1), "%Y%m%d%H%M%S")
+                ts = int(calendar.timegm(t_struct))
+                tz = m.group(2)
+                if tz:
+                    sign = 1 if tz[0] == "+" else -1
+                    off = (int(tz[1:3]) * 3600 + int(tz[3:5]) * 60) * sign
+                    ts -= off
+                if ts > max_ts:
+                    max_ts = ts
+            except Exception:
+                continue
+        return max_ts if max_ts > now else (now + 3 * 86400)
+
+    def _fetch_peer_text(self, peer_url: str, feed_path: str, ttl_sec: float = 120.0, force: bool = False) -> str:
         """Fetch and briefly cache a peer's raw M3U/XMLTV/genres feed (?peer_raw=1)."""
         key = f"{peer_url.rstrip('/')}/{feed_path.lstrip('/')}"
         now = time.monotonic()
-        hit = self._peer_feed_cache.get(key)
-        if hit and (now - hit[0]) < ttl_sec:
-            return hit[1]
+        if not force:
+            hit = self._peer_feed_cache.get(key)
+            if hit and (now - hit[0]) < ttl_sec:
+                return hit[1]
         try:
             req = urllib.request.Request(
                 f"{key}?peer_raw=1",
@@ -608,6 +657,132 @@ class MultiroomSync:
             return txt
         except Exception:
             return ""
+
+    def sync_peer_feeds(self, peer: dict[str, Any], force: bool = True) -> bool:
+        """Pull a peer's M3U, XMLTV, and genres into MemDB cache for regular updates & offline use."""
+        purl = str(peer.get("url") or "").strip().rstrip("/")
+        pname = str(peer.get("name") or "Peer").strip()
+        if not purl or not is_peer_share_verified(peer)[0] or not self.is_peer_enabled_for_lineup(purl):
+            return False
+        m3u_txt = self._fetch_peer_text(purl, M3UFLE, force=force)
+        xmltv_txt = self._fetch_peer_text(purl, XMLTVFLE, force=force)
+        genres_txt = self._fetch_peer_text(purl, GENREFLE, force=force)
+        if not (m3u_txt and xmltv_txt):
+            return False
+        self._peer_sync_ts[purl] = time.monotonic()
+        if self.db is not None and hasattr(self.db, "upsert_peer_feed"):
+            expires_at = self._parse_xmltv_max_stop(xmltv_txt)
+            self.db.upsert_peer_feed(purl, pname, m3u_txt, xmltv_txt, genres_txt, expires_at)
+            self._cache_peer_logos(purl, m3u_txt, xmltv_txt)
+            self.sync_media_caches_from_peer(purl, self.db)
+        return True
+
+    def _cache_peer_logos(self, peer_url: str, m3u_txt: str, xmltv_txt: str) -> int:
+        """Fetch and cache peer channel logos in MemDB so they stay available offline."""
+        if self.db is None or not hasattr(self.db, "upsert_peer_logo"):
+            return 0
+        from urllib.parse import unquote
+
+        tag = self._peer_tag(peer_url)
+        urls: set[str] = set()
+        for pat in (r'tvg-logo="([^"]+)"', r'<icon\s+src="([^"]+)"'):
+            for m in re.finditer(pat, m3u_txt + "\n" + xmltv_txt):
+                u = m.group(1)
+                if "/logos/" in u or "/logo/" in u:
+                    urls.add(u)
+        saved = 0
+        for u in list(urls)[:120]:
+            fname = os.path.basename(unquote(u.split("?", 1)[0]))
+            if not fname:
+                continue
+            key = f"{tag}/{fname}"
+            if hasattr(self.db, "get_peer_logo") and self.db.get_peer_logo(key) is not None:
+                continue
+            try:
+                with urllib.request.urlopen(u, timeout=3) as resp:
+                    data = resp.read()
+                    mime = resp.headers.get("Content-Type") or "image/png"
+                if data:
+                    self.db.upsert_peer_logo(key, mime, data)
+                    saved += 1
+            except Exception:
+                continue
+        return saved
+
+    def _rewrite_peer_logo_urls(self, txt: str, peer_url: str) -> str:
+        tag = self._peer_tag(peer_url)
+        local_base = f"http://{detect_lan_ip()}:{self.proxy_port}/peer-logo/{tag}"
+        base_esc = re.escape(peer_url.rstrip("/"))
+        return re.sub(rf'{base_esc}/logos?/([^"?\s]+)(?:\?[^"\s]*)?', rf"{local_base}/\1", txt)
+
+    def _maybe_schedule_peer_sync(self, peer: dict[str, Any], refresh_sec: float = 900.0) -> None:
+        purl = str(peer.get("url") or "").strip().rstrip("/")
+        if not purl or not is_peer_share_verified(peer)[0] or not self.is_peer_enabled_for_lineup(purl):
+            return
+        now_m = time.monotonic()
+        last = self._peer_sync_ts.get(purl, 0.0)
+        if last > 0.0 and (now_m - last) < refresh_sec:
+            return
+        with self._sync_lock:
+            if purl in self._syncing_peers:
+                return
+            self._syncing_peers.add(purl)
+
+        def _worker() -> None:
+            try:
+                self.sync_peer_feeds(peer, force=True)
+            finally:
+                with self._sync_lock:
+                    self._syncing_peers.discard(purl)
+
+        threading.Thread(target=_worker, name=f"ptvl-peer-sync-{self._peer_tag(purl)}", daemon=True).start()
+
+    def _resolve_lineup_peer_feeds(self, feed_kind: str = "all") -> list[dict[str, str]]:
+        """Return enabled peer feeds from online peers and non-expired MemDB cache (offline fallback)."""
+        by_url: dict[str, dict[str, str]] = {}
+        online_peers = self._active_lineup_peers()
+        for p in online_peers[:5]:
+            purl = str(p.get("url") or "").strip().rstrip("/")
+            pname = str(p.get("name") or "Peer").strip()
+            if not purl:
+                continue
+            m3u_txt = self._fetch_peer_text(purl, M3UFLE) if feed_kind in ("all", "m3u") else ""
+            xmltv_txt = self._fetch_peer_text(purl, XMLTVFLE) if feed_kind in ("all", "xmltv") else ""
+            genres_txt = self._fetch_peer_text(purl, GENREFLE) if feed_kind in ("all", "genres") else ""
+            if self.db is not None and hasattr(self.db, "get_peer_feed"):
+                need_cached = (
+                    (feed_kind == "m3u" and not m3u_txt)
+                    or (feed_kind == "xmltv" and not xmltv_txt)
+                    or (feed_kind == "genres" and not genres_txt)
+                    or (feed_kind == "all" and (not m3u_txt or not xmltv_txt))
+                )
+                if need_cached:
+                    cached = self.db.get_peer_feed(purl)
+                    if cached:
+                        m3u_txt = m3u_txt or cached.get("m3u", "")
+                        xmltv_txt = xmltv_txt or cached.get("xmltv", "")
+                        genres_txt = genres_txt or cached.get("genres", "")
+            if feed_kind == "providers" or m3u_txt or xmltv_txt or genres_txt:
+                by_url[purl] = {
+                    "url": purl,
+                    "name": pname,
+                    "m3u": m3u_txt,
+                    "xmltv": xmltv_txt,
+                    "genres": genres_txt,
+                }
+        if self.db is not None and hasattr(self.db, "list_valid_peer_feeds"):
+            for cached in self.db.list_valid_peer_feeds():
+                purl = str(cached.get("peer_url") or "").strip().rstrip("/")
+                if not purl or purl in by_url or not self.is_peer_enabled_for_lineup(purl):
+                    continue
+                by_url[purl] = {
+                    "url": purl,
+                    "name": str(cached.get("peer_name") or "Peer").strip(),
+                    "m3u": cached.get("m3u", ""),
+                    "xmltv": cached.get("xmltv", ""),
+                    "genres": cached.get("genres", ""),
+                }
+        return list(by_url.values())[:5]
 
     @staticmethod
     def _peer_tag(peer_url: str) -> str:
@@ -627,9 +802,9 @@ class MultiroomSync:
         ]
 
     def merge_peer_m3u(self, base_gz: bytes, group_filter: str | None = None) -> bytes:
-        """Temporarily append online peers' M3U entries under friendly-name groups."""
-        peers = self._active_lineup_peers()
-        if not peers:
+        """Append online or MemDB-cached peers' M3U entries under friendly-name groups and providers."""
+        feeds = self._resolve_lineup_peer_feeds("m3u")
+        if not feeds:
             return base_gz
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
@@ -637,14 +812,12 @@ class MultiroomSync:
             return base_gz
 
         extra_lines: list[str] = []
-        for p in peers[:3]:
-            purl = str(p.get("url") or "").rstrip("/")
-            pname = str(p.get("name") or "Peer").strip()
-            if not purl:
-                continue
+        for pf in feeds:
+            purl = pf["url"]
+            pname = pf["name"]
             if group_filter and group_filter != pname:
                 continue
-            txt = self._fetch_peer_text(purl, M3UFLE)
+            txt = pf.get("m3u", "")
             if not txt:
                 continue
             tag = self._peer_tag(purl)
@@ -660,10 +833,15 @@ class MultiroomSync:
                         continue
                     skip_next_url = False
                     s = re.sub(r'tvg-id="([^"]*)"', rf'tvg-id="peer_{tag}_\1"', s)
+                    if 'provider="' in s:
+                        s = re.sub(r'provider="[^"]*"', f'provider="{pname}"', s)
+                    else:
+                        s = s.replace(",", f' provider="{pname}",', 1)
                     if 'group-title="' in s:
                         s = re.sub(r'group-title="[^"]*"', f'group-title="{pname}"', s)
                     else:
                         s = s.replace(",", f' group-title="{pname}",', 1)
+                    s = self._rewrite_peer_logo_urls(s, purl)
                     extra_lines.append(s)
                 elif skip_next_url:
                     if not s.startswith("#"):
@@ -677,9 +855,9 @@ class MultiroomSync:
         return gzip.compress(merged, compresslevel=5)
 
     def merge_peer_xmltv(self, base_gz: bytes) -> bytes:
-        """Temporarily append online peers' XMLTV channels & programmes with prefixed IDs."""
-        peers = self._active_lineup_peers()
-        if not peers:
+        """Append online or MemDB-cached peers' XMLTV channels & programmes with prefixed IDs."""
+        feeds = self._resolve_lineup_peer_feeds("xmltv")
+        if not feeds:
             return base_gz
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
@@ -690,11 +868,9 @@ class MultiroomSync:
             return base_gz
 
         chunks: list[str] = []
-        for p in peers[:3]:
-            purl = str(p.get("url") or "").rstrip("/")
-            if not purl:
-                continue
-            txt = self._fetch_peer_text(purl, XMLTVFLE)
+        for pf in feeds:
+            purl = pf["url"]
+            txt = pf.get("xmltv", "")
             if not txt:
                 continue
             s_idx = txt.find("<channel ")
@@ -707,6 +883,7 @@ class MultiroomSync:
             tag = self._peer_tag(purl)
             body = re.sub(r'(<channel\s+id=")([^"]+)(")', rf'\1peer_{tag}_\2\3', body)
             body = re.sub(r'(channel=")([^"]+)(")', rf'\1peer_{tag}_\2\3', body)
+            body = self._rewrite_peer_logo_urls(body, purl)
             chunks.append(body)
         if not chunks:
             return base_gz
@@ -715,9 +892,9 @@ class MultiroomSync:
         return gzip.compress(merged, compresslevel=5)
 
     def merge_peer_genres(self, base_gz: bytes) -> bytes:
-        """Temporarily append unique genre entries from online peers."""
-        peers = self._active_lineup_peers()
-        if not peers:
+        """Append unique genre entries from online or MemDB-cached peers."""
+        feeds = self._resolve_lineup_peer_feeds("genres")
+        if not feeds:
             return base_gz
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
@@ -729,11 +906,8 @@ class MultiroomSync:
 
         existing = set(re.findall(r'<genre[^>]*>([^<]+)</genre>', base_txt))
         add_lines: list[str] = []
-        for p in peers[:3]:
-            purl = str(p.get("url") or "").rstrip("/")
-            if not purl:
-                continue
-            txt = self._fetch_peer_text(purl, GENREFLE)
+        for pf in feeds:
+            txt = pf.get("genres", "")
             if not txt:
                 continue
             for m in re.finditer(r'(<genre\b[^>]*>([^<]+)</genre>)', txt):
@@ -743,6 +917,40 @@ class MultiroomSync:
         if not add_lines:
             return base_gz
         merged = (base_txt[:end_idx] + "\n".join(add_lines) + "\n</genres>\n").encode("utf-8")
+        return gzip.compress(merged, compresslevel=5)
+
+    def merge_peer_providers(self, base_gz: bytes) -> bytes:
+        """Append friendly-named <providerMapping> entries for each active/cached peer."""
+        from xml.sax.saxutils import escape as xml_escape
+
+        feeds = self._resolve_lineup_peer_feeds("providers")
+        if not feeds:
+            return base_gz
+        try:
+            base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
+        except Exception:
+            return base_gz
+        end_idx = base_txt.rfind("</providerMappings>")
+        if end_idx < 0:
+            return base_gz
+
+        existing = set(re.findall(r"<providerName>([^<]+)</providerName>", base_txt))
+        add_blocks: list[str] = []
+        for pf in feeds:
+            pname = str(pf.get("name") or "").strip()
+            if not pname or pname in existing:
+                continue
+            existing.add(pname)
+            esc_name = xml_escape(pname)
+            add_blocks.append(
+                f"  <providerMapping>\n"
+                f"    <providerName>{esc_name}</providerName>\n"
+                f"    <providerType>addon</providerType>\n"
+                f"  </providerMapping>"
+            )
+        if not add_blocks:
+            return base_gz
+        merged = (base_txt[:end_idx] + "\n".join(add_blocks) + "\n</providerMappings>\n").encode("utf-8")
         return gzip.compress(merged, compresslevel=5)
 
 

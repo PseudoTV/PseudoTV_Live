@@ -130,7 +130,7 @@ class MemService:
                 or get_setting_int("Proxy_Port", 0)
                 or DEFAULT_PROXY_PORT
             )
-        self.multiroom = MultiroomSync(proxy_port=port)
+        self.multiroom = MultiroomSync(proxy_port=port, db=self.db)
         self.pvr_monitor = PVRSyncMonitor()
         self.proxy = MemProxyServer(
             self.store,

@@ -4659,6 +4659,8 @@ class MemProxyServer:
 
                 if lower_path in ("/providers", f"/{PROVIDERFLE}"):
                     gz, etag = proxy.store.get_providers_xml()
+                    if share_peers:
+                        gz = proxy.multiroom.merge_peer_providers(gz)
                     self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
                     return
 
@@ -4720,6 +4722,19 @@ class MemProxyServer:
                             self._send_bytes(HTTPStatus.OK, mime, data, cache_control="public, max-age=3600")
                             return
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "media_not_found"})
+                    return
+
+                if lower_path.startswith("/peer-logo/"):
+                    rest = unquote(path[len("/peer-logo/") :]).lstrip("/")
+                    if "/" in rest and proxy.db is not None and hasattr(proxy.db, "get_peer_logo"):
+                        tag, fname = rest.split("/", 1)
+                        hit = proxy.db.get_peer_logo(f"{tag}/{os.path.basename(fname)}")
+                        if hit:
+                            self._send_bytes(HTTPStatus.OK, hit[1], hit[0], cache_control="public, max-age=3600")
+                            return
+                    name = os.path.basename(rest)
+                    img_bytes, mime = proxy._resolve_logo(name)
+                    self._send_bytes(HTTPStatus.OK, mime, img_bytes, cache_control="public, max-age=3600")
                     return
 
                 if lower_path.startswith(("/logos/", "/logo/")):
@@ -5202,9 +5217,22 @@ class MemProxyServer:
                     return
 
                 if lower_path == "/api/cache/sync":
+                    import base64
+
                     durs = proxy.db.dump_durations() if proxy.db is not None else {}
                     trls = proxy.db.list_trailers() if proxy.db is not None else []
-                    self._send_json(HTTPStatus.OK, {"ok": True, "durations": durs, "trailers": trls})
+                    ai_logos: dict[str, str] = {}
+                    ai_dir = os.path.join(get_addon_data_dir(), "ai_logos")
+                    if os.path.isdir(ai_dir):
+                        for fn in sorted(os.listdir(ai_dir))[:60]:
+                            fp = os.path.join(ai_dir, fn)
+                            if os.path.isfile(fp) and fn.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                                try:
+                                    with open(fp, "rb") as fh:
+                                        ai_logos[fn] = base64.b64encode(fh.read()).decode("ascii")
+                                except OSError:
+                                    pass
+                    self._send_json(HTTPStatus.OK, {"ok": True, "durations": durs, "trailers": trls, "ai_logos": ai_logos})
                     return
 
                 if lower_path == "/api/seasonal/custom":
@@ -5780,9 +5808,12 @@ class MemProxyServer:
                         return
 
                     if path == "/api/cache/sync":
+                        import base64
+
                         data = self._read_json_body()
                         d_cnt = 0
                         t_cnt = 0
+                        l_cnt = 0
                         if proxy.db is not None:
                             durs = data.get("durations")
                             trls = data.get("trailers")
@@ -5790,7 +5821,23 @@ class MemProxyServer:
                                 d_cnt = proxy.db.restore_durations(durs)
                             if isinstance(trls, list) and trls:
                                 t_cnt = proxy.db.save_trailers(trls)
-                        self._send_json(HTTPStatus.OK, {"ok": True, "durations": d_cnt, "trailers": t_cnt})
+                        ai_logos = data.get("ai_logos")
+                        if isinstance(ai_logos, dict) and ai_logos:
+                            ai_dir = os.path.join(get_addon_data_dir(), "ai_logos")
+                            os.makedirs(ai_dir, exist_ok=True)
+                            for fn, b64 in ai_logos.items():
+                                safe_fn = os.path.basename(str(fn or ""))
+                                if not safe_fn or not isinstance(b64, str):
+                                    continue
+                                dst_p = os.path.join(ai_dir, safe_fn)
+                                if not os.path.isfile(dst_p):
+                                    try:
+                                        with open(dst_p, "wb") as fh:
+                                            fh.write(base64.b64decode(b64))
+                                        l_cnt += 1
+                                    except Exception:
+                                        pass
+                        self._send_json(HTTPStatus.OK, {"ok": True, "durations": d_cnt, "trailers": t_cnt, "ai_logos": l_cnt})
                         return
 
                     if path == "/api/seasonal/sync":

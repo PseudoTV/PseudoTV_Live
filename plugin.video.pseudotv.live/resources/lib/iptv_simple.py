@@ -66,6 +66,8 @@ def _desired_iptv_settings(base_url: str) -> dict[str, str]:
         "catchupOnlyOnFinishedProgrammes": "false",
         "mediaEnabled": "true",
         "mediaVODAsRecordings": "true",
+        "defaultProviderName": ADDON_NAME,
+        "enableProviderMappings": "true",
     }
 
 

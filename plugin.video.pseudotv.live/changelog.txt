@@ -1,4 +1,8 @@
 ### NOTICE: PseudoTV Live has been rewritten from the ground up (in-memory core + Channel Studio web UI); things will break! Report issues on the Kodi forum thread. ####
+v.0.9.2
+- Added persistent SQLite peer feed & logo caching (`peer_feed_cache`, `peer_logo_cache`) with regular background refresh while online and offline fallback until cached guide expires.
+- Added friendly peer `provider` / `group-title` tagging, `providers.xml` peer mappings, `enableProviderMappings` in `pvr.iptvsimple`, and `ai_logos` sharing across LAN peers.
+
 v.0.9.1
 - Added CRT bezel WindowXML (`CRTBezelWindow`) with automatic transparent-opening video scaling, scaled in-bezel Channel Bug, Mini-OSD, and OnNext/Replay overlays.
 - Added Overlay Resource Packs (`Resource_Overlays`, `_Day`/`_Night` sunrise/sunset switching, UI Day/Night toggle preview) and global Default Overlay Effect (`Default_Overlay`).

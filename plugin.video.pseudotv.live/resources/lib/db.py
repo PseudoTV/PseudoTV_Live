@@ -132,6 +132,21 @@ class MemDatabase:
                     icon TEXT NOT NULL DEFAULT '',
                     updated_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS peer_feed_cache (
+                    peer_url TEXT PRIMARY KEY,
+                    peer_name TEXT NOT NULL,
+                    m3u_blob BLOB NOT NULL,
+                    xmltv_blob BLOB NOT NULL,
+                    genres_blob BLOB NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS peer_logo_cache (
+                    logo_key TEXT PRIMARY KEY,
+                    mime TEXT NOT NULL,
+                    img_blob BLOB NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
                 """
             )
             try:
@@ -594,3 +609,128 @@ class MemDatabase:
             "library_cached": lib_cnt,
             "trakt_cached": trakt_cnt,
         }
+
+    def upsert_peer_feed(
+        self,
+        peer_url: str,
+        peer_name: str,
+        m3u_txt: str,
+        xmltv_txt: str,
+        genres_txt: str,
+        expires_at: int,
+    ) -> None:
+        """Persist zlib-compressed peer M3U/XMLTV/genres feeds for offline resilience."""
+        url_key = str(peer_url or "").strip().rstrip("/")
+        if not url_key:
+            return
+        now = int(time.time())
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO peer_feed_cache(peer_url, peer_name, m3u_blob, xmltv_blob, genres_blob, updated_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(peer_url) DO UPDATE SET
+                    peer_name = excluded.peer_name,
+                    m3u_blob = excluded.m3u_blob,
+                    xmltv_blob = excluded.xmltv_blob,
+                    genres_blob = excluded.genres_blob,
+                    updated_at = excluded.updated_at,
+                    expires_at = excluded.expires_at
+                """,
+                (
+                    url_key,
+                    str(peer_name or url_key),
+                    zlib.compress((m3u_txt or "").encode("utf-8"), level=5),
+                    zlib.compress((xmltv_txt or "").encode("utf-8"), level=5),
+                    zlib.compress((genres_txt or "").encode("utf-8"), level=5),
+                    now,
+                    int(expires_at or (now + 3 * 86400)),
+                ),
+            )
+            self._conn.commit()
+
+    def get_peer_feed(self, peer_url: str, now_ts: int | None = None) -> dict[str, Any] | None:
+        """Return cached peer feeds if still valid (expires_at > now), else None."""
+        url_key = str(peer_url or "").strip().rstrip("/")
+        if not url_key:
+            return None
+        now = int(time.time() if now_ts is None else now_ts)
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT peer_url, peer_name, m3u_blob, xmltv_blob, genres_blob, updated_at, expires_at "
+                "FROM peer_feed_cache WHERE peer_url = ?",
+                (url_key,),
+            ).fetchone()
+            if not row:
+                return None
+            if int(row["expires_at"]) <= now:
+                self._conn.execute("DELETE FROM peer_feed_cache WHERE peer_url = ?", (url_key,))
+                self._conn.commit()
+                return None
+        return {
+            "peer_url": row["peer_url"],
+            "peer_name": row["peer_name"],
+            "m3u": zlib.decompress(row["m3u_blob"]).decode("utf-8", errors="replace"),
+            "xmltv": zlib.decompress(row["xmltv_blob"]).decode("utf-8", errors="replace"),
+            "genres": zlib.decompress(row["genres_blob"]).decode("utf-8", errors="replace"),
+            "updated_at": int(row["updated_at"]),
+            "expires_at": int(row["expires_at"]),
+        }
+
+    def upsert_peer_logo(self, logo_key: str, mime: str, img_bytes: bytes) -> None:
+        """Persist a peer channel logo image in SQLite for offline availability."""
+        key = str(logo_key or "").strip()
+        if not key or not img_bytes:
+            return
+        now = int(time.time())
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO peer_logo_cache(logo_key, mime, img_blob, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(logo_key) DO UPDATE SET
+                    mime = excluded.mime,
+                    img_blob = excluded.img_blob,
+                    updated_at = excluded.updated_at
+                """,
+                (key, str(mime or "image/png"), bytes(img_bytes), now),
+            )
+            self._conn.commit()
+
+    def get_peer_logo(self, logo_key: str) -> tuple[bytes, str] | None:
+        """Return (img_bytes, mime) for a cached peer logo, or None."""
+        key = str(logo_key or "").strip()
+        if not key:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT img_blob, mime FROM peer_logo_cache WHERE logo_key = ?", (key,)
+            ).fetchone()
+        if not row:
+            return None
+        return bytes(row["img_blob"]), str(row["mime"] or "image/png")
+
+    def list_valid_peer_feeds(self, now_ts: int | None = None) -> list[dict[str, Any]]:
+        """Return all non-expired cached peer feeds, pruning any whose cache has run dry."""
+        now = int(time.time() if now_ts is None else now_ts)
+        with self._lock:
+            self._conn.execute("DELETE FROM peer_feed_cache WHERE expires_at <= ?", (now,))
+            rows = self._conn.execute(
+                "SELECT peer_url, peer_name, m3u_blob, xmltv_blob, genres_blob, updated_at, expires_at "
+                "FROM peer_feed_cache ORDER BY peer_name"
+            ).fetchall()
+            self._conn.commit()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            out.append(
+                {
+                    "peer_url": row["peer_url"],
+                    "peer_name": row["peer_name"],
+                    "m3u": zlib.decompress(row["m3u_blob"]).decode("utf-8", errors="replace"),
+                    "xmltv": zlib.decompress(row["xmltv_blob"]).decode("utf-8", errors="replace"),
+                    "genres": zlib.decompress(row["genres_blob"]).decode("utf-8", errors="replace"),
+                    "updated_at": int(row["updated_at"]),
+                    "expires_at": int(row["expires_at"]),
+                }
+            )
+        return out

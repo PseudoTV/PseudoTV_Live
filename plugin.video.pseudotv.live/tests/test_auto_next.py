@@ -1652,6 +1652,61 @@ def test_format_programme_display_short_ep_and_smart_movie_year():
     assert t_2001 == "2001: A Space Odyssey"
 
 
+def test_multiroom_peer_feed_memdb_cache_offline_fallback_and_providers(tmp_path, monkeypatch):
+    import gzip
+    import time
+    from resources.lib.db import MemDatabase
+    import resources.lib.multiroom as mr
+
+    db = MemDatabase(str(tmp_path / "peer_test.db"))
+    sync = mr.MultiroomSync(proxy_port=50001, instance_name="Local", db=db)
+    peer = {"name": "Living Room", "url": "http://192.168.1.50:50001", "central_db": True, "mysql_host": "nas", "has_network_sources": True}
+    monkeypatch.setattr(mr, "is_peer_share_verified", lambda p: (True, "verified"))
+    monkeypatch.setattr(sync, "is_peer_enabled_for_lineup", lambda u: True)
+
+    future_stop = time.strftime("%Y%m%d%H%M%S", time.gmtime(time.time() + 7200))
+    sample_m3u = '#EXTM3U\n#EXTINF:-1 tvg-id="c1" tvg-name="Sci-Fi" tvg-logo="http://192.168.1.50:50001/logos/Sci-Fi.png?v=2" provider="PseudoTV Live" group-title="Movies",Sci-Fi\nhttp://192.168.1.50:50001/live\n'
+    sample_xmltv = f'<?xml version="1.0"?><tv><channel id="c1"><display-name>Sci-Fi</display-name><icon src="http://192.168.1.50:50001/logos/Sci-Fi.png?v=2" /></channel><programme start="20261221000000 +0000" stop="{future_stop} +0000" channel="c1"><title>Matrix</title></programme></tv>'
+    sample_genres = '<?xml version="1.0"?><genres><genre genreId="0x10">Sci-Fi</genre></genres>'
+
+    monkeypatch.setattr(
+        sync,
+        "_fetch_peer_text",
+        lambda u, fp, ttl_sec=120.0, force=False: sample_m3u if fp == mr.M3UFLE else (sample_xmltv if fp == mr.XMLTVFLE else sample_genres),
+    )
+    monkeypatch.setattr(sync, "_cache_peer_logos", lambda u, m, x: 1)
+    monkeypatch.setattr(sync, "sync_media_caches_from_peer", lambda u, d: {"durations": 0, "trailers": 0, "ai_logos": 0})
+    db.upsert_peer_logo(f"{sync._peer_tag(peer['url'])}/Sci-Fi.png", "image/png", b"fakepng")
+    assert sync.sync_peer_feeds(peer, force=True) is True
+
+    # Simulate peer going offline: peers list is empty, _fetch_peer_text returns ""
+    sync.peers.clear()
+    monkeypatch.setattr(sync, "_fetch_peer_text", lambda u, fp, ttl_sec=120.0, force=False: "")
+
+    base_m3u = gzip.compress(b"#EXTM3U\n")
+    merged_m3u = gzip.decompress(sync.merge_peer_m3u(base_m3u)).decode("utf-8")
+    assert 'group-title="Living Room"' in merged_m3u
+    assert 'provider="Living Room"' in merged_m3u
+    assert "/peer-logo/" in merged_m3u
+    assert db.get_peer_logo(f"{sync._peer_tag(peer['url'])}/Sci-Fi.png") == (b"fakepng", "image/png")
+
+    base_xmltv = gzip.compress(b"<tv>\n</tv>\n")
+    merged_xmltv = gzip.decompress(sync.merge_peer_xmltv(base_xmltv)).decode("utf-8")
+    assert "Matrix" in merged_xmltv
+
+    base_genres = gzip.compress(b"<genres>\n</genres>\n")
+    merged_genres = gzip.decompress(sync.merge_peer_genres(base_genres)).decode("utf-8")
+    assert "Sci-Fi" in merged_genres
+
+    base_prov = gzip.compress(b"<providerMappings>\n</providerMappings>\n")
+    merged_prov = gzip.decompress(sync.merge_peer_providers(base_prov)).decode("utf-8")
+    assert "<providerName>Living Room</providerName>" in merged_prov
+
+    # Once cache runs dry (expires_at <= now), it prunes itself
+    db.upsert_peer_feed("http://192.168.1.50:50001", "Living Room", sample_m3u, sample_xmltv, sample_genres, expires_at=int(time.time()) - 10)
+    assert db.list_valid_peer_feeds() == []
+
+
 
 
 
