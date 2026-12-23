@@ -22,7 +22,7 @@
             <group id="2" label="30161">
                 <setting id="Enable_Autotune" type="boolean" label="30230" help="33230">
                     <level>0</level>
-                    <default>false</default>
+                    <default>true</default>
                     <control type="toggle" />
                 </setting>
                 <setting id="Open_Manager" type="string" label="30107" help="33237">
@@ -264,7 +264,7 @@
                 <setting id="OSD_Timer" type="integer" label="30169" help="33236">
                     <level>3</level>
                     <enable>false</enable>
-                    <default>5</default>
+                    <default>10</default>
                     <constraints>
                         <minimum>0</minimum>
                         <step>1</step>
@@ -305,7 +305,7 @@
                 </setting>
                 <setting id="Seek_Tolerance" type="integer" label="30061" help="33061">
                     <level>2</level>
-                    <default>60</default>
+                    <default>30</default>
                     <constraints>
                         <minimum>0</minimum>
                         <step>5</step>
@@ -317,7 +317,7 @@
                 </setting>
                 <setting id="Seek_Threshold" type="integer" label="30062" help="33062">
                     <level>2</level>
-                    <default>98</default>
+                    <default>95</default>
                     <constraints>
                         <minimum>85</minimum>
                         <step>1</step>
@@ -575,7 +575,7 @@
             <group id="3" label="32258">
                 <setting id="Page_Limit" type="integer" label="30015" help="33015">
                     <level>3</level>
-                    <default>12</default>
+                    <default>50</default>
                     <constraints>
                         <minimum>0</minimum>
                         <step>5</step>
@@ -691,7 +691,7 @@
                 </setting>
                 <setting id="Enable_Even_Force_Episode" type="boolean" label="30181" help="33181" parent="Enable_Even">
                     <level>2</level>
-                    <default>true</default>
+                    <default>false</default>
                     <dependencies>
                         <dependency type="visible">
                             <and>
@@ -1041,7 +1041,7 @@
                 </setting>
                 <setting id="Generative_Contextual_Model" type="string" label="30232" help="34056" parent="Allow_Artificial_Intelligence">
                     <level>2</level>
-                    <default>google/gemma-4-26b-a4b-it:free</default>
+                    <default>openrouter/free</default>
                     <constraints>
                         <allowempty>false</allowempty>
                     </constraints>
@@ -1234,7 +1234,7 @@
             <group id="3" label="30072">
                 <setting id="Debug_Enable" type="boolean" label="30001" help="33001">
                     <level>0</level>
-                    <default>true</default>
+                    <default>false</default>
                     <control type="toggle" />
                 </setting>
                 <setting id="Run_Logger" type="action" label="30009" help="33009" parent="Debug_Enable">
@@ -1277,7 +1277,7 @@
             <group id="4" label="30111">
                 <setting id="Enable_PVR_RELOAD" type="boolean" label="30155" help="33155">
                     <level>3</level>
-                    <default>false</default>
+                    <default>true</default>
                     <control type="toggle" />
                     <dependencies>
                         <dependency type="enable">
