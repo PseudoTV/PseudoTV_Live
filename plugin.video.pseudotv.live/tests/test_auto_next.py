@@ -2399,6 +2399,48 @@ def test_aspect_cache_scoped_by_overlay_and_meta():
     assert dp.get_cached_aspect("/media/ep1.mkv", overlay_path="/crt_a.png", meta_aspect=1.33) == 0.0
 
 
+def test_pvr_channel_change_prefers_pvr_name_and_cleans_crt_state(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    mgr = overlay.OverlayController.__new__(overlay.OverlayController)
+    mgr._crt_win = MagicMock()
+    mgr._crt_tex_path = "/crt.png"
+    mgr._crt_box = (0.1, 0.1, 0.9, 0.9)
+    mgr._crt_file_path = "/old.mkv"
+    mgr._crt_idle_bg = "black"
+    mgr._crt_bug_base_pos = (10, 10)
+    mgr._aspect_verify_gen = 3
+    mgr._saved_view_mode = {"viewmode": "normal"}
+    restored = []
+    monkeypatch.setattr(mgr, "_restore_overlay_view_box", lambda: restored.append(True))
+    mgr._on_crt_window_closed()
+    assert mgr._crt_win is None and mgr._crt_file_path == "" and mgr._crt_idle_bg == ""
+    assert mgr._aspect_verify_gen == 4 and restored == [True]
+
+    # MemPlayer.onAVStarted must resolve VideoPlayer.ChannelName before stale PROP_ACTIVE_CHANNEL
+    seen_queries = []
+    mp = overlay.MemPlayer.__new__(overlay.MemPlayer)
+    mp.overlay = MagicMock()
+    mp.play_gen = 0
+    mp._ctx = {}
+    mp._ctx_started_at = 0.0
+    mp._active_rules = {}
+    mp._last_file = ""
+    mp._onnext_shown_file = ""
+    mp._intro_skipped_file = ""
+    mp._replay_prompted_file = ""
+    mp._refresh_pvr_kind = lambda: None
+    mp.resolve_channel = lambda q: (seen_queries.append(q) or ("ch_b", "Channel B", "", {"disable_overlay": True}))
+    monkeypatch.setattr(overlay, "get_property", lambda k: "ch_a" if k == overlay.PROP_ACTIVE_CHANNEL else "")
+    monkeypatch.setattr(overlay, "get_info_label", lambda k: "Channel B" if k == "VideoPlayer.ChannelName" else "")
+    monkeypatch.setattr(overlay, "set_property", lambda *_a: None)
+    monkeypatch.setattr(overlay, "clear_property", lambda *_a: None)
+    mp.onAVStarted()
+    assert seen_queries == ["Channel B"]
+    assert mp._active_rules.get("disable_overlay") is True
+
+
 
 
 

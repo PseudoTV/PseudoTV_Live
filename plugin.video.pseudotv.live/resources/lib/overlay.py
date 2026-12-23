@@ -1445,6 +1445,11 @@ class OverlayController:
         self._crt_win = None
         self._crt_tex_path = ""
         self._crt_box = None
+        self._crt_file_path = ""
+        self._crt_idle_bg = ""
+        self._crt_bug_base_pos = None
+        self._aspect_verify_gen += 1
+        self._restore_overlay_view_box()
 
     def _close_crt_window(self) -> None:
         if self._crt_win is not None:
@@ -1453,6 +1458,13 @@ class OverlayController:
             except Exception:
                 pass
             self._on_crt_window_closed()
+            if (
+                IN_KODI
+                and xbmc is not None
+                and xbmc.Player().isPlayingVideo()
+                and not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)")
+            ):
+                xbmc.executebuiltin("Action(Fullscreen)")
 
     def _step_channel(self, delta: int) -> None:
         """Tune next/prev channel from CRTBezelWindow: keep/resize if bezel, else close & play fullscreen."""
@@ -1470,15 +1482,19 @@ class OverlayController:
         idx = next((i for i, c in enumerate(channels) if c.get("id") == cur_chid), 0)
         nxt = channels[(idx + delta) % len(channels)]
         rules = nxt.get("rules") or {}
-        vig_raw = str(rules.get("vignette", "") or "").strip()
-        if not vig_raw and not rules.get("mst3k"):
-            vig_raw = get_setting("Default_Overlay", "").strip()
+        if rules.get("disable_overlay"):
+            vig_raw = "off"
+        else:
+            vig_raw = str(rules.get("vignette", "") or "").strip()
+            if not vig_raw and not rules.get("mst3k"):
+                vig_raw = get_setting("Default_Overlay", "").strip()
         nxt_box = None
         if vig_raw and vig_raw.lower() not in ("off", "mst3k", "scanlines", "vignette", "crt"):
             nxt_tex = resolve_vignette_path(vig_raw)
             if nxt_tex:
                 nxt_box = compute_overlay_transparent_box(nxt_tex)
         if nxt_box is None:
+            set_property(PROP_ACTIVE_CHANNEL, str(nxt.get("id") or ""))
             self._close_crt_window()
             try:
                 pvr_res = KodiRPC.call("PVR.GetChannels", {"channelgroupid": "alltv", "properties": ["channelnumber", "channel"]}) or {}
@@ -1903,7 +1919,9 @@ class MemPlayer(_BasePlayer):
         logo_url = ""
         rules: dict[str, Any] = {}
         if self.resolve_channel:
-            resolved_id, resolved_name, resolved_logo, rules = self.resolve_channel(chid or pvr_ch_name)
+            resolved_id, resolved_name, resolved_logo, rules = self.resolve_channel(pvr_ch_name or chid)
+            if not resolved_id and pvr_ch_name and chid:
+                resolved_id, resolved_name, resolved_logo, rules = self.resolve_channel(chid)
             if resolved_id:
                 chid = resolved_id
                 set_property(PROP_ACTIVE_CHANNEL, chid)
