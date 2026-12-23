@@ -6,6 +6,9 @@ v.0.9.7
 - Added: Web Manager channel editor now keeps unsaved channel edits as a browser-local draft while Kodi is offline, showing a notice in the editor plus a restore banner with a change summary once the connection returns.
 - Fixed: Auto-next no longer flashes the Kodi UI between items — the configured idle/transition backdrop stays up until the next item starts (or a 12-second timeout).
 - Tweaked: Overlay cleanup now reuses a shared idle-background resolver, so CRT bezel and transition backdrops honor the same background settings.
+- Fixed: Rollback-watched now restores the original resume position instead of clearing it, and matches library items by exact filename for more reliable detection.
+- Tweaked: AI channel generation automatically falls back to local generation when AI is disabled, tagging results with used_local_fallback.
+- Fixed: Web Manager channel Edit/Delete buttons no longer distort the channels table layout.
 v.0.9.6
 - Added Basic Playlist source type supporting local .m3u, .m3u8, .pls, .cue, and .strm files.
 - Improved source detection now distinguishes local playlist files from remote IPTV/stream URLs.

@@ -379,7 +379,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     #pane-channels tbody td { display: block; width: 100%; padding: 0; border: 0; }
     #pane-channels tbody td:first-child { font-size: 0.78rem; color: var(--accent); font-weight: 700; }
     #pane-channels tbody td:first-child::before { content: "CH "; font-weight: 700; }
-    #pane-channels tbody td:last-child { display: flex; gap: 8px; margin-top: 4px; }
+    #pane-channels tbody td:last-child { margin-top: 4px; }
+    #pane-channels tbody td:last-child .ch-actions { display: flex; gap: 8px; }
     #pane-channels tbody td:last-child button { flex: 1; }
     .pane table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .epg-ch, .epg-corner { width: 112px; font-size: 0.75rem; padding: 6px; }
@@ -2137,10 +2138,10 @@ function renderChannels() {
       `<td>${(c.groups||[]).join(', ')}</td>` +
       `<td><div style="display:flex;flex-wrap:wrap;gap:4px"><span class="badge">${srcLabel}</span>${ruleBadges}</div></td>` +
       `<td>${c.now_playing || '-'}</td>` +
-      `<td style="display:flex;gap:6px">` +
+      `<td><div class="ch-actions" style="display:flex;gap:6px;align-items:center">` +
         `<button class="sec" onclick="editChannelById('${escHtml(c.id)}')">Edit</button>` +
         `<button class="danger" onclick="delCh('${c.id}')">Delete</button>` +
-      `</td>`;
+      `</div></td>`;
     frag.appendChild(tr);
     if (STATE.highlightChannelId && c.id === STATE.highlightChannelId) {
       tr.style.background = 'rgba(93,173,226,0.22)';
@@ -6245,15 +6246,17 @@ class MemProxyServer:
                         return
 
                     if path == "/api/ai/channel":
-                        from .intergration import generate_channel_from_prompt, generate_channel_locally
+                        from .intergration import generate_channel_from_prompt, generate_channel_locally, is_ai_enabled
 
                         data = self._read_json_body()
                         prompt_txt = str(data.get("prompt") or "").strip()
                         if not prompt_txt:
                             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Enter a channel description first."})
                             return
-                        if data.get("local_only"):
+                        if data.get("local_only") or not is_ai_enabled():
                             spec = generate_channel_locally(prompt_txt)
+                            if isinstance(spec, dict):
+                                spec.setdefault("used_local_fallback", True)
                         else:
                             spec = generate_channel_from_prompt(prompt_txt, library_context=data.get("context"))
                         if not spec or spec.get("error"):
