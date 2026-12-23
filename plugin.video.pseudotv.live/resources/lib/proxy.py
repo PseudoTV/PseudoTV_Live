@@ -1991,29 +1991,33 @@ async function saveSeasonEntry() {
   if (!dateKey || !name) { showToast('Date Key and Theme Name are required.', 'warn'); return; }
   const spec = STATE.seasonSpec || { movies: [], episodes: [] };
   const querySpec = ((spec.episodes && spec.episodes.length) || (spec.movies && spec.movies.length)) ? spec : null;
-  await fetch('/api/seasonal/custom', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      date_key: dateKey,
-      name,
-      keyword: document.getElementById('seKeyword').value.trim(),
-      genres: document.getElementById('seGenres').value.split(',').map(s => s.trim()).filter(Boolean),
-      tagline: document.getElementById('seTagline').value.trim(),
-      logo: document.getElementById('seLogo').value.trim(),
-      query_spec: querySpec,
-    }),
-  });
-  document.getElementById('seasonEditBox').style.display = 'none';
-  loadSeasonalMonth();
+  await withBusy('SAVING SEASONAL ENTRY...', async () => {
+    await fetch('/api/seasonal/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        date_key: dateKey,
+        name,
+        keyword: document.getElementById('seKeyword').value.trim(),
+        genres: document.getElementById('seGenres').value.split(',').map(s => s.trim()).filter(Boolean),
+        tagline: document.getElementById('seTagline').value.trim(),
+        logo: document.getElementById('seLogo').value.trim(),
+        query_spec: querySpec,
+      }),
+    });
+    document.getElementById('seasonEditBox').style.display = 'none';
+    await loadSeasonalMonth();
+  }, 0);
 }
 
 async function deleteSeasonEntry() {
   const dateKey = document.getElementById('seKey').value.trim();
   if (!dateKey) return;
-  await fetch('/api/seasonal/custom/' + encodeURIComponent(dateKey), { method: 'DELETE' });
-  document.getElementById('seasonEditBox').style.display = 'none';
-  loadSeasonalMonth();
+  await withBusy('DELETING SEASONAL ENTRY...', async () => {
+    await fetch('/api/seasonal/custom/' + encodeURIComponent(dateKey), { method: 'DELETE' });
+    document.getElementById('seasonEditBox').style.display = 'none';
+    await loadSeasonalMonth();
+  }, 0);
 }
 
 async function loadAll() {
@@ -3122,26 +3126,32 @@ async function saveEditor() {
       }
     } catch (e) {}
   }
-  await fetch(apiUrl('/api/channels'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) });
-  clearChannelDraft(STATE.editingId || 'new');
-  closeEditor();
-  renderDraftRestoreBanner();
-  loadAll();
+  await withBusy('SAVING CHANNEL...', async () => {
+    await fetch(apiUrl('/api/channels'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) });
+    clearChannelDraft(STATE.editingId || 'new');
+    closeEditor();
+    renderDraftRestoreBanner();
+    await loadAll();
+  }, 0);
 }
 
 async function delCh(id) {
   if (!confirm('Delete channel ' + id + '?')) return;
-  await fetch(apiUrl('/api/channels/' + encodeURIComponent(id)), { method:'DELETE' });
-  loadAll();
+  await withBusy('DELETING CHANNEL...', async () => {
+    await fetch(apiUrl('/api/channels/' + encodeURIComponent(id)), { method:'DELETE' });
+    await loadAll();
+  }, 0);
 }
 
 async function clearAllChannels() {
   const cnt = (STATE.channels || []).length;
   if (!cnt) { toast('No channels to delete.', 'info'); return; }
   if (!confirm('Delete ALL ' + cnt + ' channels on ' + (STATE.activePeerName || 'this box') + ' so you can start clean?')) return;
-  const res = await fetch(apiUrl('/api/channels'), { method: 'DELETE' }).then(r => r.json()).catch(() => ({}));
-  toast('Deleted ' + (res.removed ?? cnt) + ' channels — starting clean.', 'ok');
-  loadAll();
+  await withBusy('DELETING ALL CHANNELS...', async () => {
+    const res = await fetch(apiUrl('/api/channels'), { method: 'DELETE' }).then(r => r.json()).catch(() => ({}));
+    toast('Deleted ' + (res.removed ?? cnt) + ' channels — starting clean.', 'ok');
+    await loadAll();
+  }, 0);
 }
 
 let AI_DRAFT_CHANNEL = null;
@@ -3256,13 +3266,15 @@ async function previewAiBuild() {
 async function approveAiChannel() {
   const draft = _collectAiDraft();
   if (!draft) return;
-  const ok = await previewAiBuild();
-  if (!ok) return;
-  await fetch(apiUrl('/api/channels'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
-  });
-  closeAiBuilder();
-  loadAll();
+  await withBusy('CREATING AI CHANNEL...', async () => {
+    const ok = await previewAiBuild();
+    if (!ok) return;
+    await fetch(apiUrl('/api/channels'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
+    });
+    closeAiBuilder();
+    await loadAll();
+  }, 0);
 }
 
 function openSmartPicks() {
@@ -3633,9 +3645,11 @@ async function createTraktChannel() {
 
 async function cleanStartReset() {
   if (!confirm('Clean Start: Wipe ALL channels, schedules, DVR recordings, timers, cached logos, and PVR guide data?')) return;
-  await fetch(apiUrl('/api/reset'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  showToast('Clean Start complete — channels & PVR reset.', 'success');
-  loadAll();
+  await withBusy('RESETTING...', async () => {
+    await fetch(apiUrl('/api/reset'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    showToast('Clean Start complete — channels & PVR reset.', 'success');
+    await loadAll();
+  }, 0);
 }
 
 async function loadGuide() {
@@ -3914,8 +3928,20 @@ async function loadDvr() {
   ).join('') || '<tr><td colspan="5" style="color:var(--muted)">No scheduled timers.</td></tr>';
 }
 
-async function delRec(id) { await fetch(apiUrl('/api/recordings/' + encodeURIComponent(id)), {method:'DELETE'}); loadDvr(); loadAll(); }
-async function delTmr(id) { await fetch(apiUrl('/api/timers/' + encodeURIComponent(id)), {method:'DELETE'}); loadDvr(); loadAll(); }
+async function delRec(id) {
+  await withBusy('DELETING RECORDING...', async () => {
+    await fetch(apiUrl('/api/recordings/' + encodeURIComponent(id)), {method:'DELETE'});
+    await loadDvr();
+    await loadAll();
+  }, 0);
+}
+async function delTmr(id) {
+  await withBusy('DELETING TIMER...', async () => {
+    await fetch(apiUrl('/api/timers/' + encodeURIComponent(id)), {method:'DELETE'});
+    await loadDvr();
+    await loadAll();
+  }, 0);
+}
 
 async function loadPeers() {
   const data = await fetch('/api/peers').then(r => r.json());
@@ -3957,16 +3983,28 @@ async function linkPeer() {
   const url = document.getElementById('peerUrlInput').value.trim();
   if (!url) return;
   if (!confirm(`Switch THIS Kodi box into Multiroom Client Mode and follow ${url}?\n\nYour local PVR will use that server's channels instead of this box's local channels.`)) return;
-  await fetch('/api/multiroom/link', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url})});
-  loadAll(); loadPeers();
+  await withBusy('LINKING PEER...', async () => {
+    await fetch('/api/multiroom/link', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url})});
+    await loadAll();
+    await loadPeers();
+  }, 0);
 }
 
 async function unlinkPeer() {
-  await fetch('/api/multiroom/unlink', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
-  loadAll(); loadPeers();
+  await withBusy('UNLINKING PEER...', async () => {
+    await fetch('/api/multiroom/unlink', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    await loadAll();
+    await loadPeers();
+  }, 0);
 }
 
-async function rebuildAll() { await fetch(apiUrl('/api/rebuild'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}); loadAll(); showToast('Guide rebuild started.', 'info'); }
+async function rebuildAll() {
+  await withBusy('REBUILDING GUIDE...', async () => {
+    await fetch(apiUrl('/api/rebuild'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    await loadAll();
+    showToast('Guide rebuild started.', 'info');
+  }, 0);
+}
 async function runAutotune() {
   if (!confirm(
     'Run Autotune?\\n\\n' +
@@ -3975,9 +4013,11 @@ async function runAutotune() {
     '• Note: Deleted auto-channels may be re-added starting at #1, which can share numbers with custom channels.\\n' +
     '• Rebuilds the TV guide for all channels.'
   )) return;
-  await fetch(apiUrl('/api/autotune'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
-  loadAll();
-  showToast('Autotune started.', 'info');
+  await withBusy('STARTING AUTOTUNE...', async () => {
+    await fetch(apiUrl('/api/autotune'), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    await loadAll();
+    showToast('Autotune started.', 'info');
+  }, 0);
 }
 
 async function loadCustomCss() {
@@ -3991,16 +4031,20 @@ function _reloadThemeLink() {
 }
 async function saveCustomCss() {
   const css = (document.getElementById('customCssText')?.value || '');
-  await fetch(apiUrl('/api/custom-css'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({css})});
-  _reloadThemeLink();
-  showToast('Custom CSS applied.', 'success');
+  await withBusy('APPLYING CUSTOM CSS...', async () => {
+    await fetch(apiUrl('/api/custom-css'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({css})});
+    _reloadThemeLink();
+    showToast('Custom CSS applied.', 'success');
+  }, 0);
 }
 async function resetCustomCss() {
-  await fetch(apiUrl('/api/custom-css'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({css:''})});
-  const el = document.getElementById('customCssText');
-  if (el) el.value = '';
-  _reloadThemeLink();
-  showToast('Reset to default UI theme.', 'info');
+  await withBusy('RESETTING CUSTOM CSS...', async () => {
+    await fetch(apiUrl('/api/custom-css'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({css:''})});
+    const el = document.getElementById('customCssText');
+    if (el) el.value = '';
+    _reloadThemeLink();
+    showToast('Reset to default UI theme.', 'info');
+  }, 0);
 }
 
 function switchHelpSub(name, btn) {
@@ -4362,15 +4406,17 @@ async function saveSettings() {
   if (keyVal) payload.Open_Router_APIKEY = keyVal;
   const mdbVal = (document.getElementById('set_MDBList_APIKEY')?.value || '').trim();
   if (mdbVal) payload.MDBList_APIKEY = mdbVal;
-  const res = await fetch(apiUrl('/api/settings'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-  }).then(r => r.json());
-  if (res && res.ok) {
-    showToast(`Settings saved on ${STATE.activePeerName || 'This Box'}.`, 'success');
-    loadAll();
-  } else {
-    showToast('Failed to save settings.', 'error');
-  }
+  await withBusy('SAVING SETTINGS...', async () => {
+    const res = await fetch(apiUrl('/api/settings'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    }).then(r => r.json());
+    if (res && res.ok) {
+      showToast(`Settings saved on ${STATE.activePeerName || 'This Box'}.`, 'success');
+      await loadAll();
+    } else {
+      showToast('Failed to save settings.', 'error');
+    }
+  }, 0);
 }
 
 function importJson(ev) {
