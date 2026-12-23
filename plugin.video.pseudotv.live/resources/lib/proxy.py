@@ -42,6 +42,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .backup import build_full_backup_payload, restore_full_backup_payload
 from .constants import (
     ADDON_VERSION,
+    BASIC_PLAYLISTS,
     DEFAULT_PAGE_LIMIT,
     DEFAULT_PROXY_BIND,
     DEFAULT_PROXY_PORT,
@@ -1877,7 +1878,7 @@ async function loadAll() {
   renderChannels();
 }
 
-const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Smart Picker', seasonal:'Seasonal' };
+const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', playlist:'Basic Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Smart Picker', seasonal:'Seasonal' };
 const ORD_LABELS = { interleave:'Interleave', random:'Random', episode:'Episode Order', series_marathon:'Series Marathon', unwatched_first:'Unwatched First', recent_first:'Recent First', year:'Release Year', duration:'Runtime' };
 function formatRulesList(r) {
   const bits = [];
@@ -2136,7 +2137,8 @@ function detectSourceType(paths) {
   if (list.some(p => p.endsWith('.xsp'))) return 'xsp';
   if (list.some(p => p.startsWith('plugin://'))) return 'plugin';
   if (list.some(p => p.startsWith('upnp://'))) return 'upnp';
-  if (list.some(p => /^(https?|rtmp|udp|rtp):\\/\\//.test(p) || p.endsWith('.m3u') || p.endsWith('.m3u8'))) return 'iptv';
+  if (list.some(p => /^(https?|rtmp|udp|rtp):\\/\\//.test(p))) return 'iptv';
+  if (list.some(p => /\\.(m3u|m3u8|pls|cue|strm)$/.test(p))) return 'playlist';
   return 'library';
 }
 
@@ -4514,12 +4516,13 @@ class MemProxyServer:
     def _build_library_catalog(self) -> dict[str, list[dict[str, Any]]]:
         """Return compact Kodi library catalog for the Web Studio's Quick Source Picker."""
         playlists: list[dict[str, Any]] = []
-        for sub in ("video", "music"):
+        for sub in ("video", "music", "mixed"):
             folder = translate_path(f"special://profile/playlists/{sub}")
             if os.path.isdir(folder):
                 for fn in sorted(os.listdir(folder)):
-                    if fn.lower().endswith(".xsp"):
-                        full = os.path.join(folder, fn)
+                    low_fn = fn.lower()
+                    full = os.path.join(folder, fn)
+                    if low_fn.endswith(".xsp"):
                         spec = load_xsp_file(full)
                         nm = (spec or {}).get("name") or os.path.splitext(fn)[0]
                         playlists.append(
@@ -4528,6 +4531,18 @@ class MemProxyServer:
                                 "name": nm,
                                 "path": full,
                                 "source_type": "xsp",
+                                "groups": ["Playlists"],
+                                "radio": sub == "music",
+                            }
+                        )
+                    elif low_fn.endswith(BASIC_PLAYLISTS):
+                        nm = os.path.splitext(fn)[0]
+                        playlists.append(
+                            {
+                                "label": f"[Basic Playlist] {nm}",
+                                "name": nm,
+                                "path": full,
+                                "source_type": "playlist",
                                 "groups": ["Playlists"],
                                 "radio": sub == "music",
                             }

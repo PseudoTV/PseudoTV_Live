@@ -2039,6 +2039,17 @@ def test_channel_as_source_and_cycle_guard():
     assert [i["path"] for i in items] == ["/a.mkv"]
 
 
+def test_basic_playlist_source_detection():
+    from resources.lib.constants import SRC_IPTV, SRC_PLAYLIST
+    from resources.lib.source_browser import parse_and_normalize_path
+
+    assert parse_and_normalize_path("special://profile/playlists/video/mix.m3u")["source_type"] == SRC_PLAYLIST
+    assert parse_and_normalize_path("C:/media/mix.pls")["source_type"] == SRC_PLAYLIST
+    assert parse_and_normalize_path("C:/media/album.cue")["source_type"] == SRC_PLAYLIST
+    assert parse_and_normalize_path("C:/media/stream.strm")["source_type"] == SRC_IPTV
+    assert parse_and_normalize_path("http://192.168.1.5:50001/pseudotv.m3u")["source_type"] == SRC_IPTV
+
+
 
 
 
