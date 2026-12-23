@@ -535,14 +535,19 @@ def _capture_frame_aspect_kodi(frame_aspect: float = 0.0) -> float | None:
         return None
 
 
-def compute_black_bar_view_zoom(meta_aspect: float, active_aspect: float) -> float:
-    """Compute Kodi Player.SetViewMode zoom factor to crop baked-in letterbox/pillarbox black bars."""
-    if not (0.5 <= meta_aspect <= 4.0 and 0.5 <= active_aspect <= 4.0):
-        return 1.0
-    if abs(meta_aspect - active_aspect) <= 0.04:
-        return 1.0
-    zoom = max(meta_aspect / active_aspect, active_aspect / meta_aspect)
-    return round(max(1.0, min(2.0, zoom)), 3)
+def compute_black_bar_view_zoom(
+    meta_aspect: float,
+    active_aspect: float,
+    target_box_ar: float = 0.0,
+) -> float:
+    """Compute Kodi Player.SetViewMode zoom to crop baked-in black bars and near-CRT overscan."""
+    bar_zoom = 1.0
+    if 0.5 <= meta_aspect <= 4.0 and 0.5 <= active_aspect <= 4.0 and abs(meta_aspect - active_aspect) > 0.04:
+        bar_zoom = max(meta_aspect / active_aspect, active_aspect / meta_aspect)
+    overscan_zoom = 1.0
+    if 0.5 <= target_box_ar <= 4.0 and 0.5 <= active_aspect <= 4.0 and 0.02 < abs(active_aspect - target_box_ar) <= 0.16:
+        overscan_zoom = max(active_aspect / target_box_ar, target_box_ar / active_aspect)
+    return round(max(1.0, min(2.0, bar_zoom * overscan_zoom)), 3)
 
 
 def compute_bezel_scaled_rects(
@@ -558,10 +563,10 @@ def compute_bezel_scaled_rects(
     vx, vy, vw, vh = bx0, by0, bw0, bh0
     if 0.5 <= content_aspect <= 4.0:
         box_ar = bw0 / float(bh0)
-        if content_aspect > box_ar + 0.02:
+        if content_aspect > box_ar + 0.16:
             vh = max(90, int(round(bw0 / content_aspect)))
             vy = by0 + (bh0 - vh) // 2
-        elif content_aspect < box_ar - 0.02:
+        elif content_aspect < box_ar - 0.16:
             vw = max(160, int(round(bh0 * content_aspect)))
             vx = bx0 + (bw0 - vw) // 2
     sx = vw / 1920.0
@@ -1167,7 +1172,9 @@ class OverlayController:
         cached_ar = get_cached_aspect(file_path) if (verify_enabled and file_path and content_aspect_override <= 0) else 0.0
         meta_ar = _read_video_aspect()
         aspect = content_aspect_override or cached_ar or meta_ar
-        zoom = compute_black_bar_view_zoom(meta_ar, aspect)
+        box_w = max(160, int(round((box[2] - box[0]) * 1920)))
+        box_h = max(90, int(round((box[3] - box[1]) * 1080)))
+        zoom = compute_black_bar_view_zoom(meta_ar, aspect, target_box_ar=box_w / float(box_h))
         idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}"
         if (
             self._crt_win is not None

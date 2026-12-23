@@ -2326,12 +2326,16 @@ def test_crt_bezel_reopens_if_fullscreenvideo_replaced_it(tmp_path, monkeypatch)
 
 
 def test_compute_black_bar_view_zoom():
-    from resources.lib.overlay import compute_black_bar_view_zoom
+    from resources.lib.overlay import compute_bezel_scaled_rects, compute_black_bar_view_zoom
 
     assert compute_black_bar_view_zoom(1.78, 1.78) == 1.0
     assert compute_black_bar_view_zoom(1.78, 1.33) == round(1.78 / 1.33, 3)
     assert compute_black_bar_view_zoom(1.78, 2.35) == round(2.35 / 1.78, 3)
     assert compute_black_bar_view_zoom(0.0, 1.33) == 1.0
+    # Real CRT overscan: 1.43 SDTV inside 984x748 (1.316) CRT glass fills full bezel with gentle zoom
+    crt_box = (324 / 1920.0, 144 / 1080.0, 1308 / 1920.0, 892 / 1080.0)
+    assert compute_bezel_scaled_rects(crt_box, content_aspect=1.43)["video"] == (324, 144, 984, 748)
+    assert compute_black_bar_view_zoom(1.43, 1.43, target_box_ar=984 / 748.0) == round(1.43 / (984 / 748.0), 3)
 
 
 
