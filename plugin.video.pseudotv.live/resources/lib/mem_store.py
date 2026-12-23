@@ -59,7 +59,7 @@ from .constants import (
     GENRE_COLORS,
     XMLTVFLE,
 )
-from .kodi_compat import get_addon_path, get_setting_bool
+from .kodi_compat import detect_friendly_name, get_addon_path, get_setting_bool
 
 # 38 bytes per programme:
 # start_ts(I), duration(I), title_id(I), subtitle_id(I), plot_id(I),
@@ -1160,7 +1160,8 @@ class MemStore:
         group_filter: str | None = None,
     ) -> tuple[bytes, str]:
         """Return (gzip_bytes, etag) for IPTV Simple M3U playlist (live + VOD catchup + DVR)."""
-        cache_key = f"m3u:{base_url}:{group_filter or ''}"
+        provider_name = detect_friendly_name().replace('"', "'")
+        cache_key = f"m3u:{base_url}:{group_filter or ''}:{provider_name}"
 
         def _build() -> bytes:
             lines = [
@@ -1218,7 +1219,7 @@ class MemStore:
                 lines.append(
                     f'#EXTINF:-1 tvg-id="{ch.id}" tvg-chno="{ch_num}" '
                     f'tvg-name="{disp_name}" tvg-logo="{logo}" '
-                    f'provider="{ADDON_NAME}" provider-type="{ptype}" provider-logo="{plogo}" '
+                    f'provider="{provider_name}" provider-type="{ptype}" provider-logo="{plogo}" '
                     f'realtime="false" group-title="{groups}"{radio_attr}{catchup_attr},{disp_name}'
                 )
                 for kprop in (ch.extra.get("kodiprops") or ch.rules.get("kodiprops") or []):
@@ -1534,20 +1535,21 @@ class MemStore:
 
     def get_providers_xml(self) -> tuple[bytes, str]:
         """Return (gzip_bytes, etag) for IPTV Simple providers.xml."""
+        provider_name = detect_friendly_name()
 
         def _build() -> bytes:
             xml = (
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
                 "<providerMappings>\n"
                 f"  <providerMapping>\n"
-                f"    <providerName>{xml_escape(ADDON_NAME)}</providerName>\n"
+                f"    <providerName>{xml_escape(provider_name)}</providerName>\n"
                 f"    <providerType>addon</providerType>\n"
                 f"  </providerMapping>\n"
                 "</providerMappings>\n"
             )
             return xml.encode("utf-8")
 
-        return self._get_or_build("providers", _build)
+        return self._get_or_build(f"providers:{provider_name}", _build)
 
     def drain_dirty(self) -> tuple[set[str], set[str], bool]:
         """Return and clear dirty/deleted channel sets for DB flushing."""

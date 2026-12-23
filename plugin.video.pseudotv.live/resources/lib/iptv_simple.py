@@ -30,7 +30,7 @@ import xml.etree.ElementTree as ET
 from typing import Any
 
 from .constants import ADDON_NAME, GENREFLE, IPTV_SIMPLE_ID, M3UFLE, XMLTVFLE
-from .kodi_compat import IN_KODI, execute_builtin, get_info_bool, get_monitor, get_setting_bool, log, notify, translate_path
+from .kodi_compat import IN_KODI, detect_friendly_name, execute_builtin, get_info_bool, get_monitor, get_setting_bool, log, notify, translate_path
 from .kodi_rpc import KodiRPC
 from .mem_store import MemStore
 
@@ -66,7 +66,7 @@ def _desired_iptv_settings(base_url: str) -> dict[str, str]:
         "catchupOnlyOnFinishedProgrammes": "false",
         "mediaEnabled": "true",
         "mediaVODAsRecordings": "true",
-        "defaultProviderName": ADDON_NAME,
+        "defaultProviderName": detect_friendly_name(),
         "enableProviderMappings": "true",
     }
 

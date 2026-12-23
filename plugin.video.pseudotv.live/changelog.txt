@@ -8,6 +8,12 @@ v.0.9.4
 - Fixed PVR client lookup no longer requests the redundant addonid property.
 - Fixed noisy "removeControl failed" log spam for already-removed overlay controls.
 - Tweaked Miscellaneous improvements and tweaks.
+- Added Web manager now shows local MySQL/network sources status and detailed peer share verification reasons.
+- Improved Multiroom peers sharing the same MySQL host are verified without requiring network sources.xml paths.
+- Improved Routine channel rebuilds now resume after the last played programme instead of restarting the lineup from the beginning.
+- Improved Network source detection for multiroom sharing now also recognizes advancedsettings.xml path substitution rules, not just sources.xml.
+- Added IPTV Simple provider name (M3U, providers.xml, defaultProviderName) now uses custom Remote_NAME/Kodi friendly name or system hostname instead of the fixed addon name.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.3
 - Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
 - Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.

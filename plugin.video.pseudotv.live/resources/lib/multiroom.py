@@ -57,7 +57,7 @@ if not __package__:
     from resources.lib.iptv_simple import configure_iptv_simple, reload_iptv_simple
     from resources.lib.kodi_compat import (
         IN_KODI,
-        get_info_label,
+        detect_friendly_name,
         get_property,
         get_setting,
         get_setting_bool,
@@ -80,7 +80,7 @@ else:
     from .iptv_simple import configure_iptv_simple, reload_iptv_simple
     from .kodi_compat import (
         IN_KODI,
-        get_info_label,
+        detect_friendly_name,
         get_property,
         get_setting,
         get_setting_bool,
@@ -125,19 +125,6 @@ def publish_remote_feed_settings(
     set_setting("Remote_M3U", f"{base}/{M3UFLE}")
     set_setting("Remote_XMLTV", f"{base}/{XMLTVFLE}")
     set_setting("Remote_GENRE", f"{base}/{GENREFLE}")
-
-
-def detect_friendly_name(explicit: str = "") -> str:
-    """Return custom Remote_NAME / Kodi FriendlyName (if not default 'Kodi'), else system hostname."""
-    for cand in (
-        explicit,
-        get_setting("Remote_NAME", ""),
-        get_info_label("System.FriendlyName") if IN_KODI else "",
-    ):
-        val = (cand or "").strip()
-        if val and val.lower() != "kodi":
-            return val
-    return (socket.gethostname() or "").strip() or "PseudoTV"
 
 
 _NETWORK_PROTOCOLS = ("smb://", "nfs://", "http://", "https://", "ftp://", "ftps://", "upnp://", "dav://", "davs://", "ssh://", "sftp://")

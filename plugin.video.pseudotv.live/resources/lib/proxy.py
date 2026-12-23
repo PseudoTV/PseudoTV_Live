@@ -821,6 +821,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         </div>
         <div class="field" style="margin-top:8px">
           <label title="Checked LAN peers have their channels &amp; EPG merged into your local lineups. Uncheck a peer to exclude it.">Peers Included in Lineups</label>
+          <div id="multiroomLocalShareStatus" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px"></div>
           <div id="multiroomPeerList" style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;background:rgba(0,0,0,0.2);display:flex;flex-direction:column;gap:6px">
             <span style="color:var(--muted);font-size:0.82rem">Scanning for LAN peers...</span>
           </div>
@@ -3715,21 +3716,45 @@ function onMultiroomPeerToggle() {
 async function loadMultiroomPeersSettings() {
   const box = document.getElementById('multiroomPeerList');
   const inp = document.getElementById('set_Disabled_Peers');
+  const locBox = document.getElementById('multiroomLocalShareStatus');
   if (!box || !inp) return;
   try {
     const res = await fetch(apiUrl('/api/peers?probe=0')).then(r => r.json());
     const peers = (res && res.peers) || [];
+    const lp = (res && res.local_profile) || {};
+    if (locBox) {
+      const dbHtml = lp.central_db
+        ? `<span style="color:var(--green)">MySQL: ${escHtml(lp.mysql_host || 'Configured')}</span>`
+        : `<span style="color:#f5b041">MySQL: Not configured</span>`;
+      const srcHtml = lp.has_network_sources
+        ? `<span style="color:var(--green)">Sources: ${escHtml((lp.net_protocols || []).join(', ') || 'Network')}</span>`
+        : `<span style="color:#f5b041">Sources: Local only (no network sources.xml)</span>`;
+      locBox.innerHTML = `Local Checker — ${dbHtml} · ${srcHtml}`;
+    }
     const trimSlash = s => String(s || '').trim().replace(new RegExp('/+$'), '');
     const disabled = new Set(String(inp.value || '').replace(/,/g, '|').split('|').map(trimSlash).filter(Boolean));
     if (!peers.length) {
       box.innerHTML = '<span style="color:var(--muted);font-size:0.82rem">No LAN peer instances discovered yet.</span>';
       return;
     }
+    const reasonMap = {
+      verified: 'MySQL + Sources Verified',
+      local_no_mysql_db: 'Local needs shared MySQL',
+      peer_no_mysql_db: 'Peer needs shared MySQL',
+      local_no_network_sources: 'Local needs network sources',
+      peer_no_network_sources: 'Peer needs network sources',
+      mysql_host_mismatch: 'MySQL host mismatch',
+    };
     box.innerHTML = peers.map(p => {
       const purl = trimSlash(p.url);
+      const pname = (p.name && p.name !== purl) ? p.name : ((p.stats && p.stats.hostname) || purl);
       const chk = disabled.has(purl) ? '' : ' checked';
-      const badge = p.share_verified ? '<span class="badge" style="color:var(--green);border-color:var(--green)">share-ready</span>' : '<span class="badge">needs shared MySQL</span>';
-      return `<label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer;margin:0"><input type="checkbox" value="${escHtml(purl)}"${chk} onchange="onMultiroomPeerToggle()" style="width:auto;flex:0 0 auto" /><span><strong>${escHtml(p.name || purl)}</strong> <span style="color:var(--muted);font-size:0.76rem">(${escHtml(purl)})</span></span> ${badge}</label>`;
+      const reasonTxt = reasonMap[p.share_reason] || p.share_reason || (p.share_verified ? 'MySQL + Sources Verified' : 'Needs shared MySQL');
+      const badge = p.share_verified
+        ? `<span class="badge" style="color:var(--green);border-color:var(--green)">${escHtml(reasonTxt)}</span>`
+        : `<span class="badge" style="color:#f5b041;border-color:#f5b041">${escHtml(reasonTxt)}</span>`;
+      const urlSub = (pname !== purl) ? ` <span style="color:var(--muted);font-size:0.76rem">(${escHtml(purl)})</span>` : '';
+      return `<label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer;margin:0"><input type="checkbox" value="${escHtml(purl)}"${chk} onchange="onMultiroomPeerToggle()" style="width:auto;flex:0 0 auto" /><span><strong>${escHtml(pname)}</strong>${urlSub}</span> ${badge}</label>`;
     }).join('');
   } catch (e) {
     box.innerHTML = '<span style="color:var(--muted);font-size:0.82rem">Unable to query LAN peers.</span>';

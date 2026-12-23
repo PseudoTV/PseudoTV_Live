@@ -234,6 +234,21 @@ def get_info_label(label: str) -> str:
     return ""
 
 
+def detect_friendly_name(explicit: str = "") -> str:
+    """Return custom Remote_NAME / Kodi FriendlyName (if not default 'Kodi'), else system hostname."""
+    import socket
+
+    for cand in (
+        explicit,
+        get_setting("Remote_NAME", ""),
+        get_info_label("System.FriendlyName") if IN_KODI else "",
+    ):
+        val = (cand or "").strip()
+        if val and val.lower() != "kodi":
+            return val
+    return (socket.gethostname() or "").strip() or "PseudoTV"
+
+
 def get_info_bool(cond: str) -> bool:
     if IN_KODI:
         return bool(xbmc.getCondVisibility(cond))

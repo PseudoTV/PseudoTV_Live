@@ -1938,6 +1938,29 @@ def test_multiroom_pathsubstitution_and_shared_mysql_verified(tmp_path, monkeypa
     assert reason == "verified"
 
 
+def test_local_provider_uses_friendly_name(monkeypatch):
+    import gzip
+    import resources.lib.iptv_simple as iptv
+    import resources.lib.mem_store as ms
+    from resources.lib.mem_store import ChannelConfig, MemStore
+
+    monkeypatch.setattr(ms, "detect_friendly_name", lambda: "Kodi Livingroom")
+    monkeypatch.setattr(iptv, "detect_friendly_name", lambda: "Kodi Livingroom")
+
+    store = MemStore()
+    cfg = ChannelConfig(id="ptv_1", name="Sci-Fi", number=1, source_type="library", source_paths=["p"])
+    store.upsert_channel(cfg, lineup_items=[], programmes=[], mark_dirty=False)
+
+    m3u_gz, _ = store.get_m3u()
+    m3u_txt = gzip.decompress(m3u_gz).decode("utf-8")
+    assert 'provider="Kodi Livingroom"' in m3u_txt
+
+    prov_gz, _ = store.get_providers_xml()
+    prov_txt = gzip.decompress(prov_gz).decode("utf-8")
+    assert "<providerName>Kodi Livingroom</providerName>" in prov_txt
+    assert iptv._desired_iptv_settings("http://127.0.0.1:50001")["defaultProviderName"] == "Kodi Livingroom"
+
+
 
 
 
