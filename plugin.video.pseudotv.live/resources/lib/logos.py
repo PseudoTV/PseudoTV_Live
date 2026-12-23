@@ -222,13 +222,16 @@ class LogoResolver:
         return conn
 
     def _lookup_idx(self, kind: str, candidates: list[str]) -> tuple[str, str, int, int] | None:
-        if not candidates or self._idx_db is None:
+        if not candidates:
             return None
         placeholders = ",".join("?" for _ in candidates)
-        rows = self._idx_db.execute(
-            f"SELECT norm_key, val1, val2, w, h FROM logo_idx WHERE kind=? AND norm_key IN ({placeholders})",
-            [kind, *candidates],
-        ).fetchall()
+        with self._lock:
+            if self._idx_db is None:
+                return None
+            rows = self._idx_db.execute(
+                f"SELECT norm_key, val1, val2, w, h FROM logo_idx WHERE kind=? AND norm_key IN ({placeholders})",
+                [kind, *candidates],
+            ).fetchall()
         if not rows:
             return None
         by_key = {r[0]: (r[1], r[2], int(r[3]), int(r[4])) for r in rows}

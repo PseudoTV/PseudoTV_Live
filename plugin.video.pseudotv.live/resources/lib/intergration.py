@@ -235,6 +235,7 @@ _PROMPT_STOPWORDS = {
     "after", "before", "pm", "am", "late", "night", "mature", "kids", "family", "pg",
     "crt", "retro", "scanlines", "mst3k", "bumper", "rating", "commercial", "trailer",
     "channel", "channels", "stream", "play", "watch", "only", "just", "best", "good",
+    "saga", "universe", "collection", "franchise", "everything", "stuff", "content", "top", "classic", "classics", "favorites", "favorite",
 }
 
 
@@ -288,8 +289,6 @@ def generate_channel_locally(description: str) -> dict[str, Any] | None:
     rules: dict[str, Any] = {}
     if matched_genres:
         rules["include_genres"] = matched_genres[:2]
-    if subject:
-        rules["keyword_include"] = subject
     if yr_start and yr_end:
         rules["year_min"] = yr_start
         rules["year_max"] = yr_end

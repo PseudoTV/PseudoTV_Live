@@ -990,7 +990,7 @@ def test_ai_channel_builder_star_trek_chronological_episode_order():
 
     spec = generate_channel_locally("Star Trek in chronological episode order")
     assert spec is not None
-    assert spec["rules"]["keyword_include"] == "Star Trek"
+    assert "keyword_include" not in spec["rules"]
     assert spec["rules"]["order"] == "episode"
     assert spec["rules"]["exclude_specials"] is True
     assert any("tvshow" in p and "Star+Trek" in p or "Star%20Trek" in p for p in spec["source_paths"])
@@ -2186,6 +2186,16 @@ def test_channels_actions_wrapper_present():
     assert '<div class="ch-actions"' in proxy._WEB_MANAGER_HTML
     assert '<td style="display:flex;gap:6px">' not in proxy._WEB_MANAGER_HTML
     assert 'res.used_local_fallback' in proxy._WEB_MANAGER_HTML
+
+
+def test_local_ai_builder_star_wars_no_redundant_keyword_include():
+    from resources.lib.intergration import generate_channel_locally
+
+    spec = generate_channel_locally("Star Wars saga")
+    assert spec is not None
+    assert "keyword_include" not in spec["rules"]
+    assert any("Star%20Wars" in p for p in spec["source_paths"])
+    assert not any("saga" in p.lower() for p in spec["source_paths"])
 
 
 

@@ -3188,6 +3188,7 @@ async function runAiChannelSearch() {
     return;
   }
   AI_DRAFT_CHANNEL = res.channel;
+  AI_DRAFT_CHANNEL._usedLocalFallback = Boolean(res.used_local_fallback);
   if (res.used_local_fallback) {
     showAiMsg('OpenRouter AI is disabled or has no API key — built locally from your Kodi library (no API key needed).', false);
     showToast('AI disabled/no key — built channel locally.', 'info');
@@ -3245,7 +3246,9 @@ async function previewAiBuild() {
     return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${idx + 1}.</b> ${it.title}${se}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${metaBits}</div></div>`;
   }).join('');
   box.innerHTML = `<div style="margin-bottom:6px">${summary}</div>${rows}${missHtml}`;
-  document.getElementById('aiBuildMsg').style.display = 'none';
+  if (!AI_DRAFT_CHANNEL || !AI_DRAFT_CHANNEL._usedLocalFallback) {
+    document.getElementById('aiBuildMsg').style.display = 'none';
+  }
   if (approveBtn) approveBtn.style.display = 'inline-block';
   return true;
 }
