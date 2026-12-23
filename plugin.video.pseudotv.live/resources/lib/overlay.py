@@ -1240,8 +1240,12 @@ class OverlayController:
         resolved_idle = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
         resolved_custom = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
         verify_enabled = get_setting_bool("Verify_Aspect_Ratio", False)
-        cached_ar = get_cached_aspect(file_path) if (verify_enabled and file_path and content_aspect_override <= 0) else 0.0
         meta_ar = _read_video_aspect()
+        cached_ar = (
+            get_cached_aspect(file_path, overlay_path=tex_path, meta_aspect=meta_ar)
+            if (verify_enabled and file_path and content_aspect_override <= 0)
+            else 0.0
+        )
         aspect = content_aspect_override or cached_ar or meta_ar
         scr_ar = _read_screen_aspect()
         phys_box_ar = ((box[2] - box[0]) / max(0.05, box[3] - box[1])) * scr_ar
@@ -1401,7 +1405,7 @@ class OverlayController:
             return None
         log(f"Aspect verify: file={file_path} meta={initial_aspect} detected={detected}", -1)
         if get_setting_int("Store_Aspect_Mode", 0) in (0, 2):
-            save_cached_aspect(file_path, detected)
+            save_cached_aspect(file_path, detected, overlay_path=tex_path, meta_aspect=initial_aspect)
         enqueue_kodi_aspect_write(file_path, detected)
         if abs(detected - float(initial_aspect or 0.0)) > 0.04 and gen == self._aspect_verify_gen:
             self._open_crt_bezel_window(

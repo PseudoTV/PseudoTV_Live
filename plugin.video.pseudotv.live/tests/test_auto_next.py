@@ -2295,7 +2295,7 @@ def test_black_bar_aspect_detection_and_refit(tmp_path, monkeypatch):
         initial_aspect=1.78, gen=1, capture_fn=lambda _fa: next(seq), sleep_fn=lambda _s: None,
     )
     assert res == ar
-    assert dp.get_cached_aspect("/tv/movie.mkv") == ar
+    assert dp.get_cached_aspect("/tv/movie.mkv", overlay_path="tex.png", meta_aspect=1.78) == ar
     assert kodi_writes == [("/tv/movie.mkv", ar)]
     assert refits == [ar]
 
@@ -2379,7 +2379,7 @@ def test_inplace_crt_switch_schedules_aspect_verify(monkeypatch):
     monkeypatch.setattr(overlay, "get_setting_bool", lambda k, d=False: True if k == "Verify_Aspect_Ratio" else d)
     monkeypatch.setattr(overlay, "_read_video_aspect", lambda: 1.78)
     monkeypatch.setattr(overlay, "_read_screen_aspect", lambda: 16.0 / 9.0)
-    monkeypatch.setattr("resources.lib.duration_parser.get_cached_aspect", lambda _p: 0.0)
+    monkeypatch.setattr("resources.lib.duration_parser.get_cached_aspect", lambda _p, **_kw: 0.0)
     monkeypatch.setattr(mgr, "_schedule_aspect_verify", lambda *a: scheduled.append(a))
 
     new_box = (0.15, 0.05, 0.85, 0.90)
@@ -2388,6 +2388,15 @@ def test_inplace_crt_switch_schedules_aspect_verify(monkeypatch):
     assert mgr._crt_tex_path == "/new_crt.png"
     assert mgr._crt_box == new_box
     assert len(scheduled) == 1 and scheduled[0][0] == "/new_show.mkv"
+
+
+def test_aspect_cache_scoped_by_overlay_and_meta():
+    from resources.lib import duration_parser as dp
+
+    dp.save_cached_aspect("/media/ep1.mkv", 1.33, overlay_path="/crt_a.png", meta_aspect=1.78)
+    assert dp.get_cached_aspect("/media/ep1.mkv", overlay_path="/crt_a.png", meta_aspect=1.78) == 1.33
+    assert dp.get_cached_aspect("/media/ep1.mkv", overlay_path="/crt_b.png", meta_aspect=1.78) == 0.0
+    assert dp.get_cached_aspect("/media/ep1.mkv", overlay_path="/crt_a.png", meta_aspect=1.33) == 0.0
 
 
 

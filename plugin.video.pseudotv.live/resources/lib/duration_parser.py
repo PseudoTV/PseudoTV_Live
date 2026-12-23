@@ -378,22 +378,31 @@ def enqueue_kodi_duration_write(raw_item: dict[str, Any] | None, duration_sec: i
         return False
 
 
-def get_cached_aspect(path: str) -> float:
-    """Return cached black-bar-verified aspect ratio for media path, or 0.0."""
+def _aspect_cache_key(path: str, overlay_path: str = "", meta_aspect: float = 0.0) -> str:
+    """Build aspect cache key scoped by overlay image, file path, and container meta aspect."""
+    key = f"{overlay_path}|{path}" if overlay_path else path
+    if 0.5 <= float(meta_aspect or 0.0) <= 4.0:
+        key = f"{key}|{float(meta_aspect):.2f}"
+    return key
+
+
+def get_cached_aspect(path: str, overlay_path: str = "", meta_aspect: float = 0.0) -> float:
+    """Return cached black-bar-verified aspect ratio for (overlay, media path, meta aspect), or 0.0."""
     if not path:
         return 0.0
+    ckey = _aspect_cache_key(path, overlay_path=overlay_path, meta_aspect=meta_aspect)
     with _DURATION_LOCK:
-        hit = _ASPECT_MEM_CACHE.get(path)
+        hit = _ASPECT_MEM_CACHE.get(ckey)
         if hit:
-            _ASPECT_MEM_CACHE.move_to_end(path)
+            _ASPECT_MEM_CACHE.move_to_end(ckey)
             return hit
     if _DURATION_DB is not None:
         try:
-            db_val = float(_DURATION_DB.get_cached_aspect(path) or 0.0)
+            db_val = float(_DURATION_DB.get_cached_aspect(ckey) or 0.0)
             if 0.5 <= db_val <= 4.0:
                 with _DURATION_LOCK:
-                    _ASPECT_MEM_CACHE[path] = db_val
-                    _ASPECT_MEM_CACHE.move_to_end(path)
+                    _ASPECT_MEM_CACHE[ckey] = db_val
+                    _ASPECT_MEM_CACHE.move_to_end(ckey)
                     while len(_ASPECT_MEM_CACHE) > _MAX_DUR_CACHE:
                         _ASPECT_MEM_CACHE.popitem(last=False)
                 return db_val
@@ -402,19 +411,20 @@ def get_cached_aspect(path: str) -> float:
     return 0.0
 
 
-def save_cached_aspect(path: str, aspect: float) -> None:
+def save_cached_aspect(path: str, aspect: float, overlay_path: str = "", meta_aspect: float = 0.0) -> None:
     """Persist verified aspect ratio in memory LRU and SQLite aspect_cache."""
     if not path or not (0.5 <= float(aspect or 0.0) <= 4.0):
         return
+    ckey = _aspect_cache_key(path, overlay_path=overlay_path, meta_aspect=meta_aspect)
     val = round(float(aspect), 2)
     with _DURATION_LOCK:
-        _ASPECT_MEM_CACHE[path] = val
-        _ASPECT_MEM_CACHE.move_to_end(path)
+        _ASPECT_MEM_CACHE[ckey] = val
+        _ASPECT_MEM_CACHE.move_to_end(ckey)
         while len(_ASPECT_MEM_CACHE) > _MAX_DUR_CACHE:
             _ASPECT_MEM_CACHE.popitem(last=False)
     if _DURATION_DB is not None:
         try:
-            _DURATION_DB.save_cached_aspect(path, val)
+            _DURATION_DB.save_cached_aspect(ckey, val)
         except Exception:
             pass
 
