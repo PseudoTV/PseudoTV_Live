@@ -79,7 +79,7 @@ from .kodi_compat import (
 )
 from .kodi_rpc import KodiRPC
 from .mem_store import MemStore, _is_low_ram_soc
-from .multiroom import MultiroomSync, detect_lan_ip, publish_remote_feed_settings
+from .multiroom import MultiroomSync, detect_lan_ip, probe_peer_status, publish_remote_feed_settings
 from .overlay import MemPlayer, OverlayController
 from .playback import fetch_upnext_from_proxy
 from .proxy import MemProxyServer
@@ -406,6 +406,13 @@ class MemService:
             is_client = get_setting_bool("Enable_Client", False)
             remote_url = get_setting("Remote_Server_URL", "").strip().rstrip("/")
 
+            if is_client and remote_url.startswith(("http://", "https://")):
+                r_st, _r_det = probe_peer_status({"url": remote_url}, timeout_sec=1.5)
+                if r_st != "online" and loaded > 0:
+                    log(f"Remote Multiroom server {remote_url} unreachable at startup; falling back to local ({loaded} channels)", 1)
+                    notify("PseudoTV Live", "Remote server unreachable — using local channels")
+                    set_property("remote_server_url", "")
+                    is_client = False
             if is_client and remote_url.startswith(("http://", "https://")):
                 # Multiroom Client Mode: point IPTV Simple & playback directly at primary proxy!
                 prog.update(70, message=f"Linking to remote server {remote_url}...")

@@ -3542,7 +3542,7 @@ async function loadPeers() {
     return `<div class="card" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">` +
       `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">` +
         `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${escHtml(dotLbl)}"></span>${nameHtml} ${shareBadge}</div>` +
-        `<div style="display:flex;gap:6px"><button class="sec" onclick="selectInstance('${safeUrl}','${safeName}')" title="Switch Studio view to inspect or edit this peer">Inspect</button><button class="blue" onclick="document.getElementById('peerUrlInput').value='${safeUrl}';linkPeer()">Link Direct</button></div>` +
+        `<div style="display:flex;gap:6px"><button class="sec" onclick="selectInstance('${safeUrl}','${safeName}')" title="Switch Studio view to inspect or edit this peer">Inspect</button><button class="blue" ${isDown ? 'disabled style="opacity:0.45;cursor:not-allowed" ' : ''}onclick="document.getElementById('peerUrlInput').value='${safeUrl}';linkPeer()" title="Switch THIS box into Multiroom Client Mode to follow this peer">Link Direct</button></div>` +
       `</div>${statsHtml}</div>`;
   }).join('') || '<p style="color:var(--muted);font-size:0.86rem">No other LAN servers detected via UDP discovery yet.</p>';
 }
@@ -3550,6 +3550,7 @@ async function loadPeers() {
 async function linkPeer() {
   const url = document.getElementById('peerUrlInput').value.trim();
   if (!url) return;
+  if (!confirm(`Switch THIS Kodi box into Multiroom Client Mode and follow ${url}?\n\nYour local PVR will use that server's channels instead of this box's local channels.`)) return;
   await fetch('/api/multiroom/link', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url})});
   loadAll(); loadPeers();
 }
