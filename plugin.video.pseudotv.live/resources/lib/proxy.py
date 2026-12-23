@@ -403,7 +403,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 </head>
 <body>
 <div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p>WORKING...</p></div>
-<div class="banner"><img src="/media/splashtext.png" alt="PseudoTV Live" onerror="this.style.display='none'" /></div>
+<div class="banner"><img src="/media/splashtext.png" alt="PseudoTV Live" onerror="retryImg(this,'',true)" /></div>
 <header>
   <h1>Channel Studio <span class="pill">Manager</span></h1>
   <div class="toolbar" style="margin:0">
@@ -529,7 +529,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <label title="Optional custom logo URL or /logos/... path for this seasonal channel.">Logo URL (optional)</label>
           <div style="display:flex;gap:8px;align-items:center">
             <input id="seLogo" style="flex:1" oninput="updateSeasonLogoPreview(this.value)" placeholder="https://... or /logos/..." />
-            <img id="seLogoPreview" class="cal-icon" style="display:none;width:36px;height:36px" alt="" onerror="this.style.display='none'" />
+            <img id="seLogoPreview" class="cal-icon" style="display:none;width:36px;height:36px" alt="" onerror="retryImg(this,'',true)" />
           </div>
         </div>
       </div>
@@ -1007,7 +1007,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <div class="card" style="margin-bottom:14px">
         <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between">
           <div style="display:flex;align-items:center;gap:14px">
-            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="PseudoTV Live" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:rgba(0,0,0,0.35);padding:6px;border:1px solid var(--border)" onerror="this.style.display='none'" />
+            <img src="https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/wiki/images/pseudotv.png" alt="PseudoTV Live" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:rgba(0,0,0,0.35);padding:6px;border:1px solid var(--border)" onerror="retryImg(this,'',true)" />
             <div>
               <h2 style="margin:0;color:#fff;font-size:1.25rem">PseudoTV Live <span class="badge" style="vertical-align:middle;margin-left:6px">GPL-3.0</span></h2>
               <div style="color:var(--muted);font-size:0.86rem;margin-top:4px">PseudoTV Live acts like a set-top box for Kodi &mdash; In-Memory Channel Studio, EPG &amp; Multiroom PVR.</div>
@@ -1571,9 +1571,64 @@ function syncOfflineLockUI() {
       draftNote.innerHTML = '<b>Back Online:</b> Connection restored — review your changes and click <b>Save Channel</b> to apply.';
     }
   }
+  const wasOffline = _wasInstanceOffline;
   _wasInstanceOffline = isOffline;
-  if (!isOffline) renderDraftRestoreBanner();
+  if (!isOffline) {
+    renderDraftRestoreBanner();
+    if (wasOffline) retryFailedImages();
+  }
 }
+
+function retryImg(img, fbUrl = '', hideOnFail = false) {
+  if (!img) return;
+  if (!img.dataset.origSrc) {
+    img.dataset.origSrc = img.getAttribute('src') || '';
+  }
+  const orig = img.dataset.origSrc;
+  const tries = parseInt(img.dataset.retryCount || '0', 10);
+  if (orig && tries < 2) {
+    const nextTry = tries + 1;
+    img.dataset.retryCount = String(nextTry);
+    const delay = nextTry === 1 ? 1500 : 4500;
+    img.style.opacity = '0.35';
+    setTimeout(() => {
+      if (!img.isConnected) return;
+      const sep = orig.includes('?') ? '&' : '?';
+      img.onload = () => {
+        img.style.display = '';
+        img.style.opacity = '';
+        delete img.dataset.imgFailed;
+      };
+      img.src = `${orig}${sep}_r=${nextTry}_${Date.now()}`;
+    }, delay);
+    return;
+  }
+  if (fbUrl && !img.dataset.fb) {
+    img.dataset.fb = '1';
+    if (img.src !== fbUrl) {
+      img.src = fbUrl;
+      return;
+    }
+  }
+  img.dataset.imgFailed = '1';
+  if (hideOnFail) img.style.display = 'none';
+  else img.style.opacity = '0.2';
+}
+
+function retryFailedImages() {
+  document.querySelectorAll('img[data-img-failed="1"]').forEach((img) => {
+    const orig = img.dataset.origSrc;
+    if (!orig) return;
+    delete img.dataset.imgFailed;
+    delete img.dataset.fb;
+    img.dataset.retryCount = '0';
+    img.style.display = '';
+    img.style.opacity = '';
+    const sep = orig.includes('?') ? '&' : '?';
+    img.src = `${orig}${sep}_r=rec_${Date.now()}`;
+  });
+}
+window.addEventListener('online', retryFailedImages);
 
 const DRAFT_PREFIX = 'ptv_ch_draft::';
 let _draftSaveTimer = null;
@@ -1798,7 +1853,7 @@ async function loadSeasonalMonth() {
   const cells = (data.days || []).map(d => {
     const cls = ['cal-cell', d.in_month ? '' : 'dim', d.custom ? 'custom' : '', d.date === todayIso ? 'today' : ''].filter(Boolean).join(' ');
     const badge = d.custom ? '<span class="badge" style="border-color:var(--green);color:#7ee787">Custom</span>' : `<span style="font-size:0.65rem;color:var(--muted)">${d.tier || ''}</span>`;
-    const iconHtml = d.logo ? `<img class="cal-icon" src="${d.logo}" loading="lazy" alt="" onerror="this.style.display='none'"/>` : '';
+    const iconHtml = d.logo ? `<img class="cal-icon" src="${d.logo}" loading="lazy" alt="" onerror="retryImg(this,'',true)"/>` : '';
     const payload = JSON.stringify(d).replace(/'/g, '&#39;');
     return `<div class="${cls}" onclick='openSeasonEditor(${payload})'><div class="cal-date"><span>${d.day}</span>${badge}</div><div style="display:flex;align-items:center;gap:6px;margin-top:4px">${iconHtml}<div class="cal-name" style="margin-top:0">${d.name}</div></div><div class="cal-kw">${d.keyword || (d.genres || []).slice(0, 2).join(', ')}</div></div>`;
   }).join('');
@@ -2124,7 +2179,7 @@ function renderChannels() {
     if (q && !hay.includes(q)) continue;
     const logo = channelLogoUrl(c.logo, c.name);
     const fb = channelLogoUrl('', c.name).replace(/'/g, "\\'");
-    const onErr = `if(!this.dataset.fb){this.dataset.fb='1';if(this.src!=='${fb}'){this.src='${fb}';return;}}this.style.opacity='0.2'`;
+    const onErr = `retryImg(this,'${fb}')`;
     const errBadge = c.error ? `<div class="badge err" title="${c.error}">Unavailable</div>` : '';
     const vodBadge = (c.rules && c.rules.media_vod) ? `<div class="badge" style="color:var(--accent);border-color:var(--accent)" title="Not on the Live TV guide — published in Kodi PVR → Recordings as on-demand VOD.">VOD / Recordings (Off-Guide)</div>` : '';
     const disBadge = !c.enabled ? `<span class="badge">Disabled</span>` : '';
@@ -2716,7 +2771,7 @@ function updateVignettePreview(keepNightState = false) {
     ? `<button type="button" class="vig-night-btn" onclick="toggleVignetteNight(event)">${_vigShowingNight ? '🌞 Day' : '🌙 Night'}</button>`
     : '';
   box.className = 'vig-preview';
-  box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="this.style.display='none'" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
+  box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="retryImg(this,'',true)" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
 }
 async function openEditor(ch = null, draftWrap = null) {
   await Promise.all([ensureLibraryCatalog(), ensureOverlayVignetteOptions()]);
@@ -3659,7 +3714,7 @@ function renderGuideGrid() {
     for (const ch of filteredChs) {
       const logo = channelLogoUrl(ch.logo, ch.name);
       const fb = channelLogoUrl('', ch.name).replace(/'/g, "\\'");
-      const onErr = `if(!this.dataset.fb){this.dataset.fb='1';if(this.src!=='${fb}'){this.src='${fb}';return;}}this.style.display='none'`;
+      const onErr = `retryImg(this,'${fb}',true)`;
       const row = document.createElement('div');
       row.className = 'epg-data-row';
       const blocks = (ch.programmes || []).map((p, idx) => {
@@ -3701,7 +3756,7 @@ function renderGuideGrid() {
     row.className = 'epg-row';
     const logo = channelLogoUrl(ch.logo, ch.name);
     const fb = channelLogoUrl('', ch.name).replace(/'/g, "\\'");
-    const onErr = `if(!this.dataset.fb){this.dataset.fb='1';if(this.src!=='${fb}'){this.src='${fb}';return;}}this.style.opacity='0.2'`;
+    const onErr = `retryImg(this,'${fb}')`;
     const cells = (ch.programmes || []).map((p, idx) => {
       const t0 = new Date(p.start * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
       const cls = p.unavailable ? 'epg-cell unavail' : 'epg-cell';
