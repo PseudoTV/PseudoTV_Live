@@ -1549,3 +1549,15 @@ msgstr "Chemin ou URL vers une image ou un GIF personnalisé affiché derrière 
 msgctxt "#30509"
 msgid "Custom Idle Background Image"
 msgstr "Image d'arrière-plan personnalisée (mode inactif)"
+
+msgctxt "#30513"
+msgid "Overlay Brightness (%)"
+msgstr "Luminosité de l'incrustation (%)"
+
+msgctxt "#33512"
+msgid "Save black-bar-verified video aspect ratios to the local database, Kodi library metadata, or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B]."
+msgstr "Enregistrer les ratios d'aspect vidéo vérifiés (barres noires) dans la base de données locale, les métadonnées de la bibliothèque Kodi, ou les deux.\n[B]Par défaut :[/B] [B][COLOR=white]Base de données locale[/COLOR][/B]."
+
+msgctxt "#33513"
+msgid "Dims CRT bezels, vignettes, and overlays (30%-100%) to reduce static pixel wear on OLED/plasma displays.\n[B]Default:[/B] [B][COLOR=white]100%[/COLOR][/B]."
+msgstr "Assombrit les bords de cadres CRT, les vignettages et les incrustations (30 % à 100 %) pour réuser l'usure statique des pixels sur les écrans OLED/plasma.\n[B]Par défaut :[/B] [B][COLOR=white]100 %[/COLOR][/B]."

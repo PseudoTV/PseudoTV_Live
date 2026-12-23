@@ -963,6 +963,12 @@ class OverlayController:
                 if not tex_path:
                     self._close_crt_window()
                     self._restore_overlay_view_box()
+                    if (
+                        xbmc is not None
+                        and xbmc.Player().isPlayingVideo()
+                        and not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)")
+                    ):
+                        xbmc.executebuiltin("ActivateWindow(12005)")
                 if rules.get("mst3k") or vig_mode == "mst3k":
                     mst_path = f"{get_addon_path()}/resources/skins/default/media/overlays/MST3K_1.gif"
                     m_ctrl = xbmcgui.ControlImage(-16, -16, win_w + 32, win_h + 32, mst_path, aspectRatio=0)
@@ -1464,7 +1470,7 @@ class OverlayController:
                 and xbmc.Player().isPlayingVideo()
                 and not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)")
             ):
-                xbmc.executebuiltin("Action(Fullscreen)")
+                xbmc.executebuiltin("ActivateWindow(12005)")
 
     def _step_channel(self, delta: int) -> None:
         """Tune next/prev channel from CRTBezelWindow: keep/resize if bezel, else close & play fullscreen."""

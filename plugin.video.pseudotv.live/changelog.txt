@@ -11,6 +11,17 @@ v.0.9.7
 - Fixed: Web Manager channel Edit/Delete buttons no longer distort the channels table layout.
 - Enhanced: AI channel builder now shows a notice and toast when it falls back to local generation (AI disabled or no API key), instead of silently hiding the progress message.
 - Tweaked: Build script AI post-processing steps (translations, changelog, todo scan) now fail open — errors are logged and the build continues instead of aborting.
+- Added: New Overlay Brightness setting (30–100%) dims CRT bezels, vignettes, and overlays to reduce burn-in risk on OLED/plasma displays; configurable in settings and the Web Manager.
+- Tweaked: Anti-burn-in pixel shifting increased from ±4px to ±16px on channel bugs, vignettes, and CRT bezels, with overlay controls enlarged to match.
+- Fixed: Aspect-ratio verification cache is now scoped by overlay image and container metadata, preventing stale black-bar-verified aspect ratios from being reused across overlays or streams.
+- Fixed: Aspect-ratio verification now runs when no cached aspect ratio exists, so black-bar detection occurs on first playback of a video.
+- Tweaked: Miscellaneous improvements and tweaks.
+- Fixed: Closing the CRT bezel window now returns to fullscreen video instead of leaving the Kodi UI visible.
+- Fixed: Channel resolution now prefers the live PVR channel name (falling back to channel ID), so the correct channel rules and overlay apply after switching.
+- Fixed: Stepping to a channel with the disable_overlay rule now turns off the overlay instead of falling back to the default overlay.
+- Fixed: CRT overlay state (file path, idle background, bug position, pending aspect checks) is fully reset when the bezel closes, preventing stale aspect refits and view-mode drift on the next channel.
+- Fixed: Aspect-ratio verification now also runs when switching channels in-place with a CRT bezel open and no cached ratio.
+- Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.6
 - Added Basic Playlist source type supporting local .m3u, .m3u8, .pls, .cue, and .strm files.
 - Improved source detection now distinguishes local playlist files from remote IPTV/stream URLs.
