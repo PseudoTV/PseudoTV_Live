@@ -64,13 +64,16 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 - **Multi-select Fillers dropdown**: Pick `Bumpers (Pre-Roll)`, `Ratings & Codecs (Pre-Roll)`, `Commercials (Post / Mid-Roll)`, and/or `Trailers (Post / Mid-Roll)` (or leave as `Global Default`).
 - **Hover `ⓘ` tooltips**: Hover over any field, rule, checkbox, or button for a brief description.
 - **Custom Web UI CSS (`custom.css`)**: Expand **Settings → General → Custom Web UI CSS** to override `:root` theme variables without altering the default layout.
+- **Responsive Desktop, Tablet & Mobile UI**: Frosted-glass shell, sticky tab bar on tablet/mobile, card-based channel list and bottom-sheet modals on phones.
+- **Modular Channels (`channel://<id>`)**: Reference hidden or active channels as sources inside another channel to compose programming blocks.
 - **Diagnostics Live Logs**: **Settings → Diagnostics** includes a troubleshooting guide and live viewer for in-memory PseudoTV activity and `kodi.log` tails (`Errors & Warnings`, `PseudoTV & IPTV Simple`, `Recent kodi.log`).
 
 ## Multi-room behaviour
 
-- Data calls go to the **selected instance's host**, so one browser can manage every instance from the same tab bar.
-- The Multiroom tab probes each peer's `/api/status` for the green/grey/red dots; viewing a peer's channels re-marks the tab if the request fails.
-- Peers must run a central Kodi MySQL library **or** shared network sources (verified in the peer list as "share verified") for channel media to resolve on every box. See [Home](Home) → Multi-room note.
+- Data calls go to the **selected instance's host**, so one browser can manage every instance from the same tab bar (with friendly names + IP labels).
+- **Offline Instance Lock**: If `This Box` or a selected remote peer goes offline, Channels, Live EPG Guide, DVR & Timers, Seasonal Calendar, and Settings grey out and lock with **Retry** / **Switch to This Box** actions so edits aren't lost; Multiroom Proxy and Help & About remain accessible.
+- **Local MySQL & Sources Checker**: **Settings → Multiroom** displays the local MySQL DB and network source status (supporting both `sources.xml` and `advancedsettings.xml` `<pathsubstitution>`), plus per-peer verification badges and cooldown-guarded colored-dot online/offline Kodi toasts.
+- Peers must run a central Kodi MySQL library **or** shared network sources (verified in the peer list as "MySQL + Sources Verified") for channel media to resolve on every box. See [Home](Home) → Multi-room note.
 
 ## Floating widgets
 

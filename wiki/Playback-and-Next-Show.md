@@ -41,7 +41,9 @@ Rules and safeguards:
 - **Replay Prompt** (`Replay_Percentage`, default 55 %) — offers to restart a programme once you've passed this much of it.
 - **Skip Intro (EDL)** — if the file (or its `.edl` sidecar) marks an intro, PseudoTV auto-skips it when **Enable Auto-Skip Intro** is on (global) or `skip_intro` is set on the channel. `skip_intro_max` (default 300 s) bounds the search window.
 - **EDL mid-rolls** — **Insert EDL Mid-Roll Breaks** (global, default OFF) or the per-channel `commercial_break` rule uses existing EDL marks to schedule mid-programme breaks; `Midroll_Min_Minutes` (default 45) sets the shortest programme that gets them.
-- **PIN channels** — a channel with `pin_lock` prompts for the PIN on tune (see [Rules](Rules)).
+- **PIN channels** — a channel with `pin_lock` prompts for the PIN on tune (see [Rules](Rules)); channels without PINs skip the extra check via `has.PinLocks` alongside `<reuselanguageinvoker>true</reuselanguageinvoker>` for fast channel changes.
+- **Local Provider TV Guide & Friendly Branding** — clicking the PseudoTV Live addon icon opens Kodi's TV Guide scoped to your local provider/group (`ReplaceWindow(TVGuide,...)`), and local M3U/providers use your box's friendly name with the color transparent PseudoTV logo (`provider-logo.png`).
+- **Continuous EPG Extension & Two-Tier Playback Gate** — schedule extensions resume from `max_stop` (next item in lineup, exact second, no Episode 1 reset/overlap). During active playback, PseudoTV **never** toggles `pvr.iptvsimple` enabled/disabled (deferring structural reloads until playback stops with a 2-hour-cooldown toast), while Kodi's `epg.preventupdateswhileplayingtv` gates non-disruptive `useEpgGenreText` light reloads and top-ups.
 - **Trakt** — scrobbling follows the global **Disable Trakt Scrobbling** toggle and the per-channel `disable_trakt` rule. Trakt device authorization is configured in Settings → AI & Integrations (scan the QR, approve, done — no typing).
 
 ## Troubleshooting

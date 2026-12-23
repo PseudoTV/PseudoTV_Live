@@ -164,13 +164,19 @@ These rules change how the channel is **published** to IPTV Simple (M3U/XMLTV), 
 
 | Rule key | Type | What it does |
 |---|---|---|
-| `hide_channel` | bool | Keep the channel out of the served lineup entirely (still builds, not exposed). |
+| `hide_channel` | bool | Keep the channel out of the served lineup entirely (still builds, not exposed). Can still be referenced by another channel via `channel://<id>`. |
 | `exclude_from_m3u` | bool | Exclude from the M3U playlist (no tune-able channel). |
 | `exclude_from_xmltv` | bool | Exclude from the XMLTV guide. |
 | `hide_groups` | list of names | Drop these group names from the channel's `group-title` (keeps the channel but not the group). |
 | `renumber` | number | Publish the channel under a different channel number (supports decimals for subchannels, e.g. `5.1`). |
 | `guide_label` | string | Prefix shown before the channel name in the guide (e.g. `HD`). |
 | `logo_override` | path/URL | Force a specific channel logo instead of the auto-resolved one. |
+
+## Multi-path & modular channel sources
+
+- **`path_mode` / `interleave_count` / `path_repeat`:** Multi-path channels interleave sources (`interleave`, `balanced`, or `append`) while preserving path interleaving and movie/Trakt order (unbalanced path budgets redistribute remaining slots across other paths).
+- **Hidden channels as sources (`channel://<id>`):** Any channel (including `hide_channel: true` channels) can be used as a source path in another channel (`channel://ptv_12`) to compose modular programming blocks with independent rules/sorts. Dependency ordering builds source channels first, and cycle detection prevents self-references.
+- **Hourly `media_vod` refresh:** Channels with `media_vod` refresh their VOD selection hourly without resetting the live EPG timeline.
 
 ## Raw stream properties
 
