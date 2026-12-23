@@ -163,6 +163,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   button.blue { background: var(--accent); color: #001a2d; }
   button.danger { background: var(--red); }
   table { width: 100%; border-collapse: collapse; background: rgba(0,0,0,0.22); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  #pane-channels table { overflow: visible; }
+  #pane-channels thead th { position: sticky; top: 44px; z-index: 5; background: #041d36; }
   th, td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; font-size: 0.87rem; vertical-align: middle; }
   th { background: rgba(0,0,0,0.35); font-size: 0.74rem; text-transform: uppercase; color: var(--accent); letter-spacing: 0.6px; }
   tbody tr:nth-child(even) td { background: rgba(255,255,255,0.035); }
@@ -612,7 +614,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <div style="color:var(--muted);font-size:0.86rem">Configure <strong>Global Defaults</strong> for the selected Kodi instance.</div>
       <div class="toolbar" style="margin:0">
         <button class="sec" onclick="loadSettings()" title="Reload saved settings from Kodi">Reload</button>
-        <button onclick="saveSettings()" title="Save all modified settings on this page to Kodi">Save Settings</button>
+        <button id="saveSettingsBtn" onclick="saveSettings()" title="Save all modified settings on this page to Kodi (Ctrl+S)">Save Settings</button>
       </div>
     </div>
     <div style="margin:0 0 12px;padding:9px 12px;border-radius:7px;background:rgba(93,173,226,0.12);border:1px solid rgba(93,173,226,0.35);font-size:0.82rem;line-height:1.4;color:#d6eaf8">
@@ -4300,6 +4302,7 @@ async function loadMultiroomPeersSettings() {
 }
 
 async function loadSettings() {
+  setSettingsDirty(false);
   try {
     const [res] = await Promise.all([
       fetch(apiUrl('/api/settings')).then(r => r.json()),
@@ -4414,6 +4417,7 @@ async function saveSettings() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     }).then(r => r.json());
     if (res && res.ok) {
+      setSettingsDirty(false);
       showToast(`Settings saved on ${STATE.activePeerName || 'This Box'}.`, 'success');
       await loadAll();
     } else {
@@ -4445,6 +4449,55 @@ function importFullJson(ev) {
   };
   reader.readAsText(f);
 }
+
+function setSettingsDirty(dirty) {
+  const btn = document.getElementById('saveSettingsBtn');
+  if (!btn) return;
+  btn.textContent = dirty ? 'Save Settings •' : 'Save Settings';
+  btn.classList.toggle('blue', !!dirty);
+}
+const _sysSettingsEl = document.getElementById('sys-sub-settings');
+if (_sysSettingsEl) {
+  _sysSettingsEl.addEventListener('input', (ev) => { if (ev.target && ev.target.id && ev.target.id.startsWith('set_')) setSettingsDirty(true); });
+  _sysSettingsEl.addEventListener('change', (ev) => { if (ev.target && ev.target.id && ev.target.id.startsWith('set_')) setSettingsDirty(true); });
+}
+document.addEventListener('keydown', (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
+    const edOpen = document.getElementById('editorModal')?.classList.contains('open');
+    const setOpen = document.getElementById('pane-backup')?.classList.contains('active') && document.getElementById('sys-sub-settings')?.style.display !== 'none';
+    if (edOpen && typeof saveEditor === 'function') {
+      ev.preventDefault();
+      saveEditor();
+    } else if (setOpen) {
+      ev.preventDefault();
+      saveSettings();
+    }
+    return;
+  }
+  const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : '';
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (ev.target && ev.target.isContentEditable);
+  if (ev.key === '/' && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    const chPane = document.getElementById('pane-channels');
+    const sb = document.getElementById('searchBox');
+    if (sb) {
+      ev.preventDefault();
+      if (!chPane?.classList.contains('active')) switchTab('channels');
+      sb.focus();
+      sb.select();
+    }
+  } else if (ev.key === 'Escape') {
+    const openModal = document.querySelector('.modal.open');
+    if (openModal) {
+      openModal.classList.remove('open');
+      return;
+    }
+    const sb = document.getElementById('searchBox');
+    if (sb && document.activeElement === sb && sb.value) {
+      sb.value = '';
+      scheduleRenderChannels();
+    }
+  }
+});
 
 let _sseLoadTimer = null;
 function scheduleLoadAll() {
