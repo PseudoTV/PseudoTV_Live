@@ -996,11 +996,12 @@ class OverlayController:
                 KodiRPC.call(
                     "Player.SetViewMode",
                     {
-                        "viewmode": "custom",
-                        "zoom": zoom,
-                        "verticalshift": vshift,
-                        "pixelratio": 1.0,
-                        "nonlinearstretch": False,
+                        "viewmode": {
+                            "zoom": float(zoom),
+                            "verticalshift": float(vshift),
+                            "pixelratio": 1.0,
+                            "nonlinearstretch": False,
+                        }
                     },
                 )
             except Exception as exc:
@@ -1018,7 +1019,17 @@ class OverlayController:
         self._saved_view_mode = None
         try:
             if saved:
-                KodiRPC.call("Player.SetViewMode", saved)
+                vm = saved.get("viewmode")
+                if isinstance(vm, str) and vm and vm != "custom":
+                    KodiRPC.call("Player.SetViewMode", {"viewmode": vm})
+                else:
+                    obj = {
+                        k: saved[k]
+                        for k in ("zoom", "verticalshift", "pixelratio", "nonlinearstretch")
+                        if k in saved
+                    }
+                    if obj:
+                        KodiRPC.call("Player.SetViewMode", {"viewmode": obj})
         except Exception:
             pass
 
@@ -1204,11 +1215,12 @@ class OverlayController:
                     KodiRPC.call(
                         "Player.SetViewMode",
                         {
-                            "viewmode": "custom",
-                            "zoom": zoom,
-                            "verticalshift": 0.0,
-                            "pixelratio": 1.0,
-                            "nonlinearstretch": False,
+                            "viewmode": {
+                                "zoom": float(zoom),
+                                "verticalshift": 0.0,
+                                "pixelratio": 1.0,
+                                "nonlinearstretch": False,
+                            }
                         },
                     )
                 except Exception as exc:
