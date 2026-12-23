@@ -2223,6 +2223,40 @@ def test_multiroom_peer_toast_single_dot_colors(monkeypatch):
         assert f"[COLOR {expected_color}]●[/COLOR]" in msg
 
 
+def test_multiroom_peer_m3u_and_playback_resolution(monkeypatch):
+    import gzip
+    from resources.lib import multiroom, playback
+
+    ms = multiroom.MultiroomSync(proxy_port=50001)
+    peer_url = "http://192.168.0.123:50001"
+    peer_m3u = (
+        "#EXTM3U\n"
+        '#EXTINF:-1 tvg-id="ptv_57" tvg-chno="57" tvg-name="Star Wars" '
+        'catchup="vod" catchup-source="plugin://plugin.video.pseudotv.live/?mode=vod&chid=ptv_57&vid={catchup-id}.pvr",Star Wars\n'
+        "plugin://plugin.video.pseudotv.live/?mode=live&name=Star%20Wars&chid=ptv_57&channel=ptv_57.pvr\n"
+    )
+    monkeypatch.setattr(
+        ms,
+        "_resolve_lineup_peer_feeds",
+        lambda _kind: [{"url": peer_url, "name": "Kodi Livingroom", "m3u": peer_m3u}],
+    )
+    base_gz = gzip.compress(b"#EXTM3U\n")
+    merged = gzip.decompress(ms.merge_peer_m3u(base_gz)).decode("utf-8")
+    assert 'tvg-id="peer_' in merged
+    assert "peer=http%3A%2F%2F192.168.0.123%3A50001.pvr" in merged
+    assert "&peer=http%3A%2F%2F192.168.0.123%3A50001" in merged
+
+    seen = []
+    monkeypatch.setattr(
+        playback,
+        "fetch_now_playing_from_proxy",
+        lambda cid, base_url=None: (seen.append((cid, base_url)), {"path": "/tv/sw.mkv", "title": "Star Wars", "duration": 1800, "start": 0})[1],
+    )
+    res = playback.resolve_channel_play("ptv_57", peer_url=peer_url)
+    assert seen == [("ptv_57", peer_url)]
+    assert res["path"] == "/tv/sw.mkv"
+
+
 
 
 

@@ -215,6 +215,7 @@ def resolve_channel_play(
     force_vod_path: str = "",
     explicit_seek: int | None = None,
     explicit_title: str = "",
+    peer_url: str = "",
 ) -> dict[str, Any] | None:
     """Resolve playable path and seek offset for live, VOD catchup, future VOD, or DVR playback."""
     if force_vod_path:
@@ -231,9 +232,13 @@ def resolve_channel_play(
         }
 
     prog = (
-        store.get_now_playing(channel_id, now_ts=now_ts)
-        if store
-        else fetch_now_playing_from_proxy(channel_id)
+        fetch_now_playing_from_proxy(channel_id, base_url=peer_url)
+        if peer_url
+        else (
+            store.get_now_playing(channel_id, now_ts=now_ts)
+            if store
+            else fetch_now_playing_from_proxy(channel_id)
+        )
     )
     if isinstance(prog, dict) and prog.get("_error"):
         return {"_error": prog["_error"]}
@@ -589,6 +594,7 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
 
     # Live / TV / Radio / Play / Resume (also handles past/future EPG cell VOD via catchup-id or ListItem.Plot)
     if mode in ("play", "live", "tv", "radio", "resume") and channel_id:
+        peer_url = unquote(params.get("peer", "") or "").strip()
         live_vid_path = resolve_vid_param(params.get("vid", ""))
         clicked_path = str(plot_meta.get("f", "") or "")
         clicked_chid = str(plot_meta.get("c", "") or "")
@@ -618,7 +624,7 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
                 _launch_vod_detached(channel_id, resolved, handle=handle)
                 return
 
-        resolved = resolve_channel_play(channel_id)
+        resolved = resolve_channel_play(channel_id, peer_url=peer_url) if peer_url else resolve_channel_play(channel_id)
         try:
             clicked_s = int(plot_meta.get("s") or 0)
             clicked_e = int(plot_meta.get("e") or 0)

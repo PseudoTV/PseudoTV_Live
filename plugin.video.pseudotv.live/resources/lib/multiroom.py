@@ -883,12 +883,30 @@ class MultiroomSync:
                     else:
                         s = s.replace(",", f' group-title="{pname}",', 1)
                     s = self._rewrite_peer_logo_urls(s, purl)
+                    peer_q = urllib.parse.quote(purl.rstrip("/"), safe="")
+                    s = re.sub(
+                        r'catchup-source="(plugin://plugin\.video\.pseudotv\.live/[^"]*?)(?:\.pvr)?"',
+                        lambda m: (
+                            f'catchup-source="{m.group(1)}'
+                            + ("" if "peer=" in m.group(1) else f"&peer={peer_q}")
+                            + (".pvr" if m.group(0).endswith('.pvr"') else "")
+                            + '"'
+                        ),
+                        s,
+                    )
                     extra_lines.append(s)
                 elif skip_next_url:
                     if not s.startswith("#"):
                         skip_next_url = False
                     continue
                 else:
+                    if s.startswith("plugin://plugin.video.pseudotv.live/") and "peer=" not in s:
+                        peer_q = urllib.parse.quote(purl.rstrip("/"), safe="")
+                        if s.endswith(".pvr"):
+                            s = f"{s[:-4]}&peer={peer_q}.pvr"
+                        else:
+                            sep = "&" if "?" in s else "?"
+                            s = f"{s}{sep}peer={peer_q}"
                     extra_lines.append(s)
         if not extra_lines:
             return base_gz
