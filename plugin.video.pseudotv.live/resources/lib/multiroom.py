@@ -272,8 +272,8 @@ class MultiroomSync:
         self._thread: threading.Thread | None = None
         self._sse_thread: threading.Thread | None = None
 
-    def _notify_peer_state(self, peer_url: str, peer_name: str, new_state: str) -> bool:
-        """Emit a cooldown-guarded Kodi toast with colored dot when a peer transitions state."""
+    def _notify_peer_state(self, peer_url: str, peer_name: str, new_state: str, peer_ip: str = "") -> bool:
+        """Emit a cooldown-guarded Kodi toast with colored dot, friendly name, and IP on line 2."""
         if self._peer_states.get(peer_url) == new_state:
             return False
         self._peer_states[peer_url] = new_state
@@ -282,8 +282,12 @@ class MultiroomSync:
         if (now_m - last) < self.peer_toast_cooldown_sec:
             return False
         self._peer_toast_ts[peer_url] = now_m
+        ip_line = (peer_ip or peer_url.split("://")[-1].split(":")[0].split("/")[0]).strip()
+        fname = (peer_name or "").strip()
+        if not fname or fname == peer_url:
+            fname = self._known_peer_names.get(peer_url) or ip_line
         dot = "[COLOR FF2ECC71]●[/COLOR]" if new_state == "online" else "[COLOR FFE74C3C]●[/COLOR]"
-        notify("PseudoTV Live", f"{dot} {peer_name} {new_state}", time_ms=4000)
+        notify("PseudoTV Live", f"{dot} {fname} {new_state}\n{ip_line}", time_ms=4000)
         return True
 
     def check_stale_peers(self, stale_sec: float = 60.0) -> None:
@@ -298,7 +302,7 @@ class MultiroomSync:
             if st == "online":
                 rec["last_seen"] = now_epoch
             else:
-                self._notify_peer_state(purl, str(rec.get("name") or purl), "offline")
+                self._notify_peer_state(purl, str(rec.get("name") or purl), "offline", peer_ip=str(rec.get("ip") or ""))
 
     def start_beacon(self) -> None:
         if self._thread is not None:
@@ -433,7 +437,7 @@ class MultiroomSync:
                     self.peers[peer_url] = peer_rec
                     if peer_rec["name"] and peer_rec["name"] != peer_url:
                         self._known_peer_names[peer_url] = peer_rec["name"]
-                    self._notify_peer_state(peer_url, peer_rec["name"], "online")
+                    self._notify_peer_state(peer_url, peer_rec["name"], "online", peer_ip=p_ip)
                     self._maybe_schedule_peer_sync(peer_rec)
             except (socket.timeout, ValueError, KeyError, OSError):
                 pass
