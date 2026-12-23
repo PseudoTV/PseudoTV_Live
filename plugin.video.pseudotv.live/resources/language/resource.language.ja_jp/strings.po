@@ -1397,3 +1397,19 @@ msgstr "スクリーンビネット / CRTオーバーレイに使用する画像
 msgctxt "#30502"
 msgid "Overlay Resource Packs"
 msgstr "オーバーレイリソースパック"
+
+msgctxt "#30508"
+msgid "Custom Image"
+msgstr "カスタム画像"
+
+msgctxt "#30507"
+msgid "Digital Green (Animated)"
+msgstr "デジタルグリーン（アニメーション）"
+
+msgctxt "#33509"
+msgid "Path or URL to a custom image or GIF displayed behind the video window and overlay when no video is playing.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "動画ウィンドウとオーバーレイの背後に表示する、動画再生時にカスタム画像またはGIFのパスまたはURL。\n[B]デフォルト:[/B] [B][COLOR=white]空[/COLOR][/B]。"
+
+msgctxt "#30509"
+msgid "Custom Idle Background Image"
+msgstr "カスタムアイドル背景画像"

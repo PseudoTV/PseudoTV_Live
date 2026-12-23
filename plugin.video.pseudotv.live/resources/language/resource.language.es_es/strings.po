@@ -1533,3 +1533,19 @@ msgstr "Elige los paquetes de recursos de imagen para las superposiciones de vi�
 msgctxt "#30502"
 msgid "Overlay Resource Packs"
 msgstr "Paquetes de recursos de superposición"
+
+msgctxt "#30508"
+msgid "Custom Image"
+msgstr "Imagen personalizada"
+
+msgctxt "#30507"
+msgid "Digital Green (Animated)"
+msgstr "Verde digital (animado)"
+
+msgctxt "#33509"
+msgid "Path or URL to a custom image or GIF displayed behind the video window and overlay when no video is playing.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "Ruta o URL de una imagen o GIF personalizada que se muestra detrás de la ventana de vídeo y del superpuesto cuando no se está reproduciendo ningún vídeo.\n[B]Predeterminado:[/B] [B][COLOR=white]Vacío[/COLOR][/B]."
+
+msgctxt "#30509"
+msgid "Custom Idle Background Image"
+msgstr "Imagen de fondo personalizada de reposo"

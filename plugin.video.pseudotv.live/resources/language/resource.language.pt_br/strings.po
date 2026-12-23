@@ -1533,3 +1533,19 @@ msgstr "Escolha os pacotes de recursos de imagem usados nas sobreposições de V
 msgctxt "#30502"
 msgid "Overlay Resource Packs"
 msgstr "Pacotes de Recursos de Sobreposição"
+
+msgctxt "#30508"
+msgid "Custom Image"
+msgstr "Imagem personalizada"
+
+msgctxt "#30507"
+msgid "Digital Green (Animated)"
+msgstr "Digital Green (Animado)"
+
+msgctxt "#33509"
+msgid "Path or URL to a custom image or GIF displayed behind the video window and overlay when no video is playing.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "Caminho ou URL de uma imagem ou GIF personalizada exibida atrás da janela do vídeo e da sobreposição quando nenhum vídeo está sendo reproduzido.\n[B]Padrão:[/B] [B][COLOR=white]Vazio[/COLOR][/B]."
+
+msgctxt "#30509"
+msgid "Custom Idle Background Image"
+msgstr "Imagem de fundo personalizada de ociosidade"

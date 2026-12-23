@@ -1533,3 +1533,19 @@ msgstr "Wähle die Bild-Ressourcenpakete für Bildschirm-Vignette-/CRT-Overlay (
 msgctxt "#30502"
 msgid "Overlay Resource Packs"
 msgstr "Overlay-Ressourcenpakete"
+
+msgctxt "#30508"
+msgid "Custom Image"
+msgstr "Eigenes Bild"
+
+msgctxt "#30507"
+msgid "Digital Green (Animated)"
+msgstr "Digital Green (animiert)"
+
+msgctxt "#33509"
+msgid "Path or URL to a custom image or GIF displayed behind the video window and overlay when no video is playing.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "Pfad oder URL zu einem eigenen Bild oder GIF, das hinter dem Videofenster und dem Overlay angezeigt wird, wenn kein Video abgespielt wird.\n[B]Standard:[/B] [B][COLOR=white]Leer[/COLOR][/B]."
+
+msgctxt "#30509"
+msgid "Custom Idle Background Image"
+msgstr "Eigenes Ruhehintergrundbild"

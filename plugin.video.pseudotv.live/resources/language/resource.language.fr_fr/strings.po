@@ -1533,3 +1533,19 @@ msgstr "Choisissez les packs de ressources d'images utilisés pour le vignettage
 msgctxt "#30502"
 msgid "Overlay Resource Packs"
 msgstr "Packs de ressources de superposition"
+
+msgctxt "#30508"
+msgid "Custom Image"
+msgstr "Image personnalisée"
+
+msgctxt "#30507"
+msgid "Digital Green (Animated)"
+msgstr "Vert numérique (animé)"
+
+msgctxt "#33509"
+msgid "Path or URL to a custom image or GIF displayed behind the video window and overlay when no video is playing.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "Chemin ou URL vers une image ou un GIF personnalisé affiché derrière la fenêtre vidéo et l'overlay lorsqu'aucune vidéo n'est en cours de lecture.\n[B]Par défaut :[/B] [B][COLOR=white]Vide[/COLOR][/B]."
+
+msgctxt "#30509"
+msgid "Custom Idle Background Image"
+msgstr "Image d'arrière-plan personnalisée (mode inactif)"
