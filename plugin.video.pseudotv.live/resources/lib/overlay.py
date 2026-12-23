@@ -410,6 +410,20 @@ def _bug_diffuse_hex() -> str:
     return f"0x{color}"
 
 
+def _read_screen_aspect() -> float:
+    """Return current Kodi viewport aspect ratio (defaults to 16:9 when unavailable)."""
+    try:
+        w = float(str(get_info_label("System.ScreenWidth") or "").strip() or 0)
+        h = float(str(get_info_label("System.ScreenHeight") or "").strip() or 0)
+        if w > 0 and h > 0:
+            ar = w / h
+            if 0.8 <= ar <= 3.5:
+                return ar
+    except (TypeError, ValueError):
+        pass
+    return 16.0 / 9.0
+
+
 def _read_video_aspect() -> float:
     """Return active Kodi video aspect ratio (e.g. 1.33, 1.78, 2.35) or 0.0 if unavailable."""
     raw = str(get_info_label("VideoPlayer.VideoAspect") or "").strip()
@@ -545,7 +559,7 @@ def compute_black_bar_view_zoom(
     if 0.5 <= meta_aspect <= 4.0 and 0.5 <= active_aspect <= 4.0 and abs(meta_aspect - active_aspect) > 0.04:
         bar_zoom = max(meta_aspect / active_aspect, active_aspect / meta_aspect)
     overscan_zoom = 1.0
-    if 0.5 <= target_box_ar <= 4.0 and 0.5 <= active_aspect <= 4.0 and 0.02 < abs(active_aspect - target_box_ar) <= 0.16:
+    if 0.5 <= target_box_ar <= 4.0 and 0.5 <= active_aspect <= 4.0 and 0.02 < abs(active_aspect - target_box_ar) <= 0.40:
         overscan_zoom = max(active_aspect / target_box_ar, target_box_ar / active_aspect)
     return round(max(1.0, min(2.0, bar_zoom * overscan_zoom)), 3)
 
@@ -553,6 +567,7 @@ def compute_black_bar_view_zoom(
 def compute_bezel_scaled_rects(
     box: tuple[float, float, float, float],
     content_aspect: float = 0.0,
+    screen_aspect: float = 16.0 / 9.0,
 ) -> dict[str, tuple[int, int, int, int]]:
     """Compute 1080p rects for videowindow, channel bug, mini-OSD, and OnNext scaled inside bezel box."""
     x0, y0, x1, y1 = box
@@ -562,12 +577,13 @@ def compute_bezel_scaled_rects(
     bh0 = max(90, int(round((y1 - y0) * 1080)))
     vx, vy, vw, vh = bx0, by0, bw0, bh0
     if 0.5 <= content_aspect <= 4.0:
-        box_ar = bw0 / float(bh0)
-        if content_aspect > box_ar + 0.16:
-            vh = max(90, int(round(bw0 / content_aspect)))
+        scr_ar = screen_aspect if 0.8 <= screen_aspect <= 3.5 else (16.0 / 9.0)
+        phys_box_ar = ((x1 - x0) / max(0.05, y1 - y0)) * scr_ar
+        if content_aspect > phys_box_ar + 0.40:
+            vh = max(90, int(round(bh0 * (phys_box_ar / content_aspect))))
             vy = by0 + (bh0 - vh) // 2
-        elif content_aspect < box_ar - 0.16:
-            vw = max(160, int(round(bh0 * content_aspect)))
+        elif content_aspect < phys_box_ar - 0.40:
+            vw = max(160, int(round(bw0 * (content_aspect / phys_box_ar))))
             vx = bx0 + (bw0 - vw) // 2
     sx = vw / 1920.0
     sy = vh / 1080.0
@@ -1057,10 +1073,11 @@ class OverlayController:
         idle_bg: str = "",
         idle_bg_custom: str = "",
         content_aspect: float = 0.0,
+        screen_aspect: float = 16.0 / 9.0,
     ) -> None:
         from xml.sax.saxutils import escape as xml_escape
 
-        rects = compute_bezel_scaled_rects(box, content_aspect=content_aspect)
+        rects = compute_bezel_scaled_rects(box, content_aspect=content_aspect, screen_aspect=screen_aspect)
         bx0 = int(round(box[0] * 1920))
         by0 = int(round(box[1] * 1080))
         bw0 = max(160, int(round((box[2] - box[0]) * 1920)))
@@ -1183,10 +1200,10 @@ class OverlayController:
         cached_ar = get_cached_aspect(file_path) if (verify_enabled and file_path and content_aspect_override <= 0) else 0.0
         meta_ar = _read_video_aspect()
         aspect = content_aspect_override or cached_ar or meta_ar
-        box_w = max(160, int(round((box[2] - box[0]) * 1920)))
-        box_h = max(90, int(round((box[3] - box[1]) * 1080)))
-        zoom = compute_black_bar_view_zoom(meta_ar, aspect, target_box_ar=box_w / float(box_h))
-        idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}"
+        scr_ar = _read_screen_aspect()
+        phys_box_ar = ((box[2] - box[0]) / max(0.05, box[3] - box[1])) * scr_ar
+        zoom = compute_black_bar_view_zoom(meta_ar, aspect, target_box_ar=phys_box_ar)
+        idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}|{scr_ar:.2f}"
         if (
             self._crt_win is not None
             and self._crt_tex_path == tex_path
@@ -1241,6 +1258,7 @@ class OverlayController:
                 idle_bg=resolved_idle,
                 idle_bg_custom=resolved_custom,
                 content_aspect=aspect,
+                screen_aspect=scr_ar,
             )
             win = CRTBezelWindow(
                 "plugin.video.pseudotv.live.crtbezel.xml",
