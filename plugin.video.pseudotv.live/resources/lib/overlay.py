@@ -708,6 +708,10 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
                 pass
 
     def onInit(self) -> None:
+        try:
+            self.setFocusId(999)
+        except Exception:
+            pass
         self._set_ctrl_visible(500, False)
         self._set_ctrl_visible(501, False)
         self._set_ctrl_visible(502, False)
@@ -1188,12 +1192,17 @@ class OverlayController:
         xml_body = (
             '<?xml version="1.0" encoding="utf-8"?>\n'
             "<window>\n"
+            "\t<defaultcontrol always=\"true\">999</defaultcontrol>\n"
             "\t<coordinates>\n"
             "\t\t<system>1</system>\n"
             "\t\t<posx>0</posx>\n"
             "\t\t<posy>0</posy>\n"
             "\t</coordinates>\n"
             "\t<controls>\n"
+            '\t\t<control type="button" id="999">\n'
+            "\t\t\t<posx>-10</posx><posy>-10</posy><width>1</width><height>1</height>\n"
+            "\t\t\t<onup>noop</onup><ondown>noop</ondown>\n"
+            "\t\t</control>\n"
             '\t\t<control type="image" id="100">\n'
             "\t\t\t<posx>0</posx><posy>0</posy><width>1920</width><height>1080</height>\n"
             '\t\t\t<texture colordiffuse="FF000000">colors/black.png</texture>\n'
