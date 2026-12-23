@@ -358,6 +358,15 @@ class LogoResolver:
         Music image packs (musicgenreicons, recordlabels, etc.) are restricted to radio channels.
         """
         clean_key = os.path.basename(raw_name.replace("\\", "/"))
+        if os.path.splitext(clean_key)[0].lower() in ("provider-logo", "pseudotv live", "pseudotv"):
+            color_logo = os.path.join(get_addon_path(), "resources", "skins", "default", "media", "logo.png")
+            if os.path.isfile(color_logo):
+                try:
+                    with open(color_logo, "rb") as fh:
+                        raw = fh.read()
+                    return raw, _detect_mime(raw)
+                except OSError:
+                    pass
         cache_key = f"{clean_key}|{'R' if is_radio else 'V'}"
         with self._lock:
             cached = self._byte_cache.get(cache_key)

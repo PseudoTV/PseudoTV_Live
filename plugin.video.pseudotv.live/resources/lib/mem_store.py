@@ -1207,7 +1207,7 @@ class MemStore:
                 qchid = quote(ch.id)
                 radio_attr = ' radio="true"' if ch.radio else ""
                 ptype = "audio" if ch.radio else "video"
-                plogo = f"{base_url}/logos/{quote(ADDON_NAME)}.png?v=2"
+                plogo = f"{base_url}/logos/provider-logo.png?v=3"
                 catchup_attr = ""
                 if ch.catchup and not ch.radio:
                     csource = (

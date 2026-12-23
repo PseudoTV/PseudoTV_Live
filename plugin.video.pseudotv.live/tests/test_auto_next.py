@@ -1954,6 +1954,12 @@ def test_local_provider_uses_friendly_name(monkeypatch):
     m3u_gz, _ = store.get_m3u()
     m3u_txt = gzip.decompress(m3u_gz).decode("utf-8")
     assert 'provider="Kodi Livingroom"' in m3u_txt
+    assert "/logos/provider-logo.png" in m3u_txt
+
+    from resources.lib.logos import LogoResolver
+    raw_plogo, mime_plogo = LogoResolver().resolve("provider-logo.png")
+    assert mime_plogo == "image/png"
+    assert len(raw_plogo) > 1000
 
     prov_gz, _ = store.get_providers_xml()
     prov_txt = gzip.decompress(prov_gz).decode("utf-8")

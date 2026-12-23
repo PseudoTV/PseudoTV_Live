@@ -210,6 +210,11 @@ class MemService:
         sync_state = self.pvr_monitor.last_report.get("state", "starting")
         set_setting("Update_Status", f"Active ({ch_cnt} ch · PVR: {sync_state})")
         zc_on = get_setting_bool("Enable_ZeroConf", True)
+        if IN_KODI:
+            if zc_on and self.multiroom._thread is None:
+                self.multiroom.start_beacon()
+            elif not zc_on and self.multiroom._thread is not None:
+                self.multiroom.stop()
         peer_cnt = len(self.multiroom.peers)
         set_setting("ZeroConf_Status", f"{'Active' if zc_on else 'Off'} ({peer_cnt} peers)")
 

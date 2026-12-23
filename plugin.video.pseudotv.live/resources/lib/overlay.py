@@ -1658,8 +1658,10 @@ def _show_replay_overlay(
         bg_tex = os.path.join(media_dir, "colors", "black.png")
     if not os.path.isfile(card_tex):
         card_tex = bg_tex
-    fo_tex = os.path.join(media_dir, "buttons", "dialogbutton-fo.png")
-    nofo_tex = os.path.join(media_dir, "buttons", "dialogbutton-nofo.png")
+    fo_tex = os.path.join(media_dir, "colors", "blue.png")
+    if not os.path.isfile(fo_tex):
+        fo_tex = bg_tex
+    nofo_tex = os.path.join(media_dir, "colors", "grey.png")
 
     class _ReplayWindow(xbmcgui.WindowDialog):
         def __init__(self) -> None:
@@ -1720,8 +1722,8 @@ def _show_replay_overlay(
                 noFocusTexture=nofo_tex if os.path.isfile(nofo_tex) else "",
                 alignment=6,
                 font=btn_font,
-                textColor="FFFFFFFF",
-                focusedColor="FF141414",
+                textColor="FFE0E6ED",
+                focusedColor="FFFFFFFF",
             )
             self.addControl(self.btn_restart)
             timer_x = nx + pad + btn_w + max(10, int(round(14 * sc)))
