@@ -2470,9 +2470,16 @@ def test_crt_back_backgrounds_player_and_restores_on_fullscreen(monkeypatch):
     assert mgr._crt_win is None
     assert mgr._crt_bg_restore == spec
 
-    # When user brings player back to fullscreen focus, tick() restores the CRT overlay
+    # While seekbar/OSD is open or within cooldown, tick() must NOT prematurely steal focus back to CRT
     restored = []
     monkeypatch.setattr(mgr, "_open_crt_bezel_window", lambda *a, **kw: restored.append((a, kw)))
+    fake_xbmc.getCondVisibility.side_effect = lambda c: c in ("Window.IsVisible(fullscreenvideo)", "Window.IsVisible(seekbar)")
+    mgr._crt_bg_cooldown_until = 0.0
+    mgr.tick()
+    assert restored == []
+    assert mgr._crt_bg_restore == spec
+
+    # When user brings player back to fullscreen focus without OSD/seekbar, tick() restores the CRT overlay
     fake_xbmc.getCondVisibility.side_effect = lambda c: c == "Window.IsVisible(fullscreenvideo)"
     mgr.tick()
     assert mgr._crt_bg_restore is None

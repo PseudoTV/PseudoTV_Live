@@ -831,6 +831,7 @@ class OverlayController:
         self._crt_file_path = ""
         self._crt_last_open_args: tuple[Any, ...] | None = None
         self._crt_bg_restore: tuple[Any, ...] | None = None
+        self._crt_bg_cooldown_until: float = 0.0
         self._aspect_verify_gen: int = 0
         self._transition_win: Any = None
         self._transition_timer: threading.Timer | None = None
@@ -1497,6 +1498,7 @@ class OverlayController:
         restore = getattr(self, "_crt_last_open_args", None)
         self._on_crt_window_closed()
         self._crt_bg_restore = restore
+        self._crt_bg_cooldown_until = time.monotonic() + 1.5
 
     def _close_crt_window(self) -> None:
         if self._crt_win is not None:
@@ -1722,11 +1724,23 @@ class OverlayController:
         with self._lock:
             now_m = time.monotonic()
             bg_spec = getattr(self, "_crt_bg_restore", None)
-            if bg_spec is not None and self._crt_win is None and IN_KODI and xbmc is not None:
+            if (
+                bg_spec is not None
+                and self._crt_win is None
+                and now_m >= getattr(self, "_crt_bg_cooldown_until", 0.0)
+                and IN_KODI
+                and xbmc is not None
+            ):
                 try:
                     if not xbmc.Player().isPlayingVideo():
                         self._crt_bg_restore = None
-                    elif xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                    elif (
+                        xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)")
+                        and not xbmc.getCondVisibility("Window.IsVisible(videoosd)")
+                        and not xbmc.getCondVisibility("Window.IsVisible(seekbar)")
+                        and not xbmc.getCondVisibility("Window.IsVisible(pvrosdchannels)")
+                        and not xbmc.getCondVisibility("Window.IsVisible(pvrosdguide)")
+                    ):
                         self._crt_bg_restore = None
                         self._open_crt_bezel_window(
                             bg_spec[0],
