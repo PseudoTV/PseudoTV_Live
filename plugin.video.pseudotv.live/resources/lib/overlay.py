@@ -597,6 +597,8 @@ class OverlayController:
         self._crt_win: CRTBezelWindow | None = None
         self._crt_tex_path = ""
         self._crt_box: tuple[float, float, float, float] | None = None
+        self._transition_win: Any = None
+        self._transition_timer: threading.Timer | None = None
         self._saved_view_mode: dict[str, Any] | None = None
         self._mst3k_ctrl = None
         self._mst3k_idx: int = 0
@@ -690,7 +692,7 @@ class OverlayController:
         rules = rules or {}
         with self._lock:
             self._hide_onnext_controls()
-            self._remove_vignette()
+            self._remove_vignette(close_crt=False)
             self._remove_bug_ctrl()
             if not self.enabled or rules.get("disable_overlay"):
                 self.hide()
@@ -741,12 +743,17 @@ class OverlayController:
                             idle_bg_custom=idle_bg_custom,
                         )
                         return
+                    self._close_crt_window()
+                    self._restore_overlay_view_box()
                     v_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, tex_path, aspectRatio=0)
                     win.addControl(v_ctrl)
                     self._record_cid("overlay_vig_cids", v_ctrl)
                     v_ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
                     v_ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
                     self._vignette_ctrl = v_ctrl
+                if not tex_path:
+                    self._close_crt_window()
+                    self._restore_overlay_view_box()
                 if rules.get("mst3k") or vig_mode == "mst3k":
                     mst_path = f"{get_addon_path()}/resources/skins/default/media/overlays/MST3K_1.gif"
                     m_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, mst_path, aspectRatio=0)
@@ -858,6 +865,21 @@ class OverlayController:
         except Exception:
             pass
 
+    @staticmethod
+    def _resolve_idle_bg_spec(idle_bg: str = "", idle_bg_custom: str = "") -> tuple[str, str]:
+        """Return (texture_path, colorDiffuse) for the configured idle/transition background."""
+        mode = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
+        custom_bg = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
+        if custom_bg.startswith("special://"):
+            custom_bg = translate_path(custom_bg)
+        if mode == "static":
+            return ("backgrounds/static.gif", "")
+        if mode == "green":
+            return ("backgrounds/digital_static.gif", "")
+        if mode == "custom" and custom_bg:
+            return (custom_bg, "")
+        return ("colors/black.png", "FF000000")
+
     def _write_crt_bezel_xml(
         self,
         addon_root: str,
@@ -882,18 +904,11 @@ class OverlayController:
         next_tw = max(44, int(nh * 1.25))
         next_tx = nx + next_tw + 16
         next_lw = max(100, nw - next_tw - 24)
-        idle_bg = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
-        custom_bg = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
-        if custom_bg.startswith("special://"):
-            custom_bg = translate_path(custom_bg)
-        if idle_bg == "static":
-            idle_tex = '<texture>backgrounds/static.gif</texture>'
-        elif idle_bg == "green":
-            idle_tex = '<texture>backgrounds/digital_static.gif</texture>'
-        elif idle_bg == "custom" and custom_bg:
-            idle_tex = f"<texture>{xml_escape(custom_bg)}</texture>"
+        tex_val, diffuse_val = self._resolve_idle_bg_spec(idle_bg, idle_bg_custom)
+        if diffuse_val:
+            idle_tex = f'<texture colordiffuse="{diffuse_val}">{xml_escape(tex_val)}</texture>'
         else:
-            idle_tex = '<texture colordiffuse="FF000000">colors/black.png</texture>'
+            idle_tex = f"<texture>{xml_escape(tex_val)}</texture>"
         xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
         xml_body = (
             '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -1089,9 +1104,10 @@ class OverlayController:
         li = xbmcgui.ListItem(label=str(nxt.get("name") or ""))
         xbmc.Player().play(url, li, windowed=True)
 
-    def _remove_vignette(self) -> None:
-        self._close_crt_window()
-        self._restore_overlay_view_box()
+    def _remove_vignette(self, close_crt: bool = True) -> None:
+        if close_crt:
+            self._close_crt_window()
+            self._restore_overlay_view_box()
         if IN_KODI and xbmcgui is not None:
             win = xbmcgui.Window(12005)
             for attr in ("_vignette_ctrl", "_mst3k_ctrl"):
@@ -1302,11 +1318,74 @@ class OverlayController:
             self._purge_prop_cids(win, "overlay_next_cids")
         clear_property("onnext.title")
 
-    def hide(self) -> None:
+    def _show_transition_backdrop(self, idle_bg: str = "", idle_bg_custom: str = "") -> None:
+        """Keep a fullscreen backdrop up between auto-next items so Kodi UI doesn't flash."""
+        if not (IN_KODI and xbmcgui is not None):
+            return
+        if self._transition_timer is not None:
+            try:
+                self._transition_timer.cancel()
+            except Exception:
+                pass
+            self._transition_timer = None
+        if self._crt_win is None and self._transition_win is None:
+            try:
+                tex_val, diffuse_val = self._resolve_idle_bg_spec(idle_bg, idle_bg_custom)
+                if not (tex_val.startswith("/") or "://" in tex_val or (len(tex_val) > 1 and tex_val[1] == ":")):
+                    tex_val = os.path.join(
+                        get_addon_path().rstrip("/\\"),
+                        "resources",
+                        "skins",
+                        "default",
+                        "media",
+                        tex_val.replace("/", os.sep),
+                    )
+                dlg = xbmcgui.WindowDialog()
+                kwargs: dict[str, Any] = {"aspectRatio": 0}
+                if diffuse_val:
+                    kwargs["colorDiffuse"] = diffuse_val
+                img_ctrl = xbmcgui.ControlImage(0, 0, 1920, 1080, tex_val, **kwargs)
+                dlg.addControl(img_ctrl)
+                dlg.show()
+                self._transition_win = dlg
+            except Exception as exc:
+                log(f"Transition backdrop open failed: {exc}", 1)
+                return
+        t = threading.Timer(12.0, self._transition_timeout_cleanup)
+        t.daemon = True
+        t.start()
+        self._transition_timer = t
+
+    def _transition_timeout_cleanup(self) -> None:
+        with self._lock:
+            self._close_transition_backdrop()
+            if self._crt_win is not None and not self.active:
+                self._close_crt_window()
+                self._restore_overlay_view_box()
+
+    def _close_transition_backdrop(self) -> None:
+        if self._transition_timer is not None:
+            try:
+                self._transition_timer.cancel()
+            except Exception:
+                pass
+            self._transition_timer = None
+        if self._transition_win is not None:
+            try:
+                self._transition_win.close()
+            except Exception:
+                pass
+            self._transition_win = None
+
+    def hide(self, keep_crt: bool = False, idle_bg: str = "", idle_bg_custom: str = "") -> None:
         with self._lock:
             self._hide_onnext_controls()
-            self._remove_vignette()
+            self._remove_vignette(close_crt=not keep_crt)
             self._remove_bug_ctrl()
+            if keep_crt:
+                self._show_transition_backdrop(idle_bg=idle_bg, idle_bg_custom=idle_bg_custom)
+            else:
+                self._close_transition_backdrop()
             self.active = False
             self._shown_for_file = ""
             set_property("OVERLAY.Running", "false")
@@ -1401,6 +1480,7 @@ class MemPlayer(_BasePlayer):
         self._ctx["pvr_seen"] = is_tv or is_radio or is_epg or is_rec
 
     def onAVStarted(self) -> None:
+        self.overlay._close_transition_backdrop()
         self.play_gen += 1
         self._ctx = {}
         self._ctx_started_at = time.monotonic()
@@ -1652,7 +1732,7 @@ class MemPlayer(_BasePlayer):
         ctx = dict(self._ctx)
         self._ctx = {}
         eligible = is_autonext_eligible(ctx)
-        self._cleanup()
+        self._cleanup(keep_crt=bool(eligible and self.on_playback_ended))
         if eligible and self.on_playback_ended:
             self.on_playback_ended(ctx)
 
@@ -1668,10 +1748,15 @@ class MemPlayer(_BasePlayer):
         if self._last_file and self._last_pos > 0:
             self.on_bookmark(chid, self._last_file, self._last_pos)
 
-    def _cleanup(self) -> None:
+    def _cleanup(self, keep_crt: bool = False) -> None:
         self._restore_watched_state()
+        rules = dict(self._active_rules)
         self._active_rules = {}
-        self.overlay.hide()
+        self.overlay.hide(
+            keep_crt=keep_crt,
+            idle_bg=str(rules.get("overlay_idle_bg", "") or ""),
+            idle_bg_custom=str(rules.get("overlay_idle_bg_custom", "") or ""),
+        )
         clear_property(PROP_ACTIVE_CHANNEL)
         clear_property(PROP_LIVE_MODE)
         clear_property(PROP_LIVE_PROG_START)

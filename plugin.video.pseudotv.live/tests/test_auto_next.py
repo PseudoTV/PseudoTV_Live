@@ -2104,6 +2104,37 @@ def test_overlay_idle_background_schema_and_crt_xml(tmp_path, monkeypatch):
         assert xml_text.index('id="101"') < xml_text.index('id="200"') < xml_text.index('id="300"')
 
 
+def test_seamless_transition_keep_crt_on_autonext():
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    calls = []
+    mp = overlay.MemPlayer.__new__(overlay.MemPlayer)
+    mp.play_gen = 0
+    mp._ctx_started_at = 0.0
+    mp._last_pos = 0
+    mp._last_file = ""
+    mp._orig_playcount = None
+    mp._active_rules = {"overlay_idle_bg": "static"}
+    mp.resolve_channel = None
+    mp.on_bookmark = None
+    mp.on_playback_ended = MagicMock()
+    mp.overlay = MagicMock()
+    mp.overlay.hide = lambda **kw: calls.append(kw)
+
+    mp._ctx = {"chid": "ptv_1", "live_mode": "live", "is_tv": True}
+    mp.onPlayBackEnded()
+    assert calls[-1]["keep_crt"] is True
+    assert calls[-1]["idle_bg"] == "static"
+    assert mp.on_playback_ended.called
+
+    mp.onPlayBackStopped()
+    assert calls[-1]["keep_crt"] is False
+
+    mp.onAVStarted()
+    assert mp.overlay._close_transition_backdrop.called
+
+
 
 
 
