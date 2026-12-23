@@ -1129,6 +1129,21 @@ def test_render_cache_ttl_and_logo_sqlite_index(tmp_path, monkeypatch):
     conn.commit()
     assert lr.resolve("Star Wars: Skeleton Crew 24/7")[0] == b"\x89PNG\r\n\x1a\nexact_sc"
 
+    # Fuzzy match must not match different numbers/decades or single-token subsets (e.g. 'MTV 00' vs 'mtv' / 'mtv 80')
+    mtv_file = tmp_path / "mtv.png"
+    mtv_file.write_bytes(b"\x89PNG\r\n\x1a\nmtv")
+    mtv80_file = tmp_path / "mtv80.png"
+    mtv80_file.write_bytes(b"\x89PNG\r\n\x1a\nmtv80")
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', 'mtv', ?, '', 0, 0)", (str(mtv_file),))
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', 'mtv 80', ?, '', 0, 0)", (str(mtv80_file),))
+    conn.commit()
+    assert lr._fuzzy_lookup_idx("loose", "mtv 00") is None
+    mtv00s_file = tmp_path / "mtv00s.png"
+    mtv00s_file.write_bytes(b"\x89PNG\r\n\x1a\nmtv00s")
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', 'mtv 00s', ?, '', 0, 0)", (str(mtv00s_file),))
+    conn.commit()
+    assert lr._fuzzy_lookup_idx("loose", "mtv 00")[0] == str(mtv00s_file)
+
 
 
 

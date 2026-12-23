@@ -276,20 +276,27 @@ class LogoResolver:
             ).fetchall()
         if not rows:
             return None
-        q_set = set(tokens)
+        q_toks = [t for t in norm_query.split() if t not in _FUZZY_STOPWORDS]
+        q_set = set(q_toks)
+        q_nums = [m.group(0) for t in q_toks for m in (re.search(r"\d+", t),) if m]
         best_score = 0.0
         best_row: tuple[str, str, int, int] | None = None
         for r_key, v1, v2, w, h in rows:
             if len(r_key) < 3:
                 continue
+            r_toks_list = [t for t in r_key.split() if t not in _FUZZY_STOPWORDS]
+            r_nums = [m.group(0) for t in r_toks_list for m in (re.search(r"\d+", t),) if m]
+            if q_nums != r_nums:
+                continue
             seq_ratio = difflib.SequenceMatcher(None, norm_query, r_key).ratio()
-            r_toks = set(t for t in r_key.split() if len(t) >= 3 and t not in _FUZZY_STOPWORDS)
-            tok_overlap = (len(q_set & r_toks) / float(max(1, min(len(q_set), len(r_toks))))) if (q_set and r_toks) else 0.0
-            score = max(seq_ratio, tok_overlap * 0.85)
+            r_set = set(r_toks_list)
+            jaccard = (len(q_set & r_set) / float(len(q_set | r_set))) if (q_set and r_set) else 0.0
+            subset_bonus = 0.85 if (len(r_set) >= 2 and r_set.issubset(q_set)) else 0.0
+            score = max(seq_ratio, jaccard * 0.9, subset_bonus)
             if score > best_score:
                 best_score = score
                 best_row = (v1, v2, int(w), int(h))
-        return best_row if best_score >= 0.72 else None
+        return best_row if best_score >= 0.80 else None
 
     def _addons_root(self) -> str:
         return os.path.dirname(get_addon_path().rstrip("/\\"))
