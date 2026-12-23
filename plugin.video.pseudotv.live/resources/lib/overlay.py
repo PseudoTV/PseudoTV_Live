@@ -535,6 +535,16 @@ def _capture_frame_aspect_kodi(frame_aspect: float = 0.0) -> float | None:
         return None
 
 
+def compute_black_bar_view_zoom(meta_aspect: float, active_aspect: float) -> float:
+    """Compute Kodi Player.SetViewMode zoom factor to crop baked-in letterbox/pillarbox black bars."""
+    if not (0.5 <= meta_aspect <= 4.0 and 0.5 <= active_aspect <= 4.0):
+        return 1.0
+    if abs(meta_aspect - active_aspect) <= 0.04:
+        return 1.0
+    zoom = max(meta_aspect / active_aspect, active_aspect / meta_aspect)
+    return round(max(1.0, min(2.0, zoom)), 3)
+
+
 def compute_bezel_scaled_rects(
     box: tuple[float, float, float, float],
     content_aspect: float = 0.0,
@@ -1157,7 +1167,8 @@ class OverlayController:
         cached_ar = get_cached_aspect(file_path) if (verify_enabled and file_path and content_aspect_override <= 0) else 0.0
         meta_ar = _read_video_aspect()
         aspect = content_aspect_override or cached_ar or meta_ar
-        idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}"
+        zoom = compute_black_bar_view_zoom(meta_ar, aspect)
+        idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}"
         if (
             self._crt_win is not None
             and self._crt_tex_path == tex_path
@@ -1172,6 +1183,35 @@ class OverlayController:
             except Exception:
                 pass
             return
+        if zoom > 1.01 and IN_KODI:
+            def _apply_zoom() -> None:
+                try:
+                    if self._saved_view_mode is None:
+                        cur = KodiRPC.call("Player.GetViewMode") or {}
+                        if isinstance(cur, dict) and cur:
+                            self._saved_view_mode = {
+                                k: cur[k]
+                                for k in ("viewmode", "zoom", "verticalshift", "pixelratio", "nonlinearstretch")
+                                if k in cur
+                            }
+                    KodiRPC.call(
+                        "Player.SetViewMode",
+                        {
+                            "viewmode": "custom",
+                            "zoom": zoom,
+                            "verticalshift": 0.0,
+                            "pixelratio": 1.0,
+                            "nonlinearstretch": False,
+                        },
+                    )
+                except Exception as exc:
+                    log(f"Player.SetViewMode black-bar zoom failed: {exc}", 1)
+
+            t_z = threading.Timer(0.25, _apply_zoom)
+            t_z.daemon = True
+            t_z.start()
+        elif self._saved_view_mode is not None:
+            self._restore_overlay_view_box()
         self._close_crt_window()
         try:
             self._write_crt_bezel_xml(

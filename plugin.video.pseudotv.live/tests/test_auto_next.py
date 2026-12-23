@@ -2325,6 +2325,15 @@ def test_crt_bezel_reopens_if_fullscreenvideo_replaced_it(tmp_path, monkeypatch)
     assert opened == [True]
 
 
+def test_compute_black_bar_view_zoom():
+    from resources.lib.overlay import compute_black_bar_view_zoom
+
+    assert compute_black_bar_view_zoom(1.78, 1.78) == 1.0
+    assert compute_black_bar_view_zoom(1.78, 1.33) == round(1.78 / 1.33, 3)
+    assert compute_black_bar_view_zoom(1.78, 2.35) == round(2.35 / 1.78, 3)
+    assert compute_black_bar_view_zoom(0.0, 1.33) == 1.0
+
+
 
 
 
