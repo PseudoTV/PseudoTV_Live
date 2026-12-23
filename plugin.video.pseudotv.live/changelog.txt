@@ -22,6 +22,14 @@ v.0.9.7
 - Fixed: CRT overlay state (file path, idle background, bug position, pending aspect checks) is fully reset when the bezel closes, preventing stale aspect refits and view-mode drift on the next channel.
 - Fixed: Aspect-ratio verification now also runs when switching channels in-place with a CRT bezel open and no cached ratio.
 - Tweaked: Miscellaneous improvements and tweaks.
+- Fixed: Pressing Back on the CRT bezel now keeps the video playing in the background instead of stopping it, and the bezel overlay automatically reopens when you return to fullscreen video.
+- Added: /api/play now sets or clears the active channel property so channel state stays in sync when playback is triggered via the proxy API.
+- Tweaked: Simplified screen aspect-ratio detection to use only Kodi screen info labels, plus miscellaneous improvements and tweaks.
+- Tweaked: Channel Up/Down on the CRT bezel now honors Kodi's confirm-channel-switch setting — when enabled it opens Kodi's channel OSD instead of stepping channels directly (setting is cached for 30s).
+- Tweaked: Miscellaneous improvements and tweaks.
+- Fixed: CRT bezel no longer reopens and steals focus while the video OSD, seekbar, or PVR channel/guide OSD is open, and waits for a brief cooldown after returning to fullscreen before restoring.
+- Tweaked: Channel Up/Down with Kodi's confirm-channel-switch now sends the standard Up/Down action on fullscreen video instead of opening the PVR channels OSD.
+- Fixed: CRT bezel window now ignores remote input once closing begins, preventing re-entrant action handling during shutdown.
 v.0.9.6
 - Added Basic Playlist source type supporting local .m3u, .m3u8, .pls, .cue, and .strm files.
 - Improved source detection now distinguishes local playlist files from remote IPTV/stream URLs.

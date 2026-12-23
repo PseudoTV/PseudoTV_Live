@@ -700,6 +700,7 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         self._on_background = on_background
         self._osd_until = 0.0
         self._onnext_until = 0.0
+        self._closing = False
         if IN_KODI and xbmcgui is not None:
             try:
                 super().__init__(xmlFilename, scriptPath, defaultSkin, defaultRes)
@@ -760,11 +761,14 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
                 self._set_ctrl_visible(cid, False)
 
     def onAction(self, action: Any) -> None:
+        if getattr(self, "_closing", False):
+            return
         try:
             aid = int(action.getId()) if hasattr(action, "getId") else int(action)
         except Exception:
             aid = 0
         if aid in (10, 92):  # BACK / PREVIOUS_MENU -> close overlay, keep video playing in background
+            self._closing = True
             self.close()
             if self._on_background:
                 self._on_background()
@@ -773,6 +777,7 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             if xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
                 xbmc.executebuiltin("Action(Back)")
         elif aid == 13 and xbmc is not None:  # STOP
+            self._closing = True
             self.close()
             if self._on_close:
                 self._on_close()
@@ -783,6 +788,7 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         elif aid in (11, 24):  # INFO / OSD -> scaled mini-OSD, bezel stays open
             self.toggle_mini_osd()
         elif aid in (3, 4) and _kodi_confirm_channel_switch():  # UP / DOWN with Kodi confirm-switch -> standard PVR bottom bar OSD
+            self._closing = True
             self.close()
             if self._on_background:
                 self._on_background()
