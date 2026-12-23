@@ -2513,6 +2513,7 @@ def test_crt_up_down_respects_kodi_confirm_channel_switch(monkeypatch):
     assert any("Action(Up)" in str(c) for c in fake_xbmc.executebuiltin.call_args_list)
 
     # With confirm-switch OFF -> steps directly
+    win._closing = False
     monkeypatch.setattr(overlay, "_kodi_confirm_channel_switch", lambda: False)
     win.onAction(3)
     _time.sleep(0.05)
