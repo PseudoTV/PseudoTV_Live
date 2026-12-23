@@ -2441,6 +2441,44 @@ def test_pvr_channel_change_prefers_pvr_name_and_cleans_crt_state(monkeypatch):
     assert mp._active_rules.get("disable_overlay") is True
 
 
+def test_crt_back_backgrounds_player_and_restores_on_fullscreen(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    mgr = overlay.OverlayController()
+    spec = ("/crt.png", (0.2, 0.1, 0.8, 0.9), "Retro", "/bug.png", "black", "", "/ep.mkv")
+    mgr._crt_last_open_args = spec
+    fake_win = overlay.CRTBezelWindow(
+        "plugin.video.pseudotv.live.crtbezel.xml",
+        "/addon",
+        tex_path="/crt.png",
+        box=(0.2, 0.1, 0.8, 0.9),
+        channel_name="Retro",
+        on_close=mgr._on_crt_window_closed,
+        on_background=mgr._on_crt_window_backgrounded,
+    )
+    fake_win.close = MagicMock()
+    mgr._crt_win = fake_win
+    fake_xbmc = MagicMock()
+    fake_xbmc.getCondVisibility.return_value = False
+    fake_xbmc.Player.return_value.isPlayingVideo.return_value = True
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "xbmc", fake_xbmc)
+
+    fake_win.onAction(92)  # BACK / PREVIOUS_MENU
+    fake_xbmc.Player.return_value.stop.assert_not_called()
+    assert mgr._crt_win is None
+    assert mgr._crt_bg_restore == spec
+
+    # When user brings player back to fullscreen focus, tick() restores the CRT overlay
+    restored = []
+    monkeypatch.setattr(mgr, "_open_crt_bezel_window", lambda *a, **kw: restored.append((a, kw)))
+    fake_xbmc.getCondVisibility.side_effect = lambda c: c == "Window.IsVisible(fullscreenvideo)"
+    mgr.tick()
+    assert mgr._crt_bg_restore is None
+    assert len(restored) == 1 and restored[0][0][:4] == spec[:4]
+
+
 
 
 

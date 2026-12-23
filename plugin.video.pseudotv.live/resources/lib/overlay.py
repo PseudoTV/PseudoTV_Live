@@ -667,12 +667,14 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         channel_name: str = "",
         on_step: Callable[[int], None] | None = None,
         on_close: Callable[[], None] | None = None,
+        on_background: Callable[[], None] | None = None,
     ) -> None:
         self.tex_path = tex_path
         self.box = box
         self.channel_name = channel_name
         self._on_step = on_step
         self._on_close = on_close
+        self._on_background = on_background
         self._osd_until = 0.0
         self._onnext_until = 0.0
         if IN_KODI and xbmcgui is not None:
@@ -739,15 +741,14 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             aid = int(action.getId()) if hasattr(action, "getId") else int(action)
         except Exception:
             aid = 0
-        if aid in (10, 92):  # BACK / PREVIOUS_MENU
+        if aid in (10, 92):  # BACK / PREVIOUS_MENU -> close overlay, keep video playing in background
             self.close()
-            if self._on_close:
+            if self._on_background:
+                self._on_background()
+            elif self._on_close:
                 self._on_close()
-            if xbmc is not None:
-                try:
-                    xbmc.Player().stop()
-                except Exception:
-                    pass
+            if xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                xbmc.executebuiltin("Action(Back)")
         elif aid == 13 and xbmc is not None:  # STOP
             self.close()
             if self._on_close:
@@ -786,6 +787,8 @@ class OverlayController:
         self._crt_tex_path = ""
         self._crt_box: tuple[float, float, float, float] | None = None
         self._crt_file_path = ""
+        self._crt_last_open_args: tuple[Any, ...] | None = None
+        self._crt_bg_restore: tuple[Any, ...] | None = None
         self._aspect_verify_gen: int = 0
         self._transition_win: Any = None
         self._transition_timer: threading.Timer | None = None
@@ -1290,6 +1293,8 @@ class OverlayController:
                 self._crt_file_path = file_path
                 self._crt_idle_bg = idle_key
                 self._crt_bug_base_pos = (bx, by)
+                self._crt_last_open_args = (tex_path, box, channel_name, bug_img, resolved_idle, resolved_custom, file_path)
+                self._crt_bg_restore = None
                 if verify_enabled and file_path and content_aspect_override <= 0 and cached_ar <= 0:
                     self._schedule_aspect_verify(
                         file_path, tex_path, box, channel_name, bug_img, resolved_idle, resolved_custom, aspect
@@ -1349,6 +1354,7 @@ class OverlayController:
                 channel_name=channel_name,
                 on_step=self._step_channel,
                 on_close=self._on_crt_window_closed,
+                on_background=self._on_crt_window_backgrounded,
             )
             win.show()
             if xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
@@ -1358,6 +1364,8 @@ class OverlayController:
             self._crt_box = box
             self._crt_file_path = file_path
             self._crt_idle_bg = idle_key
+            self._crt_last_open_args = (tex_path, box, channel_name, bug_img, resolved_idle, resolved_custom, file_path)
+            self._crt_bg_restore = None
             self._crt_bug_base_pos = compute_bezel_scaled_rects(box, content_aspect=aspect)["bug"][:2]
             if verify_enabled and file_path and content_aspect_override <= 0 and cached_ar <= 0:
                 self._schedule_aspect_verify(
@@ -1442,6 +1450,11 @@ class OverlayController:
         self._crt_bug_base_pos = None
         self._aspect_verify_gen += 1
         self._restore_overlay_view_box()
+
+    def _on_crt_window_backgrounded(self) -> None:
+        restore = getattr(self, "_crt_last_open_args", None)
+        self._on_crt_window_closed()
+        self._crt_bg_restore = restore
 
     def _close_crt_window(self) -> None:
         if self._crt_win is not None:
@@ -1666,6 +1679,24 @@ class OverlayController:
         """Called periodically by service loop to auto-hide expired OnNext banner and cycle MST3K."""
         with self._lock:
             now_m = time.monotonic()
+            bg_spec = getattr(self, "_crt_bg_restore", None)
+            if bg_spec is not None and self._crt_win is None and IN_KODI and xbmc is not None:
+                try:
+                    if not xbmc.Player().isPlayingVideo():
+                        self._crt_bg_restore = None
+                    elif xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                        self._crt_bg_restore = None
+                        self._open_crt_bezel_window(
+                            bg_spec[0],
+                            bg_spec[1],
+                            bg_spec[2],
+                            bg_spec[3],
+                            idle_bg=bg_spec[4],
+                            idle_bg_custom=bg_spec[5],
+                            file_path=bg_spec[6],
+                        )
+                except Exception:
+                    pass
             if self._crt_win is not None:
                 self._crt_win.tick_timers(now_m)
             if self._onnext_until > 0 and now_m >= self._onnext_until:
@@ -1793,6 +1824,7 @@ class OverlayController:
             if keep_crt:
                 self._show_transition_backdrop(idle_bg=idle_bg, idle_bg_custom=idle_bg_custom)
             else:
+                self._crt_bg_restore = None
                 self._close_transition_backdrop()
             self.active = False
             self._shown_for_file = ""
