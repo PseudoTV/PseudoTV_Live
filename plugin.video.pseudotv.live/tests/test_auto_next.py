@@ -2332,13 +2332,13 @@ def test_compute_black_bar_view_zoom():
     assert compute_black_bar_view_zoom(1.78, 1.33) == round(1.78 / 1.33, 3)
     assert compute_black_bar_view_zoom(1.78, 2.35) == round(2.35 / 1.78, 3)
     assert compute_black_bar_view_zoom(0.0, 1.33) == 1.0
-    # Real CRT overscan: 1.43 SDTV inside 984x748 (1.316) CRT glass fills full bezel with gentle zoom
+    # Real CRT overscan: 1.43 SDTV inside 984x748 (1.316) CRT glass expands width behind bezel, keeping full height
     crt_box = (324 / 1920.0, 144 / 1080.0, 1308 / 1920.0, 892 / 1080.0)
-    assert compute_bezel_scaled_rects(crt_box, content_aspect=1.43)["video"] == (324, 144, 984, 748)
-    assert compute_black_bar_view_zoom(1.43, 1.43, target_box_ar=984 / 748.0) == round(1.43 / (984 / 748.0), 3)
-    # 4:3 Kodi window compresses physical CRT cutout to ~1.01; 1.33 video zooms to fill it without top/bottom bars
-    phys_43_win = ((1308 - 324) / 1920.0) / ((892 - 144) / 1080.0) * (4.0 / 3.0)
-    assert compute_black_bar_view_zoom(1.33, 1.33, target_box_ar=phys_43_win) == round(1.33 / phys_43_win, 3)
+    vx, vy, vw, vh = compute_bezel_scaled_rects(crt_box, content_aspect=1.43)["video"]
+    assert vy == 144 and vh == 748 and vw > 984 and vx < 324
+    # 4:3 Kodi window (1058x720) compresses physical CRT cutout; 1.33 video expands videowindow width behind bezel
+    wx, wy, ww, wh = compute_bezel_scaled_rects(crt_box, content_aspect=1.33, screen_aspect=1058 / 720.0)["video"]
+    assert wy == 144 and wh == 748 and ww > 984 and wx < 324
 
 
 

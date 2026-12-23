@@ -568,14 +568,11 @@ def compute_black_bar_view_zoom(
     active_aspect: float,
     target_box_ar: float = 0.0,
 ) -> float:
-    """Compute Kodi Player.SetViewMode zoom to crop baked-in black bars and near-CRT overscan."""
-    bar_zoom = 1.0
+    """Compute Kodi Player.SetViewMode zoom to crop baked-in letterbox/pillarbox black bars."""
     if 0.5 <= meta_aspect <= 4.0 and 0.5 <= active_aspect <= 4.0 and abs(meta_aspect - active_aspect) > 0.04:
-        bar_zoom = max(meta_aspect / active_aspect, active_aspect / meta_aspect)
-    overscan_zoom = 1.0
-    if 0.5 <= target_box_ar <= 4.0 and 0.5 <= active_aspect <= 4.0 and 0.02 < abs(active_aspect - target_box_ar) <= 0.40:
-        overscan_zoom = max(active_aspect / target_box_ar, target_box_ar / active_aspect)
-    return round(max(1.0, min(2.0, bar_zoom * overscan_zoom)), 3)
+        zoom = max(meta_aspect / active_aspect, active_aspect / meta_aspect)
+        return round(max(1.0, min(2.0, zoom)), 3)
+    return 1.0
 
 
 def compute_bezel_scaled_rects(
@@ -590,29 +587,42 @@ def compute_bezel_scaled_rects(
     bw0 = max(160, int(round((x1 - x0) * 1920)))
     bh0 = max(90, int(round((y1 - y0) * 1080)))
     vx, vy, vw, vh = bx0, by0, bw0, bh0
+    ux, uy, uw, uh = bx0, by0, bw0, bh0
     if 0.5 <= content_aspect <= 4.0:
         scr_ar = screen_aspect if 0.8 <= screen_aspect <= 3.5 else (16.0 / 9.0)
         phys_box_ar = ((x1 - x0) / max(0.05, y1 - y0)) * scr_ar
-        if content_aspect > phys_box_ar + 0.40:
-            vh = max(90, int(round(bh0 * (phys_box_ar / content_aspect))))
-            vy = by0 + (bh0 - vh) // 2
-        elif content_aspect < phys_box_ar - 0.40:
-            vw = max(160, int(round(bw0 * (content_aspect / phys_box_ar))))
-            vx = bx0 + (bw0 - vw) // 2
-    sx = vw / 1920.0
-    sy = vh / 1080.0
+        diff = content_aspect - phys_box_ar
+        if abs(diff) <= 0.40:
+            # Real CRT overscan: expand videowindow behind the opaque bezel mask so the picture fills the glass
+            if diff > 0.02:
+                vw = min(1920, max(bw0, int(round(bw0 * (content_aspect / phys_box_ar)))))
+                vx = bx0 - (vw - bw0) // 2
+            elif diff < -0.02:
+                vh = min(1080, max(bh0, int(round(bh0 * (phys_box_ar / content_aspect)))))
+                vy = by0 - (vh - bh0) // 2
+        else:
+            # Wide/tall mismatch (e.g. 16:9 or 2.35:1 inside 4:3 CRT): letterbox/pillarbox inside visible glass
+            if diff > 0.02:
+                vh = max(90, int(round(bh0 * (phys_box_ar / content_aspect))))
+                vy = by0 + (bh0 - vh) // 2
+            elif diff < -0.02:
+                vw = max(160, int(round(bw0 * (content_aspect / phys_box_ar))))
+                vx = bx0 + (bw0 - vw) // 2
+            ux, uy, uw, uh = vx, vy, vw, vh
+    sx = uw / 1920.0
+    sy = uh / 1080.0
     bug_w = max(48, int(round(136 * sx)))
     bug_h = max(32, int(round(96 * sy)))
     bug_mx = max(10, int(round(48 * sx)))
     bug_my = max(10, int(round(40 * sy)))
-    bug_rect = (vx + vw - bug_w - bug_mx, vy + vh - bug_h - bug_my, bug_w, bug_h)
+    bug_rect = (ux + uw - bug_w - bug_mx, uy + uh - bug_h - bug_my, bug_w, bug_h)
     osd_h = max(64, int(round(104 * sy)))
     osd_pad = max(12, int(round(28 * sx)))
-    osd_rect = (vx + osd_pad, vy + vh - osd_h - max(10, int(round(24 * sy))), max(120, vw - osd_pad * 2), osd_h)
+    osd_rect = (ux + osd_pad, uy + uh - osd_h - max(10, int(round(24 * sy))), max(120, uw - osd_pad * 2), osd_h)
     gap_to_bug = max(12, int(round(24 * sx)))
-    next_w = max(200, (bug_rect[0] - gap_to_bug) - (vx + osd_pad))
+    next_w = max(200, (bug_rect[0] - gap_to_bug) - (ux + osd_pad))
     next_h = max(60, int(round(108 * sy)))
-    next_rect = (vx + osd_pad, vy + vh - next_h - max(12, int(round(32 * sy))), next_w, next_h)
+    next_rect = (ux + osd_pad, uy + uh - next_h - max(12, int(round(32 * sy))), next_w, next_h)
     return {
         "video": (vx, vy, vw, vh),
         "bug": bug_rect,
