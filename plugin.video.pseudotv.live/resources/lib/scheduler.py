@@ -80,13 +80,16 @@ def build_schedule(
     active_hours: str = "",
     days_of_week: str = "",
     rules: dict[str, Any] | None = None,
+    align_start_to_minute: bool = True,
+    continue_after_path: str = "",
+    continue_after_title: str = "",
 ) -> list[dict[str, Any]]:
     """Build a contiguous time-slotted EPG schedule from a channel lineup."""
     if not lineup:
         return []
 
     now = int(start_ts if start_ts is not None else time.time())
-    cursor = now - (now % 60)
+    cursor = (now - (now % 60)) if align_start_to_minute else now
     end_ts = end_ts_override if end_ts_override is not None else (cursor + max(1, days) * 86400)
     grid_sec = max(0, int(grid_align_min)) * 60
 
@@ -97,6 +100,20 @@ def build_schedule(
     schedule: list[dict[str, Any]] = []
     idx = 0
     n = len(cycle)
+    if continue_after_path or continue_after_title:
+        matched = -1
+        if continue_after_path:
+            for ci, citem in enumerate(cycle):
+                if citem.get("path") == continue_after_path:
+                    matched = ci
+                    break
+        if matched < 0 and continue_after_title:
+            for ci, citem in enumerate(cycle):
+                if not (int(citem.get("flags", 0)) & FLAG_FILLER) and citem.get("title") == continue_after_title:
+                    matched = ci
+                    break
+        if matched >= 0:
+            idx = (matched + 1) % n
     max_entries = 12000
     hour_win = _parse_hour_window(active_hours)
     day_set = _parse_days(days_of_week)

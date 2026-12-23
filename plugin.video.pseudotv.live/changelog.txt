@@ -1,4 +1,13 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.4
+- Added Schedule extensions now continue from the last played programme instead of resetting to the start of the lineup.
+- Added reuselanguageinvoker support for faster plugin loads.
+- Improved VOD channels refresh their lineup without rebuilding or disturbing the live EPG timeline.
+- Fixed PIN lock check skipped entirely when no channels have PIN locks enabled, avoiding needless proxy fetches.
+- Fixed EPG schedule extensions no longer round start times back to the minute, preventing overlapping programmes.
+- Fixed PVR client lookup no longer requests the redundant addonid property.
+- Fixed noisy "removeControl failed" log spam for already-removed overlay controls.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.3
 - Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
 - Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.

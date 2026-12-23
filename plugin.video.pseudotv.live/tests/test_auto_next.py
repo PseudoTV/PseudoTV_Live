@@ -1874,6 +1874,70 @@ def test_pin_lock_fast_path(monkeypatch):
     assert fetches == ["ch1"]
 
 
+def test_extend_channel_schedule_continues_without_reset_or_overlap():
+    from resources.lib.mem_store import ChannelConfig, MemStore
+    from resources.lib.scheduler import build_schedule
+
+    store = MemStore()
+    cfg = ChannelConfig(id="ch_ext", name="Cheers", number=11, source_type="library", source_paths=["p"])
+    lineup = [
+        {"title": "Ep 1", "path": "/tv/ep1.mkv", "duration": 1355},
+        {"title": "Ep 2", "path": "/tv/ep2.mkv", "duration": 1355},
+        {"title": "Ep 3", "path": "/tv/ep3.mkv", "duration": 1355},
+    ]
+    # Initial 1-item block ending at non-minute-aligned timestamp
+    init_sched = [{"start": 100020, "duration": 1355, "title": "Ep 1", "path": "/tv/ep1.mkv", "flags": 0}]
+    store.upsert_channel(cfg, lineup_items=lineup, programmes=init_sched, mark_dirty=False)
+
+    _min_s, max_stop, _cnt = store.get_channel_bounds("ch_ext")
+    assert max_stop == 101375
+    last = store.get_last_programme("ch_ext")
+    assert last["path"] == "/tv/ep1.mkv"
+
+    ext = build_schedule(
+        lineup,
+        start_ts=max_stop,
+        end_ts_override=max_stop + 2710,
+        align_start_to_minute=False,
+        continue_after_path=last["path"],
+        continue_after_title=last["title"],
+    )
+    assert ext[0]["start"] == max_stop  # no backward minute-rounding overlap
+    assert ext[0]["path"] == "/tv/ep2.mkv"  # continues to Ep 2 instead of resetting to Ep 1
+    assert ext[1]["path"] == "/tv/ep3.mkv"
+
+
+def test_multiroom_pathsubstitution_and_shared_mysql_verified(tmp_path, monkeypatch):
+    import resources.lib.multiroom as mr
+
+    adv = tmp_path / "advancedsettings.xml"
+    adv.write_text(
+        "<advancedsettings>"
+        "<videodatabase><type>mysql</type><host>192.168.0.51</host></videodatabase>"
+        "<pathsubstitution><substitute><from>special://masterprofile/sources.xml</from>"
+        "<to>smb://192.168.0.51/XBMC/userdata/sources.xml</to></substitute></pathsubstitution>"
+        "</advancedsettings>",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mr, "_LOCAL_PROFILE_CACHE", None)
+    monkeypatch.setattr(
+        mr,
+        "translate_path",
+        lambda p: str(adv) if p.endswith("advancedsettings.xml") else str(tmp_path / "missing_sources.xml"),
+    )
+
+    prof = mr.get_local_library_profile()
+    assert prof["central_db"] is True
+    assert prof["mysql_host"] == "192.168.0.51"
+    assert prof["has_network_sources"] is True
+    assert "smb" in prof["net_protocols"]
+
+    # Also verifies when both share the exact same MySQL host even if peer lacks local sources.xml
+    ok, reason = mr.is_peer_share_verified({"central_db": True, "mysql_host": "192.168.0.51", "has_network_sources": False})
+    assert ok is True
+    assert reason == "verified"
+
+
 
 
 

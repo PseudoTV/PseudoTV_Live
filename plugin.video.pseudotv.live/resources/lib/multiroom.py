@@ -152,6 +152,7 @@ def get_local_library_profile(force: bool = False) -> dict[str, Any]:
 
     central_db = False
     mysql_host = ""
+    protocols: set[str] = set()
     adv_path = translate_path("special://profile/advancedsettings.xml")
     if adv_path and os.path.isfile(adv_path):
         try:
@@ -163,10 +164,15 @@ def get_local_library_profile(force: bool = False) -> dict[str, Any]:
                 if db_type in ("mysql", "mariadb") and db_host:
                     central_db = True
                     mysql_host = db_host
+            for to_el in root.findall(".//pathsubstitution/substitute/to"):
+                raw_to = (to_el.text or "").strip().lower()
+                for proto in _NETWORK_PROTOCOLS:
+                    if raw_to.startswith(proto):
+                        protocols.add(proto.rstrip(":/"))
+                        break
         except Exception:
             pass
 
-    protocols: set[str] = set()
     src_path = translate_path("special://profile/sources.xml")
     if src_path and os.path.isfile(src_path):
         try:
@@ -240,19 +246,20 @@ def probe_peer_status(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[s
 
 
 def is_peer_share_verified(peer: dict[str, Any]) -> tuple[bool, str]:
-    """Verify local + peer both use the same central Kodi MySQL DB and network sources.xml paths."""
+    """Verify local + peer both use the same central Kodi MySQL DB (and network sources)."""
     local = get_local_library_profile()
     if not local["central_db"]:
         return False, "local_no_mysql_db"
-    if not local["has_network_sources"]:
-        return False, "local_no_network_sources"
     if not peer.get("central_db"):
         return False, "peer_no_mysql_db"
-    if not peer.get("has_network_sources"):
-        return False, "peer_no_network_sources"
     p_host = str(peer.get("mysql_host") or "").strip().lower()
     if p_host and local["mysql_host"] and p_host != local["mysql_host"]:
         return False, "mysql_host_mismatch"
+    if not (p_host and local["mysql_host"] and p_host == local["mysql_host"]):
+        if not local["has_network_sources"]:
+            return False, "local_no_network_sources"
+        if not peer.get("has_network_sources"):
+            return False, "peer_no_network_sources"
     return True, "verified"
 
 
