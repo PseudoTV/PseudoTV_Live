@@ -1162,6 +1162,15 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <option value="mst3k">MST3K Silhouette</option>
         </select>
         <div id="edVignettePreview" class="vig-preview off"><span class="vig-label">Off (Clean Video)</span></div>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <label for="edOverlayIdleBg" style="font-size:0.72rem;color:var(--muted);margin:0" title="Background shown behind the overlay when no video is playing (including between shows).">Idle BG:</label>
+          <select id="edOverlayIdleBg" onchange="updateVignettePreview(true)" style="flex:1;min-width:120px;font-size:0.78rem;padding:4px 6px" title="Background behind video window/overlay when no video is playing.">
+            <option value="">Global Default</option>
+            <option value="black">Black</option>
+            <option value="static">TV Static</option>
+            <option value="green">Digital Green</option>
+          </select>
+        </div>
       </div>
       <div class="field">
         <label title="Only includes items whose title, plot, or genres match these keywords.">Keyword Filter (Include)</label>
@@ -2444,6 +2453,16 @@ function updateVignettePreview(keepNightState = false) {
   const nightBtn = hasNight
     ? `<button type="button" class="vig-night-btn" onclick="toggleVignetteNight(event)">${_vigShowingNight ? '🌞 Day' : '🌙 Night'}</button>`
     : '';
+  const chIdle = (document.getElementById('edOverlayIdleBg') || {}).value || '';
+  const globalIdle = (document.getElementById('set_Overlay_Idle_BG') || {}).value || 'black';
+  const idleMode = (chIdle || globalIdle || 'black').toLowerCase();
+  if (idleMode === 'static') {
+    box.style.background = "#000 url('/media/backgrounds/static.gif') center/cover no-repeat";
+  } else if (idleMode === 'green') {
+    box.style.background = '#008F39';
+  } else {
+    box.style.background = '#000';
+  }
   box.className = 'vig-preview';
   box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="this.style.display='none'" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
 }
@@ -2482,6 +2501,8 @@ async function openEditor(ch = null) {
   document.getElementById('edRatingMax').value = r.rating_max || '';
   const vigVal = r.vignette || (r.mst3k ? 'mst3k' : '');
   populateVignetteDropdown(vigVal);
+  const edIdleEl = document.getElementById('edOverlayIdleBg');
+  if (edIdleEl) edIdleEl.value = r.overlay_idle_bg || '';
   updateVignettePreview();
   setTagField('kwInc', r.keyword_include || '');
   document.getElementById('edSpacing').value = String(r.programme_spacing || 0);
@@ -2596,6 +2617,8 @@ function collectEditorPayload() {
     rules.vignette = vig;
     if (vig === 'mst3k') rules.mst3k = true;
   }
+  const idleBg = (document.getElementById('edOverlayIdleBg') || {}).value || '';
+  if (idleBg) rules.overlay_idle_bg = idleBg;
   const kw = document.getElementById('edKeyword').value.trim();
   if (kw) rules.keyword_include = kw;
   const sp = parseInt(document.getElementById('edSpacing').value || '0', 10);

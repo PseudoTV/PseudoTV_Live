@@ -729,7 +729,14 @@ class OverlayController:
                             or get_info_label("VideoPlayer.ChannelLogo")
                             or f"{self._proxy_base()}/logos/{quote(channel_name or 'PseudoTV')}.png?v=2"
                         )
-                        self._open_crt_bezel_window(tex_path, box, channel_name, img if (self.channel_bug_enabled and rules.get("show_channel_bug") is not False) else "")
+                        idle_bg = str(rules.get("overlay_idle_bg", "") or "").strip().lower()
+                        self._open_crt_bezel_window(
+                            tex_path,
+                            box,
+                            channel_name,
+                            img if (self.channel_bug_enabled and rules.get("show_channel_bug") is not False) else "",
+                            idle_bg=idle_bg,
+                        )
                         return
                     v_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, tex_path, aspectRatio=0)
                     win.addControl(v_ctrl)
@@ -854,6 +861,7 @@ class OverlayController:
         tex_path: str,
         box: tuple[float, float, float, float],
         bug_img: str = "",
+        idle_bg: str = "",
     ) -> None:
         from xml.sax.saxutils import escape as xml_escape
 
@@ -870,7 +878,7 @@ class OverlayController:
         next_tw = max(44, int(nh * 1.25))
         next_tx = nx + next_tw + 16
         next_lw = max(100, nw - next_tw - 24)
-        idle_bg = (get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
+        idle_bg = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
         if idle_bg == "static":
             idle_tex = '<texture>backgrounds/static.gif</texture>'
         elif idle_bg == "green":
@@ -962,11 +970,18 @@ class OverlayController:
         box: tuple[float, float, float, float],
         channel_name: str,
         bug_img: str,
+        idle_bg: str = "",
     ) -> None:
         if not (IN_KODI and xbmcgui is not None):
             return
         addon_root = get_addon_path().rstrip("/\\")
-        if self._crt_win is not None and self._crt_tex_path == tex_path and self._crt_box == box:
+        resolved_idle = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
+        if (
+            self._crt_win is not None
+            and self._crt_tex_path == tex_path
+            and self._crt_box == box
+            and getattr(self, "_crt_idle_bg", "") == resolved_idle
+        ):
             self._crt_win.channel_name = channel_name
             try:
                 self._crt_win.getControl(400).setImage(bug_img)
@@ -976,7 +991,7 @@ class OverlayController:
             return
         self._close_crt_window()
         try:
-            self._write_crt_bezel_xml(addon_root, tex_path, box, bug_img)
+            self._write_crt_bezel_xml(addon_root, tex_path, box, bug_img, idle_bg=resolved_idle)
             win = CRTBezelWindow(
                 "plugin.video.pseudotv.live.crtbezel.xml",
                 addon_root,
@@ -994,6 +1009,7 @@ class OverlayController:
             self._crt_win = win
             self._crt_tex_path = tex_path
             self._crt_box = box
+            self._crt_idle_bg = resolved_idle
             self._crt_bug_base_pos = compute_bezel_scaled_rects(box)["bug"][:2]
         except Exception as exc:
             log(f"CRTBezelWindow open failed: {exc}", 1)
