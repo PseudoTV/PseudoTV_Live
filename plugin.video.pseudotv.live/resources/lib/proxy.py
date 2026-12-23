@@ -425,6 +425,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <div class="inst-tabs" id="instanceTabs"></div>
   <div id="activePeerBanner" class="badge" style="display:none;margin-bottom:10px;padding:5px 10px;border-color:var(--accent);color:var(--accent)"></div>
   <div id="offlinePeerBanner" class="warn-banner" style="border-color:var(--red);background:rgba(231,76,60,0.16);color:#fadbd8"></div>
+  <div id="draftRestoreBanner" class="warn-banner" style="display:none;border-color:var(--accent);background:rgba(93,173,226,0.14);color:var(--text);flex-direction:column;align-items:stretch;gap:8px"></div>
   <div class="stats" id="stats"></div>
   <div id="cacheWarnBanner" class="warn-banner"></div>
 
@@ -1306,11 +1307,12 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       </div>
     </details>
     <div id="edLiveStats" class="badge" style="display:none;margin-bottom:8px;padding:6px 10px"></div>
+    <div id="edDraftNote" class="badge" style="display:none;margin-bottom:8px;padding:7px 10px;border-color:var(--accent);color:var(--text);line-height:1.4"></div>
     <div id="previewBox" class="codebox" style="display:none;margin-bottom:10px"></div>
     <div class="toolbar" style="justify-content:flex-end;margin:0">
       <button class="sec" type="button" onclick="previewEditor()" title="Test-build this channel's sources and rules to preview the resulting lineup">Preview Lineup</button>
-      <button class="sec" type="button" onclick="closeEditor()" title="Close without saving changes">Cancel</button>
-      <button type="button" onclick="saveEditor()" title="Save channel configuration and update the guide">Save Channel</button>
+      <button class="sec" type="button" onclick="closeEditor(true)" title="Close without saving changes">Cancel</button>
+      <button id="edSaveBtn" type="button" onclick="saveEditor()" title="Save channel configuration and update the guide">Save Channel</button>
     </div>
   </div>
 </div>
@@ -1523,6 +1525,7 @@ function renderInstanceTabs() {
   syncOfflineLockUI();
 }
 
+let _wasInstanceOffline = false;
 function syncOfflineLockUI() {
   let isOffline = false;
   let label = 'This Box';
@@ -1548,6 +1551,154 @@ function syncOfflineLockUI() {
       offBanner.innerHTML = '';
     }
   }
+  const saveBtn = document.getElementById('edSaveBtn');
+  const draftNote = document.getElementById('edDraftNote');
+  const modalOpen = document.getElementById('editorModal')?.classList.contains('open');
+  if (saveBtn) {
+    saveBtn.disabled = isOffline;
+    saveBtn.title = isOffline ? 'Kodi offline — draft saved locally in your browser' : 'Save channel configuration and update the guide';
+  }
+  if (modalOpen && draftNote) {
+    if (isOffline) {
+      saveChannelDraftNow();
+      draftNote.style.display = 'block';
+      draftNote.style.borderColor = 'var(--red)';
+      draftNote.innerHTML = '<b>Kodi Offline:</b> Your unsaved channel edits are saved locally in this browser and can be restored when Kodi comes back online.';
+    } else if (_wasInstanceOffline) {
+      draftNote.style.display = 'block';
+      draftNote.style.borderColor = 'var(--green)';
+      draftNote.innerHTML = '<b>Back Online:</b> Connection restored — review your changes and click <b>Save Channel</b> to apply.';
+    }
+  }
+  _wasInstanceOffline = isOffline;
+  if (!isOffline) renderDraftRestoreBanner();
+}
+
+const DRAFT_PREFIX = 'ptv_ch_draft::';
+let _draftSaveTimer = null;
+
+function draftPeerKey() {
+  return (STATE.activePeer || 'local').replace(/[^a-zA-Z0-9_.-]/g, '_');
+}
+
+function draftStorageKey(chid) {
+  return `${DRAFT_PREFIX}${draftPeerKey()}::${chid || 'new'}`;
+}
+
+function describeDraftChanges(baseObj, curObj) {
+  const b = baseObj || {};
+  const c = curObj || {};
+  const changes = [];
+  if ((b.name || '') !== (c.name || '')) changes.push(`Name: "${b.name || '(empty)'}" -> "${c.name || '(empty)'}"`);
+  if (Number(b.number || 0) !== Number(c.number || 0)) changes.push(`Channel #: ${b.number || '?'} -> ${c.number || '?'}`);
+  if (JSON.stringify(b.groups || []) !== JSON.stringify(c.groups || [])) changes.push(`Groups: ${(c.groups || []).join(', ') || 'none'}`);
+  if ((b.source_type || '') !== (c.source_type || '')) changes.push(`Source Type: ${c.source_type || 'library'}`);
+  if (JSON.stringify(b.source_paths || []) !== JSON.stringify(c.source_paths || [])) changes.push(`Source Paths (${(c.source_paths || []).length})`);
+  for (const [k, lbl] of [['enabled', 'Enabled'], ['favorite', 'Favorite'], ['catchup', 'Catchup'], ['radio', 'Radio']]) {
+    if (Boolean(b[k]) !== Boolean(c[k])) changes.push(`${lbl}: ${c[k] ? 'On' : 'Off'}`);
+  }
+  const br = b.rules || {};
+  const cr = c.rules || {};
+  const allRuleKeys = new Set([...Object.keys(br), ...Object.keys(cr)]);
+  for (const rk of allRuleKeys) {
+    if (JSON.stringify(br[rk]) !== JSON.stringify(cr[rk])) {
+      const val = cr[rk] === undefined ? '(cleared)' : (typeof cr[rk] === 'object' ? JSON.stringify(cr[rk]) : String(cr[rk]));
+      changes.push(`Rule ${rk}: ${val.length > 48 ? val.slice(0, 45) + '...' : val}`);
+    }
+  }
+  return changes;
+}
+
+function saveChannelDraftNow() {
+  try {
+    if (!document.getElementById('editorModal')?.classList.contains('open')) return;
+    const p = collectEditorPayload();
+    if (!p) return;
+    const key = draftStorageKey(STATE.editingId || 'new');
+    const base = STATE.edBaseline || {};
+    const changes = describeDraftChanges(base, p);
+    if (!changes.length) {
+      localStorage.removeItem(key);
+      return;
+    }
+    localStorage.setItem(key, JSON.stringify({
+      peer: STATE.activePeer || '',
+      peerLabel: STATE.activePeerName || STATE.localHostName || 'This Box',
+      channelId: STATE.editingId || '',
+      savedAt: Date.now(),
+      payload: p,
+      changes,
+    }));
+  } catch (e) {}
+}
+
+function scheduleDraftSave() {
+  if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
+  _draftSaveTimer = setTimeout(() => { _draftSaveTimer = null; saveChannelDraftNow(); }, 350);
+}
+
+function clearChannelDraft(chid) {
+  try {
+    localStorage.removeItem(draftStorageKey(chid || 'new'));
+  } catch (e) {}
+}
+
+function listPeerDrafts() {
+  const out = [];
+  const pfx = `${DRAFT_PREFIX}${draftPeerKey()}::`;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(pfx)) continue;
+      const d = JSON.parse(localStorage.getItem(k) || 'null');
+      if (d && d.payload && Array.isArray(d.changes) && d.changes.length) out.push({ key: k, ...d });
+    }
+  } catch (e) {}
+  out.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  return out;
+}
+
+function renderDraftRestoreBanner() {
+  const el = document.getElementById('draftRestoreBanner');
+  if (!el) return;
+  const drafts = listPeerDrafts();
+  if (!drafts.length || document.body.classList.contains('instance-offline')) {
+    el.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  const rows = drafts.map(d => {
+    const p = d.payload || {};
+    const when = d.savedAt ? new Date(d.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    const title = d.channelId ? `Channel ${p.number || '?'} (${p.name || d.channelId})` : `New Channel ${p.number || ''} (${p.name || 'Untitled'})`;
+    const summary = (d.changes || []).map(x => `<li>${escHtml(x)}</li>`).join('');
+    return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(255,255,255,0.1)">
+      <div style="flex:1;min-width:220px">
+        <div><b>Unsaved Draft Restorable:</b> ${escHtml(title)} <span style="color:var(--muted);font-size:0.78rem">(saved ${escHtml(when)})</span></div>
+        <ul style="margin:4px 0 0 18px;padding:0;font-size:0.8rem;color:var(--muted)">${summary}</ul>
+      </div>
+      <div style="display:flex;gap:8px;flex-shrink:0">
+        <button type="button" class="blue" onclick="restoreChannelDraft('${escHtml(d.key)}')">Restore &amp; Review</button>
+        <button type="button" class="sec" onclick="discardChannelDraft('${escHtml(d.key)}')">Discard</button>
+      </div>
+    </div>`;
+  }).join('');
+  el.style.display = 'flex';
+  el.innerHTML = `<div><b>Saved Local Edits Found</b> — Review and save to Kodi or discard:</div>${rows}`;
+}
+
+async function restoreChannelDraft(storageKey) {
+  try {
+    const d = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (!d || !d.payload) return;
+    const existing = d.channelId ? (STATE.channels || []).find(c => String(c.id) === String(d.channelId)) : null;
+    await openEditor(existing || null, d);
+  } catch (e) {}
+}
+
+function discardChannelDraft(storageKey) {
+  try { localStorage.removeItem(storageKey); } catch (e) {}
+  renderDraftRestoreBanner();
 }
 
 function escHtml(s) {
@@ -2566,32 +2717,40 @@ function updateVignettePreview(keepNightState = false) {
   box.className = 'vig-preview';
   box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="this.style.display='none'" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
 }
-async function openEditor(ch = null) {
+async function openEditor(ch = null, draftWrap = null) {
   await Promise.all([ensureLibraryCatalog(), ensureOverlayVignetteOptions()]);
+  const applySrc = draftWrap && draftWrap.payload ? draftWrap.payload : ch;
   document.getElementById('previewBox').style.display = 'none';
   const warnEl = document.getElementById('edSourceWarn');
   if (warnEl) warnEl.style.display = 'none';
   const nextNum = nextAvailableChannelNumber();
-  const r = (ch && ch.rules) || {};
-  STATE.editingId = ch ? ch.id : null;
+  const baseObj = ch ? {
+    id: ch.id, name: ch.name || '', number: Number(ch.number || 0),
+    groups: ch.groups || [], source_type: ch.source_type || 'library',
+    source_paths: ch.source_paths || [], enabled: ch.enabled !== false,
+    favorite: !!ch.favorite, catchup: ch.catchup !== false, radio: !!ch.radio,
+    rules: ch.rules || {},
+  } : null;
+  const r = (applySrc && applySrc.rules) || {};
+  STATE.editingId = ch ? ch.id : ((applySrc && applySrc.id) || null);
   STATE.previewPage = 0;
-  STATE.edPaths = (ch && ch.source_paths) ? [...ch.source_paths] : [];
+  STATE.edPaths = (applySrc && applySrc.source_paths) ? [...applySrc.source_paths] : [];
   document.getElementById('edTitle').textContent = ch ? `Edit Channel ${ch.number}` : 'New Channel';
-  document.getElementById('edNum').value = ch ? ch.number : nextNum;
-  document.getElementById('edName').value = ch ? ch.name : '';
+  document.getElementById('edNum').value = applySrc ? applySrc.number : nextNum;
+  document.getElementById('edName').value = applySrc ? applySrc.name : '';
   renderPathTags();
-  if (ch && ch.source_type) syncAutoSourceType(ch.source_type);
-  toggleQuickLibPicker(!ch || !STATE.edPaths.length);
+  if (applySrc && applySrc.source_type) syncAutoSourceType(applySrc.source_type);
+  toggleQuickLibPicker(!applySrc || !STATE.edPaths.length);
   populateGroupDatalist();
-  setTagField('groups', ch ? (ch.groups || []) : ['Custom']);
+  setTagField('groups', applySrc ? (applySrc.groups || []) : ['Custom']);
   for (const k of Object.keys(TAG_FIELDS)) {
     const inp = document.getElementById(TAG_FIELDS[k].inp);
     if (inp) inp.value = '';
   }
-  document.getElementById('edLogo').value = ch ? (ch.logo || '') : '';
+  document.getElementById('edLogo').value = applySrc ? (applySrc.logo || '') : '';
   document.getElementById('edOrder').value = r.order || 'default';
   document.getElementById('edGrid').value = String(r.grid_align_min || 0);
-  setFillersValue(ch ? (ch.filler_mode || '') : '');
+  setFillersValue(applySrc ? (applySrc.filler_mode || '') : '');
   document.getElementById('edPin').value = r.pin_lock || '';
   document.getElementById('edEnabled').checked = ch ? ch.enabled !== false : true;
   document.getElementById('edCatchup').checked = ch ? ch.catchup !== false : true;
@@ -2640,7 +2799,28 @@ async function openEditor(ch = null) {
   document.getElementById('edNoBug').checked = r.show_channel_bug === false;
   toggleOrderBlockField(r);
   document.getElementById('edLiveStats').style.display = 'none';
-  document.getElementById('editorModal').classList.add('open');
+  STATE.edBaseline = baseObj || collectEditorPayload();
+  const draftNote = document.getElementById('edDraftNote');
+  if (draftNote) {
+    if (draftWrap && Array.isArray(draftWrap.changes) && draftWrap.changes.length) {
+      draftNote.style.display = 'block';
+      draftNote.style.borderColor = 'var(--accent)';
+      draftNote.innerHTML = `<b>Restored Unsaved Draft:</b> ${draftWrap.changes.map(escHtml).join(' &middot; ')}. Click <b>Save Channel</b> to apply.`;
+    } else {
+      draftNote.style.display = 'none';
+      draftNote.innerHTML = '';
+    }
+  }
+  const edModal = document.getElementById('editorModal');
+  if (edModal && !edModal.dataset.draftWired) {
+    edModal.dataset.draftWired = '1';
+    edModal.addEventListener('input', scheduleDraftSave);
+    edModal.addEventListener('change', scheduleDraftSave);
+    edModal.addEventListener('click', (ev) => {
+      if (ev.target && ev.target.tagName === 'BUTTON') scheduleDraftSave();
+    });
+  }
+  edModal.classList.add('open');
   if (STATE.edPaths.length) scheduleRulePreview();
 }
 
@@ -2701,7 +2881,18 @@ async function updateLiveRuleStats() {
   }
 }
 
-function closeEditor() { document.getElementById('editorModal').classList.remove('open'); }
+function closeEditor(explicitCancel = false) {
+  if (explicitCancel) {
+    if (document.body.classList.contains('instance-offline')) {
+      saveChannelDraftNow();
+      showToast('Kodi is offline — unsaved draft kept in browser.', 'info');
+    } else {
+      clearChannelDraft(STATE.editingId || 'new');
+      renderDraftRestoreBanner();
+    }
+  }
+  document.getElementById('editorModal').classList.remove('open');
+}
 
 function collectEditorPayload() {
   const num = parseFloat(document.getElementById('edNum').value || '1');
@@ -2855,6 +3046,7 @@ async function previewEditor(page = 0) {
 
 async function saveEditor() {
   const p = collectEditorPayload();
+  if (!p) return;
   if (p.source_paths && p.source_paths.length) {
     try {
       const chk = await fetch(apiUrl('/api/check-source'), {
@@ -2875,7 +3067,9 @@ async function saveEditor() {
     } catch (e) {}
   }
   await fetch(apiUrl('/api/channels'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) });
+  clearChannelDraft(STATE.editingId || 'new');
   closeEditor();
+  renderDraftRestoreBanner();
   loadAll();
 }
 
