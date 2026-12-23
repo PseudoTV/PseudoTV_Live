@@ -409,13 +409,37 @@ def _bug_diffuse_hex() -> str:
     return f"0x{color}"
 
 
-def compute_bezel_scaled_rects(box: tuple[float, float, float, float]) -> dict[str, tuple[int, int, int, int]]:
+def _read_video_aspect() -> float:
+    """Return active Kodi video aspect ratio (e.g. 1.33, 1.78, 2.35) or 0.0 if unavailable."""
+    raw = str(get_info_label("VideoPlayer.VideoAspect") or "").strip()
+    if not raw:
+        return 0.0
+    try:
+        val = float(raw)
+        return val if 0.5 <= val <= 4.0 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def compute_bezel_scaled_rects(
+    box: tuple[float, float, float, float],
+    content_aspect: float = 0.0,
+) -> dict[str, tuple[int, int, int, int]]:
     """Compute 1080p rects for videowindow, channel bug, mini-OSD, and OnNext scaled inside bezel box."""
     x0, y0, x1, y1 = box
-    vx = int(round(x0 * 1920))
-    vy = int(round(y0 * 1080))
-    vw = max(160, int(round((x1 - x0) * 1920)))
-    vh = max(90, int(round((y1 - y0) * 1080)))
+    bx0 = int(round(x0 * 1920))
+    by0 = int(round(y0 * 1080))
+    bw0 = max(160, int(round((x1 - x0) * 1920)))
+    bh0 = max(90, int(round((y1 - y0) * 1080)))
+    vx, vy, vw, vh = bx0, by0, bw0, bh0
+    if 0.5 <= content_aspect <= 4.0:
+        box_ar = bw0 / float(bh0)
+        if content_aspect > box_ar + 0.02:
+            vh = max(90, int(round(bw0 / content_aspect)))
+            vy = by0 + (bh0 - vh) // 2
+        elif content_aspect < box_ar - 0.02:
+            vw = max(160, int(round(bh0 * content_aspect)))
+            vx = bx0 + (bw0 - vw) // 2
     sx = vw / 1920.0
     sy = vh / 1080.0
     bug_w = max(48, int(round(136 * sx)))
@@ -888,10 +912,15 @@ class OverlayController:
         bug_img: str = "",
         idle_bg: str = "",
         idle_bg_custom: str = "",
+        content_aspect: float = 0.0,
     ) -> None:
         from xml.sax.saxutils import escape as xml_escape
 
-        rects = compute_bezel_scaled_rects(box)
+        rects = compute_bezel_scaled_rects(box, content_aspect=content_aspect)
+        bx0 = int(round(box[0] * 1920))
+        by0 = int(round(box[1] * 1080))
+        bw0 = max(160, int(round((box[2] - box[0]) * 1920)))
+        bh0 = max(90, int(round((box[3] - box[1]) * 1080)))
         vx, vy, vw, vh = rects["video"]
         bx, by, bw, bh = rects["bug"]
         ox, oy, ow, oh = rects["osd"]
@@ -925,7 +954,7 @@ class OverlayController:
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t</control>\n"
             '\t\t<control type="image" id="101">\n'
-            f"\t\t\t<posx>{vx}</posx><posy>{vy}</posy><width>{vw}</width><height>{vh}</height>\n"
+            f"\t\t\t<posx>{bx0}</posx><posy>{by0}</posy><width>{bw0}</width><height>{bh0}</height>\n"
             f"\t\t\t{idle_tex}\n"
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t\t<visible>!Player.HasVideo</visible>\n"
@@ -1002,7 +1031,8 @@ class OverlayController:
         addon_root = get_addon_path().rstrip("/\\")
         resolved_idle = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
         resolved_custom = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
-        idle_key = f"{resolved_idle}|{resolved_custom}"
+        aspect = _read_video_aspect()
+        idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}"
         if (
             self._crt_win is not None
             and self._crt_tex_path == tex_path
@@ -1018,7 +1048,15 @@ class OverlayController:
             return
         self._close_crt_window()
         try:
-            self._write_crt_bezel_xml(addon_root, tex_path, box, bug_img, idle_bg=resolved_idle, idle_bg_custom=resolved_custom)
+            self._write_crt_bezel_xml(
+                addon_root,
+                tex_path,
+                box,
+                bug_img,
+                idle_bg=resolved_idle,
+                idle_bg_custom=resolved_custom,
+                content_aspect=aspect,
+            )
             win = CRTBezelWindow(
                 "plugin.video.pseudotv.live.crtbezel.xml",
                 addon_root,
