@@ -709,6 +709,7 @@ class MemStore:
         self.timers_dirty: bool = False
         # key -> (gzip_bytes, etag)
         self._render_cache: dict[str, tuple[bytes, str]] = {}
+        self._render_cache_ts: dict[str, float] = {}
         self._raw_epg_cache: dict[str, tuple[bytes, bytes]] = {}
         self.version: int = 0
         # Tiered RAM <-> SQLite pagefile tracking
@@ -771,6 +772,33 @@ class MemStore:
             return restored
         return b""
 
+    def evict_render_cache(
+        self,
+        max_age_sec: float | None = None,
+        max_entries: int = 2,
+    ) -> int:
+        """Evict expired or excess entries from _render_cache and return bytes freed."""
+        if max_age_sec is None:
+            max_age_sec = 60.0 if _is_low_ram_soc() else 180.0
+        with self._lock:
+            if not self._render_cache:
+                return 0
+            now = time.monotonic()
+            freed = 0
+            expired = [k for k, ts in self._render_cache_ts.items() if (now - ts) >= max_age_sec]
+            for k in expired:
+                entry = self._render_cache.pop(k, None)
+                self._render_cache_ts.pop(k, None)
+                if entry:
+                    freed += len(entry[0])
+            while len(self._render_cache) > max(0, max_entries):
+                oldest_k = min(self._render_cache, key=lambda k: self._render_cache_ts.get(k, 0.0))
+                entry = self._render_cache.pop(oldest_k, None)
+                self._render_cache_ts.pop(oldest_k, None)
+                if entry:
+                    freed += len(entry[0])
+            return freed
+
     def evict_cold_blobs(
         self,
         max_ram_bytes: int = 8 * 1024 * 1024,
@@ -779,14 +807,14 @@ class MemStore:
     ) -> dict[str, int]:
         """Swap cold/old channel blobs from RAM to SQLite while keeping hot data fast."""
         if _is_low_ram_soc():
-            max_ram_bytes = min(max_ram_bytes, 1 * 1024 * 1024)
-            cold_age_sec = min(cold_age_sec, 60.0)
+            max_ram_bytes = min(max_ram_bytes, 512 * 1024)
+            cold_age_sec = min(cold_age_sec, 30.0)
             evict_lineups_after_sec = min(evict_lineups_after_sec, 15.0)
         with self._lock:
+            freed = self.evict_render_cache()
             if self._db is None:
-                return {"evicted_lineups": 0, "evicted_epg": 0, "freed_bytes": 0}
+                return {"evicted_lineups": 0, "evicted_epg": 0, "freed_bytes": freed}
             now = time.monotonic()
-            freed = 0
             ev_lineups = 0
             ev_epg = 0
 
@@ -870,6 +898,7 @@ class MemStore:
 
     def _invalidate_renders(self) -> None:
         self._render_cache.clear()
+        self._render_cache_ts.clear()
         self._raw_epg_cache.clear()
         self.version += 1
 
@@ -1145,13 +1174,17 @@ class MemStore:
 
     def _get_or_build(self, cache_key: str, builder_fn) -> tuple[bytes, str]:
         with self._lock:
+            self.evict_render_cache()
             cached = self._render_cache.get(cache_key)
             if cached is not None:
+                self._render_cache_ts[cache_key] = time.monotonic()
                 return cached
             raw_bytes = builder_fn()
             gz_bytes = gzip.compress(raw_bytes, compresslevel=1)
             etag = f'"{hashlib.md5(raw_bytes).hexdigest()}"'
             self._render_cache[cache_key] = (gz_bytes, etag)
+            self._render_cache_ts[cache_key] = time.monotonic()
+            self.evict_render_cache()
             return gz_bytes, etag
 
     def get_m3u(

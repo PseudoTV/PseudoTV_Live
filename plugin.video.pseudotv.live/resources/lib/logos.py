@@ -32,7 +32,9 @@ from __future__ import annotations
 
 import os
 import re
+import sqlite3
 import struct
+import tempfile
 import threading
 import urllib.parse
 import urllib.request
@@ -196,15 +198,44 @@ class LogoResolver:
         self.max_cached = 40 if os.path.exists("/system/build.prop") else max_cached
         self._byte_cache: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
         self._indexed = False
-        # norm_name -> absolute file path
-        self._loose_files: dict[str, str] = {}
-        self._music_loose_files: dict[str, str] = {}
-        # norm_name -> (addon_id, entry_rel_path, width, height)
-        self._xbt_map: dict[str, tuple[str, str, int, int]] = {}
-        self._music_xbt_map: dict[str, tuple[str, str, int, int]] = {}
-        # norm_name -> artwork URL / VFS path from Kodi TVShows
-        self._tvshow_art: dict[str, str] = {}
+        self._idx_db: sqlite3.Connection | None = None
+        self._idx_db_path: str = ""
         self._fallback_bytes: tuple[bytes, str] | None = None
+
+    def _get_idx_db(self) -> sqlite3.Connection:
+        if self._idx_db is not None:
+            return self._idx_db
+        data_dir = get_addon_data_dir()
+        db_dir = data_dir if (data_dir and os.path.isdir(data_dir)) else tempfile.gettempdir()
+        self._idx_db_path = os.path.join(db_dir, "logo_index.db")
+        conn = sqlite3.connect(self._idx_db_path, check_same_thread=False)
+        conn.execute("PRAGMA journal_mode=MEMORY")
+        conn.execute("PRAGMA synchronous=OFF")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS logo_idx ("
+            "kind TEXT NOT NULL, norm_key TEXT NOT NULL, "
+            "val1 TEXT NOT NULL, val2 TEXT NOT NULL DEFAULT '', "
+            "w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, "
+            "PRIMARY KEY (kind, norm_key))"
+        )
+        self._idx_db = conn
+        return conn
+
+    def _lookup_idx(self, kind: str, candidates: list[str]) -> tuple[str, str, int, int] | None:
+        if not candidates or self._idx_db is None:
+            return None
+        placeholders = ",".join("?" for _ in candidates)
+        rows = self._idx_db.execute(
+            f"SELECT norm_key, val1, val2, w, h FROM logo_idx WHERE kind=? AND norm_key IN ({placeholders})",
+            [kind, *candidates],
+        ).fetchall()
+        if not rows:
+            return None
+        by_key = {r[0]: (r[1], r[2], int(r[3]), int(r[4])) for r in rows}
+        for cand in candidates:
+            if cand in by_key:
+                return by_key[cand]
+        return None
 
     def _addons_root(self) -> str:
         return os.path.dirname(get_addon_path().rstrip("/\\"))
@@ -252,47 +283,69 @@ class LogoResolver:
             if user_folder:
                 scan_dirs.append((os.path.join(translate_path(user_folder), "logos"), False))
 
+            conn = self._get_idx_db()
+            conn.execute("DELETE FROM logo_idx")
+            loose_cnt = 0
+            xbt_cnt = 0
+            tv_cnt = 0
+
             for sdir, is_music in scan_dirs:
                 if not os.path.isdir(sdir):
                     continue
-                target_map = self._music_loose_files if is_music else self._loose_files
+                kind = "music_loose" if is_music else "loose"
+                batch: list[tuple[str, str, str, str, int, int]] = []
                 for root, _dirs, files in os.walk(sdir):
                     for fn in files:
                         if fn.lower().endswith((".png", ".jpg", ".jpeg", ".gif")):
                             k = _norm(fn)
                             if k:
-                                target_map[k] = os.path.join(root, fn)
+                                batch.append((kind, k, os.path.join(root, fn), "", 0, 0))
+                                if not is_music:
+                                    loose_cnt += 1
+                if batch:
+                    conn.executemany("INSERT OR REPLACE INTO logo_idx VALUES (?,?,?,?,?,?)", batch)
 
             # 2. Index XBT resource packs (header-only scan; music packs kept separate for radio channels only)
             xbt_packs = list(_XBT_RESOURCE_ADDONS) + [p for p in custom_packs if p not in _XBT_RESOURCE_ADDONS]
             for pack in reversed(xbt_packs):
-                target_xbt = self._music_xbt_map if _is_music_pack(pack) else self._xbt_map
+                is_mpack = _is_music_pack(pack)
+                kind = "music_xbt" if is_mpack else "xbt"
                 for rel in ("resources/Textures.xbt", "Textures.xbt"):
                     xbt_file = os.path.join(addons_dir, pack, rel.replace("/", os.sep))
                     if os.path.isfile(xbt_file):
+                        batch = []
                         for entry_path, w, h in _parse_xbt_entries(xbt_file):
                             k = _norm(os.path.basename(entry_path))
                             if k:
-                                target_xbt[k] = (pack, entry_path, w, h)
+                                batch.append((kind, k, pack, entry_path, w, h))
+                                if not is_mpack:
+                                    xbt_cnt += 1
+                        if batch:
+                            conn.executemany("INSERT OR REPLACE INTO logo_idx VALUES (?,?,?,?,?,?)", batch)
                         break
 
             # 3. Index TV show clearlogos from Kodi library
             if IN_KODI:
                 try:
                     tv_lim = 100 if os.path.exists("/system/build.prop") else 500
+                    batch = []
                     for show in KodiRPC.get_tvshows(limit=tv_lim):
                         stitle = show.get("title", "")
                         art = show.get("art") or {}
                         logo_url = art.get("clearlogo") or art.get("clearart") or ""
                         if stitle and logo_url:
-                            self._tvshow_art[_norm(stitle)] = logo_url
+                            batch.append(("tv", _norm(stitle), logo_url, "", 0, 0))
+                            tv_cnt += 1
+                    if batch:
+                        conn.executemany("INSERT OR REPLACE INTO logo_idx VALUES (?,?,?,?,?,?)", batch)
                 except Exception as exc:
                     log(f"LogoResolver TVShow index skipped: {exc}", -1)
 
+            conn.commit()
             self._indexed = True
             log(
-                f"LogoResolver indexed {len(self._loose_files)} loose, "
-                f"{len(self._xbt_map)} XBT, {len(self._tvshow_art)} TV logos",
+                f"LogoResolver indexed {loose_cnt} loose, "
+                f"{xbt_cnt} XBT, {tv_cnt} TV logos (SQLite)",
                 -1,
             )
 
@@ -379,42 +432,33 @@ class LogoResolver:
         found_bytes: bytes | None = None
 
         # Tier 1: Loose PNG/JPG files (music packs only searched for radio channels)
-        loose_sources = (self._music_loose_files, self._loose_files) if is_radio else (self._loose_files,)
-        for src in loose_sources:
-            for cand in candidates:
-                fpath = src.get(cand)
-                if fpath and os.path.isfile(fpath):
-                    try:
-                        with open(fpath, "rb") as fh:
-                            found_bytes = fh.read()
-                        if found_bytes:
-                            break
-                    except OSError:
-                        pass
-            if found_bytes:
-                break
+        loose_kinds = ("music_loose", "loose") if is_radio else ("loose",)
+        for kind in loose_kinds:
+            hit = self._lookup_idx(kind, candidates)
+            if hit and hit[0] and os.path.isfile(hit[0]):
+                try:
+                    with open(hit[0], "rb") as fh:
+                        found_bytes = fh.read()
+                    if found_bytes:
+                        break
+                except OSError:
+                    pass
 
         # Tier 2: TV Show clearlogo from Kodi VideoLibrary
         if not found_bytes:
-            for cand in candidates:
-                art_uri = self._tvshow_art.get(cand)
-                if art_uri:
-                    found_bytes = self._read_vfs_or_http(art_uri)
-                    if found_bytes:
-                        break
+            hit = self._lookup_idx("tv", candidates)
+            if hit and hit[0]:
+                found_bytes = self._read_vfs_or_http(hit[0])
 
         # Tier 3: Kodi Textures.xbt resource packs (music packs restricted to radio channels)
         if not found_bytes:
-            xbt_sources = (self._music_xbt_map, self._xbt_map) if is_radio else (self._xbt_map,)
-            for src in xbt_sources:
-                for cand in candidates:
-                    xbt_hit = src.get(cand)
-                    if xbt_hit:
-                        found_bytes = self._read_xbt_entry(*xbt_hit)
-                        if found_bytes:
-                            break
-                if found_bytes:
-                    break
+            xbt_kinds = ("music_xbt", "xbt") if is_radio else ("xbt",)
+            for kind in xbt_kinds:
+                xbt_hit = self._lookup_idx(kind, candidates)
+                if xbt_hit:
+                    found_bytes = self._read_xbt_entry(*xbt_hit)
+                    if found_bytes:
+                        break
 
         # Tier 4: Optional OpenRouter AI artwork fallback
         if not found_bytes:

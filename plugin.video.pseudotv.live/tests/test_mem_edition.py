@@ -1083,6 +1083,36 @@ def test_stringtable_quantization_and_lazy_index():
     assert restored.get(idx) == long_plot
 
 
+def test_render_cache_ttl_and_logo_sqlite_index(tmp_path, monkeypatch):
+    from resources.lib import logos
+    from resources.lib.mem_store import MemStore
+
+    store = MemStore()
+    store._get_or_build("k1", lambda: b"payload-1")
+    store._get_or_build("k2", lambda: b"payload-2")
+    store._get_or_build("k3", lambda: b"payload-3")
+    assert len(store._render_cache) <= 2
+    assert "k1" not in store._render_cache
+
+    store._render_cache_ts["k2"] -= 500.0
+    freed = store.evict_render_cache(max_age_sec=120.0)
+    assert freed > 0
+    assert "k2" not in store._render_cache
+
+    monkeypatch.setattr(logos, "get_addon_data_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(logos, "get_addon_path", lambda: str(tmp_path / "addon"))
+    lr = logos.LogoResolver()
+    conn = lr._get_idx_db()
+    logo_file = tmp_path / "espn.png"
+    logo_file.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', 'espn', ?, '', 0, 0)", (str(logo_file),))
+    conn.commit()
+    lr._indexed = True
+    data, mime = lr.resolve("ESPN")
+    assert data == b"\x89PNG\r\n\x1a\nfake"
+    assert mime == "image/png"
+
+
 
 
 
