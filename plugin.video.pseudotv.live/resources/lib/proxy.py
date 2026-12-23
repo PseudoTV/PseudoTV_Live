@@ -4186,7 +4186,7 @@ function renderWikiMarkdown(md) {
     if (!tr) { flushList(); flushQuote(); flushTable(); continue; }
     if (tr.startsWith('|') && tr.endsWith('|')) {
       flushList(); flushQuote();
-      tblRows.push(tr.slice(1, -1).split('|').map(c => c.trim()));
+      tblRows.push(tr.slice(1, -1).replaceAll('\\\\|', '\\x00').split('|').map(c => c.replaceAll('\\x00', '|').trim()));
       continue;
     }
     flushTable();
