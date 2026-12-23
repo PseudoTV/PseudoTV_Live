@@ -412,6 +412,20 @@ def _bug_diffuse_hex() -> str:
 
 def _read_screen_aspect() -> float:
     """Return current Kodi viewport aspect ratio (defaults to 16:9 when unavailable)."""
+    if IN_KODI:
+        try:
+            mode_res = KodiRPC.call("Settings.GetSettingValue", {"setting": "videoscreen.screenmode"}) or {}
+            if str(mode_res.get("value") or "").upper() == "WINDOW":
+                w_res = KodiRPC.call("Settings.GetSettingValue", {"setting": "window.width"}) or {}
+                h_res = KodiRPC.call("Settings.GetSettingValue", {"setting": "window.height"}) or {}
+                ww = float(w_res.get("value") or 0)
+                wh = float(h_res.get("value") or 0)
+                if ww > 0 and wh > 0:
+                    ar = ww / wh
+                    if 0.8 <= ar <= 3.5:
+                        return ar
+        except Exception:
+            pass
     try:
         w = float(str(get_info_label("System.ScreenWidth") or "").strip() or 0)
         h = float(str(get_info_label("System.ScreenHeight") or "").strip() or 0)
@@ -1203,6 +1217,10 @@ class OverlayController:
         scr_ar = _read_screen_aspect()
         phys_box_ar = ((box[2] - box[0]) / max(0.05, box[3] - box[1])) * scr_ar
         zoom = compute_black_bar_view_zoom(meta_ar, aspect, target_box_ar=phys_box_ar)
+        log(
+            f"CRT fit: scr_ar={scr_ar:.3f} phys_box_ar={phys_box_ar:.3f} meta={meta_ar:.2f} aspect={aspect:.2f} zoom={zoom:.3f}",
+            -1,
+        )
         idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}|{scr_ar:.2f}"
         if (
             self._crt_win is not None
