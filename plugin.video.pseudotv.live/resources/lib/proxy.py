@@ -1444,9 +1444,11 @@ function renderInstanceTabs() {
   const tabs = [{ url: '', label: localLabel, status: localStatus, detail: localDetail }];
   for (const p of (STATE.peers || [])) {
     if (p && p.url) {
+      const rawName = (p.name && p.name !== p.url) ? p.name : ((p.stats && (p.stats.friendly_name || p.stats.hostname)) || '');
+      const addr = p.ip ? (p.ip + ':' + (p.port || 50001)) : p.url;
       tabs.push({
         url: p.url,
-        label: `${p.name || p.ip || p.url} (${p.ip ? (p.ip + ':' + (p.port || 50001)) : p.url})`,
+        label: rawName ? `${rawName} (${addr})` : addr,
         status: p.status || 'unknown',
         detail: p.status_detail || p.status || 'Unknown',
       });
@@ -3786,7 +3788,7 @@ async function loadMultiroomPeersSettings() {
   const locBox = document.getElementById('multiroomLocalShareStatus');
   if (!box || !inp) return;
   try {
-    const res = await fetch(apiUrl('/api/peers?probe=0')).then(r => r.json());
+    const res = await fetch(apiUrl('/api/peers')).then(r => r.json());
     const peers = (res && res.peers) || [];
     const lp = (res && res.local_profile) || {};
     if (locBox) {
@@ -3814,7 +3816,7 @@ async function loadMultiroomPeersSettings() {
     };
     box.innerHTML = peers.map(p => {
       const purl = trimSlash(p.url);
-      const pname = (p.name && p.name !== purl) ? p.name : ((p.stats && p.stats.hostname) || purl);
+      const pname = (p.name && p.name !== purl) ? p.name : ((p.stats && (p.stats.friendly_name || p.stats.hostname)) || purl);
       const chk = disabled.has(purl) ? '' : ' checked';
       const reasonTxt = reasonMap[p.share_reason] || p.share_reason || (p.share_verified ? 'MySQL + Sources Verified' : 'Needs shared MySQL');
       const badge = p.share_verified
@@ -5355,7 +5357,7 @@ class MemProxyServer:
                     raw_peers = list(proxy.multiroom.list_peers()) if (proxy.multiroom and get_setting_bool("Enable_ZeroConf", True)) else []
                     remote_cfg = get_setting("Remote_Server_URL", "").strip().rstrip("/")
                     if remote_cfg and not any(str(p.get("url") or "").rstrip("/") == remote_cfg for p in raw_peers):
-                        raw_peers.append({"name": remote_cfg, "url": remote_cfg, "last_seen": 0})
+                        raw_peers.append({"name": "", "url": remote_cfg, "last_seen": 0})
                     do_probe = qs.get("probe", ["1"])[0] != "0"
                     probe_results: dict[int, tuple[str, str, dict[str, Any] | None]] = {}
                     if do_probe and raw_peers:
@@ -5371,6 +5373,10 @@ class MemProxyServer:
                         ok_s, reason_s = is_peer_share_verified(p)
                         if do_probe:
                             p_status, p_detail, p_stats = probe_results.get(idx, ("error", "Unknown", None))
+                            if p_stats and (not p.get("name") or p.get("name") == p.get("url")):
+                                fname = p_stats.get("friendly_name") or p_stats.get("hostname")
+                                if fname:
+                                    p = {**p, "name": fname}
                         else:
                             p_status = "offline" if int(p.get("last_seen") or 0) > 0 else "error"
                             p_detail = "Not probed"

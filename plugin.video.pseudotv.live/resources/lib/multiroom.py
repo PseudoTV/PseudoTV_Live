@@ -214,6 +214,7 @@ def probe_peer_details(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[
                     "kodi_channels": int(pvr.get("kodi_channels") or 0),
                     "multiroom_client": bool(data.get("multiroom_client")),
                     "hostname": str(sys_i.get("hostname") or ""),
+                    "friendly_name": str(sys_i.get("friendly_name") or ""),
                 }
                 return "online", "Online", stats
             return "error", "Unexpected status payload", None
