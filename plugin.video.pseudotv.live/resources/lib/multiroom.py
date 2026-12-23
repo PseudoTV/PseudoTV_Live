@@ -290,19 +290,23 @@ class MultiroomSync:
         notify("PseudoTV Live", f"{dot} {fname} {new_state}\n{ip_line}", time_ms=4000)
         return True
 
-    def check_stale_peers(self, stale_sec: float = 60.0) -> None:
-        """Mark peers offline (with toast) if beacons stop and HTTP probe fails."""
+    def check_stale_peers(self, stale_sec: float = 60.0, prune_after_sec: float = 1800.0) -> None:
+        """Mark peers offline if beacons stop, and prune peers offline longer than prune_after_sec."""
         now_epoch = int(time.time())
         for purl, rec in list(self.peers.items()):
-            if self._peer_states.get(purl) != "online":
+            last_seen = int(rec.get("last_seen") or 0)
+            age = now_epoch - last_seen
+            if age <= stale_sec:
                 continue
-            if (now_epoch - int(rec.get("last_seen") or 0)) <= stale_sec:
-                continue
-            st, _det = probe_peer_status(rec, timeout_sec=1.0)
-            if st == "online":
-                rec["last_seen"] = now_epoch
-            else:
+            if self._peer_states.get(purl) == "online":
+                st, _det = probe_peer_status(rec, timeout_sec=1.0)
+                if st == "online":
+                    rec["last_seen"] = now_epoch
+                    continue
                 self._notify_peer_state(purl, str(rec.get("name") or purl), "offline", peer_ip=str(rec.get("ip") or ""))
+            if prune_after_sec > 0 and last_seen > 0 and age > prune_after_sec:
+                self.peers.pop(purl, None)
+                self._peer_states.pop(purl, None)
 
     def start_beacon(self) -> None:
         if self._thread is not None:

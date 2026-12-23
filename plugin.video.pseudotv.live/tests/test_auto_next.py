@@ -1998,9 +1998,14 @@ def test_peer_state_change_toast_with_cooldown(monkeypatch):
     now_m[0] = 1602.0
     sync.peers["http://192.168.0.123:50001"] = {"name": "Kodi Livingroom", "url": "http://192.168.0.123:50001", "last_seen": 10}
     monkeypatch.setattr(mr, "probe_peer_status", lambda *_a, **_kw: ("offline", "Offline"))
-    sync.check_stale_peers(stale_sec=60.0)
+    sync.check_stale_peers(stale_sec=60.0, prune_after_sec=9999999999)
     assert len(toasts) == 3
     assert "FFE74C3C" in toasts[2][1] and "offline" in toasts[2][1]
+    assert "http://192.168.0.123:50001" in sync.peers
+
+    # Once offline past prune_after_sec, peer is pruned from sync.peers (top tabs)
+    sync.check_stale_peers(stale_sec=60.0, prune_after_sec=1800.0)
+    assert "http://192.168.0.123:50001" not in sync.peers
 
 
 def test_multipath_interleave_preserves_movie_order_and_unbalanced_budget(monkeypatch):

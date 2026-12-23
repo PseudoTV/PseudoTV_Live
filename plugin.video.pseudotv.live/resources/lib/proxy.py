@@ -1443,8 +1443,14 @@ function renderInstanceTabs() {
   const localStatus = STATE.localStatus || (STATE.status ? 'online' : 'unknown');
   const localDetail = localStatus === 'online' ? 'Online' : (localStatus === 'offline' ? 'Offline' : 'Status Unknown');
   const tabs = [{ url: '', label: localLabel, status: localStatus, detail: localDetail }];
+  const nowSec = Math.floor(Date.now() / 1000);
   for (const p of (STATE.peers || [])) {
     if (p && p.url) {
+      const st = p.status || 'unknown';
+      const ls = Number(p.last_seen || 0);
+      if ((st === 'offline' || st === 'error') && ls > 0 && (nowSec - ls) > 1800 && STATE.activePeer !== p.url) {
+        continue;
+      }
       const rawName = (p.name && p.name !== p.url) ? p.name : ((p.stats && (p.stats.friendly_name || p.stats.hostname)) || '');
       const addr = p.ip ? (p.ip + ':' + (p.port || 50001)) : p.url;
       tabs.push({
