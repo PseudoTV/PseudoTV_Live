@@ -61,6 +61,7 @@ from .iptv_simple import (
     PVRSyncMonitor,
     check_stale_pvr_guard,
     configure_iptv_simple,
+    is_epg_prevent_updates_while_playing,
     reload_iptv_simple,
 )
 from .kodi_compat import (
@@ -520,7 +521,15 @@ class MemService:
             if not (mem_due or flush_due or topup_due):
                 continue
 
-            is_playing = bool(IN_KODI and xbmc is not None and xbmc.Player().isPlayingVideo())
+            is_playing = bool(IN_KODI and xbmc is not None and (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()))
+            if not is_playing and self.pvr_monitor.pending_epg_refresh:
+                try:
+                    if not get_setting_bool("Enable_Client", False):
+                        self.builder.build_all(force_refresh=False, flush=True)
+                except Exception as exc:
+                    log(f"Deferred schedule top-up error: {exc}", 1)
+                self.pvr_monitor.flush_pending_refresh()
+                self._pvr_mapper.clear()
             if mem_due and (not (low_ram and is_playing) or now - last_mem_chk >= 15.0):
                 last_mem_chk = now
                 avail_kb = _read_mem_available_kb()
@@ -562,13 +571,18 @@ class MemService:
                 last_flush = now
 
             if topup_due and not get_setting_bool("Enable_Client", False):
-                if (not (low_ram and is_playing)) and (
-                    get_setting_bool("Run_While_Playing", True) or not (IN_KODI and xbmc and xbmc.Player().isPlaying())
+                prevent_while_playing = is_playing and is_epg_prevent_updates_while_playing()
+                if (
+                    (not (low_ram and is_playing))
+                    and (not prevent_while_playing)
+                    and (get_setting_bool("Run_While_Playing", True) or not is_playing)
                 ):
                     try:
                         self.builder.build_all(force_refresh=False, flush=True)
                     except Exception as exc:
                         log(f"Periodic schedule top-up error: {exc}", 1)
+                elif is_playing:
+                    self.pvr_monitor.mark_deferred_refresh()
                 last_topup = now
 
         self.stop()
@@ -578,14 +592,24 @@ class MemService:
             if self._autonext_timer is not None:
                 self._autonext_timer.cancel()
                 self._autonext_timer = None
-        self.overlay.hide()
-        self.multiroom.stop()
+        # Release the HTTP port first so addon updates/restarts don't hit EADDRINUSE
+        try:
+            self.proxy.stop()
+        except Exception as exc:
+            log(f"Proxy stop error: {exc}", 1)
+        try:
+            self.overlay.hide()
+        except Exception:
+            pass
+        try:
+            self.multiroom.stop()
+        except Exception:
+            pass
         if getattr(self, "pvr_monitor", None) is not None:
             try:
                 self.pvr_monitor.stop()
             except Exception:
                 pass
-        self.proxy.stop()
         self.player = None
         try:
             self.db.flush(self.store)

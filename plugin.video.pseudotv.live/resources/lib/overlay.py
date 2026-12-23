@@ -425,7 +425,8 @@ def compute_bezel_scaled_rects(box: tuple[float, float, float, float]) -> dict[s
     osd_h = max(64, int(round(104 * sy)))
     osd_pad = max(12, int(round(28 * sx)))
     osd_rect = (vx + osd_pad, vy + vh - osd_h - max(10, int(round(24 * sy))), max(120, vw - osd_pad * 2), osd_h)
-    next_w = min(max(220, int(round(920 * sx))), max(220, vw - osd_pad * 2))
+    gap_to_bug = max(12, int(round(24 * sx)))
+    next_w = max(200, (bug_rect[0] - gap_to_bug) - (vx + osd_pad))
     next_h = max(60, int(round(108 * sy)))
     next_rect = (vx + osd_pad, vy + vh - next_h - max(12, int(round(32 * sy))), next_w, next_h)
     return {
@@ -1130,7 +1131,18 @@ class OverlayController:
                 raw_nx, raw_ny = _parse_xy(get_setting("OnNext_Position_XY", ""), (def_nx, def_ny))
                 nx, ny = _scale_pos(raw_nx, raw_ny, min(win_w, thumb_w + gap + 180), thumb_h, win_w, win_h)
                 text_x = nx + thumb_w + gap
-                text_w = max(160, min(int(round(520 * max(sx, 0.72))), win_w - text_x - pad_r))
+                bug_w = max(64, int(round(136 * sx)))
+                bug_h = max(45, int(round(96 * sy)))
+                margin_x = max(16, int(round(64 * sx)))
+                margin_y = max(16, int(round(54 * sy)))
+                raw_bx, raw_by = _parse_xy(
+                    get_setting("Channel_Bug_Position_XY", ""),
+                    (max(0, win_w - bug_w - margin_x), max(0, win_h - bug_h - margin_y)),
+                )
+                bug_x, _bug_y = _scale_pos(raw_bx, raw_by, bug_w, bug_h, win_w, win_h)
+                gap_to_bug = max(16, int(round(28 * sx)))
+                max_right = (bug_x - gap_to_bug) if bug_x > (text_x + 160) else (win_w - pad_r)
+                text_w = max(160, max_right - text_x)
                 art = {**(meta.get("art") or {}), **(next_prog.get("art") or {})}
                 thumb = (
                     str(next_prog.get("icon") or "").strip()
@@ -1153,14 +1165,8 @@ class OverlayController:
 
                 t_ctrl = xbmcgui.ControlImage(nx, ny, thumb_w, thumb_h, thumb, aspectRatio=2)
                 k_ctrl = xbmcgui.ControlLabel(text_x, ny + max(4, int(round(8 * sy))), text_w, row1_h, kicker_txt, font="font12", textColor="0xFF5DADE2")
-                if hasattr(xbmcgui, "ControlFadeLabel"):
-                    l_ctrl = xbmcgui.ControlFadeLabel(text_x, row2_y, text_w, row2_h, font="font14", textColor="0xFFFFFFFF")
-                    l_ctrl.addLabel(next_title or channel_name)
-                    s_ctrl = xbmcgui.ControlFadeLabel(text_x, row3_y, text_w, row3_h, font="font12", textColor="0xFFB0C4D8")
-                    s_ctrl.addLabel(sub_line)
-                else:
-                    l_ctrl = xbmcgui.ControlLabel(text_x, row2_y, text_w, row2_h, next_title or channel_name, font="font14", textColor="0xFFFFFFFF")
-                    s_ctrl = xbmcgui.ControlLabel(text_x, row3_y, text_w, row3_h, sub_line, font="font12", textColor="0xFFB0C4D8")
+                l_ctrl = xbmcgui.ControlLabel(text_x, row2_y, text_w, row2_h, next_title or channel_name, font="font14", textColor="0xFFFFFFFF")
+                s_ctrl = xbmcgui.ControlLabel(text_x, row3_y, text_w, row3_h, sub_line, font="font12", textColor="0xFFB0C4D8")
 
                 for ctrl in (t_ctrl, k_ctrl, l_ctrl, s_ctrl):
                     win.addControl(ctrl)
@@ -1449,15 +1455,27 @@ class MemPlayer(_BasePlayer):
             def _show_now() -> None:
                 if not self._wait_for_osd_clear(cur_f):
                     return
+                prog_payload: dict[str, Any] = {
+                    "title": now_title,
+                    "subtitle": now_sub,
+                    "season": now_season if str(now_season).isdigit() else None,
+                    "episode": now_ep if str(now_ep).isdigit() else None,
+                    "year": now_year if str(now_year).isdigit() else None,
+                    "icon": now_thumb,
+                }
+                if chid and not (prog_payload["season"] and prog_payload["episode"]) and not prog_payload["year"]:
+                    try:
+                        import json
+                        from urllib.request import urlopen
+
+                        with urlopen(f"{self.overlay._proxy_base()}/api/upnext?chid={quote(chid)}", timeout=2.0) as resp:
+                            cur_epg = (json.loads(resp.read().decode("utf-8")) or {}).get("current") or {}
+                        if cur_epg:
+                            prog_payload = {**cur_epg, "icon": cur_epg.get("icon") or now_thumb}
+                    except Exception:
+                        pass
                 self.overlay.show_onnext(
-                    {
-                        "title": now_title,
-                        "subtitle": now_sub,
-                        "season": now_season if str(now_season).isdigit() else None,
-                        "episode": now_ep if str(now_ep).isdigit() else None,
-                        "year": now_year if str(now_year).isdigit() else None,
-                        "icon": now_thumb,
-                    },
+                    prog_payload,
                     channel_name=ch_name,
                     duration_sec=info_dur,
                     kicker="WATCHING NOW",

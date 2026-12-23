@@ -28,11 +28,11 @@ if not __package__:
     _root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if _root not in sys.path:
         sys.path.insert(0, _root)
-    from resources.lib.kodi_compat import IN_KODI, get_info_label, notify, set_property
+    from resources.lib.kodi_compat import get_info_label, notify
     from resources.lib.mem_store import decode_plot_meta
     from resources.lib.playback import _launch_vod_detached, play_continuous_playlist, resolve_channel_play
 else:
-    from .kodi_compat import IN_KODI, get_info_label, notify
+    from .kodi_compat import get_info_label, notify
     from .mem_store import decode_plot_meta
     from .playback import _launch_vod_detached, play_continuous_playlist, resolve_channel_play
 

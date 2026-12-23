@@ -22,9 +22,8 @@
 from __future__ import annotations
 
 import datetime
-from typing import Any
 
-from .constants import AUTOTUNE_CHANNEL_LIMIT, SRC_PREDEFINED, SRC_SEASONAL, SRC_XSP
+from .constants import AUTOTUNE_CHANNEL_LIMIT, SRC_PREDEFINED, SRC_XSP
 from .mem_store import ChannelConfig
 from .xsp import build_xsp_url
 

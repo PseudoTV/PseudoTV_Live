@@ -21,7 +21,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import random
 import re
@@ -31,11 +30,12 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
-from urllib.parse import parse_qsl, unquote
+from urllib.parse import parse_qsl, quote, unquote
 
 from .autonext import consume_override
 from .constants import (
     ADDON_ID,
+    ADDON_NAME,
     DEFAULT_PROXY_HOST,
     DEFAULT_PROXY_PORT,
     DEFAULT_SEEK_THRESHOLD,
@@ -68,10 +68,12 @@ try:
     import xbmc
     import xbmcgui
     import xbmcplugin
+    import xbmcvfs
 except ImportError:
     xbmc = None
     xbmcgui = None
     xbmcplugin = None
+    xbmcvfs = None
 
 _PLACEHOLDER_RE = re.compile(r"[&?]?(?:vid|now|start|duration|stop)=\{[^}]*\}")
 
@@ -455,6 +457,41 @@ def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT) -> None:
         _focus_playback_window(player, is_audio=True)
 
 
+def _open_local_tv_guide(instance_name: str = ADDON_NAME) -> str:
+    """Open Kodi's TV Guide scoped to the local PseudoTV Live provider/group (nightly pattern)."""
+    target_cmd = "ReplaceWindow(TVGuide)"
+    try:
+        dirs = xbmcvfs.listdir("pvr://channels/tv/")[0] if xbmcvfs is not None else []
+        target_low = instance_name.lower()
+        chosen = ""
+        # Prefer exact local provider/group (e.g. "PseudoTV Live", "PseudoTV Live@4",
+        # "PseudoTV Live (TV)@4") before broader prefix matches like peer instances.
+        for raw_name in dirs:
+            dec = unquote(raw_name)
+            base = dec.partition("@")[0].strip().lower()
+            if base in (target_low, f"{target_low} (tv)"):
+                chosen = raw_name
+                break
+        if not chosen:
+            for raw_name in dirs:
+                if unquote(raw_name).lower().startswith(target_low):
+                    chosen = raw_name
+                    break
+        if not chosen:
+            for raw_name in dirs:
+                if unquote(raw_name).lower().startswith("all channels"):
+                    chosen = raw_name
+                    break
+        if chosen:
+            group, sep, tail = unquote(chosen).partition("@")
+            path = f"pvr://channels/tv/{quote(group, safe='()')}{sep + tail if sep else ''}"
+            target_cmd = f"ReplaceWindow(TVGuide,{path})"
+    except Exception:
+        pass
+    execute_builtin(target_cmd)
+    return target_cmd
+
+
 def handle_plugin_call(argv: list[str] | None = None) -> None:
     """Entry point for plugin://plugin.video.pseudotv.live/ across all modes."""
     args = argv or sys.argv
@@ -473,7 +510,7 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
         if IN_KODI and xbmcplugin and handle >= 0:
             xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
         if get_info_bool("Pvr.HasTVChannels"):
-            execute_builtin("ActivateWindow(TVGuide)")
+            _open_local_tv_guide()
         else:
             execute_builtin(f"Addon.OpenSettings({ADDON_ID})")
         return

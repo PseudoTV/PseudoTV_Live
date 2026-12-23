@@ -84,6 +84,8 @@ class OverlayTool(_BaseDialog):
         self._next_kicker: Any = None
         self._next_title: Any = None
         self._next_sub: Any = None
+        self._replay_btn: Any = None
+        self._replay_lbl: Any = None
         self._vig_ctrl: Any = None
         if IN_KODI and xbmcgui is not None:
             super().__init__(*args, **kwargs)
@@ -104,12 +106,16 @@ class OverlayTool(_BaseDialog):
         self.bug_x, self.bug_y = _scale_pos(self.bug_x, self.bug_y, bug_w, bug_h, win_w, win_h)
         self.next_x, self.next_y = _scale_pos(self.next_x, self.next_y, min(win_w, thumb_w + gap + 180), thumb_h, win_w, win_h)
         text_x = self.next_x + thumb_w + gap
-        text_w = max(160, min(int(round(520 * max(sx, 0.72))), win_w - text_x - max(12, int(round(24 * sx)))))
+        gap_to_bug = max(16, int(round(28 * sx)))
+        max_right = (self.bug_x - gap_to_bug) if self.bug_x > (text_x + 160) else (win_w - max(12, int(round(24 * sx))))
+        text_w = max(160, max_right - text_x)
 
         media_dir = os.path.join(get_addon_path(), "resources", "skins", "default", "media")
         logo_tex = os.path.join(media_dir, "wlogo.png")
         fanart_tex = os.path.join(media_dir, "landscape.png")
         vig_tex = os.path.join(media_dir, "overlays", "ratio.png")
+        fo_tex = os.path.join(media_dir, "buttons", "dialogbutton-fo.png")
+        nofo_tex = os.path.join(media_dir, "buttons", "dialogbutton-nofo.png")
 
         if os.path.isfile(vig_tex):
             self._vig_ctrl = xbmcgui.ControlImage(0, 0, win_w, win_h, vig_tex, aspectRatio=0)
@@ -118,8 +124,33 @@ class OverlayTool(_BaseDialog):
         self._bug_ctrl = xbmcgui.ControlImage(self.bug_x, self.bug_y, bug_w, bug_h, logo_tex, aspectRatio=2)
         self._next_art = xbmcgui.ControlImage(self.next_x, self.next_y, thumb_w, thumb_h, fanart_tex, aspectRatio=2)
         self._next_kicker = xbmcgui.ControlLabel(text_x, self.next_y + max(4, int(round(8 * sy))), text_w, max(18, int(round(28 * sy))), "COMING UP NEXT  •  9:30 PM", font="font12", textColor="0xFF5DADE2")
-        self._next_title = xbmcgui.ControlLabel(text_x, self.next_y + max(20, int(round(40 * sy))), text_w, max(24, int(round(42 * sy))), "Sample Programme Title", font="font14", textColor="0xFFFFFFFF")
-        self._next_sub = xbmcgui.ControlLabel(text_x, self.next_y + max(44, int(round(84 * sy))), text_w, max(18, int(round(32 * sy))), "PseudoTV Live Channel Preview", font="font12", textColor="0xFFB0C4D8")
+        self._next_title = xbmcgui.ControlLabel(text_x, self.next_y + max(20, int(round(40 * sy))), text_w, max(24, int(round(42 * sy))), "Sample Show (1999)", font="font14", textColor="0xFFFFFFFF")
+        self._next_sub = xbmcgui.ControlLabel(text_x, self.next_y + max(44, int(round(84 * sy))), text_w, max(18, int(round(32 * sy))), "1x01  •  Sample Episode", font="font12", textColor="0xFFB0C4D8")
+        btn_w = max(110, int(round(132 * max(sx, 0.75))))
+        btn_h = max(28, int(round(34 * max(sy, 0.75))))
+        rep_y = max(16, self.next_y - max(44, int(round(52 * sy))) - 2)
+        self._replay_btn = xbmcgui.ControlButton(
+            self.next_x + max(10, int(round(14 * sx))),
+            rep_y + 4,
+            btn_w,
+            btn_h,
+            "Restart",
+            focusTexture=fo_tex if os.path.isfile(fo_tex) else "",
+            noFocusTexture=nofo_tex if os.path.isfile(nofo_tex) else "",
+            alignment=6,
+            font="font12",
+            textColor="FFFFFFFF",
+            focusedColor="FF141414",
+        )
+        self._replay_lbl = xbmcgui.ControlLabel(
+            self.next_x + max(10, int(round(14 * sx))) + btn_w + 14,
+            rep_y + 9,
+            180,
+            btn_h,
+            "Live in 15s",
+            font="font10",
+            textColor="FFB0C4D8",
+        )
 
         for ctrl in (
             self._bug_ctrl,
@@ -127,6 +158,8 @@ class OverlayTool(_BaseDialog):
             self._next_kicker,
             self._next_title,
             self._next_sub,
+            self._replay_btn,
+            self._replay_lbl,
         ):
             self.addControl(ctrl)
         self._apply_focus_visuals()
@@ -151,6 +184,10 @@ class OverlayTool(_BaseDialog):
                 self._next_title.setPosition(self.next_x + 240, self.next_y + 40)
             if self._next_sub is not None:
                 self._next_sub.setPosition(self.next_x + 240, self.next_y + 84)
+            if self._replay_btn is not None:
+                self._replay_btn.setPosition(self.next_x + 14, max(16, self.next_y - 50))
+            if self._replay_lbl is not None:
+                self._replay_lbl.setPosition(self.next_x + 160, max(21, self.next_y - 45))
         else:
             self.bug_x, self.bug_y = _clamp_xy(self.bug_x + dx, self.bug_y + dy, _BUG_W, _BUG_H)
             if self._bug_ctrl is not None:

@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import errno
 import gzip
 import hashlib
 import json
@@ -41,6 +42,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .backup import build_full_backup_payload, restore_full_backup_payload
 from .constants import (
     ADDON_VERSION,
+    DEFAULT_PAGE_LIMIT,
     DEFAULT_PROXY_BIND,
     DEFAULT_PROXY_PORT,
     GENREFLE,
@@ -56,6 +58,7 @@ from .kodi_compat import (
     get_addon_data_dir,
     get_addon_path,
     get_info_label,
+    get_monitor,
     get_setting,
     get_setting_bool,
     get_setting_int,
@@ -68,7 +71,6 @@ from .logos import LogoResolver
 from .mem_store import ChannelConfig, MemStore, _GENRE_ALIASES, _match_dvb_base_code
 from .predefined import (
     make_movie_genre_xsp,
-    make_movie_studio_xsp,
     make_music_genre_xsp,
     make_network_xsp,
     make_show_xsp,
@@ -6003,7 +6005,17 @@ class MemProxyServer:
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route"})
 
-        self._server = _ThreadingHTTPServer((self.host, self.port), Handler)
+        mon = get_monitor()
+        for attempt in range(30):
+            try:
+                self._server = _ThreadingHTTPServer((self.host, self.port), Handler)
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EADDRINUSE, 98, 10048) or attempt == 29 or mon.abortRequested():
+                    raise
+                log(f"HTTP Proxy port {self.port} busy (attempt {attempt + 1}/30), waiting to bind...", -1)
+                if mon.waitForAbort(0.5):
+                    raise
         self._thread = threading.Thread(
             target=self._server.serve_forever,
             name="ptvl-mem-proxy",
@@ -6023,7 +6035,24 @@ class MemProxyServer:
                         q_sub.put_nowait(None)
                     except queue.Full:
                         pass
-            srv.shutdown()
-            srv.server_close()
+
+            def _close_srv() -> None:
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
+                try:
+                    srv.server_close()
+                except Exception:
+                    pass
+
+            closer = threading.Thread(target=_close_srv, name="ptvl-proxy-stop", daemon=True)
+            closer.start()
+            closer.join(timeout=1.5)
+            if closer.is_alive():
+                try:
+                    srv.server_close()
+                except Exception:
+                    pass
             self._thread = None
             log("HTTP Proxy stopped")

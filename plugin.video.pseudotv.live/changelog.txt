@@ -1,12 +1,65 @@
+### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.3
+- Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
+- Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.
+- Fixed VOD channels now refresh hourly instead of being skipped by the schedule horizon check, keeping on-demand content current.
+- Improved PVR channel matching for auto-next, resolving ambiguity when multiple channels share the same number.
+- Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
+- Tweaked Miscellaneous improvements and tweaks.
 ### NOTICE: PseudoTV Live has been rewritten from the ground up (in-memory core + Channel Studio web UI); things will break! Report issues on the Kodi forum thread. ####
+- Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
+- Fixed VOD channels now refresh hourly instead of being skipped by the schedule horizon check, keeping on-demand content current.
+- Improved PVR channel matching for auto-next, resolving ambiguity when multiple channels share the same number.
+- Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.
+- Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
+- Tweaked Miscellaneous improvements and tweaks.
+- Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
+- Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.
+- Fixed VOD channels now refresh hourly instead of being skipped by the schedule horizon check, keeping on-demand content current.
+- Improved PVR channel matching for auto-next, resolving ambiguity when multiple channels share the same number.
+- Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
+- Tweaked Miscellaneous improvements and tweaks.
+- Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
+- Fixed VOD channels now refresh hourly instead of being skipped by the schedule horizon check, keeping on-demand content current.
+- Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.
+- Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
+- Improved PVR channel matching for auto-next, resolving ambiguity when multiple channels share the same number.
+- Improved Channel builds now cancel promptly when Kodi aborts or shuts down instead of continuing in the background.
+- Tweaked Miscellaneous improvements and tweaks.
+- Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
+- Fixed VOD channels now refresh hourly instead of being skipped by the schedule horizon check, keeping on-demand content current.
+- Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.
+- Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
+- Improved PVR channel matching for auto-next, resolving ambiguity when multiple channels share the same number.
+- Improved Channel builds now cancel promptly when Kodi aborts or shuts down instead of continuing in the background.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.2
 - Added persistent SQLite peer feed & logo caching (`peer_feed_cache`, `peer_logo_cache`) with regular background refresh while online and offline fallback until cached guide expires.
 - Added friendly peer `provider` / `group-title` tagging, `providers.xml` peer mappings, `enableProviderMappings` in `pvr.iptvsimple`, and `ai_logos` sharing across LAN peers.
-
+- Added hourly auto-refresh of VOD channel schedules so on-demand guide data stays current.
+- Fixed AutoNext PVR channel matching to correctly disambiguate channels by name and sub-channel number.
+- Added deferred EPG/PVR refresh while media is playing, with a 2-hour cooldown before notifying you.
+- Tweaked Miscellaneous improvements and tweaks.
+- Tweaked Miscellaneous improvements and tweaks.
+- Added persistent SQLite peer feed & logo caching (`peer_feed_cache`, `peer_logo_cache`) with regular background refresh while online and offline fallback until cached guide expires.
+- Added friendly peer `provider` / `group-title` tagging, `providers.xml` peer mappings, `enableProviderMappings` in `pvr.iptvsimple`, and `ai_logos` sharing across LAN peers.
+- Added deferred EPG/PVR refresh while media is playing, with a 2-hour cooldown before notifying you.
+- Added hourly auto-refresh of VOD channel schedules so on-demand guide data stays current.
+- Fixed AutoNext PVR channel matching to correctly disambiguate channels by name and sub-channel number.
+- Tweaked Miscellaneous improvements and tweaks.
+- Added persistent SQLite peer feed & logo caching (`peer_feed_cache`, `peer_logo_cache`) with regular background refresh while online and offline fallback until cached guide expires.
+- Added friendly peer `provider` / `group-title` tagging, `providers.xml` peer mappings, `enableProviderMappings` in `pvr.iptvsimple`, and `ai_logos` sharing across LAN peers.
+- Added deferred EPG/PVR refresh while media is playing, with a 2-hour cooldown before notifying you.
+- Added hourly auto-refresh of VOD channel schedules so on-demand guide data stays current.
+- Fixed AutoNext PVR channel matching to correctly disambiguate channels by name and sub-channel number.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.1
 - Added CRT bezel WindowXML (`CRTBezelWindow`) with automatic transparent-opening video scaling, scaled in-bezel Channel Bug, Mini-OSD, and OnNext/Replay overlays.
 - Added Overlay Resource Packs (`Resource_Overlays`, `_Day`/`_Night` sunrise/sunset switching, UI Day/Night toggle preview) and global Default Overlay Effect (`Default_Overlay`).
 - Added burn-in pixel-shift protection, MST3K single-run + loop handoff fix, short `1x01` episode & smart `(YYYY)` movie year formatting, and responsive tablet/mobile Web UI layouts.
+- Fixed Auto-next to no longer pick a PVR channel whose name conflicts with the requested channel, and to disambiguate duplicate names by channel and sub-channel numbers.
+- Added EPG/PVR refreshes are deferred while media is playing, with a toast notice, then applied automatically after playback ends.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.0+mem
 --- Core architecture ---
 - Added In-memory guide engine (MemStore): channels, EPG, strings and caches live in RAM with SQLite persistence; M3U/XMLTV/genres are served gzip'd with ETags instead of written to disk.

@@ -31,7 +31,7 @@ from collections import OrderedDict
 from typing import Any
 from urllib.parse import quote, urlparse
 
-from .constants import FLAG_EPISODE, FLAG_MOVIE, SRC_PREDEFINED, SRC_TRAKT
+from .constants import FLAG_EPISODE, FLAG_MOVIE
 from .kodi_compat import get_setting, log, set_setting
 from .kodi_rpc import KodiRPC
 

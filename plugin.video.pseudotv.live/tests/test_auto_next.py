@@ -120,6 +120,12 @@ def test_match_pvr_channel_id() -> None:
     assert match_pvr_channel_id(pvr_list, 5.0, "Comedy Central", iptv_client_ids={1}) == 10
     assert match_pvr_channel_id(pvr_list, 5.01, "Comedy Sub", iptv_client_ids={1}) == 11
     assert match_pvr_channel_id(pvr_list, 99.0, "News", guide_label="HD", iptv_client_ids={1}) == 30
+    # When PVR channel numbers shift, prefer exact channel name match over wrong-name number match
+    shifted = [
+        {"channelid": 1128, "channelnumber": 6, "subchannelnumber": 0, "channel": "80's", "clientid": 1},
+        {"channelid": 1129, "channelnumber": 7, "subchannelnumber": 0, "channel": "90's", "clientid": 1},
+    ]
+    assert match_pvr_channel_id(shifted, 7.0, "80's", iptv_client_ids={1}) == 1128
 
 
 def test_memplayer_eligibility_and_callbacks() -> None:
@@ -1705,6 +1711,144 @@ def test_multiroom_peer_feed_memdb_cache_offline_fallback_and_providers(tmp_path
     # Once cache runs dry (expires_at <= now), it prunes itself
     db.upsert_peer_feed("http://192.168.1.50:50001", "Living Room", sample_m3u, sample_xmltv, sample_genres, expires_at=int(time.time()) - 10)
     assert db.list_valid_peer_feeds() == []
+
+
+def test_deferred_epg_refresh_toast_cooldown_and_flush(monkeypatch):
+    from unittest.mock import MagicMock
+    import resources.lib.iptv_simple as iptv
+
+    mon = iptv.PVRSyncMonitor()
+    toasts = []
+    reloads = []
+    now_t = [1000.0]
+
+    monkeypatch.setattr(iptv.time, "monotonic", lambda: now_t[0])
+    monkeypatch.setattr(iptv, "notify", lambda h, m, time_ms=4500: toasts.append((h, m)))
+    monkeypatch.setattr(iptv, "reload_iptv_simple", lambda: reloads.append(True))
+
+    mon.mark_deferred_refresh()
+    assert mon.pending_epg_refresh is True
+    assert len(toasts) == 1
+    assert "after playback" in toasts[0][1].lower()
+
+    # Within 2hr cooldown (7200s): no second toast
+    now_t[0] = 1000.0 + 3600.0
+    mon.mark_deferred_refresh()
+    assert len(toasts) == 1
+
+    # Past 2hr cooldown: toast fires again
+    now_t[0] = 1000.0 + 7201.0
+    mon.mark_deferred_refresh()
+    assert len(toasts) == 2
+
+    # Playback ends: flush runs reload and clears pending flag
+    assert mon.flush_pending_refresh() is True
+    assert mon.pending_epg_refresh is False
+    assert len(reloads) == 1
+    assert mon.flush_pending_refresh() is False
+
+
+def test_two_tier_playback_gates(monkeypatch):
+    import resources.lib.iptv_simple as iptv
+
+    mon = iptv.PVRSyncMonitor(reload_cooldown_sec=0)
+    calls = []
+    deferred = []
+    prevent_flag = [False]
+
+    monkeypatch.setattr(iptv, "_is_kodi_playing", lambda: True)
+    monkeypatch.setattr(iptv, "is_epg_prevent_updates_while_playing", lambda: prevent_flag[0])
+    monkeypatch.setattr(iptv, "reload_iptv_simple", lambda force_backend=True: calls.append(force_backend))
+    monkeypatch.setattr(mon, "mark_deferred_refresh", lambda: deferred.append(True))
+
+    # 1. Primary gate: structural M3U mismatch while playing ALWAYS defers even when preventupdateswhileplayingtv=False
+    monkeypatch.setattr(
+        mon,
+        "evaluate",
+        lambda *_a, **_kw: {"in_sync": False, "state": "m3u_mismatch", "kodi_channels": 1, "store_channels": 2},
+    )
+    mon.reconcile(None, {}, "http://127.0.0.1:8000", auto_reload=True)
+    assert calls == []
+    assert len(deferred) == 1
+
+    # 2. Secondary gate: epg_pending while playing + preventupdateswhileplayingtv=True -> defers
+    prevent_flag[0] = True
+    monkeypatch.setattr(
+        mon,
+        "evaluate",
+        lambda *_a, **_kw: {"in_sync": False, "state": "epg_pending", "kodi_channels": 2, "store_channels": 2},
+    )
+    mon.reconcile(None, {}, "http://127.0.0.1:8000", auto_reload=True)
+    assert calls == []
+    assert len(deferred) == 2
+
+    # 3. Secondary gate open: epg_pending while playing + preventupdateswhileplayingtv=False -> light reload
+    prevent_flag[0] = False
+    mon.reconcile(None, {}, "http://127.0.0.1:8000", auto_reload=True)
+    assert calls == [False]
+    assert len(deferred) == 2
+
+
+def test_open_local_tv_guide(monkeypatch):
+    from types import SimpleNamespace
+    import resources.lib.playback as pb
+
+    cmds = []
+    monkeypatch.setattr(pb, "execute_builtin", lambda c: cmds.append(c))
+
+    # Prefers local provider/group over remote peer group
+    monkeypatch.setattr(
+        pb,
+        "xbmcvfs",
+        SimpleNamespace(
+            listdir=lambda _p: (
+                ["All%20channels", "PseudoTV%20Live%20(Bedroom)@5", "PseudoTV%20Live%20(TV)@4"],
+                [],
+            )
+        ),
+    )
+    res = pb._open_local_tv_guide("PseudoTV Live")
+    assert res == "ReplaceWindow(TVGuide,pvr://channels/tv/PseudoTV%20Live%20(TV)@4)"
+    assert cmds[-1] == res
+
+    # Falls back to All channels when no PseudoTV group exists
+    monkeypatch.setattr(pb, "xbmcvfs", SimpleNamespace(listdir=lambda _p: (["All channels"], [])))
+    res2 = pb._open_local_tv_guide("PseudoTV Live")
+    assert res2 == "ReplaceWindow(TVGuide,pvr://channels/tv/All%20channels)"
+
+
+def test_proxy_bind_retries_eaddrinuse(monkeypatch):
+    import errno
+    from types import SimpleNamespace
+    import resources.lib.proxy as px
+
+    attempts = [0]
+
+    class FakeServer:
+        server_address = ("127.0.0.1", 59999)
+
+        def __init__(self, _addr, _handler):
+            attempts[0] += 1
+            if attempts[0] < 3:
+                raise OSError(errno.EADDRINUSE, "Address already in use")
+
+        def serve_forever(self):
+            return
+
+        def shutdown(self):
+            return
+
+        def server_close(self):
+            return
+
+    monkeypatch.setattr(px, "_ThreadingHTTPServer", FakeServer)
+    monkeypatch.setattr(px, "get_monitor", lambda: SimpleNamespace(abortRequested=lambda: False, waitForAbort=lambda _s: False))
+
+    p = px.MemProxyServer(store=SimpleNamespace(), host="127.0.0.1", port=59999)
+    port = p.start()
+    assert port == 59999
+    assert attempts[0] == 3
+    p.stop()
 
 
 

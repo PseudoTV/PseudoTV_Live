@@ -215,7 +215,7 @@ class ChannelBuilder:
 
         # Dedicated 365-day multi-day rotating Seasonal Engine path
         if cfg.source_type == SRC_SEASONAL or "seasonal://auto" in cfg.source_paths:
-            from .seasonal import build_multiday_seasonal_schedule, resolve_theme_for_date
+            from .seasonal import build_multiday_seasonal_schedule
             today_iso = datetime.date.today().isoformat()
             theme_rolled_over = cfg.extra.get("theme_date") != today_iso
             if not force_refresh and not theme_rolled_over:
@@ -254,7 +254,9 @@ class ChannelBuilder:
 
         # Fast O(1) schedule horizon check directly on packed EPG blob header/tail
         is_radio = _is_radio_channel(cfg)
-        if not force_refresh and not cfg.rules.get("force_rebuild"):
+        is_vod = bool((cfg.rules or {}).get("media_vod"))
+        vod_stale = is_vod and (now - int(cfg.extra.get("vod_built_at") or 0)) >= 3600
+        if not force_refresh and not cfg.rules.get("force_rebuild") and not vod_stale:
             _min_start, max_stop, prog_count = self.store.get_channel_bounds(cfg.id)
             if prog_count > 0 and max_stop >= now + min_days * 86400:
                 return True
@@ -340,6 +342,8 @@ class ChannelBuilder:
             days_of_week=str(cfg.rules.get("days_of_week") or ""),
             rules=cfg.rules,
         )
+        if is_vod:
+            cfg.extra["vod_built_at"] = now
         self.store.clear_channel_error(cfg.id)
         self.store.upsert_channel(cfg, lineup_items=filtered, programmes=schedule, mark_dirty=True)
         return True
@@ -408,13 +412,17 @@ class ChannelBuilder:
                         self.store.evict_cold_blobs(max_ram_bytes=2 * 1024 * 1024, evict_lineups_after_sec=30)
                         gc.collect(1)
                     if _IS_ANDROID or _is_low_ram_soc():
-                        time.sleep(0.08)
+                        if mon.waitForAbort(0.08):
+                            break
             else:
                 with ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="ptvl-build") as ex:
                     futures = {
                         ex.submit(self.build_channel, ch, force_refresh, days): ch for ch in channels
                     }
                     for fut in as_completed(futures):
+                        if mon.abortRequested():
+                            ex.shutdown(wait=False, cancel_futures=True)
+                            break
                         ch = futures[fut]
                         cid = ch.id
                         done_cnt += 1

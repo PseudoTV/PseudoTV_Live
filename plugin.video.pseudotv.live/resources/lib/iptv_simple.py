@@ -30,7 +30,7 @@ import xml.etree.ElementTree as ET
 from typing import Any
 
 from .constants import ADDON_NAME, GENREFLE, IPTV_SIMPLE_ID, M3UFLE, XMLTVFLE
-from .kodi_compat import IN_KODI, execute_builtin, get_info_bool, get_setting_bool, log, translate_path
+from .kodi_compat import IN_KODI, execute_builtin, get_info_bool, get_monitor, get_setting_bool, log, notify, translate_path
 from .kodi_rpc import KodiRPC
 from .mem_store import MemStore
 
@@ -144,7 +144,10 @@ def configure_iptv_simple(base_url: str) -> bool:
     if IN_KODI and get_setting_bool("Enable_Grouping", True):
         try:
             pvr_sets = (
-                KodiRPC.call("Settings.GetSettings", {"level": "expert", "filter": {"section": "pvr"}}).get("settings")
+                KodiRPC.call(
+                    "Settings.GetSettings",
+                    {"level": "expert", "filter": {"section": "pvr", "category": "pvrmanager"}},
+                ).get("settings")
                 or []
             )
             if any(s.get("id") == "pvrmanager.syncchannelgroups" and s.get("value") is False for s in pvr_sets):
@@ -160,6 +163,25 @@ def configure_iptv_simple(base_url: str) -> bool:
     return changed
 
 
+def sync_provider_mappings(providers_gz_bytes: bytes) -> bool:
+    """Write merged providers.xml to pvr.iptvsimple's providerMappingFile path if addon_data exists."""
+    import gzip
+
+    prov_dir = translate_path(f"special://userdata/addon_data/{IPTV_SIMPLE_ID}/providers")
+    parent_dir = os.path.dirname(prov_dir)
+    if not os.path.isdir(parent_dir):
+        return False
+    try:
+        raw = gzip.decompress(providers_gz_bytes) if providers_gz_bytes[:2] == b"\x1f\x8b" else providers_gz_bytes
+        os.makedirs(prov_dir, exist_ok=True)
+        out_path = os.path.join(prov_dir, "providerMappings.xml")
+        with open(out_path, "wb") as fh:
+            fh.write(raw)
+        return True
+    except Exception:
+        return False
+
+
 def check_stale_pvr_guard(store_channel_count: int) -> bool:
     """Detect if Kodi PVR UI holds stale channels when MEM store is empty, and trigger reset."""
     if store_channel_count == 0 and get_info_bool("Pvr.HasTVChannels"):
@@ -172,10 +194,51 @@ def check_stale_pvr_guard(store_channel_count: int) -> bool:
 _RELOAD_LOCK = threading.Lock()
 
 
-def light_reload_iptv_simple(key: str = "useEpgGenreText", wait_sec: float = 6.0) -> bool:
-    """Light PVR reload (nightly pattern): flip an instance setting and restore to trigger M3U/EPG reload."""
+_EPG_PREVENT_CACHE: tuple[float, bool] = (0.0, False)
+
+
+def _is_kodi_playing() -> bool:
+    """Return True if Kodi's player currently has active media playback."""
+    if not IN_KODI:
+        return False
+    try:
+        import xbmc  # type: ignore
+
+        player = xbmc.Player()
+        return bool(player.isPlaying() or player.isPlayingVideo())
+    except Exception:
+        return False
+
+
+def is_epg_prevent_updates_while_playing(cache_ttl: float = 30.0) -> bool:
+    """Return Kodi's epg.preventupdateswhileplayingtv setting (cached briefly)."""
+    global _EPG_PREVENT_CACHE
+    if not IN_KODI:
+        return False
+    now = time.monotonic()
+    cached_ts, cached_val = _EPG_PREVENT_CACHE
+    if (now - cached_ts) < max(1.0, float(cache_ttl)):
+        return cached_val
+    val = cached_val
+    try:
+        res = KodiRPC.call("Settings.GetSettingValue", {"setting": "epg.preventupdateswhileplayingtv"})
+        if isinstance(res, dict) and "value" in res:
+            val = bool(res["value"])
+    except Exception:
+        pass
+    _EPG_PREVENT_CACHE = (now, val)
+    return val
+
+
+_LIGHT_RELOAD_ACTIVE = threading.Event()
+
+
+def light_reload_iptv_simple(key: str = "useEpgGenreText", wait_sec: float = 20.0) -> bool:
+    """Light PVR reload (nightly pattern): flip an instance setting and restore in background."""
     if not IN_KODI or xbmcaddon is None:
         return False
+    if _LIGHT_RELOAD_ACTIVE.is_set():
+        return True
     try:
         iptv = xbmcaddon.Addon(IPTV_SIMPLE_ID)
         if not hasattr(iptv, "supportsInstanceSettings") or not iptv.supportsInstanceSettings():
@@ -186,15 +249,38 @@ def light_reload_iptv_simple(key: str = "useEpgGenreText", wait_sec: float = 6.0
         if not base.isdigit():
             return False
         inst_settings = iptv.getSettings(int(base))
+
         if hasattr(inst_settings, "getBool") and hasattr(inst_settings, "setBool"):
-            orig = bool(inst_settings.getBool(key))
-            inst_settings.setBool(key, not orig)
-            time.sleep(max(1.0, float(wait_sec)))
-            inst_settings.setBool(key, orig)
-            KodiRPC.clear_cache()
-            log(f"Triggered light IPTV Simple reload via {key} on instance {base}", -1)
-            return True
+            orig_val: Any = bool(inst_settings.getBool(key))
+            inst_settings.setBool(key, not orig_val)
+            setter = inst_settings.setBool
+        elif hasattr(inst_settings, "getString") and hasattr(inst_settings, "setString"):
+            orig_str = str(inst_settings.getString(key) or "false")
+            flipped = "false" if orig_str.lower() == "true" else "true"
+            orig_val = orig_str
+            inst_settings.setString(key, flipped)
+            setter = inst_settings.setString
+        else:
+            return False
+
+        _LIGHT_RELOAD_ACTIVE.set()
+        delay = max(1.0, float(wait_sec))
+
+        def _restore() -> None:
+            try:
+                get_monitor().waitForAbort(delay)
+                setter(key, orig_val)
+                KodiRPC.clear_cache()
+            except Exception as exc:
+                log(f"Light IPTV Simple restore error: {exc}", -1)
+            finally:
+                _LIGHT_RELOAD_ACTIVE.clear()
+
+        threading.Thread(target=_restore, name="ptvl-light-pvr-reload", daemon=True).start()
+        log(f"Triggered light IPTV Simple reload via {key} on instance {base} (restore in {delay:.0f}s)", -1)
+        return True
     except Exception as exc:
+        _LIGHT_RELOAD_ACTIVE.clear()
         log(f"Light IPTV Simple reload skipped: {exc}", -1)
     return False
 
@@ -206,6 +292,10 @@ def reload_iptv_simple(force_backend: bool = True) -> None:
         return
     with _RELOAD_LOCK:
         if not force_backend and light_reload_iptv_simple():
+            return
+        if _is_kodi_playing():
+            # Primary gate (in stone): never toggle pvr.iptvsimple enabled while playing.
+            log("Skipped IPTV Simple backend reload while Kodi is playing", -1)
             return
         KodiRPC.call("Addons.SetAddonEnabled", {"addonid": IPTV_SIMPLE_ID, "enabled": False})
         time.sleep(3.0)
@@ -250,10 +340,34 @@ def scan_pvr_log_tail(max_tail_bytes: int = 65536) -> dict[str, Any]:
 class PVRSyncMonitor:
     """Verifies Kodi PVR & EPG state against MemStore + HTTP proxy telemetry."""
 
-    def __init__(self, reload_cooldown_sec: int = 120) -> None:
+    def __init__(self, reload_cooldown_sec: int = 120, defer_toast_cooldown_sec: int = 7200) -> None:
         self.reload_cooldown_sec = reload_cooldown_sec
+        self.defer_toast_cooldown_sec = defer_toast_cooldown_sec
         self._last_reload_ts: float = 0.0
+        self._last_defer_toast_ts: float = 0.0
+        self.pending_epg_refresh: bool = False
         self.last_report: dict[str, Any] = {"state": "starting", "in_sync": False}
+
+    def mark_deferred_refresh(self) -> None:
+        """Record a pending EPG/PVR refresh and show a 2hr-cooldown toast while media plays."""
+        self.pending_epg_refresh = True
+        now = time.monotonic()
+        if self._last_defer_toast_ts <= 0.0 or (now - self._last_defer_toast_ts) >= self.defer_toast_cooldown_sec:
+            self._last_defer_toast_ts = now
+            notify(
+                ADDON_NAME,
+                "EPG refresh is pending and will run after playback.",
+                time_ms=4500,
+            )
+
+    def flush_pending_refresh(self) -> bool:
+        """Run a deferred EPG/PVR reload once playback has stopped."""
+        if not self.pending_epg_refresh:
+            return False
+        self.pending_epg_refresh = False
+        self._last_reload_ts = time.monotonic()
+        reload_iptv_simple()
+        return True
 
     @staticmethod
     def get_kodi_pvr_state(store: MemStore) -> dict[str, Any]:
@@ -390,18 +504,29 @@ class PVRSyncMonitor:
     ) -> dict[str, Any]:
         """Evaluate sync and trigger cooldown-guarded IPTV Simple reload if out of sync."""
         report = self.evaluate(store, telemetry, base_url)
-        if auto_reload and not report["in_sync"] and report["state"] in ("stale_pvr", "m3u_mismatch", "connection_error"):
-            if IN_KODI:
-                try:
-                    import xbmc  # type: ignore
+        if not auto_reload or report["in_sync"]:
+            return report
 
-                    if xbmc.Player().isPlaying():
-                        return report
-                except Exception:
-                    pass
-            now = time.monotonic()
+        is_playing = _is_kodi_playing()
+        state = report["state"]
+        now = time.monotonic()
+
+        if state in ("stale_pvr", "m3u_mismatch", "connection_error"):
+            # Primary gate: never toggle addon enabled while media is playing.
+            if is_playing:
+                self.mark_deferred_refresh()
+                return report
             if (now - self._last_reload_ts) >= self.reload_cooldown_sec:
                 self._last_reload_ts = now
-                log(f"PVRSyncMonitor triggering reload (state={report['state']}, kodi={report['kodi_channels']}, store={report['store_channels']})")
-                reload_iptv_simple()
+                log(f"PVRSyncMonitor triggering reload (state={state}, kodi={report['kodi_channels']}, store={report['store_channels']})")
+                reload_iptv_simple(force_backend=True)
+        elif state == "epg_pending":
+            # Secondary gate: Kodi's epg.preventupdateswhileplayingtv gates non-disruptive EPG refreshes.
+            if is_playing and is_epg_prevent_updates_while_playing():
+                self.mark_deferred_refresh()
+                return report
+            if (now - self._last_reload_ts) >= self.reload_cooldown_sec:
+                self._last_reload_ts = now
+                log(f"PVRSyncMonitor triggering light EPG reload (state={state}, playing={is_playing})")
+                reload_iptv_simple(force_backend=False)
         return report

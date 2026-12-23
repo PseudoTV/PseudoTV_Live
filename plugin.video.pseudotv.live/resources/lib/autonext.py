@@ -241,7 +241,9 @@ def match_pvr_channel_id(
             num_matches.append(c)
 
     if len(num_matches) == 1:
-        return int(num_matches[0]["channelid"])
+        cand = num_matches[0]
+        if not norm_targets or _c_name(cand) in norm_targets:
+            return int(cand["channelid"])
     if len(num_matches) > 1 and norm_targets:
         named = [c for c in num_matches if _c_name(c) in norm_targets]
         if len(named) == 1:
@@ -252,6 +254,15 @@ def match_pvr_channel_id(
         name_matches = [c for c in pool if _c_name(c) in norm_targets]
         if len(name_matches) == 1:
             return int(name_matches[0]["channelid"])
+        if len(name_matches) > 1:
+            sub_num = [
+                c for c in name_matches
+                if int(c.get("channelnumber", -1)) == target_whole and int(c.get("subchannelnumber", 0)) == target_sub
+            ]
+            if len(sub_num) == 1:
+                return int(sub_num[0]["channelid"])
+    if len(num_matches) == 1 and not norm_targets:
+        return int(num_matches[0]["channelid"])
     return None
 
 
