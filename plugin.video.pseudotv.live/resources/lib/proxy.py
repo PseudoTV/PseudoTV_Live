@@ -732,8 +732,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
               <option value="">Off</option>
             </select>
             <div id="set_Default_Overlay_CustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
-              <input id="set_Default_Overlay_Custom" placeholder="Path or URL to custom overlay PNG/GIF..." style="flex:1" />
-              <input type="file" id="set_Default_Overlay_File" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Default_Overlay_Custom')" />
+              <input id="set_Default_Overlay_Custom" placeholder="Path or URL to custom overlay (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1" />
+              <input type="file" id="set_Default_Overlay_File" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Default_Overlay_Custom')" />
               <button type="button" class="sec" onclick="document.getElementById('set_Default_Overlay_File').click()">Choose Image...</button>
             </div>
           </div>
@@ -741,13 +741,13 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             <label title="Background shown behind the video window and overlay when no video is playing (including between shows).">Idle / Between-Video Background</label>
             <select id="set_Overlay_Idle_BG" onchange="toggleCustomOverlayInputs()" title="Background shown behind the overlay when no video is playing.">
               <option value="black">Black (Default)</option>
-              <option value="static">TV Static (Animated)</option>
-              <option value="green">Digital Green (Animated)</option>
+              <option value="static">TV Static</option>
+              <option value="green">Digital Green</option>
               <option value="custom">Custom Image...</option>
             </select>
             <div id="set_Overlay_Idle_BG_CustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
-              <input id="set_Overlay_Idle_BG_Custom" placeholder="Path or URL to custom idle background image/GIF..." style="flex:1" />
-              <input type="file" id="set_Overlay_Idle_BG_File" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Overlay_Idle_BG_Custom')" />
+              <input id="set_Overlay_Idle_BG_Custom" placeholder="Path or URL to custom idle BG (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1" />
+              <input type="file" id="set_Overlay_Idle_BG_File" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Overlay_Idle_BG_Custom')" />
               <button type="button" class="sec" onclick="document.getElementById('set_Overlay_Idle_BG_File').click()">Choose Image...</button>
             </div>
             <small class="hint">Shown behind the foreground overlay only when no video is playing (including between content changes).</small>
@@ -1174,8 +1174,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <option value="custom">Custom Image...</option>
         </select>
         <div id="edVignetteCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
-          <input id="edVignetteCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL to custom overlay..." style="flex:1;font-size:0.78rem" />
-          <input type="file" id="edVignetteFile" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'edVignetteCustom', () => updateVignettePreview(true))" />
+          <input id="edVignetteCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1;font-size:0.78rem" />
+          <input type="file" id="edVignetteFile" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'edVignetteCustom', () => updateVignettePreview(true))" />
           <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edVignetteFile').click()">Choose...</button>
         </div>
         <div id="edVignettePreview" class="vig-preview off"><span class="vig-label">Off (Clean Video)</span></div>
@@ -1185,13 +1185,13 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             <option value="">Global Default</option>
             <option value="black">Black</option>
             <option value="static">TV Static</option>
-            <option value="green">Digital Green (Animated)</option>
+            <option value="green">Digital Green</option>
             <option value="custom">Custom Image...</option>
           </select>
         </div>
         <div id="edOverlayIdleBgCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
-          <input id="edOverlayIdleBgCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL to custom idle BG..." style="flex:1;font-size:0.78rem" />
-          <input type="file" id="edOverlayIdleBgFile" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'edOverlayIdleBgCustom', () => updateVignettePreview(true))" />
+          <input id="edOverlayIdleBgCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1;font-size:0.78rem" />
+          <input type="file" id="edOverlayIdleBgFile" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'edOverlayIdleBgCustom', () => updateVignettePreview(true))" />
           <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edOverlayIdleBgFile').click()">Choose...</button>
         </div>
       </div>
@@ -2441,6 +2441,11 @@ function populateVignetteSelect(el, selectedVal) {
   toggleCustomOverlayInputs();
 }
 
+function isValidKodiImagePath(val) {
+  const clean = (val || '').trim().split('?')[0].split('#')[0];
+  return /[.](png|jpe?g|gif|webp|bmp|tga|tiff?)$/i.test(clean);
+}
+
 function customImagePreviewUrl(val) {
   const s = (val || '').trim();
   if (!s) return '';
@@ -2465,6 +2470,11 @@ function toggleCustomOverlayInputs() {
 async function uploadCustomOverlayImage(fileInput, targetInputId, onDone) {
   const file = fileInput && fileInput.files && fileInput.files[0];
   if (!file) return;
+  if (!isValidKodiImagePath(file.name)) {
+    showToast('Unsupported image format. Use PNG, JPG, GIF, WEBP, BMP, TGA, or TIFF.', 'error');
+    fileInput.value = '';
+    return;
+  }
   try {
     const dataUrl = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -2707,6 +2717,10 @@ function collectEditorPayload() {
   if (rmax) rules.rating_max = rmax;
   const vigRaw = document.getElementById('edVignette').value;
   const vig = vigRaw === 'custom' ? ((document.getElementById('edVignetteCustom') || {}).value || '').trim() : vigRaw;
+  if (vigRaw === 'custom' && vig && !isValidKodiImagePath(vig)) {
+    showToast('Custom overlay must be a valid Kodi image (.png, .jpg, .gif, .webp, .bmp, .tga, .tif).', 'error');
+    return;
+  }
   if (vig) {
     rules.vignette = vig;
     if (vig === 'mst3k') rules.mst3k = true;
@@ -2714,7 +2728,13 @@ function collectEditorPayload() {
   const idleBg = (document.getElementById('edOverlayIdleBg') || {}).value || '';
   if (idleBg) rules.overlay_idle_bg = idleBg;
   const idleBgCustom = ((document.getElementById('edOverlayIdleBgCustom') || {}).value || '').trim();
-  if (idleBg === 'custom' && idleBgCustom) rules.overlay_idle_bg_custom = idleBgCustom;
+  if (idleBg === 'custom' && idleBgCustom) {
+    if (!isValidKodiImagePath(idleBgCustom)) {
+      showToast('Custom idle background must be a valid Kodi image (.png, .jpg, .gif, .webp, .bmp, .tga, .tif).', 'error');
+      return;
+    }
+    rules.overlay_idle_bg_custom = idleBgCustom;
+  }
   const kw = document.getElementById('edKeyword').value.trim();
   if (kw) rules.keyword_include = kw;
   const sp = parseInt(document.getElementById('edSpacing').value || '0', 10);
@@ -4069,7 +4089,16 @@ async function saveSettings() {
     else payload[k] = el.value.trim();
   }
   if (payload.Default_Overlay === 'custom') {
-    payload.Default_Overlay = (document.getElementById('set_Default_Overlay_Custom')?.value || '').trim();
+    const customOv = (document.getElementById('set_Default_Overlay_Custom')?.value || '').trim();
+    if (customOv && !isValidKodiImagePath(customOv)) {
+      showToast('Custom Default Overlay must be a valid Kodi image (.png, .jpg, .gif, .webp, .bmp, .tga, .tif).', 'error');
+      return;
+    }
+    payload.Default_Overlay = customOv;
+  }
+  if (payload.Overlay_Idle_BG === 'custom' && payload.Overlay_Idle_BG_Custom && !isValidKodiImagePath(payload.Overlay_Idle_BG_Custom)) {
+    showToast('Custom Idle Background must be a valid Kodi image (.png, .jpg, .gif, .webp, .bmp, .tga, .tif).', 'error');
+    return;
   }
   const keyVal = (document.getElementById('set_Open_Router_APIKEY')?.value || '').trim();
   if (keyVal) payload.Open_Router_APIKEY = keyVal;
@@ -4961,11 +4990,22 @@ class MemProxyServer:
                     if raw_img.startswith("special://"):
                         raw_img = translate_path(raw_img)
                     low_f = raw_img.lower()
-                    if raw_img and low_f.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")) and os.path.isfile(raw_img):
+                    _kodi_img_mimes = {
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                        ".gif": "image/gif",
+                        ".webp": "image/webp",
+                        ".bmp": "image/bmp",
+                        ".tga": "image/x-tga",
+                        ".tif": "image/tiff",
+                        ".tiff": "image/tiff",
+                    }
+                    ext = os.path.splitext(low_f)[1]
+                    if raw_img and ext in _kodi_img_mimes and os.path.isfile(raw_img):
                         with open(raw_img, "rb") as fh:
                             data = fh.read()
-                        mime = "image/jpeg" if low_f.endswith((".jpg", ".jpeg")) else ("image/gif" if low_f.endswith(".gif") else ("image/webp" if low_f.endswith(".webp") else "image/png"))
-                        self._send_bytes(HTTPStatus.OK, mime, data, cache_control="no-cache")
+                        self._send_bytes(HTTPStatus.OK, _kodi_img_mimes[ext], data, cache_control="no-cache")
                         return
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "image_not_found"})
                     return
@@ -5829,7 +5869,7 @@ class MemProxyServer:
                         fname = os.path.basename(str(data.get("filename") or "custom.png")).strip()
                         b64 = str(data.get("data_b64") or "").strip()
                         ext = os.path.splitext(fname)[1].lower()
-                        if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp"):
+                        if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tga", ".tif", ".tiff"):
                             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "unsupported_image_type"})
                             return
                         try:

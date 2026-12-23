@@ -552,7 +552,7 @@
                     </dependencies>
                     <control type="spinner" format="string" />
                 </setting>
-                <setting id="Overlay_Idle_BG_Custom" type="string" label="30509" help="33509" parent="Overlay_Idle_BG">
+                <setting id="Overlay_Idle_BG_Custom" type="path" label="30509" help="33509" parent="Overlay_Idle_BG">
                     <level>2</level>
                     <default></default>
                     <constraints>
@@ -566,7 +566,9 @@
                             </and>
                         </dependency>
                     </dependencies>
-                    <control type="edit" format="string" />
+                    <control type="button" format="image">
+                        <heading>30509</heading>
+                    </control>
                 </setting>
             </group>
             <group id="3" label="32258">

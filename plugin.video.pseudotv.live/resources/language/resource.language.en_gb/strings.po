@@ -3211,7 +3211,7 @@ msgid "TV Static"
 msgstr ""
 
 msgctxt "#30507"
-msgid "Digital Green (Animated)"
+msgid "Digital Green"
 msgstr ""
 
 msgctxt "#30508"
