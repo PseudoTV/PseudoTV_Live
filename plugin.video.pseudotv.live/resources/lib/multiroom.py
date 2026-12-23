@@ -258,6 +258,9 @@ class MultiroomSync:
         self.instance_name = detect_friendly_name(instance_name)
         self.db = db
         self.peers: dict[str, dict[str, Any]] = {}
+        self._peer_states: dict[str, str] = {}
+        self._peer_toast_ts: dict[str, float] = {}
+        self.peer_toast_cooldown_sec: float = 300.0
         self._peer_feed_cache: dict[str, tuple[float, str]] = {}
         self._peer_sync_ts: dict[str, float] = {}
         self._syncing_peers: set[str] = set()
@@ -266,6 +269,34 @@ class MultiroomSync:
         self._sse_stop_evt = threading.Event()
         self._thread: threading.Thread | None = None
         self._sse_thread: threading.Thread | None = None
+
+    def _notify_peer_state(self, peer_url: str, peer_name: str, new_state: str) -> bool:
+        """Emit a cooldown-guarded Kodi toast with colored dot when a peer transitions state."""
+        if self._peer_states.get(peer_url) == new_state:
+            return False
+        self._peer_states[peer_url] = new_state
+        now_m = time.monotonic()
+        last = self._peer_toast_ts.get(peer_url, -1e9)
+        if (now_m - last) < self.peer_toast_cooldown_sec:
+            return False
+        self._peer_toast_ts[peer_url] = now_m
+        dot = "[COLOR FF2ECC71]●[/COLOR]" if new_state == "online" else "[COLOR FFE74C3C]●[/COLOR]"
+        notify("PseudoTV Live", f"{dot} {peer_name} {new_state}", time_ms=4000)
+        return True
+
+    def check_stale_peers(self, stale_sec: float = 60.0) -> None:
+        """Mark peers offline (with toast) if beacons stop and HTTP probe fails."""
+        now_epoch = int(time.time())
+        for purl, rec in list(self.peers.items()):
+            if self._peer_states.get(purl) != "online":
+                continue
+            if (now_epoch - int(rec.get("last_seen") or 0)) <= stale_sec:
+                continue
+            st, _det = probe_peer_status(rec, timeout_sec=1.0)
+            if st == "online":
+                rec["last_seen"] = now_epoch
+            else:
+                self._notify_peer_state(purl, str(rec.get("name") or purl), "offline")
 
     def start_beacon(self) -> None:
         if self._thread is not None:
@@ -398,9 +429,13 @@ class MultiroomSync:
                         "last_seen": int(now),
                     }
                     self.peers[peer_url] = peer_rec
+                    self._notify_peer_state(peer_url, peer_rec["name"], "online")
                     self._maybe_schedule_peer_sync(peer_rec)
             except (socket.timeout, ValueError, KeyError, OSError):
-                continue
+                pass
+            if (now - getattr(self, "_last_stale_chk", 0.0)) >= 20.0:
+                self._last_stale_chk = now
+                self.check_stale_peers()
 
         sock.close()
 

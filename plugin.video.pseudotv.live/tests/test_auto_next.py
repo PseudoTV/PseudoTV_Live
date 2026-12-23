@@ -1967,6 +1967,42 @@ def test_local_provider_uses_friendly_name(monkeypatch):
     assert iptv._desired_iptv_settings("http://127.0.0.1:50001")["defaultProviderName"] == "Kodi Livingroom"
 
 
+def test_peer_state_change_toast_with_cooldown(monkeypatch):
+    import resources.lib.multiroom as mr
+
+    sync = mr.MultiroomSync(proxy_port=50001)
+    toasts = []
+    now_m = [1000.0]
+    monkeypatch.setattr(mr.time, "monotonic", lambda: now_m[0])
+    monkeypatch.setattr(mr, "notify", lambda h, m, time_ms=4000: toasts.append((h, m)))
+
+    # Transition to online emits green-dot toast
+    assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online") is True
+    assert len(toasts) == 1
+    assert "●" in toasts[0][1] and "FF2ECC71" in toasts[0][1] and "online" in toasts[0][1]
+
+    # Duplicate online is ignored
+    assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online") is False
+    assert len(toasts) == 1
+
+    # Immediate offline within cooldown is suppressed (state still updates)
+    assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "offline") is False
+    assert len(toasts) == 1
+
+    # Past cooldown (300s), transitioning back to online emits green-dot toast
+    now_m[0] = 1301.0
+    assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online") is True
+    assert len(toasts) == 2
+
+    # check_stale_peers marks offline with red-dot toast once past cooldown
+    now_m[0] = 1602.0
+    sync.peers["http://192.168.0.123:50001"] = {"name": "Kodi Livingroom", "url": "http://192.168.0.123:50001", "last_seen": 10}
+    monkeypatch.setattr(mr, "probe_peer_status", lambda *_a, **_kw: ("offline", "Offline"))
+    sync.check_stale_peers(stale_sec=60.0)
+    assert len(toasts) == 3
+    assert "FFE74C3C" in toasts[2][1] and "offline" in toasts[2][1]
+
+
 
 
 
