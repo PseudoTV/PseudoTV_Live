@@ -6360,7 +6360,8 @@ class MemProxyServer:
                         return
 
                     if path == "/api/play":
-                        from .kodi_bridge import PROP_ACTIVE_CHANNEL, clear_property, set_property
+                        from .constants import PROP_ACTIVE_CHANNEL
+                        from .kodi_compat import clear_property, set_property
 
                         data = self._read_json_body()
                         fpath = str(data.get("path") or "").strip()
