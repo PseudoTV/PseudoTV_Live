@@ -619,8 +619,15 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
                 return
 
         resolved = resolve_channel_play(channel_id)
+        try:
+            clicked_s = int(plot_meta.get("s") or 0)
+            clicked_e = int(plot_meta.get("e") or 0)
+        except (TypeError, ValueError):
+            clicked_s, clicked_e = 0, 0
+        clicked_is_live_cell = clicked_s > 0 and clicked_e > 0 and (clicked_s <= now_epoch < clicked_e)
         if (
             clicked_path
+            and not clicked_is_live_cell
             and (not clicked_chid or clicked_chid == channel_id)
             and (not resolved or clicked_path != str(resolved.get("path") or ""))
         ):

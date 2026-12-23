@@ -640,6 +640,21 @@ def test_m3u_catchup_days_and_epg_cell_vod_launch():
     assert launched[0][1]["path"] == "/tv/future.mkv"
     assert launched[0][1]["seek_seconds"] == 0
 
+    # Stale live EPG cell (s <= now < e) must NOT hijack into explicit_seek=0 VOD
+    now_ep = int(time.time())
+    live_plot = encode_plot_meta(
+        "A-Team", {"c": "ch_vod", "f": "/tv/ateam.mkv", "t": "A-Team", "d": 5400, "s": now_ep - 4800, "e": now_ep + 600}
+    )
+    launched.clear()
+    with (
+        patch("resources.lib.playback._check_pin_lock", return_value=True),
+        patch("resources.lib.playback.get_info_label", return_value=live_plot),
+        patch("resources.lib.playback.resolve_channel_play", side_effect=fake_resolve),
+        patch("resources.lib.playback._launch_vod_detached", side_effect=lambda cid, res, handle=-1: launched.append((cid, res))),
+    ):
+        handle_plugin_call(["plugin://plugin.video.pseudotv.live/", "1", "?mode=live&chid=ch_vod"])
+    assert launched == []
+
 
 def test_multipath_integration_and_sort_hints():
     from unittest.mock import patch

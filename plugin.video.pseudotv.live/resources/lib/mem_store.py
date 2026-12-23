@@ -1344,7 +1344,15 @@ class MemStore:
                     if sub:
                         parts.append(f"    <sub-title>{xml_escape(sub)}</sub-title>\n")
 
-                    desc_key = (ch.id, plot_id, path_id, title_id, duration)
+                    desc_key = (
+                        ch.id,
+                        plot_id,
+                        path_id,
+                        title_id,
+                        duration,
+                        int(start_ts) if embed_plot_meta else 0,
+                        int(start_ts + duration) if embed_plot_meta else 0,
+                    )
                     desc_esc = plot_desc_cache.get(desc_key)
                     if desc_esc is None:
                         plot = self.strings.get(plot_id)
@@ -1352,7 +1360,7 @@ class MemStore:
                         if embed_plot_meta and media_path:
                             desc_raw = encode_plot_meta(
                                 plot,
-                                {"c": ch.id, "f": media_path, "t": title, "d": duration},
+                                {"c": ch.id, "f": media_path, "t": title, "d": duration, "s": int(start_ts), "e": int(start_ts + duration)},
                             )
                         else:
                             desc_raw = plot
