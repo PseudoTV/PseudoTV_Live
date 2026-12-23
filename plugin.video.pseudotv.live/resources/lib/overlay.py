@@ -1478,6 +1478,7 @@ class MemPlayer(_BasePlayer):
             return
         if not (self._active_rules.get("rollback_watched") or get_setting_bool("Rollback_Watched", False)):
             return
+        fname = os.path.basename(file_path.replace("\\", "/")) or file_path[-40:]
         for media_type, method, list_key, id_key in (
             ("movie", "VideoLibrary.GetMovies", "movies", "movieid"),
             ("episode", "VideoLibrary.GetEpisodes", "episodes", "episodeid"),
@@ -1485,24 +1486,29 @@ class MemPlayer(_BasePlayer):
             res = KodiRPC.call(
                 method,
                 {
-                    "filter": {"field": "path", "operator": "contains", "value": file_path[-40:]},
-                    "properties": ["file", "playcount"],
+                    "filter": {"field": "filename", "operator": "is", "value": fname},
+                    "properties": ["file", "playcount", "resume"],
                     "limits": {"start": 0, "end": 10},
                 },
             )
             for item in res.get(list_key, []):
                 if item.get("file") == file_path:
-                    self._orig_playcount = (media_type, int(item[id_key]), int(item.get("playcount", 0)))
+                    raw_res = item.get("resume") or {}
+                    orig_res = {
+                        "position": float(raw_res.get("position") or 0),
+                        "total": float(raw_res.get("total") or 0),
+                    }
+                    self._orig_playcount = (media_type, int(item[id_key]), int(item.get("playcount", 0)), orig_res)
                     return
 
     def _restore_watched_state(self) -> None:
         if not self._orig_playcount or not IN_KODI:
             return
-        mtype, dbid, pcount = self._orig_playcount
+        mtype, dbid, pcount, orig_res = self._orig_playcount
         self._orig_playcount = None
         method = "VideoLibrary.SetMovieDetails" if mtype == "movie" else "VideoLibrary.SetEpisodeDetails"
         id_key = "movieid" if mtype == "movie" else "episodeid"
-        KodiRPC.call(method, {id_key: dbid, "playcount": pcount, "resume": {"position": 0, "total": 0}})
+        KodiRPC.call(method, {id_key: dbid, "playcount": pcount, "resume": orig_res})
 
     def _refresh_pvr_kind(self) -> None:
         if not self._ctx or not IN_KODI:

@@ -2154,6 +2154,32 @@ def test_compute_bezel_scaled_rects_aspect_aware():
     assert r_169["bug"][1] + r_169["bug"][3] <= vy + vh
 
 
+def test_rollback_watched_uses_filename_and_restores_resume(monkeypatch):
+    from resources.lib import overlay
+
+    calls = []
+    fpath = "smb://192.168.0.51/TV/Show/Season 01/Show - S01E01.mkv"
+
+    def fake_rpc(method, params=None):
+        calls.append((method, params))
+        if method == "VideoLibrary.GetEpisodes":
+            return {"episodes": [{"episodeid": 42, "file": fpath, "playcount": 1, "resume": {"position": 120.0, "total": 1800.0}}]}
+        return {}
+
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay.KodiRPC, "call", staticmethod(fake_rpc))
+    mp = overlay.MemPlayer.__new__(overlay.MemPlayer)
+    mp._active_rules = {"rollback_watched": True}
+    mp._orig_playcount = None
+
+    mp._snapshot_watched_state(fpath)
+    assert calls[1][1]["filter"] == {"field": "filename", "operator": "is", "value": "Show - S01E01.mkv"}
+    assert mp._orig_playcount == ("episode", 42, 1, {"position": 120.0, "total": 1800.0})
+
+    mp._restore_watched_state()
+    assert calls[-1] == ("VideoLibrary.SetEpisodeDetails", {"episodeid": 42, "playcount": 1, "resume": {"position": 120.0, "total": 1800.0}})
+
+
 
 
 
