@@ -6360,11 +6360,18 @@ class MemProxyServer:
                         return
 
                     if path == "/api/play":
+                        from .kodi_bridge import PROP_ACTIVE_CHANNEL, clear_property, set_property
+
                         data = self._read_json_body()
                         fpath = str(data.get("path") or "").strip()
                         if not fpath:
                             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "missing_path"})
                             return
+                        chid = str(data.get("channel_id") or "").strip()
+                        if chid:
+                            set_property(PROP_ACTIVE_CHANNEL, chid)
+                        else:
+                            clear_property(PROP_ACTIVE_CHANNEL)
                         res = KodiRPC.call("Player.Open", {"item": {"file": fpath}})
                         if res is not None:
                             self._send_json(HTTPStatus.OK, {"ok": True})

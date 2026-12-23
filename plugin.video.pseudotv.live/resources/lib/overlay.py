@@ -421,20 +421,6 @@ def _bug_diffuse_hex() -> str:
 
 def _read_screen_aspect() -> float:
     """Return current Kodi viewport aspect ratio (defaults to 16:9 when unavailable)."""
-    if IN_KODI:
-        try:
-            mode_res = KodiRPC.call("Settings.GetSettingValue", {"setting": "videoscreen.screenmode"}) or {}
-            if str(mode_res.get("value") or "").upper() == "WINDOW":
-                w_res = KodiRPC.call("Settings.GetSettingValue", {"setting": "window.width"}) or {}
-                h_res = KodiRPC.call("Settings.GetSettingValue", {"setting": "window.height"}) or {}
-                ww = float(w_res.get("value") or 0)
-                wh = float(h_res.get("value") or 0)
-                if ww > 0 and wh > 0:
-                    ar = ww / wh
-                    if 0.8 <= ar <= 3.5:
-                        return ar
-        except Exception:
-            pass
     try:
         w = float(str(get_info_label("System.ScreenWidth") or "").strip() or 0)
         h = float(str(get_info_label("System.ScreenHeight") or "").strip() or 0)
