@@ -165,7 +165,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   table { width: 100%; border-collapse: collapse; background: rgba(0,0,0,0.22); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
   th, td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; font-size: 0.87rem; vertical-align: middle; }
   th { background: rgba(0,0,0,0.35); font-size: 0.74rem; text-transform: uppercase; color: var(--accent); letter-spacing: 0.6px; }
-  tr:hover td { background: rgba(93,173,226,0.06); }
+  tbody tr:nth-child(even) td { background: rgba(255,255,255,0.035); }
+  tr:hover td { background: rgba(93,173,226,0.09); }
   .logo-sm { width: 42px; height: 30px; object-fit: contain; vertical-align: middle; margin-right: 10px; background: rgba(0,0,0,0.25); border-radius: 4px; padding: 2px; }
   .badge { background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.16); padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; color: var(--muted); }
   .badge.err { background: rgba(231,76,60,0.25); border-color: var(--red); color: #ff9f96; }
@@ -376,7 +377,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 12px;
       box-shadow: 0 6px 16px rgba(0,0,0,0.28);
     }
-    #pane-channels tbody td { display: block; width: 100%; padding: 0; border: 0; }
+    #pane-channels tbody td { display: block; width: 100%; padding: 0; border: 0; background: transparent !important; }
     #pane-channels tbody td:first-child { font-size: 0.78rem; color: var(--accent); font-weight: 700; }
     #pane-channels tbody td:first-child::before { content: "CH "; font-weight: 700; }
     #pane-channels tbody td:last-child { margin-top: 4px; }
