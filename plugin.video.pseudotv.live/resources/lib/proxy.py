@@ -2459,7 +2459,7 @@ function updateVignettePreview(keepNightState = false) {
   if (idleMode === 'static') {
     box.style.background = "#000 url('/media/backgrounds/static.gif') center/cover no-repeat";
   } else if (idleMode === 'green') {
-    box.style.background = '#008F39';
+    box.style.background = "#000 url('/media/backgrounds/digital_static.gif') center/cover no-repeat";
   } else {
     box.style.background = '#000';
   }

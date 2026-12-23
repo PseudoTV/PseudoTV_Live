@@ -2070,7 +2070,7 @@ def test_overlay_idle_background_schema_and_crt_xml(tmp_path, monkeypatch):
     for mode, expected_tex in (
         ("black", 'colordiffuse="FF000000">colors/black.png'),
         ("static", ">backgrounds/static.gif<"),
-        ("green", 'colordiffuse="FF008F39">colors/white.png'),
+        ("green", ">backgrounds/digital_static.gif<"),
     ):
         monkeypatch.setattr(overlay, "get_setting", lambda key, default="", _m=mode: _m if key == "Overlay_Idle_BG" else default)
         mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", (0.1, 0.1, 0.8, 0.8))

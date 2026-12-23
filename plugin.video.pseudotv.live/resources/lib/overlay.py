@@ -882,7 +882,7 @@ class OverlayController:
         if idle_bg == "static":
             idle_tex = '<texture>backgrounds/static.gif</texture>'
         elif idle_bg == "green":
-            idle_tex = '<texture colordiffuse="FF008F39">colors/white.png</texture>'
+            idle_tex = '<texture>backgrounds/digital_static.gif</texture>'
         else:
             idle_tex = '<texture colordiffuse="FF000000">colors/black.png</texture>'
         xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
