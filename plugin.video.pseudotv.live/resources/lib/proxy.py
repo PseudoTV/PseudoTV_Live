@@ -714,7 +714,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             </div>
           </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label title="Master switch for PseudoTV's custom playback overlays (channel bug, vignettes, info banners)."><input type="checkbox" id="set_Overlay_Enable" /> Enable Channel Overlays</label>
+            <label title="Master switch for PseudoTV's custom playback overlays (channel bug, vignettes, CRT bezels, info banners). Includes automatic anti-burn-in pixel shifting every 45s (±4px)."><input type="checkbox" id="set_Overlay_Enable" /> Enable Channel Overlays <small class="hint" style="display:block;margin-left:20px">Includes automatic anti-burn-in pixel shifting every 45s (±4px) on channel bugs, vignettes, and CRT bezels.</small></label>
             <label title="Displays the channel's corner watermark/logo during playback."><input type="checkbox" id="set_Enable_ChannelBug" /> Show Channel Bug Logo</label>
             <label title="Tints the channel bug logo with the chosen Channel Bug Color hex value."><input type="checkbox" id="set_Force_Diffuse" /> Force Channel Bug Diffuse Color</label>
             <label title="Briefly shows the programme info banner whenever you tune to a channel."><input type="checkbox" id="set_Enable_OnInfo" /> Show Info Overlay on Tune</label>

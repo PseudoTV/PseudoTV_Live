@@ -2174,7 +2174,7 @@ msgid "Global rules set the default for all channels, Advanced Channel Rules app
 msgstr ""
 
 msgctxt "#33042"
-msgid "Show overlay visuals (channel bug, vignette, OSD).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgid "Show overlay visuals (channel bug, vignette, CRT bezel, OSD). Includes automatic anti-burn-in pixel shifting every 45s (±4px) on channel bugs, vignettes, and CRT overlays.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
 msgstr ""
 
 msgctxt "#33043"
