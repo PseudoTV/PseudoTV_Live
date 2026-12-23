@@ -1564,7 +1564,7 @@ def test_mst3k_overlay_scales_fullscreen_and_switches_once_to_loop_second():
         patch("time.monotonic", side_effect=[100.0, 100.0, 130.0, 160.0, 165.0]),
     ):
         ov.show(channel_name="Sci-Fi", rules={"vignette": "mst3k", "show_channel_bug": False})
-        assert fake_xbmcgui.ControlImage.call_args[0][:5] == (-4, -4, 1928, 1088, "/addon/resources/skins/default/media/overlays/MST3K_1.gif")
+        assert fake_xbmcgui.ControlImage.call_args[0][:5] == (-16, -16, 1952, 1112, "/addon/resources/skins/default/media/overlays/MST3K_1.gif")
         assert fake_xbmcgui.ControlImage.call_args[1]["aspectRatio"] == 0
         ov.tick()
         ov.tick()
@@ -1573,7 +1573,7 @@ def test_mst3k_overlay_scales_fullscreen_and_switches_once_to_loop_second():
 
     ctrl_inst.setImage.assert_called_once_with("/addon/resources/skins/default/media/overlays/MST3K_2.gif", False)
     assert ov._mst3k_next_flip == 0.0
-    ctrl_inst.setPosition.assert_called_with(-2, -3)
+    ctrl_inst.setPosition.assert_called_with(-8, -12)
 
 
 def test_overlay_resource_day_night_pairing_and_resolution(tmp_path, monkeypatch):
@@ -2341,6 +2341,24 @@ def test_compute_black_bar_view_zoom():
     # 4:3 Kodi window (1058x720) compresses physical CRT cutout; 1.33 video expands videowindow width behind bezel
     wx, wy, ww, wh = compute_bezel_scaled_rects(crt_box, content_aspect=1.33, screen_aspect=1058 / 720.0)["video"]
     assert wy == 144 and wh == 748 and ww > 984 and wx < 324
+
+
+def test_overlay_brightness_and_burn_in_bleed(tmp_path, monkeypatch):
+    from resources.lib import overlay
+
+    monkeypatch.setattr(overlay, "get_setting_int", lambda k, d=0: 75 if k == "Overlay_Brightness" else d)
+    assert overlay._overlay_brightness_diffuse() == "FFBFBFBF"
+    monkeypatch.setattr(overlay, "get_setting_int", lambda k, d=0: 100 if k == "Overlay_Brightness" else d)
+    assert overlay._overlay_brightness_diffuse() == ""
+
+    skin_dir = tmp_path / "resources" / "skins" / "default" / "1080i"
+    skin_dir.mkdir(parents=True)
+    monkeypatch.setattr(overlay, "get_setting_int", lambda k, d=0: 70 if k == "Overlay_Brightness" else d)
+    mgr = overlay.OverlayController.__new__(overlay.OverlayController)
+    mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", (0.2, 0.1, 0.8, 0.9))
+    xml_text = (skin_dir / "plugin.video.pseudotv.live.crtbezel.xml").read_text(encoding="utf-8")
+    assert "<posx>-16</posx><posy>-16</posy><width>1952</width><height>1112</height>" in xml_text
+    assert "<colordiffuse>FFB2B2B2</colordiffuse>" in xml_text
 
 
 

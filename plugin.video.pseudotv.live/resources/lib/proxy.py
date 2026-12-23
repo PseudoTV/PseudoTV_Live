@@ -717,7 +717,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             </div>
           </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label title="Master switch for PseudoTV's custom playback overlays (channel bug, vignettes, CRT bezels, info banners). Includes automatic anti-burn-in pixel shifting every 45s (±4px)."><input type="checkbox" id="set_Overlay_Enable" /> Enable Channel Overlays <small class="hint" style="display:block;margin-left:20px">Includes automatic anti-burn-in pixel shifting every 45s (±4px) on channel bugs, vignettes, and CRT bezels.</small></label>
+            <label title="Master switch for PseudoTV's custom playback overlays (channel bug, vignettes, CRT bezels, info banners). Includes automatic anti-burn-in pixel shifting every 45s (±16px)."><input type="checkbox" id="set_Overlay_Enable" /> Enable Channel Overlays <small class="hint" style="display:block;margin-left:20px">Includes automatic anti-burn-in pixel shifting every 45s (±16px) on channel bugs, vignettes, and CRT bezels.</small></label>
             <label title="Displays the channel's corner watermark/logo during playback."><input type="checkbox" id="set_Enable_ChannelBug" /> Show Channel Bug Logo</label>
             <label title="Tints the channel bug logo with the chosen Channel Bug Color hex value."><input type="checkbox" id="set_Force_Diffuse" /> Force Channel Bug Diffuse Color</label>
             <label title="Briefly shows the programme info banner whenever you tune to a channel."><input type="checkbox" id="set_Enable_OnInfo" /> Show Info Overlay on Tune</label>
@@ -756,6 +756,11 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
               <button type="button" class="sec" onclick="document.getElementById('set_Overlay_Idle_BG_File').click()">Choose Image...</button>
             </div>
             <small class="hint">Shown behind the foreground overlay only when no video is playing (including between content changes).</small>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label title="Dims CRT bezels, vignettes, and overlays (30-100%) to reduce static pixel wear on OLED/plasma displays.">Overlay Brightness (%)</label>
+            <input id="set_Overlay_Brightness" type="number" min="30" max="100" step="5" />
+            <small class="hint">Lower (e.g. 65-80%) on OLED TVs to reduce static bezel burn-in risk; 100% = full brightness.</small>
           </div>
         </div>
       </div>
@@ -4102,7 +4107,7 @@ const SETTINGS_KEYS = [
   ['Enable_PVR_RELOAD', 'bool'], ['Run_While_Playing', 'bool'], ['Clean_Recordings', 'bool'],
   ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
   ['OnNext_Mode', 'int'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'],
-  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Overlay_Idle_BG', 'str'], ['Overlay_Idle_BG_Custom', 'str'],
+  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Overlay_Idle_BG', 'str'], ['Overlay_Idle_BG_Custom', 'str'], ['Overlay_Brightness', 'int'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Verify_Aspect_Ratio', 'bool'], ['Store_Aspect_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
@@ -4761,6 +4766,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Default_Overlay", "str", ""),
     ("Overlay_Idle_BG", "str", "black"),
     ("Overlay_Idle_BG_Custom", "str", ""),
+    ("Overlay_Brightness", "int", 100),
     ("Min_Days", "int", 1),
     ("Max_Days", "int", 3),
     ("EPG_Artwork", "int", 0),

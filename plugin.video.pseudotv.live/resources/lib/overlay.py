@@ -85,7 +85,16 @@ _OVERLAY_FADE_ANIMS = [
     ("Hidden", "effect=fade start=100 end=0 time=400 reversible=false"),
 ]
 _BURN_IN_SHIFT_SEC = 45.0
-_BURN_IN_OFFSETS = ((0, 0), (2, 1), (4, 0), (2, -2), (0, -3), (-2, -2), (-4, 0), (-2, 1))
+_BURN_IN_OFFSETS = ((0, 0), (8, 4), (16, 0), (8, -6), (0, -12), (-8, -6), (-16, 0), (-8, 4))
+
+
+def _overlay_brightness_diffuse() -> str:
+    """Return AAFFFFFF hex diffuse for Overlay_Brightness (30-100%), or '' at 100%."""
+    pct = max(30, min(100, get_setting_int("Overlay_Brightness", 100)))
+    if pct >= 100:
+        return ""
+    v = int(round(255 * pct / 100.0))
+    return f"FF{v:02X}{v:02X}{v:02X}"
 
 
 def _overlay_addon_resources_dir(addon_id: str) -> str:
@@ -942,9 +951,12 @@ class OverlayController:
                         return
                     self._close_crt_window()
                     self._restore_overlay_view_box()
-                    v_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, tex_path, aspectRatio=0)
+                    v_ctrl = xbmcgui.ControlImage(-16, -16, win_w + 32, win_h + 32, tex_path, aspectRatio=0)
                     win.addControl(v_ctrl)
                     self._record_cid("overlay_vig_cids", v_ctrl)
+                    ov_diff = _overlay_brightness_diffuse()
+                    if ov_diff and hasattr(v_ctrl, "setColorDiffuse"):
+                        v_ctrl.setColorDiffuse(ov_diff)
                     v_ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
                     v_ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
                     self._vignette_ctrl = v_ctrl
@@ -953,9 +965,12 @@ class OverlayController:
                     self._restore_overlay_view_box()
                 if rules.get("mst3k") or vig_mode == "mst3k":
                     mst_path = f"{get_addon_path()}/resources/skins/default/media/overlays/MST3K_1.gif"
-                    m_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, mst_path, aspectRatio=0)
+                    m_ctrl = xbmcgui.ControlImage(-16, -16, win_w + 32, win_h + 32, mst_path, aspectRatio=0)
                     win.addControl(m_ctrl)
                     self._record_cid("overlay_vig_cids", m_ctrl)
+                    ov_diff = _overlay_brightness_diffuse()
+                    if ov_diff and hasattr(m_ctrl, "setColorDiffuse"):
+                        m_ctrl.setColorDiffuse(ov_diff)
                     m_ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
                     m_ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
                     self._mst3k_ctrl = m_ctrl
@@ -1123,6 +1138,8 @@ class OverlayController:
             idle_tex = f'<texture colordiffuse="{diffuse_val}">{xml_escape(tex_val)}</texture>'
         else:
             idle_tex = f"<texture>{xml_escape(tex_val)}</texture>"
+        ov_diffuse = _overlay_brightness_diffuse()
+        ov_diffuse_xml = f"\t\t\t<colordiffuse>{ov_diffuse}</colordiffuse>\n" if ov_diffuse else ""
         xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
         xml_body = (
             '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -1148,7 +1165,8 @@ class OverlayController:
             f"\t\t\t<posx>{vx}</posx><posy>{vy}</posy><width>{vw}</width><height>{vh}</height>\n"
             "\t\t</control>\n"
             '\t\t<control type="image" id="300">\n'
-            "\t\t\t<posx>-4</posx><posy>-4</posy><width>1928</width><height>1088</height>\n"
+            "\t\t\t<posx>-16</posx><posy>-16</posy><width>1952</width><height>1112</height>\n"
+            f"{ov_diffuse_xml}"
             f"\t\t\t<texture>{xml_escape(tex_path)}</texture>\n"
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t\t<fadetime>350</fadetime>\n"
@@ -1232,7 +1250,8 @@ class OverlayController:
             f"CRT fit: scr_ar={scr_ar:.3f} phys_box_ar={phys_box_ar:.3f} meta={meta_ar:.2f} aspect={aspect:.2f} zoom={zoom:.3f}",
             -1,
         )
-        idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}|{scr_ar:.2f}"
+        ov_diffuse = _overlay_brightness_diffuse()
+        idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}|{scr_ar:.2f}|{ov_diffuse}"
         if (
             self._crt_win is not None
             and not (xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"))
@@ -1245,8 +1264,11 @@ class OverlayController:
                 bh0 = max(90, int(round((box[3] - box[1]) * 1080)))
                 vx, vy, vw, vh = rects["video"]
                 bx, by, bw, bh = rects["bug"]
+                c300 = self._crt_win.getControl(300)
                 if self._crt_tex_path != tex_path:
-                    self._crt_win.getControl(300).setImage(tex_path)
+                    c300.setImage(tex_path)
+                if hasattr(c300, "setColorDiffuse"):
+                    c300.setColorDiffuse(ov_diffuse or "FFFFFFFF")
                 if self._crt_box != box or getattr(self, "_crt_idle_bg", "") != idle_key:
                     c200 = self._crt_win.getControl(200)
                     c200.setPosition(vx, vy)
@@ -1640,10 +1662,10 @@ class OverlayController:
                         self._bug_ctrl.setPosition(self._bug_base_pos[0] + dx, self._bug_base_pos[1] + dy)
                     for ctrl in (self._vignette_ctrl, self._mst3k_ctrl):
                         if ctrl is not None:
-                            ctrl.setPosition(-4 + dx, -4 + dy)
+                            ctrl.setPosition(-16 + dx, -16 + dy)
                     if self._crt_win is not None:
                         try:
-                            self._crt_win.getControl(300).setPosition(-4 + dx, -4 + dy)
+                            self._crt_win.getControl(300).setPosition(-16 + dx, -16 + dy)
                         except Exception:
                             pass
                         if self._crt_bug_base_pos is not None:

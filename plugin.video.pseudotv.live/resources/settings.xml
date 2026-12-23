@@ -571,6 +571,23 @@
                         <heading>30509</heading>
                     </control>
                 </setting>
+                <setting id="Overlay_Brightness" type="integer" label="30513" help="33513" parent="Overlay_Enable">
+                    <level>2</level>
+                    <default>100</default>
+                    <constraints>
+                        <minimum>30</minimum>
+                        <step>5</step>
+                        <maximum>100</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="Overlay_Enable">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="slider" format="percentage">
+                        <popup>false</popup>
+                    </control>
+                </setting>
             </group>
             <group id="3" label="32258">
                 <setting id="Page_Limit" type="integer" label="30015" help="33015">

@@ -75,7 +75,8 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **Seek Threshold (%)** (`Seek_Threshold`) | slider | `98` (range 85–100, step 1) | Skip content near the end past this percent. Default: 98% - 100% disables. |
 | **Disable Trakt Scrobbling** (`Disable_Trakt`) | bool | `false` | Don't send PseudoTV playback to Trakt. Default: OFF - scrobbling active; recommended: leave OFF. |
 | **Rollback Watched** (`Rollback_Watched`) | bool | `true` | Restore playcount and resume point when playback ends. Default: ON - recommended: ON so PseudoTV playback never alters library playcounts. |
-| **Enable Overlay** (`Overlay_Enable`) | bool | `true` | Show overlay visuals (channel bug, vignette, CRT bezel, OSD). Includes automatic **anti-burn-in pixel shifting** every 45s (`±4px` horizontal / `±3px` vertical) on channel bugs, vignettes, MST3K, and CRT bezels. Default: ON. |
+| **Enable Overlay** (`Overlay_Enable`) | bool | `true` | Show overlay visuals (channel bug, vignette, CRT bezel, OSD). Includes automatic **anti-burn-in pixel shifting** every 45s (`±16px` horizontal / `±12px` vertical) on channel bugs, vignettes, MST3K, and CRT bezels. Default: ON. |
+| **Overlay Brightness (%)** (`Overlay_Brightness`) | slider | `100` (range 30–100, step 5) | Dims CRT bezels, vignettes, and overlays (`30%`–`100%`) to reduce static pixel wear on OLED/plasma displays. Default: `100%`. |
 | **Show OnNext** (`OnNext_Mode`) | select | `2` (0 = Disabled, 1 = Text, 2 = Artwork, 3 = OSD, 4 = UpNext) | Show what's up next near the end of a program. Default: Artwork - built-in. UpNext: requires the Up-Next addon. |
 | **OnNext Position** (`OnNext_Position_XY`) | action button | `Auto` | Opens the OnNext position mover (`utilities.py Move_OnNext`). Where the OnNext popup appears. Default: Auto. |
 | **Show OSD on Change** (`Enable_OnInfo`) | bool | `true` | Display the OSD when the channel changes. Default: ON. |
