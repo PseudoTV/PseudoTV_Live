@@ -36,8 +36,10 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 from .constants import (
+    BASIC_PLAYLISTS,
     SRC_IPTV,
     SRC_LIBRARY,
+    SRC_PLAYLIST,
     SRC_PLUGIN,
     SRC_PREDEFINED,
     SRC_SEASONAL,
@@ -286,8 +288,8 @@ def parse_and_normalize_path(raw_path: str) -> dict[str, Any]:
             "rules": {},
         }
 
-    # 5. M3U / HTTP / Live streams
-    if low.endswith((".m3u", ".m3u8")) or low.startswith(("http://", "https://", "rtmp://", "rtsp://")):
+    # 5. Local Basic Playlists (.m3u, .m3u8, .pls, .cue, .strm) vs Remote IPTV / Live streams
+    if low.startswith(("http://", "https://", "rtmp://", "rtsp://")):
         parsed = urlparse(p)
         base = os.path.splitext(os.path.basename(parsed.path.rstrip("/")))[0] or parsed.netloc or "IPTV Stream"
         return {
@@ -295,6 +297,16 @@ def parse_and_normalize_path(raw_path: str) -> dict[str, Any]:
             "source_type": SRC_IPTV,
             "suggested_name": unquote(base),
             "groups": ["IPTV"],
+            "radio": False,
+            "rules": {},
+        }
+    if low.endswith(BASIC_PLAYLISTS):
+        base = os.path.splitext(os.path.basename(p.rstrip("/\\")))[0] or "Playlist"
+        return {
+            "paths": [p],
+            "source_type": SRC_PLAYLIST,
+            "suggested_name": unquote(base),
+            "groups": ["Playlists"],
             "radio": False,
             "rules": {},
         }
@@ -765,12 +777,12 @@ def _browse_single_source_category(dlg: Any) -> dict[str, Any] | None:
             dlg,
             "IPTV / Stream Source",
             [
-                ("Browse .m3u / .m3u8 / .strm File", "Select a local or network playlist\nor STRM stream shortcut file."),
+                ("Browse Basic Playlist (.m3u/.pls/.cue/.strm)", "Select a local or network playlist\n(.m3u, .m3u8, .pls, .cue, .strm)."),
                 ("Enter Stream or M3U URL", "Paste an http(s):// live stream\nor remote M3U playlist URL."),
             ],
         )
         if sub_idx == 0:
-            browsed = dlg.browse(1, "Select M3U or STRM File", "files", ".m3u|.m3u8|.strm")
+            browsed = dlg.browse(1, "Select Basic Playlist File", "files", ".m3u|.m3u8|.pls|.cue|.strm")
             return parse_and_normalize_path(browsed) if browsed else None
         if sub_idx == 1:
             url = dlg.input("Enter http(s):// Stream or M3U URL")
