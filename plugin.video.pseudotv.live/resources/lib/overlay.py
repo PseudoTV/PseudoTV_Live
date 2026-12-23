@@ -519,31 +519,20 @@ def _capture_frame_aspect_kodi(frame_aspect: float = 0.0) -> float | None:
     try:
         cap = xbmc.RenderCapture()
         cap.capture(160, 90)
-        if hasattr(cap, "waitForCaptureStateChangeEvent"):
-            cap.waitForCaptureStateChangeEvent(1000)
-        done_state = getattr(xbmc, "CAPTURE_STATE_DONE", 3)
-        failed_state = getattr(xbmc, "CAPTURE_STATE_FAILED", 2)
-        deadline = time.monotonic() + 1.0
-        last_st = -1
-        while time.monotonic() < deadline:
-            st = cap.getCaptureState()
-            last_st = st
-            if st == done_state:
-                img_bytes = bytes(cap.getImage() or b"")
-                cw = int(cap.getWidth() or 160)
-                ch = int(cap.getHeight() or 90)
-                ar = detect_active_aspect_from_bgra(img_bytes, cw, ch, frame_aspect=frame_aspect)
-                log(f"RenderCapture {cw}x{ch} bytes={len(img_bytes)} -> aspect={ar}", -1)
-                return ar
-            if st == failed_state:
-                log("RenderCapture failed state", -1)
-                return None
-            time.sleep(0.05)
-        log(f"RenderCapture timed out (state={last_st})", -1)
+        try:
+            raw_img = cap.getImage(1000)
+        except TypeError:
+            time.sleep(0.15)
+            raw_img = cap.getImage()
+        img_bytes = bytes(raw_img or b"")
+        cw = int(cap.getWidth() or 160)
+        ch = int(cap.getHeight() or 90)
+        ar = detect_active_aspect_from_bgra(img_bytes, cw, ch, frame_aspect=frame_aspect)
+        log(f"RenderCapture {cw}x{ch} bytes={len(img_bytes)} -> aspect={ar}", -1)
+        return ar
     except Exception as exc:
         log(f"RenderCapture error: {exc}", 1)
         return None
-    return None
 
 
 def compute_bezel_scaled_rects(
