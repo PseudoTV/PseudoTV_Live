@@ -279,6 +279,7 @@ NOTIFY_STYLES: dict[str, tuple[str, int]] = {
     "error": ("FFE74C3C", 5500),
     "ai": ("FFBB8FCE", 4000),
     "dvr": ("FF48C9B0", 4000),
+    "unknown": ("FF7F8C8D", 4000),
 }
 
 
@@ -327,7 +328,8 @@ def notify(
                 icon = cand
         is_brand = (heading or "").strip().lower() in ("pseudotv", "pseudotv live")
         colored_head = heading if is_brand else f"[COLOR {color}][B]{heading}[/B][/COLOR]"
-        colored_msg = f"[COLOR {color}]●[/COLOR] {message}"
+        has_dot = message.lstrip().startswith("[COLOR ") and "●[/COLOR]" in message[:32]
+        colored_msg = message if has_dot else f"[COLOR {color}]●[/COLOR] {message}"
         xbmcgui.Dialog().notification(
             colored_head,
             colored_msg,

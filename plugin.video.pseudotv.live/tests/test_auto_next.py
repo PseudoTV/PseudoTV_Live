@@ -1989,12 +1989,12 @@ def test_peer_state_change_toast_with_cooldown(monkeypatch):
     toasts = []
     now_m = [1000.0]
     monkeypatch.setattr(mr.time, "monotonic", lambda: now_m[0])
-    monkeypatch.setattr(mr, "notify", lambda h, m, time_ms=4000: toasts.append((h, m)))
+    monkeypatch.setattr(mr, "notify", lambda h, m, time_ms=4000, level="": toasts.append((h, m, level)))
 
-    # Transition to online emits green-dot toast with friendly name + \n IP
+    # Transition to online emits green-level toast with friendly name + \n IP (notify adds single dot)
     assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online", peer_ip="192.168.0.123") is True
     assert len(toasts) == 1
-    assert "●" in toasts[0][1] and "FF2ECC71" in toasts[0][1] and "Kodi Livingroom online\n192.168.0.123" in toasts[0][1]
+    assert toasts[0][2] == "success" and "●" not in toasts[0][1] and "Kodi Livingroom online\n192.168.0.123" in toasts[0][1]
 
     # Duplicate online is ignored
     assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online") is False
@@ -2015,7 +2015,7 @@ def test_peer_state_change_toast_with_cooldown(monkeypatch):
     monkeypatch.setattr(mr, "probe_peer_status", lambda *_a, **_kw: ("offline", "Offline"))
     sync.check_stale_peers(stale_sec=60.0, prune_after_sec=9999999999)
     assert len(toasts) == 3
-    assert "FFE74C3C" in toasts[2][1] and "offline" in toasts[2][1]
+    assert toasts[2][2] == "error" and "offline" in toasts[2][1]
     assert "http://192.168.0.123:50001" in sync.peers
 
     # Once offline past prune_after_sec, peer is pruned from sync.peers (top tabs)
@@ -2196,6 +2196,31 @@ def test_local_ai_builder_star_wars_no_redundant_keyword_include():
     assert "keyword_include" not in spec["rules"]
     assert any("Star%20Wars" in p for p in spec["source_paths"])
     assert not any("saga" in p.lower() for p in spec["source_paths"])
+
+
+def test_multiroom_peer_toast_single_dot_colors(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import kodi_compat, multiroom
+
+    sent = []
+    fake_dlg = MagicMock()
+    fake_dlg.notification = lambda head, msg, **kw: sent.append((head, msg, kw))
+    monkeypatch.setattr(kodi_compat, "IN_KODI", True)
+    monkeypatch.setattr(kodi_compat, "get_setting_bool", lambda *_a, **_kw: True)
+    monkeypatch.setattr(kodi_compat, "get_addon_path", lambda: ".")
+    monkeypatch.setattr(kodi_compat, "xbmcgui", MagicMock(Dialog=lambda: fake_dlg))
+
+    ms = multiroom.MultiroomSync.__new__(multiroom.MultiroomSync)
+    ms._peer_states = {}
+    ms._peer_toast_ts = {}
+    ms.peer_toast_cooldown_sec = 0.0
+    ms._known_peer_names = {}
+
+    for st, expected_color in (("online", "FF2EA043"), ("offline", "FFE74C3C"), ("unknown", "FF7F8C8D")):
+        ms._notify_peer_state("http://192.168.0.123:50001", "Livingroom", st, "192.168.0.123")
+        msg = sent[-1][1]
+        assert msg.count("●") == 1
+        assert f"[COLOR {expected_color}]●[/COLOR]" in msg
 
 
 
