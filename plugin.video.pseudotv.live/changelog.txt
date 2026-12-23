@@ -4,6 +4,10 @@ v.0.9.6
 - Improved source detection now distinguishes local playlist files from remote IPTV/stream URLs.
 - Enhanced Web Studio Quick Source Picker to list Basic Playlists from video, music, and mixed playlist folders.
 - Tweaked Miscellaneous improvements and tweaks.
+- Added Basic Playlist source type supporting local .m3u, .m3u8, .pls, .cue, and .strm files.
+- Improved source detection now distinguishes local playlist files from remote IPTV/stream URLs.
+- Enhanced Web Studio Quick Source Picker to list Basic Playlists from video, music, and mixed playlist folders.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.5
 - Added Multiroom peer online/offline toast notifications with colored status dots, a 5-minute cooldown, and stale-peer offline detection.
 - Improved PseudoTV provider logo now served in full color and referenced by generated M3U playlists.
