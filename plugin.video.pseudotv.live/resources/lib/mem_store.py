@@ -53,6 +53,7 @@ from .constants import (
     ADDON_NAME,
     DEFAULT_PROXY_HOST,
     DEFAULT_PROXY_PORT,
+    FLAG_FILLER,
     FLAG_LIVE,
     FLAG_NONE,
     GENRE_COLORS,
@@ -1105,6 +1106,26 @@ class MemStore:
         with self._lock:
             blob = self._get_lineup_blob(channel_id)
             return unpack_lineup(blob, self.strings)
+
+    def get_last_programme(self, channel_id: str, skip_fillers: bool = True) -> dict[str, Any] | None:
+        """Return the last programme (preferring non-filler/non-Off-Air) in O(1)."""
+        with self._lock:
+            raw = self._get_raw_epg(channel_id)
+            if not raw:
+                return None
+            count = len(raw) // PROG_SIZE
+            if count <= 0:
+                return None
+            fallback = None
+            for i in range(count - 1, max(-1, count - 16), -1):
+                prog = _unpack_prog_at(raw, i, self.strings)
+                if fallback is None:
+                    fallback = prog
+                if not skip_fillers:
+                    return prog
+                if not (int(prog.get("flags", 0)) & FLAG_FILLER) and prog.get("genre") != "Off-Air" and prog.get("path"):
+                    return prog
+            return fallback
 
     def get_now_playing(self, channel_id: str, now_ts: int | None = None) -> dict[str, Any] | None:
         ts = int(now_ts if now_ts is not None else time.time())

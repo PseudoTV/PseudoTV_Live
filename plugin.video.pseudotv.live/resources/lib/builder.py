@@ -264,6 +264,7 @@ class ChannelBuilder:
                 existing_lineup = self.store.get_lineup(cfg.id)
                 if existing_lineup:
                     target_end = now + max_days * 86400
+                    last_prog = self.store.get_last_programme(cfg.id) or {}
                     ext = build_schedule(
                         existing_lineup,
                         start_ts=max_stop,
@@ -276,6 +277,9 @@ class ChannelBuilder:
                         active_hours=str(cfg.rules.get("active_hours") or ""),
                         days_of_week=str(cfg.rules.get("days_of_week") or ""),
                         rules=cfg.rules,
+                        align_start_to_minute=False,
+                        continue_after_path=str(last_prog.get("path") or ""),
+                        continue_after_title=str(last_prog.get("title") or ""),
                     )
                     prune_before = now - 5 * 86400  # retain 5-day VOD catchup window
                     self.store.extend_channel_schedule(cfg.id, ext, prune_before_ts=prune_before)
@@ -329,6 +333,16 @@ class ChannelBuilder:
             )
             return False
 
+        if is_vod:
+            cfg.extra["vod_built_at"] = now
+            if vod_stale and not force_refresh and not cfg.rules.get("force_rebuild"):
+                _ms, max_stop, prog_count = self.store.get_channel_bounds(cfg.id)
+                if prog_count > 0 and max_stop >= now + min_days * 86400:
+                    # Keep the live EPG timeline intact; only refresh the VOD lineup
+                    self.store.clear_channel_error(cfg.id)
+                    self.store.upsert_channel(cfg, lineup_items=filtered, programmes=None, mark_dirty=True)
+                    return True
+        last_prog = self.store.get_last_programme(cfg.id) if (not force_refresh and not cfg.rules.get("force_rebuild")) else None
         schedule = build_schedule(
             filtered,
             start_ts=now,
@@ -341,9 +355,9 @@ class ChannelBuilder:
             active_hours=str(cfg.rules.get("active_hours") or ""),
             days_of_week=str(cfg.rules.get("days_of_week") or ""),
             rules=cfg.rules,
+            continue_after_path=str((last_prog or {}).get("path") or ""),
+            continue_after_title=str((last_prog or {}).get("title") or ""),
         )
-        if is_vod:
-            cfg.extra["vod_built_at"] = now
         self.store.clear_channel_error(cfg.id)
         self.store.upsert_channel(cfg, lineup_items=filtered, programmes=schedule, mark_dirty=True)
         return True
