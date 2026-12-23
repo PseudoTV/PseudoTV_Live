@@ -202,6 +202,8 @@ class LogoResolver:
         self._lock = threading.RLock()
         self.max_cached = 40 if os.path.exists("/system/build.prop") else max_cached
         self._byte_cache: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
+        self._fuzzy_keys: set[str] = set()
+        self._index_gen: int = 0
         self._indexed = False
         self._idx_db: sqlite3.Connection | None = None
         self._idx_db_path: str = ""
@@ -395,6 +397,9 @@ class LogoResolver:
 
             conn.commit()
             self._indexed = True
+            self._index_gen += 1
+            self._byte_cache.clear()
+            self._fuzzy_keys.clear()
             log(
                 f"LogoResolver indexed {loose_cnt} loose, "
                 f"{xbt_cnt} XBT, {tv_cnt} TV logos (SQLite)",
@@ -451,6 +456,14 @@ class LogoResolver:
     def clear_cache(self) -> None:
         with self._lock:
             self._byte_cache.clear()
+            self._fuzzy_keys.clear()
+
+    def invalidate_index(self) -> None:
+        """Force index rebuild and drop cached fuzzy/logo bytes on next resolve."""
+        with self._lock:
+            self._indexed = False
+            self._byte_cache.clear()
+            self._fuzzy_keys.clear()
 
     def resolve(
         self,
@@ -478,13 +491,14 @@ class LogoResolver:
         cache_key = f"{clean_key}|{'R' if is_radio else 'V'}"
         with self._lock:
             cached = self._byte_cache.get(cache_key)
-            if cached is not None:
+            if cached is not None and cache_key not in self._fuzzy_keys:
                 self._byte_cache.move_to_end(cache_key)
                 return cached
 
         self._ensure_index()
         candidates = _candidate_keys(clean_key)
         found_bytes: bytes | None = None
+        used_fuzzy = False
 
         # Tier 1: Loose PNG/JPG files (music packs only searched for radio channels)
         loose_kinds = ("music_loose", "loose") if is_radio else ("loose",)
@@ -516,6 +530,10 @@ class LogoResolver:
                         break
 
         # Tier 3.5: Miss-only SQLite pre-filtered fuzzy match across indexed tiers
+        if not found_bytes and cached is not None:
+            with self._lock:
+                self._byte_cache.move_to_end(cache_key)
+                return cached
         if not found_bytes and candidates:
             fq = candidates[0]
             for kind in loose_kinds:
@@ -525,6 +543,7 @@ class LogoResolver:
                         with open(hit[0], "rb") as fh:
                             found_bytes = fh.read()
                         if found_bytes:
+                            used_fuzzy = True
                             break
                     except OSError:
                         pass
@@ -532,12 +551,15 @@ class LogoResolver:
                 hit = self._fuzzy_lookup_idx("tv", fq)
                 if hit and hit[0]:
                     found_bytes = self._read_vfs_or_http(hit[0])
+                    if found_bytes:
+                        used_fuzzy = True
             if not found_bytes:
                 for kind in xbt_kinds:
                     xbt_hit = self._fuzzy_lookup_idx(kind, fq)
                     if xbt_hit:
                         found_bytes = self._read_xbt_entry(*xbt_hit)
                         if found_bytes:
+                            used_fuzzy = True
                             break
 
         # Tier 4: Optional OpenRouter AI artwork fallback
@@ -557,6 +579,12 @@ class LogoResolver:
 
         with self._lock:
             self._byte_cache[cache_key] = result
+            self._byte_cache.move_to_end(cache_key)
+            if used_fuzzy or not found_bytes:
+                self._fuzzy_keys.add(cache_key)
+            else:
+                self._fuzzy_keys.discard(cache_key)
             while len(self._byte_cache) > self.max_cached:
-                self._byte_cache.popitem(last=False)
+                ev_k, _ = self._byte_cache.popitem(last=False)
+                self._fuzzy_keys.discard(ev_k)
         return result

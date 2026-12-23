@@ -1122,6 +1122,13 @@ def test_render_cache_ttl_and_logo_sqlite_index(tmp_path, monkeypatch):
     assert lr.resolve("SciFi")[0] == b"\x89PNG\r\n\x1a\nscifi"
     assert lr.resolve("Star Wars: Skeleton Crew 24/7")[0] == b"\x89PNG\r\n\x1a\nsw"
 
+    # A newly added exact match must supersede a previously cached fuzzy match
+    exact_sw = tmp_path / "star_wars_skeleton_crew_24_7.png"
+    exact_sw.write_bytes(b"\x89PNG\r\n\x1a\nexact_sc")
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', 'star wars skeleton crew 24 7', ?, '', 0, 0)", (str(exact_sw),))
+    conn.commit()
+    assert lr.resolve("Star Wars: Skeleton Crew 24/7")[0] == b"\x89PNG\r\n\x1a\nexact_sc"
+
 
 
 
