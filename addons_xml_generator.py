@@ -185,9 +185,15 @@ class Generator:
             if not self._run_local_tests():
                 _log("\nTests failed. Aborting build.")
                 sys.exit(1)
-            self._update_translations()
-            self._update_changelog()
-            self._scan_todos()
+            for step_name, step_fn in (
+                ("translations", self._update_translations),
+                ("changelog", self._update_changelog),
+                ("todo scan", self._scan_todos),
+            ):
+                try:
+                    step_fn()
+                except Exception as exc:
+                    _log(f"AI {step_name} failed ({exc}); failing open and continuing build")
         self._clean_addons()
         self._generate_addons_file()
         self._generate_md5_file()
