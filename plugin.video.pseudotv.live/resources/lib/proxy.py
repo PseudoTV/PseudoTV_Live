@@ -3524,10 +3524,16 @@ async function loadPeers() {
       `</div>`
     ) : '';
     const safeUrl = escHtml(p.url || '');
-    const safeName = escHtml(p.name || p.url || 'Peer');
+    const pname = (p.name && p.name !== p.url) ? p.name : ((ps && (ps.friendly_name || ps.hostname)) || '');
+    const safeName = escHtml(pname || p.url || 'Peer');
+    const nameHtml = pname ? `<b>${escHtml(pname)}</b> — <code>${safeUrl}</code>` : `<code>${safeUrl}</code>`;
+    const isDown = (p.status === 'offline' || p.status === 'error');
+    const shareBadge = isDown
+      ? `<span class="badge" style="border-color:var(--red);color:#ff9f96">${escHtml(p.status_detail || 'Offline')}</span>`
+      : `<span class="badge" style="border-color:${p.share_verified ? 'var(--green)' : '#f5b041'};color:${p.share_verified ? 'var(--green)' : '#f5b041'}">${p.share_verified ? 'Shared MySQL + Network Verified' : 'EPG Share Skipped: ' + escHtml(p.share_reason || 'unverified')}</span>`;
     return `<div class="card" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">` +
       `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">` +
-        `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${escHtml(dotLbl)}"></span><b>${safeName}</b> — <code>${safeUrl}</code> <span class="badge" style="border-color:${p.share_verified ? 'var(--green)' : '#f5b041'};color:${p.share_verified ? 'var(--green)' : '#f5b041'}">${p.share_verified ? 'Shared MySQL + Network Verified' : 'EPG Share Skipped: ' + escHtml(p.share_reason || 'unverified')}</span></div>` +
+        `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${escHtml(dotLbl)}"></span>${nameHtml} ${shareBadge}</div>` +
         `<div style="display:flex;gap:6px"><button class="sec" onclick="selectInstance('${safeUrl}','${safeName}')" title="Switch Studio view to inspect or edit this peer">Inspect</button><button class="blue" onclick="document.getElementById('peerUrlInput').value='${safeUrl}';linkPeer()">Link Direct</button></div>` +
       `</div>${statsHtml}</div>`;
   }).join('') || '<p style="color:var(--muted);font-size:0.86rem">No other LAN servers detected via UDP discovery yet.</p>';
@@ -3813,6 +3819,7 @@ async function loadMultiroomPeersSettings() {
       local_no_network_sources: 'Local needs network sources',
       peer_no_network_sources: 'Peer needs network sources',
       mysql_host_mismatch: 'MySQL host mismatch',
+      peer_offline: 'Offline / Unreachable',
     };
     box.innerHTML = peers.map(p => {
       const purl = trimSlash(p.url);
@@ -5370,17 +5377,27 @@ class MemProxyServer:
                                     probe_results[idx] = ("offline" if int(raw_peers[idx].get("last_seen") or 0) > 0 else "error", "Probe timed out", None)
                     peers = []
                     for idx, p in enumerate(raw_peers):
+                        purl_key = str(p.get("url") or "").rstrip("/")
+                        if not p.get("name") and proxy.multiroom is not None:
+                            known_n = proxy.multiroom._known_peer_names.get(purl_key, "")
+                            if known_n:
+                                p = {**p, "name": known_n}
                         ok_s, reason_s = is_peer_share_verified(p)
                         if do_probe:
                             p_status, p_detail, p_stats = probe_results.get(idx, ("error", "Unknown", None))
-                            if p_stats and (not p.get("name") or p.get("name") == p.get("url")):
+                            if p_stats:
                                 fname = p_stats.get("friendly_name") or p_stats.get("hostname")
                                 if fname:
-                                    p = {**p, "name": fname}
+                                    if proxy.multiroom is not None:
+                                        proxy.multiroom._known_peer_names[purl_key] = fname
+                                    if not p.get("name") or p.get("name") == p.get("url"):
+                                        p = {**p, "name": fname}
                         else:
                             p_status = "offline" if int(p.get("last_seen") or 0) > 0 else "error"
                             p_detail = "Not probed"
                             p_stats = None
+                        if p_status in ("offline", "error") and not ok_s and not p.get("central_db"):
+                            reason_s = "peer_offline"
                         peers.append({**p, "share_verified": ok_s, "share_reason": reason_s, "status": p_status, "status_detail": p_detail, "stats": p_stats})
                     self._send_json(
                         HTTPStatus.OK,

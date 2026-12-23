@@ -259,6 +259,7 @@ class MultiroomSync:
         self.instance_name = detect_friendly_name(instance_name)
         self.db = db
         self.peers: dict[str, dict[str, Any]] = {}
+        self._known_peer_names: dict[str, str] = {}
         self._peer_states: dict[str, str] = {}
         self._peer_toast_ts: dict[str, float] = {}
         self.peer_toast_cooldown_sec: float = 300.0
@@ -430,6 +431,8 @@ class MultiroomSync:
                         "last_seen": int(now),
                     }
                     self.peers[peer_url] = peer_rec
+                    if peer_rec["name"] and peer_rec["name"] != peer_url:
+                        self._known_peer_names[peer_url] = peer_rec["name"]
                     self._notify_peer_state(peer_url, peer_rec["name"], "online")
                     self._maybe_schedule_peer_sync(peer_rec)
             except (socket.timeout, ValueError, KeyError, OSError):
