@@ -542,6 +542,7 @@
                             <option label="30505">black</option>
                             <option label="30506">static</option>
                             <option label="30507">green</option>
+                            <option label="30508">custom</option>
                         </options>
                     </constraints>
                     <dependencies>
@@ -550,6 +551,22 @@
                         </dependency>
                     </dependencies>
                     <control type="spinner" format="string" />
+                </setting>
+                <setting id="Overlay_Idle_BG_Custom" type="string" label="30509" help="33509" parent="Overlay_Idle_BG">
+                    <level>2</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible">
+                            <and>
+                                <condition operator="is" setting="Overlay_Enable">true</condition>
+                                <condition operator="is" setting="Overlay_Idle_BG">custom</condition>
+                            </and>
+                        </dependency>
+                    </dependencies>
+                    <control type="edit" format="string" />
                 </setting>
             </group>
             <group id="3" label="32258">

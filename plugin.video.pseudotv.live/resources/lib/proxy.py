@@ -728,17 +728,28 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           </div>
           <div class="field" style="margin-top:8px">
             <label title="Optional global overlay applied to all channels that do not specify their own Overlay Effect.">Default Overlay Effect (All Channels)</label>
-            <select id="set_Default_Overlay" title="Default overlay applied across all channels unless overridden per channel.">
+            <select id="set_Default_Overlay" onchange="toggleCustomOverlayInputs()" title="Default overlay applied across all channels unless overridden per channel.">
               <option value="">Off</option>
             </select>
+            <div id="set_Default_Overlay_CustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
+              <input id="set_Default_Overlay_Custom" placeholder="Path or URL to custom overlay PNG/GIF..." style="flex:1" />
+              <input type="file" id="set_Default_Overlay_File" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Default_Overlay_Custom')" />
+              <button type="button" class="sec" onclick="document.getElementById('set_Default_Overlay_File').click()">Choose Image...</button>
+            </div>
           </div>
           <div class="field" style="margin-top:8px">
             <label title="Background shown behind the video window and overlay when no video is playing (including between shows).">Idle / Between-Video Background</label>
-            <select id="set_Overlay_Idle_BG" title="Background shown behind the overlay when no video is playing.">
+            <select id="set_Overlay_Idle_BG" onchange="toggleCustomOverlayInputs()" title="Background shown behind the overlay when no video is playing.">
               <option value="black">Black (Default)</option>
               <option value="static">TV Static (Animated)</option>
-              <option value="green">Digital Green (Retro CRT)</option>
+              <option value="green">Digital Green (Animated)</option>
+              <option value="custom">Custom Image...</option>
             </select>
+            <div id="set_Overlay_Idle_BG_CustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
+              <input id="set_Overlay_Idle_BG_Custom" placeholder="Path or URL to custom idle background image/GIF..." style="flex:1" />
+              <input type="file" id="set_Overlay_Idle_BG_File" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Overlay_Idle_BG_Custom')" />
+              <button type="button" class="sec" onclick="document.getElementById('set_Overlay_Idle_BG_File').click()">Choose Image...</button>
+            </div>
             <small class="hint">Shown behind the foreground overlay only when no video is playing (including between content changes).</small>
           </div>
         </div>
@@ -1155,21 +1166,33 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     <div class="grid4">
       <div class="field">
         <label title="Applies a retro visual overlay during playback on this channel (CRT scanlines, vignette, or MST3K theater silhouette).">Overlay Effect</label>
-        <select id="edVignette" onchange="updateVignettePreview()" title="Optional retro video overlay during playback.">
+        <select id="edVignette" onchange="toggleCustomOverlayInputs();updateVignettePreview()" title="Optional retro video overlay during playback.">
           <option value="">Off</option>
           <option value="scanlines">CRT Scanlines</option>
           <option value="vignette">Screen Vignette</option>
           <option value="mst3k">MST3K Silhouette</option>
+          <option value="custom">Custom Image...</option>
         </select>
+        <div id="edVignetteCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
+          <input id="edVignetteCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL to custom overlay..." style="flex:1;font-size:0.78rem" />
+          <input type="file" id="edVignetteFile" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'edVignetteCustom', () => updateVignettePreview(true))" />
+          <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edVignetteFile').click()">Choose...</button>
+        </div>
         <div id="edVignettePreview" class="vig-preview off"><span class="vig-label">Off (Clean Video)</span></div>
         <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <label for="edOverlayIdleBg" style="font-size:0.72rem;color:var(--muted);margin:0" title="Background shown behind the overlay when no video is playing (including between shows).">Idle BG:</label>
-          <select id="edOverlayIdleBg" onchange="updateVignettePreview(true)" style="flex:1;min-width:120px;font-size:0.78rem;padding:4px 6px" title="Background behind video window/overlay when no video is playing.">
+          <select id="edOverlayIdleBg" onchange="toggleCustomOverlayInputs();updateVignettePreview(true)" style="flex:1;min-width:120px;font-size:0.78rem;padding:4px 6px" title="Background behind video window/overlay when no video is playing.">
             <option value="">Global Default</option>
             <option value="black">Black</option>
             <option value="static">TV Static</option>
-            <option value="green">Digital Green</option>
+            <option value="green">Digital Green (Animated)</option>
+            <option value="custom">Custom Image...</option>
           </select>
+        </div>
+        <div id="edOverlayIdleBgCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
+          <input id="edOverlayIdleBgCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL to custom idle BG..." style="flex:1;font-size:0.78rem" />
+          <input type="file" id="edOverlayIdleBgFile" accept="image/*" style="display:none" onchange="uploadCustomOverlayImage(this, 'edOverlayIdleBgCustom', () => updateVignettePreview(true))" />
+          <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edOverlayIdleBgFile').click()">Choose...</button>
         </div>
       </div>
       <div class="field">
@@ -2405,14 +2428,68 @@ function populateVignetteSelect(el, selectedVal) {
     }
     html += '</optgroup>';
   }
+  html += '<option value="custom">Custom Image...</option>';
   el.innerHTML = html;
+  const customInput = document.getElementById(el.id === 'set_Default_Overlay' ? 'set_Default_Overlay_Custom' : 'edVignetteCustom');
   el.value = selectedVal || '';
   if (selectedVal && el.value !== selectedVal) {
-    const opt = document.createElement('option');
-    opt.value = selectedVal;
-    opt.textContent = selectedVal;
-    el.appendChild(opt);
-    el.value = selectedVal;
+    el.value = 'custom';
+    if (customInput) customInput.value = selectedVal;
+  } else if (customInput && el.value !== 'custom') {
+    customInput.value = '';
+  }
+  toggleCustomOverlayInputs();
+}
+
+function customImagePreviewUrl(val) {
+  const s = (val || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s) || s.startsWith('/')) return s;
+  return apiUrl('/api/custom-image-preview?path=' + encodeURIComponent(s));
+}
+
+function toggleCustomOverlayInputs() {
+  const pairs = [
+    ['set_Default_Overlay', 'set_Default_Overlay_CustomWrap', 'custom'],
+    ['set_Overlay_Idle_BG', 'set_Overlay_Idle_BG_CustomWrap', 'custom'],
+    ['edVignette', 'edVignetteCustomWrap', 'custom'],
+    ['edOverlayIdleBg', 'edOverlayIdleBgCustomWrap', 'custom'],
+  ];
+  for (const [selId, wrapId, matchVal] of pairs) {
+    const sel = document.getElementById(selId);
+    const wrap = document.getElementById(wrapId);
+    if (sel && wrap) wrap.style.display = (sel.value === matchVal) ? 'flex' : 'none';
+  }
+}
+
+async function uploadCustomOverlayImage(fileInput, targetInputId, onDone) {
+  const file = fileInput && fileInput.files && fileInput.files[0];
+  if (!file) return;
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('read_failed'));
+      reader.readAsDataURL(file);
+    });
+    const b64 = dataUrl.includes(',') ? dataUrl.split(',', 2)[1] : dataUrl;
+    const res = await fetch(apiUrl('/api/upload-custom-image'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: file.name, data_b64: b64 }),
+    }).then(r => r.json());
+    if (res && res.ok && res.path) {
+      const target = document.getElementById(targetInputId);
+      if (target) target.value = res.path;
+      showToast('Uploaded custom image: ' + file.name, 'success');
+      if (typeof onDone === 'function') onDone();
+    } else {
+      showToast((res && res.error) || 'Failed to upload custom image.', 'error');
+    }
+  } catch (e) {
+    showToast('Failed to upload custom image.', 'error');
+  } finally {
+    fileInput.value = '';
   }
 }
 
@@ -2439,8 +2516,31 @@ function updateVignettePreview(keepNightState = false) {
     mst3k: { preview_url: '/media/overlays/MST3K_1.gif?v=2', label: 'MST3K Silhouette', night_url: '' },
   };
   let info = builtins[v];
-  if (!info && raw) {
+  if (!info && v === 'custom') {
+    const cPath = (document.getElementById('edVignetteCustom') || {}).value || '';
+    const cUrl = customImagePreviewUrl(cPath);
+    if (cUrl) info = { preview_url: cUrl, label: 'Custom Overlay', night_url: '' };
+  }
+  if (!info && raw && v !== 'custom') {
     info = (_overlayOptionsCache || []).find(o => o.value === raw);
+  }
+  const chIdle = (document.getElementById('edOverlayIdleBg') || {}).value || '';
+  const globalIdle = (document.getElementById('set_Overlay_Idle_BG') || {}).value || 'black';
+  const idleMode = (chIdle || globalIdle || 'black').toLowerCase();
+  if (idleMode === 'static') {
+    box.style.background = "#000 url('/media/backgrounds/static.gif') center/cover no-repeat";
+  } else if (idleMode === 'green') {
+    box.style.background = "#000 url('/media/backgrounds/digital_static.gif') center/cover no-repeat";
+  } else if (idleMode === 'custom') {
+    const customIdlePath = (chIdle === 'custom'
+      ? (document.getElementById('edOverlayIdleBgCustom') || {}).value
+      : (document.getElementById('set_Overlay_Idle_BG_Custom') || {}).value) || '';
+    const customIdleUrl = customImagePreviewUrl(customIdlePath);
+    box.style.background = customIdleUrl
+      ? `#000 url('${customIdleUrl.replace(/'/g, '%27')}') center/cover no-repeat`
+      : '#000';
+  } else {
+    box.style.background = '#000';
   }
   if (!info) {
     box.className = 'vig-preview off';
@@ -2453,16 +2553,6 @@ function updateVignettePreview(keepNightState = false) {
   const nightBtn = hasNight
     ? `<button type="button" class="vig-night-btn" onclick="toggleVignetteNight(event)">${_vigShowingNight ? '🌞 Day' : '🌙 Night'}</button>`
     : '';
-  const chIdle = (document.getElementById('edOverlayIdleBg') || {}).value || '';
-  const globalIdle = (document.getElementById('set_Overlay_Idle_BG') || {}).value || 'black';
-  const idleMode = (chIdle || globalIdle || 'black').toLowerCase();
-  if (idleMode === 'static') {
-    box.style.background = "#000 url('/media/backgrounds/static.gif') center/cover no-repeat";
-  } else if (idleMode === 'green') {
-    box.style.background = "#000 url('/media/backgrounds/digital_static.gif') center/cover no-repeat";
-  } else {
-    box.style.background = '#000';
-  }
   box.className = 'vig-preview';
   box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="this.style.display='none'" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
 }
@@ -2503,6 +2593,9 @@ async function openEditor(ch = null) {
   populateVignetteDropdown(vigVal);
   const edIdleEl = document.getElementById('edOverlayIdleBg');
   if (edIdleEl) edIdleEl.value = r.overlay_idle_bg || '';
+  const edIdleCustomEl = document.getElementById('edOverlayIdleBgCustom');
+  if (edIdleCustomEl) edIdleCustomEl.value = r.overlay_idle_bg_custom || '';
+  toggleCustomOverlayInputs();
   updateVignettePreview();
   setTagField('kwInc', r.keyword_include || '');
   document.getElementById('edSpacing').value = String(r.programme_spacing || 0);
@@ -2612,13 +2705,16 @@ function collectEditorPayload() {
   if (document.getElementById('edUnwatched').checked) rules.exclude_watched = true;
   const rmax = document.getElementById('edRatingMax').value;
   if (rmax) rules.rating_max = rmax;
-  const vig = document.getElementById('edVignette').value;
+  const vigRaw = document.getElementById('edVignette').value;
+  const vig = vigRaw === 'custom' ? ((document.getElementById('edVignetteCustom') || {}).value || '').trim() : vigRaw;
   if (vig) {
     rules.vignette = vig;
     if (vig === 'mst3k') rules.mst3k = true;
   }
   const idleBg = (document.getElementById('edOverlayIdleBg') || {}).value || '';
   if (idleBg) rules.overlay_idle_bg = idleBg;
+  const idleBgCustom = ((document.getElementById('edOverlayIdleBgCustom') || {}).value || '').trim();
+  if (idleBg === 'custom' && idleBgCustom) rules.overlay_idle_bg_custom = idleBgCustom;
   const kw = document.getElementById('edKeyword').value.trim();
   if (kw) rules.keyword_include = kw;
   const sp = parseInt(document.getElementById('edSpacing').value || '0', 10);
@@ -3679,7 +3775,7 @@ const SETTINGS_KEYS = [
   ['Enable_PVR_RELOAD', 'bool'], ['Run_While_Playing', 'bool'], ['Clean_Recordings', 'bool'],
   ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
   ['OnNext_Mode', 'int'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'],
-  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Overlay_Idle_BG', 'str'],
+  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Overlay_Idle_BG', 'str'], ['Overlay_Idle_BG_Custom', 'str'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
@@ -3904,6 +4000,7 @@ async function loadSettings() {
       mdbEl.placeholder = vals.MDBList_APIKEY_set ? '•••••••• (Saved — enter new key to replace)' : 'Optional — public MDBList URLs need no key';
     }
     toggleOpenRouterField();
+    toggleCustomOverlayInputs();
     updateTraktLinkedUI(Boolean(vals.Trakt_Linked));
     syncBugPickerFromHex();
     renderAllResourcePickers();
@@ -3970,6 +4067,9 @@ async function saveSettings() {
     else if (tp === 'invbool') payload[k] = !el.checked;
     else if (tp === 'int') payload[k] = parseInt(el.value || '0', 10);
     else payload[k] = el.value.trim();
+  }
+  if (payload.Default_Overlay === 'custom') {
+    payload.Default_Overlay = (document.getElementById('set_Default_Overlay_Custom')?.value || '').trim();
   }
   const keyVal = (document.getElementById('set_Open_Router_APIKEY')?.value || '').trim();
   if (keyVal) payload.Open_Router_APIKEY = keyVal;
@@ -4271,6 +4371,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Resource_Overlays", "str", "resource.images.overlays.crttv"),
     ("Default_Overlay", "str", ""),
     ("Overlay_Idle_BG", "str", "black"),
+    ("Overlay_Idle_BG_Custom", "str", ""),
     ("Min_Days", "int", 3),
     ("Max_Days", "int", 7),
     ("EPG_Artwork", "int", 0),
@@ -4853,6 +4954,20 @@ class MemProxyServer:
                             self._send_bytes(HTTPStatus.OK, mime, data, cache_control="public, max-age=3600")
                             return
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "media_not_found"})
+                    return
+
+                if lower_path == "/api/custom-image-preview":
+                    raw_img = unquote(str(qs.get("path", [""])[0] or "")).strip()
+                    if raw_img.startswith("special://"):
+                        raw_img = translate_path(raw_img)
+                    low_f = raw_img.lower()
+                    if raw_img and low_f.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")) and os.path.isfile(raw_img):
+                        with open(raw_img, "rb") as fh:
+                            data = fh.read()
+                        mime = "image/jpeg" if low_f.endswith((".jpg", ".jpeg")) else ("image/gif" if low_f.endswith(".gif") else ("image/webp" if low_f.endswith(".webp") else "image/png"))
+                        self._send_bytes(HTTPStatus.OK, mime, data, cache_control="no-cache")
+                        return
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "image_not_found"})
                     return
 
                 if lower_path.startswith("/media/"):
@@ -5706,6 +5821,31 @@ class MemProxyServer:
                                 "items": rich_items,
                             },
                         )
+                        return
+
+                    if path == "/api/upload-custom-image":
+                        import base64
+                        data = self._read_json_body()
+                        fname = os.path.basename(str(data.get("filename") or "custom.png")).strip()
+                        b64 = str(data.get("data_b64") or "").strip()
+                        ext = os.path.splitext(fname)[1].lower()
+                        if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp"):
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "unsupported_image_type"})
+                            return
+                        try:
+                            raw_bytes = base64.b64decode(b64, validate=True)
+                        except Exception:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_base64"})
+                            return
+                        if len(raw_bytes) > 15 * 1024 * 1024:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "file_too_large"})
+                            return
+                        safe_name = "".join(c if (c.isalnum() or c in "._-") else "_" for c in fname)
+                        media_out = os.path.join(translate_path("special://profile/addon_data/plugin.video.pseudotv.live/custom_media"), safe_name)
+                        os.makedirs(os.path.dirname(media_out), exist_ok=True)
+                        with open(media_out, "wb") as fh:
+                            fh.write(raw_bytes)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "path": media_out})
                         return
 
                     if path == "/api/parse_path":

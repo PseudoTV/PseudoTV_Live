@@ -3211,5 +3211,17 @@ msgid "TV Static"
 msgstr ""
 
 msgctxt "#30507"
-msgid "Digital Green"
+msgid "Digital Green (Animated)"
+msgstr ""
+
+msgctxt "#30508"
+msgid "Custom Image"
+msgstr ""
+
+msgctxt "#30509"
+msgid "Custom Idle Background Image"
+msgstr ""
+
+msgctxt "#33509"
+msgid "Path or URL to a custom image or GIF displayed behind the video window and overlay when no video is playing.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
 msgstr ""

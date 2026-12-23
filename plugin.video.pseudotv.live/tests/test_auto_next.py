@@ -2060,19 +2060,28 @@ def test_overlay_idle_background_schema_and_crt_xml(tmp_path, monkeypatch):
 
     schema_map = {k: (t, d) for k, t, d in proxy._WEB_SETTINGS_SCHEMA}
     assert schema_map["Overlay_Idle_BG"] == ("str", "black")
+    assert schema_map["Overlay_Idle_BG_Custom"] == ("str", "")
     assert 'id="set_Overlay_Idle_BG"' in proxy._WEB_MANAGER_HTML
+    assert 'id="set_Overlay_Idle_BG_Custom"' in proxy._WEB_MANAGER_HTML
+    assert 'id="edVignetteCustom"' in proxy._WEB_MANAGER_HTML
+    assert 'id="edOverlayIdleBgCustom"' in proxy._WEB_MANAGER_HTML
     assert "['Overlay_Idle_BG', 'str']" in proxy._WEB_MANAGER_HTML
 
     skin_dir = tmp_path / "resources" / "skins" / "default" / "1080i"
     skin_dir.mkdir(parents=True)
     mgr = overlay.OverlayController.__new__(overlay.OverlayController)
 
-    for mode, expected_tex in (
-        ("black", 'colordiffuse="FF000000">colors/black.png'),
-        ("static", ">backgrounds/static.gif<"),
-        ("green", ">backgrounds/digital_static.gif<"),
+    for mode, custom_path, expected_tex in (
+        ("black", "", 'colordiffuse="FF000000">colors/black.png'),
+        ("static", "", ">backgrounds/static.gif<"),
+        ("green", "", ">backgrounds/digital_static.gif<"),
+        ("custom", "C:/custom/idle.gif", ">C:/custom/idle.gif<"),
     ):
-        monkeypatch.setattr(overlay, "get_setting", lambda key, default="", _m=mode: _m if key == "Overlay_Idle_BG" else default)
+        monkeypatch.setattr(
+            overlay,
+            "get_setting",
+            lambda key, default="", _m=mode, _c=custom_path: _m if key == "Overlay_Idle_BG" else (_c if key == "Overlay_Idle_BG_Custom" else default),
+        )
         mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", (0.1, 0.1, 0.8, 0.8))
         xml_text = (skin_dir / "plugin.video.pseudotv.live.crtbezel.xml").read_text(encoding="utf-8")
         assert expected_tex in xml_text

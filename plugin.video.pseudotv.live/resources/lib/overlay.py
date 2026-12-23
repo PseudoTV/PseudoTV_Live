@@ -60,6 +60,7 @@ from .kodi_compat import (
     get_setting_int,
     log,
     set_property,
+    translate_path,
 )
 from .kodi_rpc import KodiRPC
 
@@ -163,7 +164,7 @@ def resolve_vignette_path(vig_val: str, now_hour: int | None = None) -> str:
         addon_id, fname = rest.split("/", 1)
         path = resolve_overlay_addon_file(addon_id, fname)
     else:
-        path = raw
+        path = translate_path(raw) if raw.startswith("special://") else raw
     if not path:
         return ""
     if _is_night_time(now_hour):
@@ -730,12 +731,14 @@ class OverlayController:
                             or f"{self._proxy_base()}/logos/{quote(channel_name or 'PseudoTV')}.png?v=2"
                         )
                         idle_bg = str(rules.get("overlay_idle_bg", "") or "").strip().lower()
+                        idle_bg_custom = str(rules.get("overlay_idle_bg_custom", "") or "").strip()
                         self._open_crt_bezel_window(
                             tex_path,
                             box,
                             channel_name,
                             img if (self.channel_bug_enabled and rules.get("show_channel_bug") is not False) else "",
                             idle_bg=idle_bg,
+                            idle_bg_custom=idle_bg_custom,
                         )
                         return
                     v_ctrl = xbmcgui.ControlImage(-4, -4, win_w + 8, win_h + 8, tex_path, aspectRatio=0)
@@ -862,6 +865,7 @@ class OverlayController:
         box: tuple[float, float, float, float],
         bug_img: str = "",
         idle_bg: str = "",
+        idle_bg_custom: str = "",
     ) -> None:
         from xml.sax.saxutils import escape as xml_escape
 
@@ -879,10 +883,15 @@ class OverlayController:
         next_tx = nx + next_tw + 16
         next_lw = max(100, nw - next_tw - 24)
         idle_bg = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
+        custom_bg = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
+        if custom_bg.startswith("special://"):
+            custom_bg = translate_path(custom_bg)
         if idle_bg == "static":
             idle_tex = '<texture>backgrounds/static.gif</texture>'
         elif idle_bg == "green":
             idle_tex = '<texture>backgrounds/digital_static.gif</texture>'
+        elif idle_bg == "custom" and custom_bg:
+            idle_tex = f"<texture>{xml_escape(custom_bg)}</texture>"
         else:
             idle_tex = '<texture colordiffuse="FF000000">colors/black.png</texture>'
         xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
@@ -971,16 +980,19 @@ class OverlayController:
         channel_name: str,
         bug_img: str,
         idle_bg: str = "",
+        idle_bg_custom: str = "",
     ) -> None:
         if not (IN_KODI and xbmcgui is not None):
             return
         addon_root = get_addon_path().rstrip("/\\")
         resolved_idle = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
+        resolved_custom = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
+        idle_key = f"{resolved_idle}|{resolved_custom}"
         if (
             self._crt_win is not None
             and self._crt_tex_path == tex_path
             and self._crt_box == box
-            and getattr(self, "_crt_idle_bg", "") == resolved_idle
+            and getattr(self, "_crt_idle_bg", "") == idle_key
         ):
             self._crt_win.channel_name = channel_name
             try:
@@ -991,7 +1003,7 @@ class OverlayController:
             return
         self._close_crt_window()
         try:
-            self._write_crt_bezel_xml(addon_root, tex_path, box, bug_img, idle_bg=resolved_idle)
+            self._write_crt_bezel_xml(addon_root, tex_path, box, bug_img, idle_bg=resolved_idle, idle_bg_custom=resolved_custom)
             win = CRTBezelWindow(
                 "plugin.video.pseudotv.live.crtbezel.xml",
                 addon_root,
@@ -1009,7 +1021,7 @@ class OverlayController:
             self._crt_win = win
             self._crt_tex_path = tex_path
             self._crt_box = box
-            self._crt_idle_bg = resolved_idle
+            self._crt_idle_bg = idle_key
             self._crt_bug_base_pos = compute_bezel_scaled_rects(box)["bug"][:2]
         except Exception as exc:
             log(f"CRTBezelWindow open failed: {exc}", 1)
