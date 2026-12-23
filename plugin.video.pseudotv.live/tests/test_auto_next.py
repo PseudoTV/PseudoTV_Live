@@ -2135,6 +2135,25 @@ def test_seamless_transition_keep_crt_on_autonext():
     assert mp.overlay._close_transition_backdrop.called
 
 
+def test_compute_bezel_scaled_rects_aspect_aware():
+    from resources.lib.overlay import compute_bezel_scaled_rects
+
+    # 4:3 transparent bezel opening (1080x810 centered in 1920x1080)
+    box_43 = (420 / 1920.0, 135 / 1080.0, 1500 / 1920.0, 945 / 1080.0)
+    r_raw = compute_bezel_scaled_rects(box_43)
+    assert r_raw["video"] == (420, 135, 1080, 810)
+
+    # 16:9 content inside 4:3 bezel -> fits width (1080), shrinks height to 608 and centers vertically
+    r_169 = compute_bezel_scaled_rects(box_43, content_aspect=1.78)
+    vx, vy, vw, vh = r_169["video"]
+    assert vw == 1080
+    assert vh < 810
+    assert vy > 135
+    # Bug & OnNext anchor inside the fitted 16:9 picture rather than letterbox bars
+    assert r_169["bug"][1] >= vy
+    assert r_169["bug"][1] + r_169["bug"][3] <= vy + vh
+
+
 
 
 
