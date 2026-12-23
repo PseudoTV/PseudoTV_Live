@@ -2185,6 +2185,7 @@ def test_channels_actions_wrapper_present():
 
     assert '<div class="ch-actions"' in proxy._WEB_MANAGER_HTML
     assert '<td style="display:flex;gap:6px">' not in proxy._WEB_MANAGER_HTML
+    assert 'res.used_local_fallback' in proxy._WEB_MANAGER_HTML
 
 
 

@@ -3133,7 +3133,12 @@ async function runAiChannelSearch() {
     return;
   }
   AI_DRAFT_CHANNEL = res.channel;
-  document.getElementById('aiBuildMsg').style.display = 'none';
+  if (res.used_local_fallback) {
+    showAiMsg('OpenRouter AI is disabled or has no API key — built locally from your Kodi library (no API key needed).', false);
+    showToast('AI disabled/no key — built channel locally.', 'info');
+  } else {
+    document.getElementById('aiBuildMsg').style.display = 'none';
+  }
   document.getElementById('aiRevName').value = AI_DRAFT_CHANNEL.name || '';
   document.getElementById('aiRevNum').value = AI_DRAFT_CHANNEL.number || 1;
   document.getElementById('aiRevGroups').value = (AI_DRAFT_CHANNEL.groups || []).join(', ');
@@ -6287,8 +6292,9 @@ class MemProxyServer:
                             rules=spec["rules"],
                             filler_mode=spec.get("filler_mode", ""),
                         )
+                        used_local_fb = bool(spec.get("used_local_fallback"))
                         if data.get("preview_only"):
-                            self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict()})
+                            self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict(), "used_local_fallback": used_local_fb})
                             return
                         proxy.store.upsert_channel(cfg, mark_dirty=True)
                         if proxy.on_rebuild:
@@ -6296,7 +6302,7 @@ class MemProxyServer:
                         if proxy.on_flush:
                             proxy.on_flush()
                         proxy.publish_event("channel_updated", {"id": cid})
-                        self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict()})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict(), "used_local_fallback": used_local_fb})
                         return
 
                     if path == "/api/custom-css":

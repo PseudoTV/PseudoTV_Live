@@ -9,6 +9,8 @@ v.0.9.7
 - Fixed: Rollback-watched now restores the original resume position instead of clearing it, and matches library items by exact filename for more reliable detection.
 - Tweaked: AI channel generation automatically falls back to local generation when AI is disabled, tagging results with used_local_fallback.
 - Fixed: Web Manager channel Edit/Delete buttons no longer distort the channels table layout.
+- Enhanced: AI channel builder now shows a notice and toast when it falls back to local generation (AI disabled or no API key), instead of silently hiding the progress message.
+- Tweaked: Build script AI post-processing steps (translations, changelog, todo scan) now fail open — errors are logged and the build continues instead of aborting.
 v.0.9.6
 - Added Basic Playlist source type supporting local .m3u, .m3u8, .pls, .cue, and .strm files.
 - Improved source detection now distinguishes local playlist files from remote IPTV/stream URLs.
