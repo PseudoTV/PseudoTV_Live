@@ -543,6 +543,8 @@ def fetch_source_items(
     order: str | None = None,
     rules: dict[str, Any] | None = None,
     offset: int = 0,
+    store: Any = None,
+    _visited: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Resolve channel source_type + source_paths into normalized lineup items."""
     rules = rules or {}
@@ -567,13 +569,51 @@ def fetch_source_items(
             elif get_setting_bool("Enable_Even_Force_Episode", True) and eff_order == "interleave":
                 req_sort = {"method": "episode", "order": "ascending"}
     multi_path = len(source_paths) > 1
-    per_path_limit = max(1, (limit + len(source_paths) - 1) // len(source_paths)) if (multi_path and limit > 0) else limit
     per_path_offset = st_off // max(1, len(source_paths)) if (multi_path and st_off > 0) else st_off
     per_start_ovr = per_path_offset if offset > 0 else None
     per_path_items: list[list[dict[str, Any]]] = []
+    visited = set(_visited or ()) | ({channel_id} if channel_id else set())
 
-    for sp in source_paths:
+    for idx_sp, sp in enumerate(source_paths):
+        rem_paths = max(1, len(source_paths) - idx_sp)
+        rem_budget = max(1, limit - sum(len(x) for x in per_path_items)) if limit > 0 else 0
+        per_path_limit = max(1, (rem_budget + rem_paths - 1) // rem_paths) if (multi_path and limit > 0) else limit
         cur_items: list[dict[str, Any]] = []
+
+        # Channel-as-source (channel://<id>): reuse another (possibly hidden) channel's lineup
+        if sp.startswith("channel://"):
+            ref_id = sp[len("channel://") :].strip()
+            if not ref_id or ref_id in visited:
+                log(f"Skipping cyclic or invalid channel source: {sp}", 1)
+                continue
+            if store is not None:
+                ref_items = store.get_lineup(ref_id)
+                if not ref_items:
+                    ref_cfg = store.get_channel(ref_id)
+                    if ref_cfg and ref_cfg.source_paths:
+                        from .rules import apply_rules
+
+                        raw_ref = fetch_source_items(
+                            ref_cfg.source_type,
+                            ref_cfg.source_paths,
+                            limit=per_path_limit,
+                            channel_id=ref_id,
+                            db=db,
+                            order=str((ref_cfg.rules or {}).get("order") or ""),
+                            rules=ref_cfg.rules,
+                            store=store,
+                            _visited=visited | {ref_id},
+                        )
+                        ref_items = apply_rules(raw_ref, ref_cfg.rules)
+                if ref_items:
+                    cur_items.extend(
+                        ref_items[per_path_offset : per_path_offset + per_path_limit]
+                        if per_path_limit > 0
+                        else ref_items[per_path_offset:]
+                    )
+                    if cur_items:
+                        per_path_items.append(cur_items)
+            continue
         # Handle .xsp file paths directly via server-filtered JSON-RPC
         if sp.lower().endswith(".xsp"):
             spec = load_xsp_file(sp)

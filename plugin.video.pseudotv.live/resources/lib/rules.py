@@ -25,6 +25,7 @@ import random
 from collections import defaultdict
 from typing import Any
 
+from .constants import FLAG_MOVIE
 from .kodi_compat import get_setting_bool, get_setting_int
 
 _RATING_RANK = {
@@ -174,13 +175,15 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
     order = str(rules.get("order", "default")).lower()
     default_even = get_setting_int("Enable_Even", 0) or get_setting_int("Interleave_Set", 1) or 1
     interleave_block = max(1, int(rules.get("interleave_count", default_even) or 1))
+    multipath_interleaved = bool(rules.get("_multipath_interleaved"))
+    rng = random.Random(rules.get("seed")) if rules.get("seed") is not None else random
 
-    if order == "default" and default_even > 1:
-        order = "interleave"
+    if order == "default" and default_even > 1 and not multipath_interleaved:
+        distinct_tv = {i.get("title") for i in out if not (int(i.get("flags", 0)) & FLAG_MOVIE)}
+        if len(distinct_tv) > 1:
+            order = "interleave"
 
     if order == "random":
-        seed = rules.get("seed")
-        rng = random.Random(seed) if seed is not None else random
         rng.shuffle(out)
     elif order == "episode":
         out.sort(key=_episode_sort_key)
@@ -212,10 +215,10 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
         out.sort(key=lambda i: int(i.get("duration", 0)))
     elif order == "interleave":
         if get_setting_bool("Enable_Even_Force_Random", False) and not get_setting_bool("Enable_Even_Force_Episode", True):
-            random.shuffle(out)
-        else:
+            rng.shuffle(out)
+        elif not multipath_interleaved:
             out.sort(key=_episode_sort_key)
-        out = _interleave_by_title(out, block_size=interleave_block)
+            out = _interleave_by_title(out, block_size=interleave_block)
 
     # Programme spacing rule: prevent same show/title within N consecutive slots when possible
     min_spacing = int(rules.get("programme_spacing", 0) or 0)

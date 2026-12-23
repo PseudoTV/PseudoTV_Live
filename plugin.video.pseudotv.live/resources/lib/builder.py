@@ -293,9 +293,19 @@ class ChannelBuilder:
             return True
 
         eff_order = str((cfg.rules or {}).get("order") or "default").lower()
-        source_key = f"{cfg.source_type}:{'|'.join(cfg.source_paths)}|order={eff_order}"
+        path_mode = str((cfg.rules or {}).get("path_mode") or "").lower()
+        il_cnt = int((cfg.rules or {}).get("interleave_count") or 0)
+        p_rep = int(bool((cfg.rules or {}).get("path_repeat")))
+        source_key = (
+            f"{cfg.source_type}:{'|'.join(cfg.source_paths)}|"
+            f"order={eff_order}|pm={path_mode}|il={il_cnt}|rep={p_rep}|lim={page_limit}"
+        )
         items: list[dict[str, Any]] | None = None
-        use_cache = not force_refresh and not get_setting_bool("Disable_Cache", False)
+        use_cache = (
+            not force_refresh
+            and not cfg.rules.get("force_rebuild")
+            and not get_setting_bool("Disable_Cache", False)
+        )
         if use_cache and cfg.source_paths:
             items, _ = self.db.load_library_cache(source_key, max_age_sec=3600)
 
@@ -309,6 +319,7 @@ class ChannelBuilder:
                     db=self.db,
                     order=str(cfg.rules.get("order") or ""),
                     rules=cfg.rules,
+                    store=self.store,
                 )
                 if items and get_setting_int("Duration_Type", 0) == 1 and get_setting_bool("Store_Duration", False) and get_setting_int("Store_Duration_Mode", 0) in (0, 2):
                     for it in items:
@@ -324,7 +335,14 @@ class ChannelBuilder:
             self.store.set_channel_error(cfg.id, reason, hint)
             return False
 
-        filtered = apply_rules(items, cfg.rules)
+        rule_cfg = cfg.rules
+        if (
+            len(cfg.source_paths) > 1
+            and eff_order in ("default", "interleave")
+            and path_mode != "append"
+        ):
+            rule_cfg = {**cfg.rules, "_multipath_interleaved": True}
+        filtered = apply_rules(items, rule_cfg)
         if not filtered:
             self.store.set_channel_error(
                 cfg.id,
@@ -370,7 +388,10 @@ class ChannelBuilder:
     ) -> dict[str, int]:
         """Build or incrementally extend all enabled channels and flush to SQLite WAL."""
         t0 = time.monotonic()
-        channels = self.store.list_channels(enabled_only=True)
+        channels = sorted(
+            self.store.list_channels(enabled_only=True),
+            key=lambda c: 1 if any(str(p).startswith("channel://") for p in (c.source_paths or [])) else 0,
+        )
         built = 0
         failed = 0
 

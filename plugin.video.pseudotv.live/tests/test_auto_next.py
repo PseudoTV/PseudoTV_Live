@@ -2003,6 +2003,42 @@ def test_peer_state_change_toast_with_cooldown(monkeypatch):
     assert "FFE74C3C" in toasts[2][1] and "offline" in toasts[2][1]
 
 
+def test_multipath_interleave_preserves_movie_order_and_unbalanced_budget(monkeypatch):
+    import resources.lib.sources as src
+    from resources.lib.constants import FLAG_MOVIE
+    from resources.lib.rules import apply_rules
+
+    p1 = [{"title": "Zebra", "path": "/m/z1.mkv", "duration": 6000, "flags": FLAG_MOVIE}]
+    p2 = [
+        {"title": "Alpha", "path": "/m/a1.mkv", "duration": 6000, "flags": FLAG_MOVIE},
+        {"title": "Beta", "path": "/m/b1.mkv", "duration": 6000, "flags": FLAG_MOVIE},
+        {"title": "Gamma", "path": "/m/g1.mkv", "duration": 6000, "flags": FLAG_MOVIE},
+    ]
+    monkeypatch.setattr(src, "_walk_directory", lambda sp, **_kw: list(p1 if sp == "p1" else p2))
+
+    # Unbalanced 2-path channel with limit=4 returns all 4 items (not capped at 2+1=3)
+    items = src.fetch_source_items("playlist", ["p1", "p2"], limit=4, rules={"order": "interleave", "interleave_count": 1})
+    assert [i["title"] for i in items] == ["Zebra", "Alpha", "Beta", "Gamma"]
+
+    # _multipath_interleaved preserves path-interleaved order instead of alphabetical sort
+    out = apply_rules(items, {"order": "interleave", "_multipath_interleaved": True})
+    assert [i["title"] for i in out] == ["Zebra", "Alpha", "Beta", "Gamma"]
+
+
+def test_channel_as_source_and_cycle_guard():
+    import resources.lib.sources as src
+    from resources.lib.mem_store import ChannelConfig, MemStore
+
+    store = MemStore()
+    c1 = ChannelConfig(id="ch_1", name="Hidden Block", number=1, source_type="library", source_paths=["p1"], rules={"hide_channel": True})
+    c2 = ChannelConfig(id="ch_2", name="Master", number=2, source_type="library", source_paths=["channel://ch_1", "channel://ch_2"])
+    store.upsert_channel(c1, lineup_items=[{"title": "Show A", "path": "/a.mkv", "duration": 1800}], programmes=[], mark_dirty=False)
+    store.upsert_channel(c2, lineup_items=[], programmes=[], mark_dirty=False)
+
+    items = src.fetch_source_items("library", c2.source_paths, channel_id="ch_2", store=store)
+    assert [i["path"] for i in items] == ["/a.mkv"]
+
+
 
 
 

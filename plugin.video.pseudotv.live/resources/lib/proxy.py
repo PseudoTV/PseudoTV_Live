@@ -5553,6 +5553,8 @@ class MemProxyServer:
                         page = max(0, int(data.get("page") or 0))
                         page_limit = max(1, int(data.get("limit") or get_setting_int("Page_Limit", DEFAULT_PAGE_LIMIT) or DEFAULT_PAGE_LIMIT))
                         offset = page * page_limit
+                        eff_ord = str(rules.get("order") or "default").lower()
+                        pm = str(rules.get("path_mode") or "").lower()
                         items = fetch_source_items(
                             stype,
                             spaths,
@@ -5560,8 +5562,14 @@ class MemProxyServer:
                             order=str(rules.get("order") or ""),
                             rules=rules,
                             offset=offset,
+                            store=proxy.store,
                         )
-                        filtered = apply_rules(items, rules)
+                        rule_cfg = (
+                            {**rules, "_multipath_interleaved": True}
+                            if (len(spaths) > 1 and eff_ord in ("default", "interleave") and pm != "append")
+                            else rules
+                        )
+                        filtered = apply_rules(items, rule_cfg)
                         missing_list: list[str] = []
                         ai_items = rules.get("ai_items")
                         if isinstance(ai_items, list) and ai_items:
