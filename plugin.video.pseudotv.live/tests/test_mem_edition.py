@@ -1112,6 +1112,16 @@ def test_render_cache_ttl_and_logo_sqlite_index(tmp_path, monkeypatch):
     assert data == b"\x89PNG\r\n\x1a\nfake"
     assert mime == "image/png"
 
+    scifi_file = tmp_path / "sci_fi.png"
+    scifi_file.write_bytes(b"\x89PNG\r\n\x1a\nscifi")
+    sw_file = tmp_path / "star_wars.png"
+    sw_file.write_bytes(b"\x89PNG\r\n\x1a\nsw")
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', 'sci fi', ?, '', 0, 0)", (str(scifi_file),))
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', 'star wars', ?, '', 0, 0)", (str(sw_file),))
+    conn.commit()
+    assert lr.resolve("SciFi")[0] == b"\x89PNG\r\n\x1a\nscifi"
+    assert lr.resolve("Star Wars: Skeleton Crew 24/7")[0] == b"\x89PNG\r\n\x1a\nsw"
+
 
 
 

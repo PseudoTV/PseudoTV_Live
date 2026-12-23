@@ -30,6 +30,7 @@ Indexes and resolves channel logos in O(1) across:
 
 from __future__ import annotations
 
+import difflib
 import os
 import re
 import sqlite3
@@ -79,6 +80,10 @@ _XBT_RESOURCE_ADDONS = (
 
 _CLEAN_RE = re.compile(r"[^a-z0-9]+")
 _DECADE_SITCOM_RE = re.compile(r"^(\d{2})s?\s+sitcoms?$")
+_FUZZY_STOPWORDS = {
+    "the", "and", "tv", "hd", "24", "7", "247", "live", "channel", "ch", "network",
+    "movies", "movie", "shows", "show", "series", "hits", "classics", "classic", "radio", "music",
+}
 
 
 def _norm(name: str) -> str:
@@ -239,6 +244,50 @@ class LogoResolver:
             if cand in by_key:
                 return by_key[cand]
         return None
+
+    def _fuzzy_lookup_idx(self, kind: str, norm_query: str) -> tuple[str, str, int, int] | None:
+        """Fast SQLite-prefiltered fuzzy match run only after exact candidate lookup misses."""
+        if not norm_query or len(norm_query) < 3:
+            return None
+        compact_q = norm_query.replace(" ", "")
+        tokens = [t for t in norm_query.split() if len(t) >= 3 and t not in _FUZZY_STOPWORDS]
+        if not tokens:
+            tokens = [t for t in norm_query.split() if len(t) >= 2]
+        tokens.sort(key=len, reverse=True)
+        top_toks = tokens[:2]
+        with self._lock:
+            if self._idx_db is None:
+                return None
+            row = self._idx_db.execute(
+                "SELECT val1, val2, w, h FROM logo_idx WHERE kind=? AND REPLACE(norm_key, ' ', '')=? LIMIT 1",
+                (kind, compact_q),
+            ).fetchone()
+            if row:
+                return (row[0], row[1], int(row[2]), int(row[3]))
+            if not top_toks:
+                return None
+            like_clauses = " OR ".join("norm_key LIKE ?" for _ in top_toks)
+            params = [kind, *(f"%{t}%" for t in top_toks)]
+            rows = self._idx_db.execute(
+                f"SELECT norm_key, val1, val2, w, h FROM logo_idx WHERE kind=? AND ({like_clauses}) LIMIT 50",
+                params,
+            ).fetchall()
+        if not rows:
+            return None
+        q_set = set(tokens)
+        best_score = 0.0
+        best_row: tuple[str, str, int, int] | None = None
+        for r_key, v1, v2, w, h in rows:
+            if len(r_key) < 3:
+                continue
+            seq_ratio = difflib.SequenceMatcher(None, norm_query, r_key).ratio()
+            r_toks = set(t for t in r_key.split() if len(t) >= 3 and t not in _FUZZY_STOPWORDS)
+            tok_overlap = (len(q_set & r_toks) / float(max(1, min(len(q_set), len(r_toks))))) if (q_set and r_toks) else 0.0
+            score = max(seq_ratio, tok_overlap * 0.85)
+            if score > best_score:
+                best_score = score
+                best_row = (v1, v2, int(w), int(h))
+        return best_row if best_score >= 0.72 else None
 
     def _addons_root(self) -> str:
         return os.path.dirname(get_addon_path().rstrip("/\\"))
@@ -413,7 +462,10 @@ class LogoResolver:
 
         Music image packs (musicgenreicons, recordlabels, etc.) are restricted to radio channels.
         """
-        clean_key = os.path.basename(raw_name.replace("\\", "/"))
+        if "://" in raw_name or raw_name.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")):
+            clean_key = os.path.basename(raw_name.replace("\\", "/"))
+        else:
+            clean_key = raw_name.replace("\\", " ").replace("/", " ")
         if os.path.splitext(clean_key)[0].lower() in ("provider-logo", "pseudotv live", "pseudotv"):
             color_logo = os.path.join(get_addon_path(), "resources", "skins", "default", "media", "logo.png")
             if os.path.isfile(color_logo):
@@ -462,6 +514,31 @@ class LogoResolver:
                     found_bytes = self._read_xbt_entry(*xbt_hit)
                     if found_bytes:
                         break
+
+        # Tier 3.5: Miss-only SQLite pre-filtered fuzzy match across indexed tiers
+        if not found_bytes and candidates:
+            fq = candidates[0]
+            for kind in loose_kinds:
+                hit = self._fuzzy_lookup_idx(kind, fq)
+                if hit and hit[0] and os.path.isfile(hit[0]):
+                    try:
+                        with open(hit[0], "rb") as fh:
+                            found_bytes = fh.read()
+                        if found_bytes:
+                            break
+                    except OSError:
+                        pass
+            if not found_bytes:
+                hit = self._fuzzy_lookup_idx("tv", fq)
+                if hit and hit[0]:
+                    found_bytes = self._read_vfs_or_http(hit[0])
+            if not found_bytes:
+                for kind in xbt_kinds:
+                    xbt_hit = self._fuzzy_lookup_idx(kind, fq)
+                    if xbt_hit:
+                        found_bytes = self._read_xbt_entry(*xbt_hit)
+                        if found_bytes:
+                            break
 
         # Tier 4: Optional OpenRouter AI artwork fallback
         if not found_bytes:
