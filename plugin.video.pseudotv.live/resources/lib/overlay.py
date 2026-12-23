@@ -870,6 +870,13 @@ class OverlayController:
         next_tw = max(44, int(nh * 1.25))
         next_tx = nx + next_tw + 16
         next_lw = max(100, nw - next_tw - 24)
+        idle_bg = (get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
+        if idle_bg == "static":
+            idle_tex = '<texture>backgrounds/static.gif</texture>'
+        elif idle_bg == "green":
+            idle_tex = '<texture colordiffuse="FF008F39">colors/white.png</texture>'
+        else:
+            idle_tex = '<texture colordiffuse="FF000000">colors/black.png</texture>'
         xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
         xml_body = (
             '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -882,8 +889,14 @@ class OverlayController:
             "\t<controls>\n"
             '\t\t<control type="image" id="100">\n'
             "\t\t\t<posx>0</posx><posy>0</posy><width>1920</width><height>1080</height>\n"
-            '\t\t\t<texture colordiffuse="FF000000">overlays/vignette.png</texture>\n'
+            '\t\t\t<texture colordiffuse="FF000000">colors/black.png</texture>\n'
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="image" id="101">\n'
+            f"\t\t\t<posx>{vx}</posx><posy>{vy}</posy><width>{vw}</width><height>{vh}</height>\n"
+            f"\t\t\t{idle_tex}\n"
+            "\t\t\t<aspectratio>stretch</aspectratio>\n"
+            "\t\t\t<visible>!Player.HasVideo</visible>\n"
             "\t\t</control>\n"
             '\t\t<control type="videowindow" id="200">\n'
             f"\t\t\t<posx>{vx}</posx><posy>{vy}</posy><width>{vw}</width><height>{vh}</height>\n"

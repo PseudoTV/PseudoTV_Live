@@ -534,6 +534,23 @@
                     </dependencies>
                     <control type="edit" format="string" />
                 </setting>
+                <setting id="Overlay_Idle_BG" type="string" label="30504" help="33504" parent="Overlay_Enable">
+                    <level>2</level>
+                    <default>black</default>
+                    <constraints>
+                        <options>
+                            <option label="30505">black</option>
+                            <option label="30506">static</option>
+                            <option label="30507">green</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="Overlay_Enable">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="spinner" format="string" />
+                </setting>
             </group>
             <group id="3" label="32258">
                 <setting id="Page_Limit" type="integer" label="30015" help="33015">

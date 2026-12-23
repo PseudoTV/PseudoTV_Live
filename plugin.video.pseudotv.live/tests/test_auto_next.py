@@ -2055,6 +2055,32 @@ def test_basic_playlist_source_detection():
     assert parse_and_normalize_path("http://192.168.1.5:50001/pseudotv.m3u")["source_type"] == SRC_IPTV
 
 
+def test_overlay_idle_background_schema_and_crt_xml(tmp_path, monkeypatch):
+    from resources.lib import overlay, proxy
+
+    schema_map = {k: (t, d) for k, t, d in proxy._WEB_SETTINGS_SCHEMA}
+    assert schema_map["Overlay_Idle_BG"] == ("str", "black")
+    assert 'id="set_Overlay_Idle_BG"' in proxy._WEB_MANAGER_HTML
+    assert "['Overlay_Idle_BG', 'str']" in proxy._WEB_MANAGER_HTML
+
+    skin_dir = tmp_path / "resources" / "skins" / "default" / "1080i"
+    skin_dir.mkdir(parents=True)
+    mgr = overlay.OverlayController.__new__(overlay.OverlayController)
+
+    for mode, expected_tex in (
+        ("black", 'colordiffuse="FF000000">colors/black.png'),
+        ("static", ">backgrounds/static.gif<"),
+        ("green", 'colordiffuse="FF008F39">colors/white.png'),
+    ):
+        monkeypatch.setattr(overlay, "get_setting", lambda key, default="", _m=mode: _m if key == "Overlay_Idle_BG" else default)
+        mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", (0.1, 0.1, 0.8, 0.8))
+        xml_text = (skin_dir / "plugin.video.pseudotv.live.crtbezel.xml").read_text(encoding="utf-8")
+        assert expected_tex in xml_text
+        assert "<visible>!Player.HasVideo</visible>" in xml_text
+        assert xml_text.index('id="101"') < xml_text.index('id="200"') < xml_text.index('id="300"')
+
+
+
 
 
 

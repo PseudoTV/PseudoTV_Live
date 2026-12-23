@@ -3193,3 +3193,23 @@ msgstr ""
 msgctxt "#33503"
 msgid "Optional global overlay effect applied to all channels that do not specify their own Overlay Effect.\n[B]Default:[/B] [B][COLOR=white]Off[/COLOR][/B]."
 msgstr ""
+
+msgctxt "#30504"
+msgid "Idle / Between-Video Background"
+msgstr ""
+
+msgctxt "#33504"
+msgid "Background displayed behind the video window and foreground overlay when no video is playing (including between content changes).\n[B]Default:[/B] [B][COLOR=white]Black (Default)[/COLOR][/B]."
+msgstr ""
+
+msgctxt "#30505"
+msgid "Black (Default)"
+msgstr ""
+
+msgctxt "#30506"
+msgid "TV Static"
+msgstr ""
+
+msgctxt "#30507"
+msgid "Digital Green"
+msgstr ""

@@ -732,6 +732,15 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
               <option value="">Off</option>
             </select>
           </div>
+          <div class="field" style="margin-top:8px">
+            <label title="Background shown behind the video window and overlay when no video is playing (including between shows).">Idle / Between-Video Background</label>
+            <select id="set_Overlay_Idle_BG" title="Background shown behind the overlay when no video is playing.">
+              <option value="black">Black (Default)</option>
+              <option value="static">TV Static (Animated)</option>
+              <option value="green">Digital Green (Retro CRT)</option>
+            </select>
+            <small class="hint">Shown behind the foreground overlay only when no video is playing (including between content changes).</small>
+          </div>
         </div>
       </div>
       <details class="card" style="margin-top:12px" ontoggle="if(this.open)loadCustomCss()">
@@ -3647,7 +3656,7 @@ const SETTINGS_KEYS = [
   ['Enable_PVR_RELOAD', 'bool'], ['Run_While_Playing', 'bool'], ['Clean_Recordings', 'bool'],
   ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
   ['OnNext_Mode', 'int'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'],
-  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'],
+  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Overlay_Idle_BG', 'str'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
@@ -4238,6 +4247,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Resource_Logos", "str", ""),
     ("Resource_Overlays", "str", "resource.images.overlays.crttv"),
     ("Default_Overlay", "str", ""),
+    ("Overlay_Idle_BG", "str", "black"),
     ("Min_Days", "int", 3),
     ("Max_Days", "int", 7),
     ("EPG_Artwork", "int", 0),
