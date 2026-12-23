@@ -227,8 +227,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   #editorModal .modal { max-width: 980px; max-height: 94vh; padding: 16px 20px; }
   #editorModal h2 { margin: 0 0 10px; }
   #editorModal .field { margin-bottom: 7px; gap: 3px; }
-  .modal label[title], #pane-settings label[title] { cursor: help; }
-  .modal label[title]::after, #pane-settings label[title]::after { content: " \\24D8"; font-size: 0.78em; opacity: 0.55; }
+  .modal label[title], #sys-sub-settings label[title] { cursor: help; }
+  .modal label[title]::after, #sys-sub-settings label[title]::after { content: " \\24D8"; font-size: 0.78em; opacity: 0.55; }
   .lib-tree { max-height: 210px; overflow-y: auto; background: rgba(0,0,0,0.26); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
   .lib-grp { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 2px 0; }
   .lib-grp:last-child { border-bottom: none; }
@@ -1776,7 +1776,7 @@ async function selectInstance(peerUrl, peerName) {
   }
   if (document.getElementById('pane-guide')?.classList.contains('active')) loadGuide();
   if (document.getElementById('pane-dvr')?.classList.contains('active')) loadDvr();
-  if (document.getElementById('pane-settings')?.classList.contains('active')) loadSettings();
+  if (document.getElementById('pane-backup')?.classList.contains('active') && document.getElementById('sys-sub-settings')?.style.display !== 'none') loadSettings();
 }
 
 async function loadChannelsForActiveInstance() {
@@ -4062,7 +4062,7 @@ function switchHelpSub(name, btn) {
 function switchSettingsSub(name, btn) {
   if (!btn) btn = document.querySelector(`#settingsSubTabs .inst-tab[data-sub="${name}"]`);
   document.querySelectorAll('#settingsSubTabs .inst-tab').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('#pane-settings .set-sub').forEach(p => { p.style.display = 'none'; });
+  document.querySelectorAll('#sys-sub-settings .set-sub').forEach(p => { p.style.display = 'none'; });
   if (btn) btn.classList.add('active');
   const pane = document.getElementById('set-sub-' + name);
   if (pane) pane.style.display = 'block';
