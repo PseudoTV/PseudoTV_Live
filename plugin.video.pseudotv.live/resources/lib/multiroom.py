@@ -287,7 +287,7 @@ class MultiroomSync:
         if not fname or fname == peer_url:
             fname = self._known_peer_names.get(peer_url) or ip_line
         lvl = "success" if new_state == "online" else ("error" if new_state == "offline" else "unknown")
-        notify("PseudoTV Live", f"{fname} {new_state}\n{ip_line}", time_ms=4000, level=lvl)
+        notify("PseudoTV Live", f"{fname} {new_state}", time_ms=4000, level=lvl)
         return True
 
     def check_stale_peers(self, stale_sec: float = 60.0, prune_after_sec: float = 1800.0) -> None:
