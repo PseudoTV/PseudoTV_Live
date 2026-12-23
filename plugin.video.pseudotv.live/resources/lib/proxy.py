@@ -129,6 +129,18 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .pane { display: none; }
   .pane.active { display: block; animation: paneIn .16s ease-out; }
   @keyframes paneIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  body.instance-offline #pane-channels,
+  body.instance-offline #pane-guide,
+  body.instance-offline #pane-dvr,
+  body.instance-offline #pane-seasonal,
+  body.instance-offline #pane-backup,
+  body.instance-offline #stats,
+  body.instance-offline #rebuildAllBtn {
+    opacity: 0.42;
+    filter: grayscale(0.85);
+    pointer-events: none;
+    user-select: none;
+  }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 12px; }
   .stat-card { background: linear-gradient(145deg, rgba(0,38,68,0.68), rgba(0,18,36,0.72)); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 3px; transition: transform .15s ease, border-color .15s ease; font-variant-numeric: tabular-nums; }
   .stat-card:hover { transform: translateY(-2px); border-color: rgba(93,173,226,0.55); }
@@ -393,7 +405,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <header>
   <h1>Channel Studio <span class="pill">Manager</span></h1>
   <div class="toolbar" style="margin:0">
-    <button class="sec" onclick="rebuildAll()" title="Re-scan sources and rebuild M3U/XMLTV guide schedules for all enabled channels">Rebuild Guide</button>
+    <button id="rebuildAllBtn" class="sec" onclick="rebuildAll()" title="Re-scan sources and rebuild M3U/XMLTV guide schedules for all enabled channels">Rebuild Guide</button>
   </div>
 </header>
 
@@ -411,6 +423,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <div class="shell">
   <div class="inst-tabs" id="instanceTabs"></div>
   <div id="activePeerBanner" class="badge" style="display:none;margin-bottom:10px;padding:5px 10px;border-color:var(--accent);color:var(--accent)"></div>
+  <div id="offlinePeerBanner" class="warn-banner" style="border-color:var(--red);background:rgba(231,76,60,0.16);color:#fadbd8"></div>
   <div class="stats" id="stats"></div>
   <div id="cacheWarnBanner" class="warn-banner"></div>
 
@@ -1457,6 +1470,34 @@ function renderInstanceTabs() {
       banner.style.display = 'none';
     }
   }
+  syncOfflineLockUI();
+}
+
+function syncOfflineLockUI() {
+  let isOffline = false;
+  let label = 'This Box';
+  if (!STATE.activePeer) {
+    isOffline = STATE.localStatus === 'offline';
+    label = STATE.localHostName || 'This Box';
+  } else {
+    const p = (STATE.peers || []).find(x => x.url === STATE.activePeer);
+    isOffline = Boolean(p && (p.status === 'offline' || p.status === 'error'));
+    label = (p && p.name) || STATE.activePeerName || STATE.activePeer;
+  }
+  document.body.classList.toggle('instance-offline', isOffline);
+  const offBanner = document.getElementById('offlinePeerBanner');
+  if (offBanner) {
+    if (isOffline) {
+      const switchBtn = STATE.activePeer
+        ? `<button class="sec" onclick="selectInstance('','This Box')">Switch to This Box</button>`
+        : '';
+      offBanner.style.display = 'flex';
+      offBanner.innerHTML = `<span><b>Instance Offline:</b> ${escHtml(label)} is unreachable. Channels, Guide, DVR, Seasonal, and Settings are locked until it comes back online.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="sec" onclick="selectInstance(STATE.activePeer, STATE.activePeerName)">Retry</button>${switchBtn}</span>`;
+    } else {
+      offBanner.style.display = 'none';
+      offBanner.innerHTML = '';
+    }
+  }
 }
 
 function escHtml(s) {
@@ -1469,7 +1510,11 @@ async function selectInstance(peerUrl, peerName) {
   STATE.libLoaded = false;
   STATE.browseStack = [];
   renderInstanceTabs();
-  await loadAll();
+  try {
+    await loadAll();
+  } catch (_e) {
+    return;
+  }
   if (document.getElementById('pane-guide')?.classList.contains('active')) loadGuide();
   if (document.getElementById('pane-dvr')?.classList.contains('active')) loadDvr();
   if (document.getElementById('pane-settings')?.classList.contains('active')) loadSettings();
@@ -1729,9 +1774,20 @@ async function loadAll() {
     }
     STATE.channels = chs.channels || [];
     STATE.peers = pr.peers || [];
+    if (STATE.activePeer) {
+      const ap = STATE.peers.find(x => x.url === STATE.activePeer);
+      if (ap && st && st.ok !== false) { ap.status = 'online'; ap.status_detail = 'Online'; }
+    }
     renderInstanceTabs();
   } catch (e) {
-    if (!STATE.activePeer) STATE.localStatus = 'offline';
+    if (!STATE.activePeer) {
+      STATE.localStatus = 'offline';
+    } else {
+      const ap = (STATE.peers || []).find(x => x.url === STATE.activePeer);
+      if (ap) { ap.status = 'offline'; ap.status_detail = 'Offline: ' + (e.message || 'unreachable'); }
+      STATE.channels = [];
+      renderChannels();
+    }
     renderInstanceTabs();
     throw e;
   }
