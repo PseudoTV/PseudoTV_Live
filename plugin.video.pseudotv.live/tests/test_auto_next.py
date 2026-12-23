@@ -2180,6 +2180,13 @@ def test_rollback_watched_uses_filename_and_restores_resume(monkeypatch):
     assert calls[-1] == ("VideoLibrary.SetEpisodeDetails", {"episodeid": 42, "playcount": 1, "resume": {"position": 120.0, "total": 1800.0}})
 
 
+def test_channels_actions_wrapper_present():
+    from resources.lib import proxy
+
+    assert '<div class="ch-actions"' in proxy._WEB_MANAGER_HTML
+    assert '<td style="display:flex;gap:6px">' not in proxy._WEB_MANAGER_HTML
+
+
 
 
 
