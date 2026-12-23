@@ -2361,6 +2361,35 @@ def test_overlay_brightness_and_burn_in_bleed(tmp_path, monkeypatch):
     assert "<colordiffuse>FFB2B2B2</colordiffuse>" in xml_text
 
 
+def test_inplace_crt_switch_schedules_aspect_verify(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    mgr = overlay.OverlayController.__new__(overlay.OverlayController)
+    mgr._crt_win = MagicMock()
+    mgr._crt_tex_path = "/old_crt.png"
+    mgr._crt_box = (0.2, 0.1, 0.8, 0.9)
+    mgr._crt_idle_bg = "black||1.33|1.000|1.78|"
+    mgr._crt_file_path = "/old.mkv"
+    mgr._saved_view_mode = None
+    scheduled = []
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "xbmcgui", MagicMock())
+    monkeypatch.setattr(overlay, "xbmc", MagicMock(getCondVisibility=lambda _c: False))
+    monkeypatch.setattr(overlay, "get_setting_bool", lambda k, d=False: True if k == "Verify_Aspect_Ratio" else d)
+    monkeypatch.setattr(overlay, "_read_video_aspect", lambda: 1.78)
+    monkeypatch.setattr(overlay, "_read_screen_aspect", lambda: 16.0 / 9.0)
+    monkeypatch.setattr("resources.lib.duration_parser.get_cached_aspect", lambda _p: 0.0)
+    monkeypatch.setattr(mgr, "_schedule_aspect_verify", lambda *a: scheduled.append(a))
+
+    new_box = (0.15, 0.05, 0.85, 0.90)
+    mgr._open_crt_bezel_window("/new_crt.png", new_box, "SciFi", "/bug.png", file_path="/new_show.mkv")
+    assert mgr._crt_file_path == "/new_show.mkv"
+    assert mgr._crt_tex_path == "/new_crt.png"
+    assert mgr._crt_box == new_box
+    assert len(scheduled) == 1 and scheduled[0][0] == "/new_show.mkv"
+
+
 
 
 

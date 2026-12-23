@@ -1291,7 +1291,13 @@ class OverlayController:
                 self._crt_win.channel_name = channel_name
                 self._crt_tex_path = tex_path
                 self._crt_box = box
+                self._crt_file_path = file_path
                 self._crt_idle_bg = idle_key
+                self._crt_bug_base_pos = (bx, by)
+                if verify_enabled and file_path and content_aspect_override <= 0 and cached_ar <= 0:
+                    self._schedule_aspect_verify(
+                        file_path, tex_path, box, channel_name, bug_img, resolved_idle, resolved_custom, aspect
+                    )
                 return
             except Exception:
                 pass
