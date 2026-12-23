@@ -266,6 +266,8 @@ def _check_pin_lock(channel_id: str) -> bool:
     """Return True if unlocked or user enters matching PIN; False if PIN check fails."""
     if not (IN_KODI and xbmcgui is not None) or not channel_id:
         return True
+    if get_property("has.PinLocks") == "false":
+        return True
     ch = fetch_channel_config_from_proxy(channel_id)
     if not ch:
         return True

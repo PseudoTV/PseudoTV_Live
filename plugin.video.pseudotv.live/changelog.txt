@@ -47,6 +47,25 @@ v.0.9.3
 - Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
 - Improved Channel builds now cancel promptly when Kodi aborts or shuts down instead of continuing in the background.
 - Tweaked Miscellaneous improvements and tweaks.
+- Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
+- Fixed VOD channels now refresh hourly instead of being skipped by the schedule horizon check, keeping on-demand content current.
+- Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.
+- Improved PVR channel matching for auto-next, resolving ambiguity when multiple channels share the same number.
+- Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
+- Improved Channel builds now cancel promptly when Kodi aborts or shuts down instead of continuing in the background.
+- Improved Plugin startup performance by enabling Kodi's reuselanguageinvoker for the plugin entry point.
+- Tweaked Miscellaneous improvements and tweaks.
+- Added Offline caching of peer M3U/XMLTV feeds and channel logos so multiroom channels remain available when a peer is unreachable.
+- Implemented Syncing of provider mappings to IPTV Simple, enabling provider names and mappings in the PVR guide.
+- Fixed VOD channels now refresh hourly instead of being skipped by the schedule horizon check, keeping on-demand content current.
+- Improved PVR channel matching for auto-next, resolving ambiguity when multiple channels share the same number.
+- Enhanced EPG reloads to respect Kodi's "prevent updates while playing" setting, avoiding guide refreshes during playback.
+- Fixed IPTV Simple light reloads now restore flipped settings in the background instead of blocking, and guard against overlapping reloads.
+- Improved Channel builds now cancel promptly when Kodi aborts or shuts down instead of continuing in the background.
+- Improved Plugin startup performance by enabling Kodi's reuselanguageinvoker for the plugin entry point.
+- Tweaked Miscellaneous improvements and tweaks.
+- Improved PIN lock checks now skip the channel config fetch entirely when no channels have PIN locks set.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.2
 - Added persistent SQLite peer feed & logo caching (`peer_feed_cache`, `peer_logo_cache`) with regular background refresh while online and offline fallback until cached guide expires.
 - Added friendly peer `provider` / `group-title` tagging, `providers.xml` peer mappings, `enableProviderMappings` in `pvr.iptvsimple`, and `ai_logos` sharing across LAN peers.

@@ -32,7 +32,7 @@ import msvcrt
 import datetime
 import subprocess
 import xml.etree.ElementTree
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZipFile
 from shutil import copyfile, rmtree
 
 LOG_FILE = None
@@ -765,7 +765,7 @@ class Generator:
                 candidates.append(os.path.join(root, file_path))
         normalized = [p.replace(os.sep, '/') for p in candidates]
         ignored = _gitignored_paths(normalized)
-        with ZipFile(zip_path, 'w', compression=ZIP_DEFLATED, compresslevel=6) as addonzip:
+        with ZipFile(zip_path, 'w') as addonzip:
             for relpath, arcpath in zip(candidates, normalized):
                 if arcpath not in ignored:
                     addonzip.write(relpath)

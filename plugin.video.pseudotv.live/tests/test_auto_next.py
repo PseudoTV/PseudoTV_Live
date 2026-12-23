@@ -1851,6 +1851,29 @@ def test_proxy_bind_retries_eaddrinuse(monkeypatch):
     p.stop()
 
 
+def test_pin_lock_fast_path(monkeypatch):
+    from types import SimpleNamespace
+    import resources.lib.playback as pb
+
+    fetches = []
+    prop = ["false"]
+    monkeypatch.setattr(pb, "IN_KODI", True)
+    monkeypatch.setattr(pb, "xbmcgui", SimpleNamespace(Dialog=lambda: SimpleNamespace(numeric=lambda *_a: "1234")))
+    monkeypatch.setattr(pb, "get_property", lambda _k: prop[0])
+    monkeypatch.setattr(
+        pb,
+        "fetch_channel_config_from_proxy",
+        lambda chid: fetches.append(chid) or {"name": "Test", "rules": {"pin_lock": "1234"}},
+    )
+
+    assert pb._check_pin_lock("ch1") is True
+    assert fetches == []
+
+    prop[0] = "true"
+    assert pb._check_pin_lock("ch1") is True
+    assert fetches == ["ch1"]
+
+
 
 
 

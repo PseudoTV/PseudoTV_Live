@@ -23,6 +23,7 @@
     </requires>
     <extension point="xbmc.python.pluginsource" library="resources/lib/default.py">
         <provides>video</provides>
+        <reuselanguageinvoker>true</reuselanguageinvoker>
     </extension>
     <extension point="xbmc.service" library="resources/lib/_services.py"/>
     <extension point="kodi.context.item">

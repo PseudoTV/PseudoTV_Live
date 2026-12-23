@@ -205,6 +205,8 @@ class MemService:
 
     def _update_status_settings(self) -> None:
         ch_cnt = len(self.store.channels)
+        has_pins = any(str((ch.rules or {}).get("pin_lock", "")).strip() for ch in self.store.channels.values())
+        set_property("has.PinLocks", "true" if has_pins else "false")
         sync_state = self.pvr_monitor.last_report.get("state", "starting")
         set_setting("Update_Status", f"Active ({ch_cnt} ch · PVR: {sync_state})")
         zc_on = get_setting_bool("Enable_ZeroConf", True)
