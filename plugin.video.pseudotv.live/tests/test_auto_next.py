@@ -2257,6 +2257,46 @@ def test_multiroom_peer_m3u_and_playback_resolution(monkeypatch):
     assert res["path"] == "/tv/sw.mkv"
 
 
+def test_black_bar_aspect_detection_and_refit(tmp_path, monkeypatch):
+    from resources.lib import db as db_mod, duration_parser as dp, overlay
+
+    # 1. All-black 160x90 BGRA frame -> None
+    w, h = 160, 90
+    all_black = bytes(w * h * 4)
+    assert overlay.detect_active_aspect_from_bgra(all_black, w, h, frame_aspect=1.78) is None
+
+    # 2. 160x90 frame with 11px top/bottom letterbox bars -> ~2.36 active aspect
+    buf = bytearray(w * h * 4)
+    for y in range(11, h - 11):
+        for x in range(w):
+            p = (y * w + x) * 4
+            buf[p] = buf[p + 1] = buf[p + 2] = 200
+            buf[p + 3] = 255
+    ar = overlay.detect_active_aspect_from_bgra(bytes(buf), w, h, frame_aspect=1.78)
+    assert ar is not None and 2.3 <= ar <= 2.45
+
+    # 3. Retry on all-black capture, cache in aspect_cache, enqueue Kodi write, refit window
+    mdb = db_mod.MemDatabase(str(tmp_path / "m.db"))
+    dp.set_duration_db(mdb)
+    kodi_writes = []
+    monkeypatch.setattr(dp, "enqueue_kodi_aspect_write", lambda fp, a: kodi_writes.append((fp, a)) or True)
+    ctrl = overlay.OverlayController()
+    ctrl._crt_file_path = "/tv/movie.mkv"
+    ctrl._aspect_verify_gen = 1
+    refits = []
+    ctrl._open_crt_bezel_window = lambda *a, **kw: refits.append(kw.get("content_aspect_override"))
+
+    seq = iter([None, ar])
+    res = ctrl._verify_aspect_and_refit(
+        "/tv/movie.mkv", "tex.png", (0.1, 0.1, 0.9, 0.9), "Movies", "", "black", "",
+        initial_aspect=1.78, gen=1, capture_fn=lambda _fa: next(seq), sleep_fn=lambda _s: None,
+    )
+    assert res == ar
+    assert dp.get_cached_aspect("/tv/movie.mkv") == ar
+    assert kodi_writes == [("/tv/movie.mkv", ar)]
+    assert refits == [ar]
+
+
 
 
 

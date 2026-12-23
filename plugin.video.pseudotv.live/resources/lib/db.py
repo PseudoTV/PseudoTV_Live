@@ -114,6 +114,11 @@ class MemDatabase:
                     duration INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS aspect_cache (
+                    path_md5 TEXT PRIMARY KEY,
+                    aspect REAL NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS kv_state (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL,
@@ -480,6 +485,27 @@ class MemDatabase:
                 "SELECT duration FROM duration_cache WHERE path_md5 = ?", (key,)
             ).fetchone()
         return int(row["duration"]) if row else 0
+
+    def save_cached_aspect(self, path: str, aspect: float) -> None:
+        if not path or not (0.5 <= float(aspect or 0.0) <= 4.0):
+            return
+        key = hashlib.md5(path.encode("utf-8", errors="replace")).hexdigest()
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO aspect_cache(path_md5, aspect, updated_at) VALUES (?, ?, ?)",
+                (key, round(float(aspect), 2), int(time.time())),
+            )
+            self._conn.commit()
+
+    def get_cached_aspect(self, path: str) -> float:
+        if not path:
+            return 0.0
+        key = hashlib.md5(path.encode("utf-8", errors="replace")).hexdigest()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT aspect FROM aspect_cache WHERE path_md5 = ?", (key,)
+            ).fetchone()
+        return float(row["aspect"]) if row else 0.0
 
     def dump_durations(self) -> dict[str, int]:
         """Return all {path_md5: duration_sec} entries from duration_cache."""

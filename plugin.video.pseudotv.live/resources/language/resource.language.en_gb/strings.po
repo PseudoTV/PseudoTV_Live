@@ -219,7 +219,7 @@ msgid "Prefer File Metadata"
 msgstr ""
 
 msgctxt "#30052"
-msgid "Save Durations"
+msgid "Save Durations & Verified Aspect Ratios"
 msgstr ""
 
 msgctxt "#30053"
@@ -2206,7 +2206,7 @@ msgid "Auto-Add Servers"
 msgstr ""
 
 msgctxt "#33052"
-msgid "Write file-parsed runtimes to Kodi's database.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON for accurate EPG."
+msgid "Write file-parsed runtimes and capture-verified video aspect ratios to the database / Kodi library.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON for accurate EPG & overlay sizing."
 msgstr ""
 
 msgctxt "#33053"
@@ -3123,7 +3123,7 @@ msgid "[B]Welcome to {name}![/B][CR][CR]PseudoTV Live turns the movies, shows an
 msgstr ""
 
 msgctxt "#34183"
-msgid "Save parsed runtimes to the local database, Kodi library metadata, or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B] - recommended: Local Database or Both."
+msgid "Save parsed runtimes and black-bar-verified aspect ratios to the local database, Kodi library metadata, or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B] - recommended: Local Database or Both."
 msgstr ""
 
 msgctxt "#34184"

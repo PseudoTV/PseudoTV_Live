@@ -27,6 +27,7 @@ surfing, and OSD controls are never intercepted or blocked.
 from __future__ import annotations
 
 import os
+import random
 import re
 import struct
 import threading
@@ -421,6 +422,121 @@ def _read_video_aspect() -> float:
         return 0.0
 
 
+def detect_active_aspect_from_bgra(
+    bgra: bytes,
+    width: int,
+    height: int,
+    luma_thresh: int = 18,
+    frame_aspect: float = 0.0,
+) -> float | None:
+    """Detect active content aspect ratio by trimming black bars from a BGRA/RGBA frame.
+
+    Returns None when the frame is all-black (or <20% active) so callers can capture another frame.
+    """
+    if width < 10 or height < 10 or len(bgra) < width * height * 4:
+        return None
+    min_row_hits = max(2, int(width * 0.05))
+    min_col_hits = max(2, int(height * 0.05))
+    stride = width * 4
+
+    top = -1
+    for y in range(height):
+        row_off = y * stride
+        hits = 0
+        for x in range(0, stride, 4):
+            p = row_off + x
+            if bgra[p] > luma_thresh or bgra[p + 1] > luma_thresh or bgra[p + 2] > luma_thresh:
+                hits += 1
+                if hits >= min_row_hits:
+                    top = y
+                    break
+        if top >= 0:
+            break
+    if top < 0:
+        return None
+
+    bottom = top
+    for y in range(height - 1, top - 1, -1):
+        row_off = y * stride
+        hits = 0
+        for x in range(0, stride, 4):
+            p = row_off + x
+            if bgra[p] > luma_thresh or bgra[p + 1] > luma_thresh or bgra[p + 2] > luma_thresh:
+                hits += 1
+                if hits >= min_row_hits:
+                    bottom = y
+                    break
+        if bottom == y and y > top:
+            break
+
+    left = width
+    right = -1
+    for x in range(width):
+        hits = 0
+        x4 = x * 4
+        for y in range(top, bottom + 1):
+            p = y * stride + x4
+            if bgra[p] > luma_thresh or bgra[p + 1] > luma_thresh or bgra[p + 2] > luma_thresh:
+                hits += 1
+                if hits >= min_col_hits:
+                    left = x
+                    break
+        if left == x:
+            break
+    if left >= width:
+        return None
+
+    for x in range(width - 1, left - 1, -1):
+        hits = 0
+        x4 = x * 4
+        for y in range(top, bottom + 1):
+            p = y * stride + x4
+            if bgra[p] > luma_thresh or bgra[p + 1] > luma_thresh or bgra[p + 2] > luma_thresh:
+                hits += 1
+                if hits >= min_col_hits:
+                    right = x
+                    break
+        if right == x:
+            break
+
+    active_w = right - left + 1
+    active_h = bottom - top + 1
+    if active_w < width * 0.2 or active_h < height * 0.2:
+        return None
+    if 0.5 <= frame_aspect <= 4.0:
+        ratio = frame_aspect * (active_w / float(width)) / (active_h / float(height))
+    else:
+        ratio = active_w / float(active_h)
+    if not (0.5 <= ratio <= 4.0):
+        return None
+    return round(ratio, 2)
+
+
+def _capture_frame_aspect_kodi(frame_aspect: float = 0.0) -> float | None:
+    """Capture current video frame via Kodi xbmc.RenderCapture and detect non-black aspect ratio."""
+    if not (IN_KODI and xbmc is not None and hasattr(xbmc, "RenderCapture")):
+        return None
+    try:
+        cap = xbmc.RenderCapture()
+        cap.capture(160, 90)
+        done_state = getattr(xbmc, "CAPTURE_STATE_DONE", 3)
+        failed_state = getattr(xbmc, "CAPTURE_STATE_FAILED", 2)
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            st = cap.getCaptureState()
+            if st == done_state:
+                img_bytes = bytes(cap.getImage() or b"")
+                cw = int(cap.getWidth() or 160)
+                ch = int(cap.getHeight() or 90)
+                return detect_active_aspect_from_bgra(img_bytes, cw, ch, frame_aspect=frame_aspect)
+            if st == failed_state:
+                return None
+            time.sleep(0.05)
+    except Exception:
+        return None
+    return None
+
+
 def compute_bezel_scaled_rects(
     box: tuple[float, float, float, float],
     content_aspect: float = 0.0,
@@ -621,6 +737,8 @@ class OverlayController:
         self._crt_win: CRTBezelWindow | None = None
         self._crt_tex_path = ""
         self._crt_box: tuple[float, float, float, float] | None = None
+        self._crt_file_path = ""
+        self._aspect_verify_gen: int = 0
         self._transition_win: Any = None
         self._transition_timer: threading.Timer | None = None
         self._saved_view_mode: dict[str, Any] | None = None
@@ -712,6 +830,7 @@ class OverlayController:
         channel_name: str = "",
         logo_url: str = "",
         rules: dict[str, Any] | None = None,
+        file_path: str = "",
     ) -> None:
         rules = rules or {}
         with self._lock:
@@ -765,6 +884,7 @@ class OverlayController:
                             img if (self.channel_bug_enabled and rules.get("show_channel_bug") is not False) else "",
                             idle_bg=idle_bg,
                             idle_bg_custom=idle_bg_custom,
+                            file_path=file_path,
                         )
                         return
                     self._close_crt_window()
@@ -1025,13 +1145,19 @@ class OverlayController:
         bug_img: str,
         idle_bg: str = "",
         idle_bg_custom: str = "",
+        file_path: str = "",
+        content_aspect_override: float = 0.0,
     ) -> None:
         if not (IN_KODI and xbmcgui is not None):
             return
+        from .duration_parser import get_cached_aspect
+
         addon_root = get_addon_path().rstrip("/\\")
         resolved_idle = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
         resolved_custom = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
-        aspect = _read_video_aspect()
+        cached_ar = get_cached_aspect(file_path) if (file_path and content_aspect_override <= 0) else 0.0
+        meta_ar = _read_video_aspect()
+        aspect = content_aspect_override or cached_ar or meta_ar
         idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}"
         if (
             self._crt_win is not None
@@ -1074,10 +1200,80 @@ class OverlayController:
             self._crt_win = win
             self._crt_tex_path = tex_path
             self._crt_box = box
+            self._crt_file_path = file_path
             self._crt_idle_bg = idle_key
-            self._crt_bug_base_pos = compute_bezel_scaled_rects(box)["bug"][:2]
+            self._crt_bug_base_pos = compute_bezel_scaled_rects(box, content_aspect=aspect)["bug"][:2]
+            if file_path and content_aspect_override <= 0 and cached_ar <= 0:
+                self._schedule_aspect_verify(
+                    file_path, tex_path, box, channel_name, bug_img, resolved_idle, resolved_custom, aspect
+                )
         except Exception as exc:
             log(f"CRTBezelWindow open failed: {exc}", 1)
+
+    def _verify_aspect_and_refit(
+        self,
+        file_path: str,
+        tex_path: str,
+        box: tuple[float, float, float, float],
+        channel_name: str,
+        bug_img: str,
+        idle_bg: str,
+        idle_bg_custom: str,
+        initial_aspect: float,
+        gen: int,
+        capture_fn: Callable[[float], float | None] | None = None,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> float | None:
+        from .duration_parser import enqueue_kodi_aspect_write, save_cached_aspect
+
+        cap = capture_fn or _capture_frame_aspect_kodi
+        detected: float | None = None
+        for attempt in range(4):
+            if gen != self._aspect_verify_gen or self._crt_file_path != file_path:
+                return None
+            sleep_fn(0.8 if attempt == 0 else random.uniform(1.2, 2.5))
+            if gen != self._aspect_verify_gen or self._crt_file_path != file_path:
+                return None
+            detected = cap(initial_aspect or _read_video_aspect())
+            if detected is not None:
+                break
+        if detected is None:
+            return None
+        save_cached_aspect(file_path, detected)
+        enqueue_kodi_aspect_write(file_path, detected)
+        if abs(detected - float(initial_aspect or 0.0)) > 0.04 and gen == self._aspect_verify_gen:
+            self._open_crt_bezel_window(
+                tex_path,
+                box,
+                channel_name,
+                bug_img,
+                idle_bg=idle_bg,
+                idle_bg_custom=idle_bg_custom,
+                file_path=file_path,
+                content_aspect_override=detected,
+            )
+        return detected
+
+    def _schedule_aspect_verify(
+        self,
+        file_path: str,
+        tex_path: str,
+        box: tuple[float, float, float, float],
+        channel_name: str,
+        bug_img: str,
+        idle_bg: str,
+        idle_bg_custom: str,
+        initial_aspect: float,
+    ) -> None:
+        self._aspect_verify_gen += 1
+        gen = self._aspect_verify_gen
+        t = threading.Thread(
+            target=self._verify_aspect_and_refit,
+            args=(file_path, tex_path, box, channel_name, bug_img, idle_bg, idle_bg_custom, initial_aspect, gen),
+            name="ptvl-aspect-verify",
+            daemon=True,
+        )
+        t.start()
 
     def _on_crt_window_closed(self) -> None:
         self._crt_win = None
@@ -1599,7 +1795,7 @@ class MemPlayer(_BasePlayer):
             except Exception:
                 pass
             self._maybe_prompt_replay(ch_name, target_sec, restart_pct, live_mode)
-        self.overlay.show(channel_name=ch_name, logo_url=logo_url, rules=rules)
+        self.overlay.show(channel_name=ch_name, logo_url=logo_url, rules=rules, file_path=self._last_file)
         show_info = rules.get("info_on_change")
         if show_info is None:
             show_info = get_setting_bool("Enable_OnInfo", False)

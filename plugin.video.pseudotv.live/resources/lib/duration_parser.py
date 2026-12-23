@@ -35,7 +35,7 @@ from collections import OrderedDict
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .kodi_compat import IN_KODI, get_setting, get_setting_int, log, translate_path
+from .kodi_compat import IN_KODI, get_setting, get_setting_bool, get_setting_int, log, translate_path
 
 try:
     import xbmcvfs
@@ -318,8 +318,9 @@ _MAX_DUR_CACHE = 2048
 _YT_DURATION_CACHE: OrderedDict[str, int] = OrderedDict()
 _DURATION_LOCK = threading.Lock()
 _DURATION_MEM_CACHE: OrderedDict[str, int] = OrderedDict()
+_ASPECT_MEM_CACHE: OrderedDict[str, float] = OrderedDict()
 _DURATION_DB: Any = None
-_KODI_META_QUEUE: queue.Queue[tuple[str, str, int, int]] = queue.Queue(maxsize=512)
+_KODI_META_QUEUE: queue.Queue[tuple[str, str, int, dict[str, Any]]] = queue.Queue(maxsize=512)
 _ENQUEUED_KODI_IDS: set[tuple[str, int]] = set()
 _KODI_WORKER_STARTED = False
 
@@ -328,13 +329,13 @@ def _kodi_meta_worker() -> None:
     from .kodi_rpc import KodiRPC
 
     while True:
-        method, id_key, dbid, dur = _KODI_META_QUEUE.get()
+        method, id_key, dbid, fields = _KODI_META_QUEUE.get()
         try:
-            if IN_KODI and dur > 0:
-                KodiRPC.call(method, {id_key: dbid, "runtime": int(dur)})
+            if IN_KODI and fields:
+                KodiRPC.call(method, {id_key: dbid, **fields})
                 time.sleep(0.25)
         except Exception as exc:
-            log(f"Low-priority Kodi duration write failed ({method} {id_key}={dbid}): {exc}", 1)
+            log(f"Low-priority Kodi metadata write failed ({method} {id_key}={dbid}): {exc}", 1)
         finally:
             _KODI_META_QUEUE.task_done()
 
@@ -371,7 +372,98 @@ def enqueue_kodi_duration_write(raw_item: dict[str, Any] | None, duration_sec: i
             t.start()
             _KODI_WORKER_STARTED = True
     try:
-        _KODI_META_QUEUE.put_nowait((method, id_key, dbid, int(duration_sec)))
+        _KODI_META_QUEUE.put_nowait((method, id_key, dbid, {"runtime": int(duration_sec)}))
+        return True
+    except queue.Full:
+        return False
+
+
+def get_cached_aspect(path: str) -> float:
+    """Return cached black-bar-verified aspect ratio for media path, or 0.0."""
+    if not path:
+        return 0.0
+    with _DURATION_LOCK:
+        hit = _ASPECT_MEM_CACHE.get(path)
+        if hit:
+            _ASPECT_MEM_CACHE.move_to_end(path)
+            return hit
+    if _DURATION_DB is not None:
+        try:
+            db_val = float(_DURATION_DB.get_cached_aspect(path) or 0.0)
+            if 0.5 <= db_val <= 4.0:
+                with _DURATION_LOCK:
+                    _ASPECT_MEM_CACHE[path] = db_val
+                    _ASPECT_MEM_CACHE.move_to_end(path)
+                    while len(_ASPECT_MEM_CACHE) > _MAX_DUR_CACHE:
+                        _ASPECT_MEM_CACHE.popitem(last=False)
+                return db_val
+        except Exception:
+            pass
+    return 0.0
+
+
+def save_cached_aspect(path: str, aspect: float) -> None:
+    """Persist verified aspect ratio in memory LRU and SQLite aspect_cache."""
+    if not path or not (0.5 <= float(aspect or 0.0) <= 4.0):
+        return
+    val = round(float(aspect), 2)
+    with _DURATION_LOCK:
+        _ASPECT_MEM_CACHE[path] = val
+        _ASPECT_MEM_CACHE.move_to_end(path)
+        while len(_ASPECT_MEM_CACHE) > _MAX_DUR_CACHE:
+            _ASPECT_MEM_CACHE.popitem(last=False)
+    if _DURATION_DB is not None:
+        try:
+            _DURATION_DB.save_cached_aspect(path, val)
+        except Exception:
+            pass
+
+
+def enqueue_kodi_aspect_write(file_path: str, aspect: float) -> bool:
+    """Queue a low-priority Kodi library aspect update when Kodi metadata storage is enabled."""
+    global _KODI_WORKER_STARTED
+    if not file_path or not (0.5 <= float(aspect or 0.0) <= 4.0):
+        return False
+    if not (get_setting_bool("Store_Duration", False) and get_setting_int("Store_Duration_Mode", 0) in (1, 2)):
+        return False
+    if not IN_KODI:
+        return False
+    from .kodi_rpc import KodiRPC
+
+    fname = os.path.basename(file_path.replace("\\", "/"))
+    if not fname:
+        return False
+    target = None
+    for method, list_key, id_key, set_method in (
+        ("VideoLibrary.GetMovies", "movies", "movieid", "VideoLibrary.SetMovieDetails"),
+        ("VideoLibrary.GetEpisodes", "episodes", "episodeid", "VideoLibrary.SetEpisodeDetails"),
+    ):
+        res = KodiRPC.call(
+            method,
+            {
+                "filter": {"field": "filename", "operator": "is", "value": fname},
+                "properties": ["file"],
+                "limits": {"start": 0, "end": 5},
+            },
+        )
+        for item in res.get(list_key, []):
+            if item.get("file") == file_path and int(item.get(id_key) or 0) > 0:
+                target = (set_method, id_key, int(item[id_key]))
+                break
+        if target:
+            break
+    if not target:
+        return False
+    set_method, id_key, dbid = target
+    with _DURATION_LOCK:
+        if not _KODI_WORKER_STARTED:
+            t = threading.Thread(target=_kodi_meta_worker, name="ptvl-kodi-meta-writer", daemon=True)
+            t.start()
+            _KODI_WORKER_STARTED = True
+    try:
+        _KODI_META_QUEUE.put_nowait(
+            (set_method, id_key, dbid, {"streamdetails": {"video": [{"aspect": round(float(aspect), 2)}]}})
+        )
         return True
     except queue.Full:
         return False
