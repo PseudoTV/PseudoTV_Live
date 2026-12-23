@@ -419,6 +419,29 @@ def _bug_diffuse_hex() -> str:
     return f"0x{color}"
 
 
+_CONFIRM_SWITCH_CACHE: tuple[float, bool] | None = None
+
+
+def _kodi_confirm_channel_switch() -> bool:
+    """Return Kodi's pvrplayback.confirmchannelswitch setting (defaults True)."""
+    global _CONFIRM_SWITCH_CACHE
+    now_m = time.monotonic()
+    if _CONFIRM_SWITCH_CACHE is not None and (now_m - _CONFIRM_SWITCH_CACHE[0]) < 30.0:
+        return _CONFIRM_SWITCH_CACHE[1]
+    val = True
+    if IN_KODI:
+        try:
+            res = KodiRPC.call("Settings.GetSettingValue", {"setting": "pvrplayback.confirmchannelswitch"})
+            if isinstance(res, dict) and "value" in res:
+                val = bool(res["value"])
+                _CONFIRM_SWITCH_CACHE = (now_m, val)
+                return val
+        except Exception:
+            pass
+    _CONFIRM_SWITCH_CACHE = (now_m, val)
+    return val
+
+
 def _read_screen_aspect() -> float:
     """Return current Kodi viewport aspect ratio (defaults to 16:9 when unavailable)."""
     try:
@@ -759,6 +782,23 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
                 pass
         elif aid in (11, 24):  # INFO / OSD -> scaled mini-OSD, bezel stays open
             self.toggle_mini_osd()
+        elif aid in (3, 4) and _kodi_confirm_channel_switch():  # UP / DOWN with Kodi confirm-switch -> open PVR OSD
+            self.close()
+            if self._on_background:
+                self._on_background()
+            elif self._on_close:
+                self._on_close()
+            if xbmc is not None:
+                def _open_pvr_osd() -> None:
+                    try:
+                        if not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                            xbmc.executebuiltin("ActivateWindow(12005)")
+                            time.sleep(0.08)
+                        xbmc.executebuiltin("ActivateWindow(pvrosdchannels)")
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_open_pvr_osd, daemon=True).start()
         elif aid in (3, 5, 184):  # UP / PAGE_UP / CHANNEL_UP
             if self._on_step:
                 threading.Thread(target=self._on_step, args=(1,), daemon=True).start()

@@ -2479,6 +2479,39 @@ def test_crt_back_backgrounds_player_and_restores_on_fullscreen(monkeypatch):
     assert len(restored) == 1 and restored[0][0][:4] == spec[:4]
 
 
+def test_crt_up_down_respects_kodi_confirm_channel_switch(monkeypatch):
+    from unittest.mock import MagicMock
+    import time as _time
+    from resources.lib import overlay
+
+    steps = []
+    bg_called = []
+    fake_xbmc = MagicMock()
+    fake_xbmc.getCondVisibility.return_value = True
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "xbmc", fake_xbmc)
+    monkeypatch.setattr(overlay, "_kodi_confirm_channel_switch", lambda: True)
+
+    win = overlay.CRTBezelWindow(
+        "plugin.video.pseudotv.live.crtbezel.xml",
+        "/addon",
+        on_step=lambda d: steps.append(d),
+        on_background=lambda: bg_called.append(True),
+    )
+    win.close = MagicMock()
+    win.onAction(3)  # UP with confirm-switch ON -> opens PVR OSD, does not step
+    _time.sleep(0.05)
+    assert steps == []
+    assert bg_called == [True]
+    assert any("pvrosdchannels" in str(c) for c in fake_xbmc.executebuiltin.call_args_list)
+
+    # With confirm-switch OFF -> steps directly
+    monkeypatch.setattr(overlay, "_kodi_confirm_channel_switch", lambda: False)
+    win.onAction(3)
+    _time.sleep(0.05)
+    assert steps == [1]
+
+
 
 
 
