@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **The `nightly` branch is now closed.** Development has been merged into [`master`](https://github.com/PseudoTV/PseudoTV_Live/tree/master). Please use the [`master` branch](https://github.com/PseudoTV/PseudoTV_Live/tree/master) for all future updates and releases.
+
 ![PseudoTV Live](https://raw.githubusercontent.com/PseudoTV/PseudoTV_Live/master/plugin.video.pseudotv.live/resources/images/fanart.jpg)
 [![PseudoTV Live](https://opengraph.githubassets.com/b515e27858c045536f54116a571f79bda90cde077f4a9e87af8908cb0801b6a2/PseudoTV/PseudoTV_Live)](https://opengraph.githubassets.com/b515e27858c045536f54116a571f79bda90cde077f4a9e87af8908cb0801b6a2/PseudoTV/PseudoTV_Live)
 
