@@ -1163,6 +1163,7 @@ class OverlayController:
             and self._crt_tex_path == tex_path
             and self._crt_box == box
             and getattr(self, "_crt_idle_bg", "") == idle_key
+            and not (xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"))
         ):
             self._crt_win.channel_name = channel_name
             try:

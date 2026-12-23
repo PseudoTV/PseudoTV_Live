@@ -2298,6 +2298,33 @@ def test_black_bar_aspect_detection_and_refit(tmp_path, monkeypatch):
     assert refits == [ar]
 
 
+def test_crt_bezel_reopens_if_fullscreenvideo_replaced_it(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    skin_dir = tmp_path / "resources" / "skins" / "default" / "1080i"
+    skin_dir.mkdir(parents=True)
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "get_addon_path", lambda: str(tmp_path))
+    monkeypatch.setattr(overlay, "xbmcgui", MagicMock())
+    monkeypatch.setattr(overlay, "get_setting", lambda k, d="": "black" if k == "Overlay_Idle_BG" else d)
+    monkeypatch.setattr(overlay, "get_setting_bool", lambda k, d=False: False)
+    monkeypatch.setattr(overlay, "_read_video_aspect", lambda: 1.78)
+    monkeypatch.setattr(overlay, "xbmc", MagicMock(getCondVisibility=lambda cond: cond == "Window.IsVisible(fullscreenvideo)"))
+
+    opened = []
+    monkeypatch.setattr(overlay, "CRTBezelWindow", lambda *a, **kw: (opened.append(True), MagicMock())[1])
+
+    ctrl = overlay.OverlayController()
+    ctrl._crt_win = MagicMock()
+    ctrl._crt_tex_path = "overlays/crt.png"
+    ctrl._crt_box = (0.1, 0.1, 0.9, 0.9)
+    ctrl._crt_idle_bg = "black||1.78"
+
+    ctrl._open_crt_bezel_window("overlays/crt.png", (0.1, 0.1, 0.9, 0.9), "80's", "")
+    assert opened == [True]
+
+
 
 
 
