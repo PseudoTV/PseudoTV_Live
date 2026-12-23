@@ -81,7 +81,7 @@ _OVERLAY_IMG_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 _OVERLAY_BOX_CACHE: dict[str, tuple[float, float, float, float] | None] = {}
 _OVERLAY_VISIBLE_COND = "[Player.Playing + !Window.IsVisible(fullscreeninfo) + !Window.IsVisible(videoosd) + !Window.IsVisible(seekbar)]"
 _OVERLAY_FADE_ANIMS = [
-    ("Visible", "effect=fade start=0 end=100 time=1800 tween=sine reversible=false"),
+    ("Visible", "effect=fade start=0 end=100 time=400 tween=sine reversible=false"),
     ("Hidden", "effect=fade start=100 end=0 time=400 reversible=false"),
 ]
 _BURN_IN_SHIFT_SEC = 45.0
@@ -1151,7 +1151,8 @@ class OverlayController:
             "\t\t\t<posx>-4</posx><posy>-4</posy><width>1928</width><height>1088</height>\n"
             f"\t\t\t<texture>{xml_escape(tex_path)}</texture>\n"
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
-            '\t\t\t<animation effect="fade" start="0" end="100" time="1800" tween="sine" reversible="false">WindowOpen</animation>\n'
+            "\t\t\t<fadetime>350</fadetime>\n"
+            '\t\t\t<animation effect="fade" start="0" end="100" time="350" tween="sine" reversible="false">WindowOpen</animation>\n'
             "\t\t</control>\n"
             '\t\t<control type="image" id="400">\n'
             f"\t\t\t<posx>{bx}</posx><posy>{by}</posy><width>{bw}</width><height>{bh}</height>\n"
@@ -1234,18 +1235,44 @@ class OverlayController:
         idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}|{scr_ar:.2f}"
         if (
             self._crt_win is not None
-            and self._crt_tex_path == tex_path
-            and self._crt_box == box
-            and getattr(self, "_crt_idle_bg", "") == idle_key
             and not (xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"))
         ):
-            self._crt_win.channel_name = channel_name
             try:
-                self._crt_win.getControl(400).setImage(bug_img)
-                self._crt_win.getControl(400).setVisible(bool(bug_img))
+                rects = compute_bezel_scaled_rects(box, content_aspect=aspect, screen_aspect=scr_ar)
+                bx0 = int(round(box[0] * 1920))
+                by0 = int(round(box[1] * 1080))
+                bw0 = max(160, int(round((box[2] - box[0]) * 1920)))
+                bh0 = max(90, int(round((box[3] - box[1]) * 1080)))
+                vx, vy, vw, vh = rects["video"]
+                bx, by, bw, bh = rects["bug"]
+                if self._crt_tex_path != tex_path:
+                    self._crt_win.getControl(300).setImage(tex_path)
+                if self._crt_box != box or getattr(self, "_crt_idle_bg", "") != idle_key:
+                    c200 = self._crt_win.getControl(200)
+                    c200.setPosition(vx, vy)
+                    c200.setWidth(vw)
+                    c200.setHeight(vh)
+                    c101 = self._crt_win.getControl(101)
+                    c101.setPosition(bx0, by0)
+                    c101.setWidth(bw0)
+                    c101.setHeight(bh0)
+                    tex_val, diffuse_val = self._resolve_idle_bg_spec(resolved_idle, resolved_custom)
+                    c101.setImage(tex_val)
+                    if diffuse_val and hasattr(c101, "setColorDiffuse"):
+                        c101.setColorDiffuse(diffuse_val)
+                c400 = self._crt_win.getControl(400)
+                c400.setPosition(bx, by)
+                c400.setWidth(bw)
+                c400.setHeight(bh)
+                c400.setImage(bug_img)
+                c400.setVisible(bool(bug_img))
+                self._crt_win.channel_name = channel_name
+                self._crt_tex_path = tex_path
+                self._crt_box = box
+                self._crt_idle_bg = idle_key
+                return
             except Exception:
                 pass
-            return
         if zoom > 1.01 and IN_KODI:
             def _apply_zoom() -> None:
                 try:

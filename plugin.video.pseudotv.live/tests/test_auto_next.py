@@ -2101,6 +2101,8 @@ def test_overlay_idle_background_schema_and_crt_xml(tmp_path, monkeypatch):
         xml_text = (skin_dir / "plugin.video.pseudotv.live.crtbezel.xml").read_text(encoding="utf-8")
         assert expected_tex in xml_text
         assert "<visible>!Player.HasVideo</visible>" in xml_text
+        assert "<fadetime>350</fadetime>" in xml_text
+        assert 'time="350"' in xml_text
         assert xml_text.index('id="101"') < xml_text.index('id="200"') < xml_text.index('id="300"')
 
 
