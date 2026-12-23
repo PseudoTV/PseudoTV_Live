@@ -2499,11 +2499,11 @@ def test_crt_up_down_respects_kodi_confirm_channel_switch(monkeypatch):
         on_background=lambda: bg_called.append(True),
     )
     win.close = MagicMock()
-    win.onAction(3)  # UP with confirm-switch ON -> opens PVR OSD, does not step
+    win.onAction(3)  # UP with confirm-switch ON -> sends Action(Up) on fullscreenvideo, does not step
     _time.sleep(0.05)
     assert steps == []
     assert bg_called == [True]
-    assert any("pvrosdchannels" in str(c) for c in fake_xbmc.executebuiltin.call_args_list)
+    assert any("Action(Up)" in str(c) for c in fake_xbmc.executebuiltin.call_args_list)
 
     # With confirm-switch OFF -> steps directly
     monkeypatch.setattr(overlay, "_kodi_confirm_channel_switch", lambda: False)

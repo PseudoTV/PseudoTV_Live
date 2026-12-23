@@ -782,19 +782,21 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
                 pass
         elif aid in (11, 24):  # INFO / OSD -> scaled mini-OSD, bezel stays open
             self.toggle_mini_osd()
-        elif aid in (3, 4) and _kodi_confirm_channel_switch():  # UP / DOWN with Kodi confirm-switch -> open PVR OSD
+        elif aid in (3, 4) and _kodi_confirm_channel_switch():  # UP / DOWN with Kodi confirm-switch -> standard PVR bottom bar OSD
             self.close()
             if self._on_background:
                 self._on_background()
             elif self._on_close:
                 self._on_close()
             if xbmc is not None:
+                act_name = "Up" if aid == 3 else "Down"
+
                 def _open_pvr_osd() -> None:
                     try:
                         if not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
                             xbmc.executebuiltin("ActivateWindow(12005)")
                             time.sleep(0.08)
-                        xbmc.executebuiltin("ActivateWindow(pvrosdchannels)")
+                        xbmc.executebuiltin(f"Action({act_name})")
                     except Exception:
                         pass
 
