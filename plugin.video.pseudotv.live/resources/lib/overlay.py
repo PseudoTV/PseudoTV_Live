@@ -645,7 +645,8 @@ class OverlayController:
         try:
             win.removeControl(ctrl)
         except Exception as exc:
-            log(f"removeControl failed: {exc}", 1)
+            if "does not exist" not in str(exc).lower():
+                log(f"removeControl failed: {exc}", 1)
 
     def _record_cid(self, prop_name: str, ctrl: Any) -> None:
         try:

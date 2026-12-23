@@ -286,7 +286,7 @@ class PVRChannelMapper:
             return self._client_ids
         ids: set[int] = set()
         if IN_KODI:
-            res = KodiRPC.call("PVR.GetClients", {"properties": ["addonid"]})
+            res = KodiRPC.call("PVR.GetClients", {})
             for cl in res.get("clients") or []:
                 if str(cl.get("addonid") or "") == IPTV_SIMPLE_ID and cl.get("clientid") is not None:
                     ids.add(int(cl["clientid"]))
