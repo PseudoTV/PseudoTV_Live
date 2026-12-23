@@ -2444,7 +2444,7 @@ function populateVignetteSelect(el, selectedVal) {
 function customImagePreviewUrl(val) {
   const s = (val || '').trim();
   if (!s) return '';
-  if (/^https?:\/\//i.test(s) || s.startsWith('/')) return s;
+  if (/^https?:/i.test(s) || s.startsWith('/')) return s;
   return apiUrl('/api/custom-image-preview?path=' + encodeURIComponent(s));
 }
 
