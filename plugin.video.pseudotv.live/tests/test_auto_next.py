@@ -1976,10 +1976,10 @@ def test_peer_state_change_toast_with_cooldown(monkeypatch):
     monkeypatch.setattr(mr.time, "monotonic", lambda: now_m[0])
     monkeypatch.setattr(mr, "notify", lambda h, m, time_ms=4000: toasts.append((h, m)))
 
-    # Transition to online emits green-dot toast
-    assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online") is True
+    # Transition to online emits green-dot toast with friendly name + \n IP
+    assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online", peer_ip="192.168.0.123") is True
     assert len(toasts) == 1
-    assert "●" in toasts[0][1] and "FF2ECC71" in toasts[0][1] and "online" in toasts[0][1]
+    assert "●" in toasts[0][1] and "FF2ECC71" in toasts[0][1] and "Kodi Livingroom online\n192.168.0.123" in toasts[0][1]
 
     # Duplicate online is ignored
     assert sync._notify_peer_state("http://192.168.0.123:50001", "Kodi Livingroom", "online") is False
