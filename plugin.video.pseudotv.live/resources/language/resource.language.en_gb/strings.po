@@ -3225,3 +3225,7 @@ msgstr ""
 msgctxt "#33509"
 msgid "Path or URL to a custom image or GIF displayed behind the video window and overlay when no video is playing.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
 msgstr ""
+
+msgctxt "#30510"
+msgid "VOD (From Start)"
+msgstr ""

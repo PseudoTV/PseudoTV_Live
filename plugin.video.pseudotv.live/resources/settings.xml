@@ -293,6 +293,7 @@
                         <options>
                             <option label="30059">0</option>
                             <option label="30060">1</option>
+                            <option label="30510">2</option>
                         </options>
                     </constraints>
                     <control type="spinner" format="string" />
