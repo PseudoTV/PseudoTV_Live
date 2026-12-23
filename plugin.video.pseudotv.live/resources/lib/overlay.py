@@ -1153,7 +1153,8 @@ class OverlayController:
         addon_root = get_addon_path().rstrip("/\\")
         resolved_idle = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
         resolved_custom = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
-        cached_ar = get_cached_aspect(file_path) if (file_path and content_aspect_override <= 0) else 0.0
+        verify_enabled = get_setting_bool("Verify_Aspect_Ratio", False)
+        cached_ar = get_cached_aspect(file_path) if (verify_enabled and file_path and content_aspect_override <= 0) else 0.0
         meta_ar = _read_video_aspect()
         aspect = content_aspect_override or cached_ar or meta_ar
         idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}"
@@ -1201,7 +1202,7 @@ class OverlayController:
             self._crt_file_path = file_path
             self._crt_idle_bg = idle_key
             self._crt_bug_base_pos = compute_bezel_scaled_rects(box, content_aspect=aspect)["bug"][:2]
-            if file_path and content_aspect_override <= 0 and cached_ar <= 0:
+            if verify_enabled and file_path and content_aspect_override <= 0 and cached_ar <= 0:
                 self._schedule_aspect_verify(
                     file_path, tex_path, box, channel_name, bug_img, resolved_idle, resolved_custom, aspect
                 )
@@ -1238,7 +1239,8 @@ class OverlayController:
         if detected is None:
             return None
         log(f"Aspect verify: file={file_path} meta={initial_aspect} detected={detected}", -1)
-        save_cached_aspect(file_path, detected)
+        if get_setting_int("Store_Aspect_Mode", 0) in (0, 2):
+            save_cached_aspect(file_path, detected)
         enqueue_kodi_aspect_write(file_path, detected)
         if abs(detected - float(initial_aspect or 0.0)) > 0.04 and gen == self._aspect_verify_gen:
             self._open_crt_bezel_window(

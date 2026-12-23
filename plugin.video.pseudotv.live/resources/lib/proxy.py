@@ -775,7 +775,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             <div class="field"><label title="Maximum number of items fetched per channel build (chunked in 50-item batches on low-RAM SoCs).">Page Limit</label><input id="set_Page_Limit" type="number" min="25" max="1000" /><small class="hint">Max items fetched per channel build (50-item chunks on SoC).</small></div>
             <div class="field"><label title="Uses fast Kodi library runtimes or probes actual media file headers when runtimes are missing.">Duration Source</label><select id="set_Duration_Type"><option value="0">Kodi Metadata (Fast)</option><option value="1">Parse Actual Runtime / Headers</option></select><small class="hint">How item runtimes are resolved during channel builds.</small></div>
           </div>
-          <div class="field"><label title="Where parsed durations and verified black-bar aspect ratios are saved: fast local SQLite DB, Kodi's library metadata, or both.">Duration &amp; Aspect Storage Target</label><select id="set_Store_Duration_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select><small class="hint">Controls where parsed runtimes and Kodi capture-verified video aspect ratios are written.</small></div>
+          <div class="field"><label title="Where parsed media durations are saved: fast local SQLite DB, Kodi's library metadata, or both.">Duration Storage Target</label><select id="set_Store_Duration_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select></div>
+          <div class="field"><label title="Where black-bar-verified video aspect ratios are saved when Verify Video Aspect via Capture is enabled.">Aspect Ratio Storage Target</label><select id="set_Store_Aspect_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select><small class="hint">Where capture-verified video aspect ratios are saved.</small></div>
           <div class="field"><label title="Path to an exported Netscape cookies.txt file used for YouTube trailer/stream playback.">YouTube Cookies File</label><input id="set_Youtube_Cookies" placeholder="Path to cookies.txt" /></div>
           <div class="field">
             <label title="View, paste, or save your youtube.com cookies.txt contents directly from the browser.">YouTube Cookies Contents (Netscape cookies.txt — Copy / Paste)</label>
@@ -788,7 +789,8 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             </div>
           </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label title="Saves resolved item durations and verified video aspect ratios in PseudoTV's database (and Kodi library when enabled above) so future plays skip re-probing."><input type="checkbox" id="set_Store_Duration" /> Cache Parsed Durations &amp; Verified Aspect Ratios</label>
+            <label title="Saves resolved item durations in PseudoTV's database so future builds skip re-probing."><input type="checkbox" id="set_Store_Duration" /> Cache Parsed Durations in Database</label>
+            <label title="Captures active video frames via Kodi during CRT/vignette playback to detect black bars, refit the video window, and save the true aspect ratio."><input type="checkbox" id="set_Verify_Aspect_Ratio" /> Verify Video Aspect via Capture (Black-Bar Fit)</label>
             <label title="Global default for ignoring bonus features/extras (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_Extras" /> Ignore Extras <small class="hint">(Global default; channel <code>include_extras</code>/<code>exclude_extras</code> overrides)</small></label>
             <label title="Global default for ignoring Season 0 (S00) specials (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Ignore_Specials" /> Ignore Specials (S00) <small class="hint">(Global default; channel <code>include_specials</code>/<code>exclude_specials</code> overrides)</small></label>
             <label title="Global default for ignoring .strm internet/plugin shortcut files (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_Strms" /> Ignore .strm Files <small class="hint">(Global default; channel <code>include_strms</code>/<code>exclude_strm</code> overrides)</small></label>
@@ -4099,7 +4101,7 @@ const SETTINGS_KEYS = [
   ['OnNext_Mode', 'int'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'],
   ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Overlay_Idle_BG', 'str'], ['Overlay_Idle_BG_Custom', 'str'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
-  ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Youtube_Cookies', 'str'],
+  ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Verify_Aspect_Ratio', 'bool'], ['Store_Aspect_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
   ['Interleave_Set', 'int'], ['Enable_Even', 'int'], ['Enable_Even_Force_Episode', 'bool'], ['Enable_Even_Force_Random', 'bool'], ['Enable_Preroll', 'int'], ['Random_Pre_Chance', 'int'],
   ['Enable_Postroll', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'],
@@ -4735,6 +4737,8 @@ _WEB_SETTINGS_SCHEMA = (
     ("Duration_Type", "int", 0),
     ("Store_Duration", "bool", False),
     ("Store_Duration_Mode", "int", 0),
+    ("Verify_Aspect_Ratio", "bool", False),
+    ("Store_Aspect_Mode", "int", 0),
     ("Youtube_Cookies", "str", ""),
     ("Enable_Extras", "bool", False),
     ("Ignore_Specials", "bool", True),

@@ -2280,6 +2280,7 @@ def test_black_bar_aspect_detection_and_refit(tmp_path, monkeypatch):
     dp.set_duration_db(mdb)
     kodi_writes = []
     monkeypatch.setattr(dp, "enqueue_kodi_aspect_write", lambda fp, a: kodi_writes.append((fp, a)) or True)
+    monkeypatch.setattr(overlay, "get_setting_int", lambda k, d=0: 0 if k == "Store_Aspect_Mode" else d)
     ctrl = overlay.OverlayController()
     ctrl._crt_file_path = "/tv/movie.mkv"
     ctrl._aspect_verify_gen = 1

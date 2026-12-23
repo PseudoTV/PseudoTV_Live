@@ -420,11 +420,11 @@ def save_cached_aspect(path: str, aspect: float) -> None:
 
 
 def enqueue_kodi_aspect_write(file_path: str, aspect: float) -> bool:
-    """Queue a low-priority Kodi library aspect update when Kodi metadata storage is enabled."""
+    """Queue a low-priority Kodi library aspect update when Verify_Aspect_Ratio + Kodi storage is enabled."""
     global _KODI_WORKER_STARTED
     if not file_path or not (0.5 <= float(aspect or 0.0) <= 4.0):
         return False
-    if not (get_setting_bool("Store_Duration", False) and get_setting_int("Store_Duration_Mode", 0) in (1, 2)):
+    if not (get_setting_bool("Verify_Aspect_Ratio", False) and get_setting_int("Store_Aspect_Mode", 0) in (1, 2)):
         return False
     if not IN_KODI:
         return False
