@@ -2618,11 +2618,11 @@ def test_radio_playlist_forwards_peer_url_and_filters_musicdb(monkeypatch):
     monkeypatch.setattr(playback, "notify", lambda _t, m: notified.append(m))
 
     playback.handle_plugin_call(
-        ["plugin.py", "-1", "?mode=radio&chid=ptv_163&peer=http%3A%2F%2F192.168.0.123%3A50001.pvr"]
+        ["plugin.py", "-1", "?mode=radio&name=Soul%20Radio&chid=ptv_163&peer=http%3A%2F%2F192.168.0.123%3A50001.pvr"]
     )
     assert ("lineup", "ptv_163", "http://192.168.0.123:50001") in seen
     assert ("upnext", "ptv_163", "http://192.168.0.123:50001") in seen
-    assert notified and "No tracks available" in notified[0]
+    assert notified and "Soul Radio" in notified[0] and "ptv_163" not in notified[0]
 
 
 

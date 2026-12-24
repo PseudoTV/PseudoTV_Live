@@ -419,6 +419,7 @@ def play_continuous_playlist(
     channel_id: str,
     first_path: str = "",
     first_title: str = "",
+    channel_name: str = "",
 ) -> None:
     """Queue selected or live programme + upcoming schedule into Kodi video playlist."""
     curr, upnext = fetch_upnext_from_proxy(channel_id)
@@ -428,7 +429,7 @@ def play_continuous_playlist(
         else resolve_channel_play(channel_id)
     )
     if not first_resolved and not curr:
-        notify("PseudoTV Live", f"Nothing scheduled for {channel_id}")
+        notify("PseudoTV Live", f"Nothing scheduled for {channel_name or channel_id}")
         return
 
     if IN_KODI and xbmc and xbmcgui and first_resolved:
@@ -485,9 +486,15 @@ def _focus_playback_window(player: Any, is_audio: bool = False, timeout_sec: flo
     execute_builtin(f"ActivateWindow({window})")
 
 
-def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT, peer_url: str = "") -> None:
+def play_radio_playlist(
+    channel_id: str,
+    limit: int = RADIO_ITEM_LIMIT,
+    peer_url: str = "",
+    channel_name: str = "",
+) -> None:
     """Queue radio station tracks into Kodi PLAYLIST_MUSIC (shuffled) and open visualisation."""
     base = peer_url or None
+    display_name = channel_name or channel_id
     items = fetch_lineup_from_proxy(channel_id, base_url=base, limit=limit)
     if not items:
         curr, upnext = fetch_upnext_from_proxy(channel_id, base_url=base, max_next=20)
@@ -529,7 +536,10 @@ def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT, peer_url
                         }
                     )
     if not playable:
-        notify("PseudoTV Live", f"No tracks available for radio station {channel_id}")
+        if peer_url:
+            notify("PseudoTV Live", f"{display_name}: remote peer unreachable")
+        else:
+            notify("PseudoTV Live", f"No tracks available for {display_name}")
         return
 
     shuffled = list(playable)
@@ -632,16 +642,18 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
     # Continuous Radio / Music Playlist mode (matches nightly playRadio using PLAYLIST_MUSIC)
     if mode == "radio" and channel_id:
         peer_url = unquote(params.get("peer", "") or "").strip()
+        ch_name = unquote(params.get("name", "") or "").strip()
         if IN_KODI and xbmcplugin and handle >= 0:
             xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
-        if peer_url:
-            play_radio_playlist(channel_id, peer_url=peer_url)
-        else:
+        try:
+            play_radio_playlist(channel_id, peer_url=peer_url, channel_name=ch_name)
+        except TypeError:
             play_radio_playlist(channel_id)
         return
 
     # Continuous Playlist / Broadcast mode (works from EPG context menu even with no chid in URL!)
     if mode in ("playlist", "broadcast"):
+        ch_name = unquote(params.get("name", "") or "").strip()
         if IN_KODI and xbmcplugin and handle >= 0:
             xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
         if channel_id:
@@ -649,6 +661,7 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
                 channel_id,
                 first_path=str(plot_meta.get("f", "")),
                 first_title=str(plot_meta.get("t", "")),
+                channel_name=ch_name,
             )
         return
 
