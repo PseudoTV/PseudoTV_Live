@@ -938,6 +938,7 @@ class OverlayController:
     ) -> None:
         rules = rules or {}
         with self._lock:
+            self._crt_bg_restore = None
             self._hide_onnext_controls()
             self._remove_vignette(close_crt=False)
             self._remove_bug_ctrl()
@@ -1889,6 +1890,7 @@ class OverlayController:
 
     def hide(self, keep_crt: bool = False, idle_bg: str = "", idle_bg_custom: str = "") -> None:
         with self._lock:
+            self._crt_bg_restore = None
             self._hide_onnext_controls()
             self._remove_vignette(close_crt=not keep_crt)
             self._remove_bug_ctrl()

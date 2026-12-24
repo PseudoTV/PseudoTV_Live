@@ -2485,6 +2485,11 @@ def test_crt_back_backgrounds_player_and_restores_on_fullscreen(monkeypatch):
     assert mgr._crt_bg_restore is None
     assert len(restored) == 1 and restored[0][0][:4] == spec[:4]
 
+    # Switching to a non-CRT channel via show() must clear _crt_bg_restore so tick() never restores the old CRT
+    mgr._crt_bg_restore = spec
+    mgr.show(channel_name="Adult Swim", rules={})
+    assert mgr._crt_bg_restore is None
+
 
 def test_crt_up_down_respects_kodi_confirm_channel_switch(monkeypatch):
     from unittest.mock import MagicMock
