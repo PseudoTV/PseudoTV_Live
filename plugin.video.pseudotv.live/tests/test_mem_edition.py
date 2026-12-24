@@ -1144,6 +1144,18 @@ def test_render_cache_ttl_and_logo_sqlite_index(tmp_path, monkeypatch):
     conn.commit()
     assert lr._fuzzy_lookup_idx("loose", "mtv 00")[0] == str(mtv00s_file)
 
+    # Hard domain guard: non-radio/non-music channel (e.g. '90s') must not fuzzy-match '90s radio' / '90s music'
+    radio90_file = tmp_path / "90s_radio.png"
+    radio90_file.write_bytes(b"\x89PNG\r\n\x1a\nr90")
+    music90_file = tmp_path / "90s_music.png"
+    music90_file.write_bytes(b"\x89PNG\r\n\x1a\nm90")
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', '90s radio', ?, '', 0, 0)", (str(radio90_file),))
+    conn.execute("INSERT OR REPLACE INTO logo_idx VALUES ('loose', '90s music', ?, '', 0, 0)", (str(music90_file),))
+    conn.commit()
+    assert lr._fuzzy_lookup_idx("loose", "90s") is None
+    assert lr._fuzzy_lookup_idx("loose", "90s tv") is None
+    assert lr._fuzzy_lookup_idx("loose", "90s radio hits")[0] == str(radio90_file)
+
 
 
 

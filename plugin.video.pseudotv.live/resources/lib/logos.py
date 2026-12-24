@@ -340,6 +340,11 @@ class LogoResolver:
             ).fetchall()
         if not rows:
             return None
+        q_raw = set(norm_query.split())
+        audio_words = {"radio", "music", "fm", "am"}
+        kids_words = {"kids", "junior", "jr"}
+        q_has_audio = bool(q_raw & audio_words)
+        q_has_kids = bool(q_raw & kids_words)
         q_toks = [t for t in norm_query.split() if t not in _FUZZY_STOPWORDS]
         q_set = set(q_toks)
         q_nums = [m.group(0) for t in q_toks for m in (re.search(r"\d+", t),) if m]
@@ -347,6 +352,11 @@ class LogoResolver:
         best_row: tuple[str, str, int, int] | None = None
         for r_key, v1, v2, w, h in rows:
             if len(r_key) < 3:
+                continue
+            r_raw = set(r_key.split())
+            if (r_raw & audio_words) and not q_has_audio:
+                continue
+            if (r_raw & kids_words) and not q_has_kids:
                 continue
             r_toks_list = [t for t in r_key.split() if t not in _FUZZY_STOPWORDS]
             r_nums = [m.group(0) for t in r_toks_list for m in (re.search(r"\d+", t),) if m]
@@ -356,7 +366,7 @@ class LogoResolver:
             r_set = set(r_toks_list)
             jaccard = (len(q_set & r_set) / float(len(q_set | r_set))) if (q_set and r_set) else 0.0
             subset_bonus = 0.85 if (len(r_set) >= 2 and r_set.issubset(q_set)) else 0.0
-            score = max(seq_ratio, jaccard * 0.9, subset_bonus)
+            score = max(seq_ratio, jaccard * 0.85, subset_bonus) + (seq_ratio * 0.02)
             if score > best_score:
                 best_score = score
                 best_row = (v1, v2, int(w), int(h))

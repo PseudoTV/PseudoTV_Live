@@ -37,7 +37,7 @@
                 </item>
                 <item library="resources/lib/context_record.py" args="del">
                     <label>30117</label>
-                    <visible>[String.StartsWith(ListItem.PVRInstanceName, PseudoTV Live) + Window.IsVisible(tvrecordings)]</visible>
+                    <visible>[Window.IsVisible(tvrecordings) | Window.IsVisible(radiorecordings)] + !ListItem.IsFolder + !String.IsEmpty(ListItem.Label)</visible>
                 </item>
                 <item library="resources/lib/default.py" args="?mode=playlist">
                     <label>30076</label>

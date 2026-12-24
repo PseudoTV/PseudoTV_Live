@@ -30,6 +30,13 @@ v.0.9.7
 - Fixed: CRT bezel no longer reopens and steals focus while the video OSD, seekbar, or PVR channel/guide OSD is open, and waits for a brief cooldown after returning to fullscreen before restoring.
 - Tweaked: Channel Up/Down with Kodi's confirm-channel-switch now sends the standard Up/Down action on fullscreen video instead of opening the PVR channels OSD.
 - Fixed: CRT bezel window now ignores remote input once closing begins, preventing re-entrant action handling during shutdown.
+- Fixed: CRT bezel window now uses an invisible off-screen default control, so focus is set reliably when the overlay opens and remote input is captured correctly.
+- Tweaked: Miscellaneous improvements and tweaks.
+- Added: When a peer device is offline, playback now falls back to its cached EPG data so the current programme still resolves instead of showing an error.
+- Added: Offline peers remain listed as providers with a dimmed icon (provider-logo-dim), and provider mappings now include icon paths.
+- Added: New local `/peer-now` proxy endpoint that serves the currently airing programme for a peer from cached XMLTV.
+- Improved: Logo matching now filters out radio/music and kids channel logos unless the query mentions them, with refined scoring for better logo selection.
+- Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.6
 - Added Basic Playlist source type supporting local .m3u, .m3u8, .pls, .cue, and .strm files.
 - Improved source detection now distinguishes local playlist files from remote IPTV/stream URLs.
