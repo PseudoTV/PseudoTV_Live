@@ -5479,6 +5479,17 @@ class MemProxyServer:
                     self._send_json(HTTPStatus.OK, {"current": curr, "upnext": upnext})
                     return
 
+                if lower_path == "/peer-now":
+                    purl = unquote(qs.get("peer", [""])[0]).strip()
+                    chid = unquote(qs.get("chid", [""])[0]).strip()
+                    if purl and chid and proxy.multiroom is not None:
+                        prog = proxy.multiroom.get_cached_peer_now(purl, chid)
+                        if prog and prog.get("path"):
+                            self._send_json(HTTPStatus.OK, prog)
+                            return
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                    return
+
                 if lower_path.startswith("/lineup/"):
                     cid = unquote(path[len("/lineup/") :])
                     max_raw = qs.get("limit", [""])[0]

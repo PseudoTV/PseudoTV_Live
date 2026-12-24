@@ -2660,6 +2660,33 @@ def test_offline_peer_falls_back_to_epg_plot_meta_and_clean_toast(monkeypatch):
     assert playback.xbmcplugin.setResolvedUrl.call_args[0][1] is True
 
 
+def test_get_cached_peer_now_resolves_offline_peer_programme(tmp_path):
+    import time as _time
+    from datetime import datetime, timezone
+    from resources.lib import db as db_mod, mem_store, multiroom
+
+    db = db_mod.MemDatabase(str(tmp_path / "test.db"))
+    now_s = int(_time.time())
+    t0 = datetime.fromtimestamp(now_s - 300, tz=timezone.utc).strftime("%Y%m%d%H%M%S +0000")
+    t1 = datetime.fromtimestamp(now_s + 1500, tz=timezone.utc).strftime("%Y%m%d%H%M%S +0000")
+    desc = mem_store.encode_plot_meta("Sam &amp; Diane", {"f": "smb://nas/TV/Cheers/s01e01.mkv", "d": 1800, "t": "Cheers"})
+    xmltv = (
+        f'<tv><programme start="{t0}" stop="{t1}" channel="ptv_11">'
+        f"<title>Cheers</title><sub-title>Give Me a Ring Sometime</sub-title>"
+        f"<desc>{desc}</desc></programme></tv>"
+    )
+    db.upsert_peer_feed("http://192.168.0.123:50001", "Living Room", "#EXTM3U", xmltv, "", expires_at=now_s + 1500)
+    mgr = multiroom.MultiroomSync(proxy_port=50001, db=db)
+    prog = mgr.get_cached_peer_now("http://192.168.0.123:50001", "ptv_11", now_ts=now_s)
+    assert prog is not None
+    assert prog["path"] == "smb://nas/TV/Cheers/s01e01.mkv"
+    assert prog["title"] == "Cheers"
+    assert prog["subtitle"] == "Give Me a Ring Sometime"
+    # Expired feed is not returned
+    db.upsert_peer_feed("http://192.168.0.123:50001", "Living Room", "#EXTM3U", xmltv, "", expires_at=now_s - 10)
+    assert mgr.get_cached_peer_now("http://192.168.0.123:50001", "ptv_11", now_ts=now_s) is None
+
+
 
 
 

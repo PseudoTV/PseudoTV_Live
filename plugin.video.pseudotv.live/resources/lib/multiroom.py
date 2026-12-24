@@ -825,6 +825,71 @@ class MultiroomSync:
                 }
         return list(by_url.values())[:5]
 
+    def get_cached_peer_now(
+        self,
+        peer_url: str,
+        channel_id: str,
+        now_ts: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Resolve currently airing programme for an offline peer from MemDB cached XMLTV."""
+        if self.db is None or not hasattr(self.db, "get_peer_feed"):
+            return None
+        purl = str(peer_url or "").strip().rstrip("/")
+        cached = self.db.get_peer_feed(purl)
+        xmltv = str((cached or {}).get("xmltv") or "")
+        if not xmltv or not channel_id:
+            return None
+        import xml.etree.ElementTree as ET
+        from datetime import datetime, timezone
+        from .mem_store import _PLOT_ITEM_RE, decode_plot_meta
+
+        now = int(now_ts if now_ts is not None else time.time())
+        try:
+            root = ET.fromstring(xmltv)
+        except Exception:
+            return None
+
+        def _parse_dt(val: str) -> int:
+            s = str(val or "").strip()
+            if not s:
+                return 0
+            for fmt in ("%Y%m%d%H%M%S %z", "%Y%m%d%H%M%S"):
+                try:
+                    dt = datetime.strptime(s, fmt)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    return int(dt.timestamp())
+                except ValueError:
+                    continue
+            return 0
+
+        for prog in root.findall("programme"):
+            if str(prog.attrib.get("channel") or "") != channel_id:
+                continue
+            s_ts = _parse_dt(prog.attrib.get("start", ""))
+            e_ts = _parse_dt(prog.attrib.get("stop", ""))
+            if s_ts <= 0 or e_ts <= s_ts or not (s_ts <= now < e_ts):
+                continue
+            desc_raw = str(prog.findtext("desc") or "")
+            meta = decode_plot_meta(desc_raw)
+            fpath = str(meta.get("f") or "")
+            if not fpath:
+                continue
+            icon_el = prog.find("icon")
+            icon_src = str(icon_el.attrib.get("src") or "") if icon_el is not None else ""
+            return {
+                "path": fpath,
+                "title": str(meta.get("t") or prog.findtext("title") or ""),
+                "subtitle": str(prog.findtext("sub-title") or ""),
+                "plot": _PLOT_ITEM_RE.sub("", desc_raw).strip(),
+                "icon": str(meta.get("i") or icon_src or ""),
+                "start": s_ts,
+                "stop": e_ts,
+                "duration": max(1, int(meta.get("d") or (e_ts - s_ts))),
+                "source": "peer_cache",
+            }
+        return None
+
     @staticmethod
     def _peer_tag(peer_url: str) -> str:
         return hashlib.md5(peer_url.encode("utf-8")).hexdigest()[:6]

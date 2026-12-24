@@ -133,6 +133,17 @@ def fetch_now_playing_from_proxy(
         return {"_error": detail or f"Nothing scheduled right now for channel {channel_id}."}
     except Exception as exc:
         log(f"Proxy /now/{channel_id} unreachable: {exc}", 1)
+        if base_url:
+            try:
+                local_base = get_active_proxy_base_url()
+                q_peer = quote(str(base_url).rstrip("/"), safe="")
+                q_ch = quote(str(channel_id), safe="")
+                with urllib.request.urlopen(f"{local_base}/peer-now?peer={q_peer}&chid={q_ch}", timeout=2) as lresp:
+                    cached_prog = json.loads(lresp.read().decode("utf-8"))
+                    if isinstance(cached_prog, dict) and cached_prog.get("path"):
+                        return cached_prog
+            except Exception:
+                pass
         return {"_error": "Remote peer is offline." if base_url else "PseudoTV Live service is unavailable."}
 
 
