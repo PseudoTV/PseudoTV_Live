@@ -5487,14 +5487,25 @@ class MemProxyServer:
                     if not items:
                         cfg = proxy.store.get_channel(cid)
                         if cfg and (cfg.radio or any(p.lower().startswith("musicdb://") for p in cfg.source_paths)):
-                            items = fetch_source_items(
-                                cfg.source_type,
-                                cfg.source_paths,
-                                limit=lim,
-                                channel_id=cfg.id,
-                                db=proxy.db,
-                                order="random",
-                            )[:lim]
+                            rkey = f"radio_lineup:{cid}:{'|'.join(cfg.source_paths)}:{lim}"
+                            cached_items, _ = proxy.db.load_library_cache(rkey, max_age_sec=3600)
+                            if cached_items is not None:
+                                items = cached_items
+                            else:
+                                items = [
+                                    it
+                                    for it in fetch_source_items(
+                                        cfg.source_type,
+                                        cfg.source_paths,
+                                        limit=lim,
+                                        channel_id=cfg.id,
+                                        db=proxy.db,
+                                        order="random",
+                                    )
+                                    if it and it.get("path") and not str(it["path"]).lower().startswith(("musicdb://", "videodb://", "library://"))
+                                ][:lim]
+                                if items:
+                                    proxy.db.save_library_cache(rkey, items)
                     self._send_json(HTTPStatus.OK, {"items": items})
                     return
 

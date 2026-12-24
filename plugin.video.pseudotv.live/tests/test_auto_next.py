@@ -2597,6 +2597,34 @@ def test_context_record_del_matches_pvr_tail_and_m3u_has_tvg_id(monkeypatch):
     assert ("DELETE", f"{context_record.get_active_proxy_base_url()}/api/recordings/rec_tz") in calls
 
 
+def test_radio_playlist_forwards_peer_url_and_filters_musicdb(monkeypatch):
+    from resources.lib import playback
+
+    seen = []
+    monkeypatch.setattr(playback, "IN_KODI", False)
+    monkeypatch.setattr(
+        playback,
+        "fetch_lineup_from_proxy",
+        lambda cid, base_url=None, limit=250: (seen.append(("lineup", cid, base_url)) or []),
+    )
+    monkeypatch.setattr(
+        playback,
+        "fetch_upnext_from_proxy",
+        lambda cid, base_url=None, max_next=20: (
+            seen.append(("upnext", cid, base_url)) or ({"path": "musicdb://songs/?xsp=foo"}, [])
+        ),
+    )
+    notified = []
+    monkeypatch.setattr(playback, "notify", lambda _t, m: notified.append(m))
+
+    playback.handle_plugin_call(
+        ["plugin.py", "-1", "?mode=radio&chid=ptv_163&peer=http%3A%2F%2F192.168.0.123%3A50001.pvr"]
+    )
+    assert ("lineup", "ptv_163", "http://192.168.0.123:50001") in seen
+    assert ("upnext", "ptv_163", "http://192.168.0.123:50001") in seen
+    assert notified and "No tracks available" in notified[0]
+
+
 
 
 

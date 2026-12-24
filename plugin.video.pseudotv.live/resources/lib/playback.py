@@ -165,7 +165,7 @@ def fetch_lineup_from_proxy(
 ) -> list[dict[str, Any]]:
     base = base_url or get_active_proxy_base_url()
     try:
-        with urllib.request.urlopen(f"{base}/lineup/{channel_id}?limit={int(limit)}", timeout=4) as resp:
+        with urllib.request.urlopen(f"{base}/lineup/{channel_id}?limit={int(limit)}", timeout=8) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data.get("items", [])
     except Exception as exc:
@@ -485,13 +485,49 @@ def _focus_playback_window(player: Any, is_audio: bool = False, timeout_sec: flo
     execute_builtin(f"ActivateWindow({window})")
 
 
-def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT) -> None:
+def play_radio_playlist(channel_id: str, limit: int = RADIO_ITEM_LIMIT, peer_url: str = "") -> None:
     """Queue radio station tracks into Kodi PLAYLIST_MUSIC (shuffled) and open visualisation."""
-    items = fetch_lineup_from_proxy(channel_id, limit=limit)
+    base = peer_url or None
+    items = fetch_lineup_from_proxy(channel_id, base_url=base, limit=limit)
     if not items:
-        curr, upnext = fetch_upnext_from_proxy(channel_id, max_next=20)
+        curr, upnext = fetch_upnext_from_proxy(channel_id, base_url=base, max_next=20)
         items = ([curr] if curr else []) + list(upnext or [])
-    playable = [it for it in items if it and it.get("path")]
+    playable = [
+        it
+        for it in items
+        if it
+        and it.get("path")
+        and not str(it["path"]).lower().startswith(("musicdb://", "videodb://", "library://"))
+    ]
+    if not playable and IN_KODI:
+        dir_urls = [
+            str(it["path"])
+            for it in items
+            if it and str(it.get("path") or "").lower().startswith("musicdb://")
+        ]
+        if dir_urls:
+            from .kodi_compat import KodiRPC
+
+            res = KodiRPC.call(
+                "Files.GetDirectory",
+                {
+                    "directory": dir_urls[0],
+                    "media": "music",
+                    "properties": ["title", "artist", "album", "duration", "file", "thumbnail"],
+                    "limits": {"start": 0, "end": int(limit)},
+                },
+            ) or {}
+            for f in res.get("files") or []:
+                fpath = str(f.get("file") or "")
+                if fpath and not fpath.lower().startswith(("musicdb://", "videodb://", "library://")):
+                    playable.append(
+                        {
+                            "path": fpath,
+                            "title": f.get("title") or f.get("label") or fpath,
+                            "duration": int(f.get("duration") or 0),
+                            "icon": f.get("thumbnail") or "",
+                        }
+                    )
     if not playable:
         notify("PseudoTV Live", f"No tracks available for radio station {channel_id}")
         return
@@ -595,9 +631,13 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
 
     # Continuous Radio / Music Playlist mode (matches nightly playRadio using PLAYLIST_MUSIC)
     if mode == "radio" and channel_id:
+        peer_url = unquote(params.get("peer", "") or "").strip()
         if IN_KODI and xbmcplugin and handle >= 0:
             xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
-        play_radio_playlist(channel_id)
+        if peer_url:
+            play_radio_playlist(channel_id, peer_url=peer_url)
+        else:
+            play_radio_playlist(channel_id)
         return
 
     # Continuous Playlist / Broadcast mode (works from EPG context menu even with no chid in URL!)
