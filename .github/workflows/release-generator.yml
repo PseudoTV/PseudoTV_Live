@@ -2,12 +2,12 @@ name: Release Generator
 
 on:
   push:
-    branches: [master, nightly, MEM]
+    branches: [master]
     paths:
-      - 'zips/**'
+      - 'zips/repository.pseudotv/**'
       - 'addons.xml'
       - 'addons.xml.md5'
-      - '*/addon.xml'
+      - 'repository.pseudotv/addon.xml'
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   release:
-    name: Publish Addon Releases
+    name: Publish Repository Release
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -32,35 +32,37 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Build zips (if missing)
-        run: python3 .github/scripts/build_zips.py
+      - name: Build repo zip (if missing)
+        run: python3 .github/scripts/build_zips.py repository.pseudotv
 
-      - name: Publish releases (repo + plugin)
+      - name: Publish latest repository release & prune older releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          for addon in repository.pseudotv plugin.video.pseudotv.live; do
-            [ -f "$addon/addon.xml" ] || { echo "No addon.xml for $addon, skipping"; continue; }
-            version=$(python3 -c "import xml.etree.ElementTree as ET; print(ET.parse('$addon/addon.xml').getroot().get('version'))")
-            name=$(python3 -c "import xml.etree.ElementTree as ET; print(ET.parse('$addon/addon.xml').getroot().get('name'))")
-            [ -n "$version" ] || { echo "No version for $addon, skipping"; continue; }
-            zip_file="zips/$addon/$addon-$version.zip"
-            [ -f "$zip_file" ] || { echo "No zip for $addon $version, skipping"; continue; }
+          addon="repository.pseudotv"
+          [ -f "$addon/addon.xml" ] || { echo "No addon.xml for $addon, skipping"; exit 0; }
+          version=$(python3 -c "import xml.etree.ElementTree as ET; print(ET.parse('$addon/addon.xml').getroot().get('version'))")
+          name=$(python3 -c "import xml.etree.ElementTree as ET; print(ET.parse('$addon/addon.xml').getroot().get('name'))")
+          [ -n "$version" ] || { echo "No version for $addon, skipping"; exit 0; }
+          zip_file="zips/$addon/$addon-$version.zip"
+          [ -f "$zip_file" ] || { echo "No zip for $addon $version, skipping"; exit 0; }
 
-            if [ "$EVENT" = "push" ]; then
-              zip_changed=$(git diff --name-only HEAD~1 HEAD -- "$zip_file" 2>/dev/null || true)
-              ax_changed=$(git diff --name-only HEAD~1 HEAD -- "$addon/addon.xml" 2>/dev/null || true)
-              zip_tracked=$(git cat-file -e "HEAD:$zip_file" 2>/dev/null && echo yes || echo no)
-              if [ -z "$zip_changed" ] && [ -z "$ax_changed" ] && [ "$zip_tracked" = "yes" ]; then
-                echo "$addon: zip unchanged, skipping"
-                continue
-              fi
+          tag="$addon-$version"
+          publish=true
+          if [ "$EVENT" = "push" ]; then
+            zip_changed=$(git diff --name-only HEAD~1 HEAD -- "$zip_file" 2>/dev/null || true)
+            ax_changed=$(git diff --name-only HEAD~1 HEAD -- "$addon/addon.xml" 2>/dev/null || true)
+            zip_tracked=$(git cat-file -e "HEAD:$zip_file" 2>/dev/null && echo yes || echo no)
+            if [ -z "$zip_changed" ] && [ -z "$ax_changed" ] && [ "$zip_tracked" = "yes" ]; then
+              echo "$addon: zip unchanged, skipping upload"
+              publish=false
             fi
+          fi
 
-            tag="$addon-$version"
-            notes="**$name** version **$version**\n\nAuto-generated release for the PseudoTV repository."
+          if [ "$publish" = "true" ]; then
+            notes="**$name** version **$version**\n\nAuto-generated repository release for PseudoTV Live."
             if gh release view "$tag" >/dev/null 2>&1; then
               echo "Updating release $tag"
               gh release upload "$tag" "$zip_file" --clobber
@@ -69,5 +71,13 @@ jobs:
               gh release create "$tag" "$zip_file" \
                 --title "$name v$version" \
                 --notes "$notes"
+            fi
+          fi
+
+          # Prune older repository.pseudotv-* releases and all plugin.video.pseudotv.live-* releases
+          for rel_tag in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            if [ "$rel_tag" != "$tag" ] && [[ "$rel_tag" == repository.pseudotv-* || "$rel_tag" == plugin.video.pseudotv.live-* ]]; then
+              echo "Deleting old release $rel_tag"
+              gh release delete "$rel_tag" --cleanup-tag --yes || true
             fi
           done
