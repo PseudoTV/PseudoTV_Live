@@ -133,7 +133,7 @@ def fetch_now_playing_from_proxy(
         return {"_error": detail or f"Nothing scheduled right now for channel {channel_id}."}
     except Exception as exc:
         log(f"Proxy /now/{channel_id} unreachable: {exc}", 1)
-        return {"_error": f"PseudoTV Live service proxy is unreachable ({exc})."}
+        return {"_error": "Remote peer is offline." if base_url else "PseudoTV Live service is unavailable."}
 
 
 def fetch_upnext_from_proxy(
@@ -491,6 +491,7 @@ def play_radio_playlist(
     limit: int = RADIO_ITEM_LIMIT,
     peer_url: str = "",
     channel_name: str = "",
+    fallback_dir: str = "",
 ) -> None:
     """Queue radio station tracks into Kodi PLAYLIST_MUSIC (shuffled) and open visualisation."""
     base = peer_url or None
@@ -512,6 +513,8 @@ def play_radio_playlist(
             for it in items
             if it and str(it.get("path") or "").lower().startswith("musicdb://")
         ]
+        if not dir_urls and fallback_dir.lower().startswith("musicdb://"):
+            dir_urls = [fallback_dir]
         if dir_urls:
             from .kodi_compat import KodiRPC
 
@@ -646,7 +649,12 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
         if IN_KODI and xbmcplugin and handle >= 0:
             xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
         try:
-            play_radio_playlist(channel_id, peer_url=peer_url, channel_name=ch_name)
+            play_radio_playlist(
+                channel_id,
+                peer_url=peer_url,
+                channel_name=ch_name,
+                fallback_dir=str(plot_meta.get("f") or ""),
+            )
         except TypeError:
             play_radio_playlist(channel_id)
         return
@@ -781,12 +789,34 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
             if vod_resolved:
                 _launch_vod_detached(channel_id, vod_resolved, handle=handle)
                 return
-        if not resolved and plot_meta.get("f"):
-            resolved = resolve_channel_play(
-                channel_id, force_vod_path=str(plot_meta["f"]), explicit_seek=0
-            )
+        if (not resolved or resolved.get("_error")) and plot_meta.get("f"):
+            epg_path = str(plot_meta["f"])
+            if not epg_path.lower().startswith(("videodb://", "musicdb://", "library://")):
+                epg_start = int(plot_meta.get("s") or 0)
+                epg_dur = max(1, int(plot_meta.get("d") or 1))
+                epg_seek = (
+                    compute_seek_offset(
+                        {"start": epg_start, "duration": epg_dur},
+                        now_ts=now_epoch,
+                        tolerance_sec=get_setting_int("Seek_Tolerance", DEFAULT_SEEK_TOLERANCE),
+                        threshold_pct=get_setting_int("Seek_Threshold", DEFAULT_SEEK_THRESHOLD),
+                    )
+                    if epg_start > 0
+                    else 0
+                )
+                resolved = resolve_channel_play(
+                    channel_id,
+                    force_vod_path=epg_path,
+                    explicit_seek=epg_seek,
+                    explicit_title=str(plot_meta.get("t") or ""),
+                )
+                if resolved and epg_dur > 1:
+                    resolved["duration"] = epg_dur
+                    resolved.setdefault("programme", {})["start"] = epg_start
         if not resolved or resolved.get("_error"):
-            err_msg = (resolved or {}).get("_error") or f"Nothing scheduled right now for {params.get('name') or channel_id}. Rebuild guide if empty."
+            ch_display = unquote(params.get("name", "") or "").strip() or channel_id
+            err_raw = (resolved or {}).get("_error")
+            err_msg = f"{ch_display}: {err_raw}" if err_raw else f"Nothing scheduled right now for {ch_display}."
             log(f"Channel playback unavailable ({channel_id}): {err_msg}", 1)
             notify("PseudoTV Live", err_msg)
             if IN_KODI and xbmcplugin and handle >= 0:

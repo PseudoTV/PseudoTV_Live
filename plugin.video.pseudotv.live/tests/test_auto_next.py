@@ -2625,6 +2625,36 @@ def test_radio_playlist_forwards_peer_url_and_filters_musicdb(monkeypatch):
     assert notified and "Soul Radio" in notified[0] and "ptv_163" not in notified[0]
 
 
+def test_offline_peer_falls_back_to_epg_plot_meta_and_clean_toast(monkeypatch):
+    import time as _time
+    from unittest.mock import MagicMock
+    from resources.lib import mem_store, playback
+
+    # 1. Clean _error string (no raw WinError/traceback leaked)
+    monkeypatch.setattr(playback.urllib.request, "urlopen", lambda *_a, **_kw: (_ for _ in ()).throw(OSError("[WinError 10061] refused")))
+    err = playback.fetch_now_playing_from_proxy("ptv_8", base_url="http://192.168.0.123:50001")
+    assert err == {"_error": "Remote peer is offline."}
+
+    # 2. When peer is offline but ListItem.Plot has XMLTV item= metadata, playback succeeds from shared path
+    now_s = int(_time.time()) - 120
+    plot_str = mem_store.encode_plot_meta("Plot text", {"f": "smb://server/TV/Show/ep.mkv", "s": now_s, "e": now_s + 1800, "d": 1800, "t": "Episode 1"})
+    monkeypatch.setattr(playback, "IN_KODI", True)
+    monkeypatch.setattr(playback, "xbmcgui", MagicMock())
+    monkeypatch.setattr(playback, "xbmcplugin", MagicMock())
+    monkeypatch.setattr(playback, "get_info_label", lambda k: plot_str if k == "ListItem.Plot" else "")
+    monkeypatch.setattr(playback, "set_property", lambda *_a: None)
+    monkeypatch.setattr(playback, "clear_property", lambda *_a: None)
+    notified = []
+    monkeypatch.setattr(playback, "notify", lambda _t, m: notified.append(m))
+
+    playback.handle_plugin_call(
+        ["plugin.py", "1", "?mode=live&name=Retro%20TV&chid=ptv_8&peer=http%3A%2F%2F192.168.0.123%3A50001.pvr"]
+    )
+    assert not notified
+    playback.xbmcplugin.setResolvedUrl.assert_called()
+    assert playback.xbmcplugin.setResolvedUrl.call_args[0][1] is True
+
+
 
 
 
