@@ -2687,6 +2687,31 @@ def test_get_cached_peer_now_resolves_offline_peer_programme(tmp_path):
     assert mgr.get_cached_peer_now("http://192.168.0.123:50001", "ptv_11", now_ts=now_s) is None
 
 
+def test_dim_provider_logo_and_offline_provider_icon(monkeypatch):
+    import gzip
+    from resources.lib import logos, multiroom
+
+    full_bytes, mime = logos.LogoResolver().resolve("provider-logo.png")
+    dim_bytes, dim_mime = logos.LogoResolver().resolve("provider-logo-dim.png")
+    assert mime == "image/png" and dim_mime == "image/png"
+    assert full_bytes[:8] == b"\x89PNG\r\n\x1a\n" and dim_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+    assert dim_bytes != full_bytes
+
+    mgr = multiroom.MultiroomSync(proxy_port=50001)
+    mgr._known_peer_names["http://192.168.0.123:50001"] = "Living Room"
+    base_xml = gzip.compress(b'<?xml version="1.0"?><providerMappings></providerMappings>')
+
+    # Offline + no cached programs -> dimmed provider logo
+    monkeypatch.setattr(mgr, "_resolve_lineup_peer_feeds", lambda _k="all": [])
+    out_dim = gzip.decompress(mgr.merge_peer_providers(base_xml)).decode("utf-8")
+    assert "Living Room" in out_dim and "provider-logo-dim.png" in out_dim
+
+    # Back online -> full color provider logo restored
+    monkeypatch.setattr(mgr, "_resolve_lineup_peer_feeds", lambda _k="all": [{"url": "http://192.168.0.123:50001", "name": "Living Room"}])
+    out_full = gzip.decompress(mgr.merge_peer_providers(base_xml)).decode("utf-8")
+    assert "Living Room" in out_full and "provider-logo.png" in out_full and "provider-logo-dim.png" not in out_full
+
+
 
 
 

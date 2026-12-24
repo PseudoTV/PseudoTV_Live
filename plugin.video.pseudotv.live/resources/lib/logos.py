@@ -155,6 +155,70 @@ def _parse_xbt_entries(xbt_path: str) -> list[tuple[str, int, int]]:
     return entries
 
 
+def _dim_rgba_png(raw: bytes, factor: float = 0.40) -> bytes:
+    """Return a dimmed copy of an 8-bit RGBA PNG (preserving alpha) using pure stdlib."""
+    if len(raw) < 33 or raw[:8] != b"\x89PNG\r\n\x1a\n":
+        return raw
+    pos = 8
+    w = h = bd = ct = 0
+    idat_parts: list[bytes] = []
+    while pos + 8 <= len(raw):
+        clen, ctype = struct.unpack(">I4s", raw[pos : pos + 8])
+        cdata = raw[pos + 8 : pos + 8 + clen]
+        pos += 12 + clen
+        if ctype == b"IHDR" and len(cdata) >= 13:
+            w, h, bd, ct = struct.unpack(">IIBB", cdata[:10])
+        elif ctype == b"IDAT":
+            idat_parts.append(cdata)
+        elif ctype == b"IEND":
+            break
+    if bd != 8 or ct != 6 or w <= 0 or h <= 0 or not idat_parts:
+        return raw
+    decompressed = zlib.decompress(b"".join(idat_parts))
+    stride = w * 4
+    if len(decompressed) < h * (stride + 1):
+        return raw
+    prev = bytearray(stride)
+    bgra_out = bytearray(w * h * 4)
+    in_off = 0
+    out_off = 0
+    for _ in range(h):
+        ftype = decompressed[in_off]
+        in_off += 1
+        row = bytearray(decompressed[in_off : in_off + stride])
+        in_off += stride
+        if ftype == 1:
+            for i in range(4, stride):
+                row[i] = (row[i] + row[i - 4]) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                left = row[i - 4] if i >= 4 else 0
+                row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                a = row[i - 4] if i >= 4 else 0
+                b = prev[i]
+                c = prev[i - 4] if i >= 4 else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                row[i] = (row[i] + pr) & 0xFF
+        prev = row
+        for x in range(0, stride, 4):
+            r = int(row[x] * factor)
+            g = int(row[x + 1] * factor)
+            b = int(row[x + 2] * factor)
+            bgra_out[out_off] = b
+            bgra_out[out_off + 1] = g
+            bgra_out[out_off + 2] = r
+            bgra_out[out_off + 3] = row[x + 3]
+            out_off += 4
+    return _encode_bgra_to_png(bytes(bgra_out), w, h)
+
+
 def _encode_bgra_to_png(bgra: bytes, width: int, height: int) -> bytes:
     """Pure-stdlib encoder turning raw Kodi XBT BGRA pixels into PNG bytes."""
     stride = width * 4
@@ -486,12 +550,24 @@ class LogoResolver:
             clean_key = os.path.basename(raw_name.replace("\\", "/"))
         else:
             clean_key = raw_name.replace("\\", " ").replace("/", " ")
-        if os.path.splitext(clean_key)[0].lower() in ("provider-logo", "pseudotv live", "pseudotv"):
+        stem_low = os.path.splitext(clean_key)[0].lower()
+        if stem_low in ("provider-logo", "provider-logo-dim", "pseudotv live", "pseudotv"):
             color_logo = os.path.join(get_addon_path(), "resources", "skins", "default", "media", "logo.png")
             if os.path.isfile(color_logo):
                 try:
                     with open(color_logo, "rb") as fh:
                         raw = fh.read()
+                    if stem_low == "provider-logo-dim":
+                        dim_key = "provider-logo-dim|V"
+                        with self._lock:
+                            hit = self._byte_cache.get(dim_key)
+                            if hit is not None:
+                                return hit
+                        dim_raw = _dim_rgba_png(raw, 0.40)
+                        res = (dim_raw, _detect_mime(dim_raw))
+                        with self._lock:
+                            self._byte_cache[dim_key] = res
+                        return res
                     return raw, _detect_mime(raw)
                 except OSError:
                     pass

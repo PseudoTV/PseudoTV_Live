@@ -1044,11 +1044,17 @@ class MultiroomSync:
         return gzip.compress(merged, compresslevel=5)
 
     def merge_peer_providers(self, base_gz: bytes) -> bytes:
-        """Append friendly-named <providerMapping> entries for each active/cached peer."""
+        """Append friendly-named <providerMapping> entries (dimmed icon when offline & cache expired)."""
         from xml.sax.saxutils import escape as xml_escape
 
         feeds = self._resolve_lineup_peer_feeds("providers")
-        if not feeds:
+        known_offline: list[dict[str, str]] = []
+        active_urls = {str(pf.get("url") or "").strip().rstrip("/") for pf in feeds}
+        for purl, pname in list(self._known_peer_names.items()):
+            norm_u = str(purl or "").strip().rstrip("/")
+            if norm_u and norm_u not in active_urls and self.is_peer_enabled_for_lineup(norm_u):
+                known_offline.append({"url": norm_u, "name": str(pname or "Peer").strip(), "dim": "1"})
+        if not feeds and not known_offline:
             return base_gz
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
@@ -1058,18 +1064,22 @@ class MultiroomSync:
         if end_idx < 0:
             return base_gz
 
+        local_base = f"http://{detect_lan_ip()}:{self.proxy_port}"
         existing = set(re.findall(r"<providerName>([^<]+)</providerName>", base_txt))
         add_blocks: list[str] = []
-        for pf in feeds:
+        for pf in [*feeds, *known_offline]:
             pname = str(pf.get("name") or "").strip()
             if not pname or pname in existing:
                 continue
             existing.add(pname)
             esc_name = xml_escape(pname)
+            icon_file = "provider-logo-dim.png" if pf.get("dim") else "provider-logo.png"
+            icon_url = xml_escape(f"{local_base}/logos/{icon_file}?v=3")
             add_blocks.append(
                 f"  <providerMapping>\n"
                 f"    <providerName>{esc_name}</providerName>\n"
                 f"    <providerType>addon</providerType>\n"
+                f"    <providerIconPath>{icon_url}</providerIconPath>\n"
                 f"  </providerMapping>"
             )
         if not add_blocks:
