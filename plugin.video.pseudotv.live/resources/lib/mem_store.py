@@ -1268,6 +1268,7 @@ class MemStore:
 
             # Append DVR Pseudo-Recordings (IPTV Simple media="true" entries with optional seek)
             for rec in self.list_recordings():
+                rid = quote(str(rec.get("id") or ""))
                 rtitle = rec.get("title", "Recording")
                 rlogo = rec.get("icon") or f"{base_url}/logos/{quote(rtitle)}.png?v=2"
                 rpath = quote(rec.get("path", ""))
@@ -1279,7 +1280,7 @@ class MemStore:
                     f'group-title="Recordings" media="true",{rtitle}'
                 )
                 lines.append(
-                    f"plugin://{ADDON_ID}/?mode=dvr&title={qtitle}&vid={rpath}&seek={rseek}&duration={rdur}.pvr"
+                    f"plugin://{ADDON_ID}/?mode=dvr&rec_id={rid}&title={qtitle}&vid={rpath}&seek={rseek}&duration={rdur}&dummy=.pvr"
                 )
 
             return ("\n".join(lines) + "\n").encode("utf-8")

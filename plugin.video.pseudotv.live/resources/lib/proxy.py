@@ -3887,7 +3887,16 @@ async function epgDetailRecord() {
   const res = await fetch(apiUrl('/api/recordings'), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ title: p.title, path: p.path, duration: p.duration, icon: p.icon || '' })
+    body: JSON.stringify({
+      title: p.title,
+      subtitle: p.subtitle || '',
+      plot: p.plot || '',
+      genre: p.genre || '',
+      meta: p.meta || {},
+      path: p.path,
+      duration: p.duration,
+      icon: p.icon || '',
+    })
   }).then(r => r.json());
   if (res.ok) {
     showEpgDetMsg('Saved to DVR Recordings!');

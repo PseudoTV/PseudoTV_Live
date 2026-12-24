@@ -50,6 +50,7 @@ from .constants import (
 )
 from .kodi_compat import (
     IN_KODI,
+    clear_property,
     execute_builtin,
     get_info_bool,
     get_info_label,
@@ -208,6 +209,29 @@ def resolve_vid_param(vid_raw: str) -> str:
     return unquote(vid_raw)
 
 
+def fetch_recording_from_proxy(
+    rec_id: str = "",
+    vid_path: str = "",
+    base_url: str = "",
+    timeout: float = 2.0,
+) -> dict[str, Any] | None:
+    """Fetch matching DVR recording metadata from the local proxy."""
+    base = (base_url or get_active_proxy_base_url()).rstrip("/")
+    try:
+        with urllib.request.urlopen(f"{base}/api/recordings", timeout=timeout) as resp:
+            recs = json.loads(resp.read().decode("utf-8")).get("recordings") or []
+    except Exception:
+        return None
+    for r in recs:
+        if not isinstance(r, dict):
+            continue
+        if rec_id and str(r.get("id") or "") == rec_id:
+            return r
+        if vid_path and str(r.get("path") or "") == vid_path:
+            return r
+    return None
+
+
 def resolve_channel_play(
     channel_id: str,
     store: MemStore | None = None,
@@ -216,19 +240,44 @@ def resolve_channel_play(
     explicit_seek: int | None = None,
     explicit_title: str = "",
     peer_url: str = "",
+    ignore_gui_listitem: bool = False,
+    recording_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Resolve playable path and seek offset for live, VOD catchup, future VOD, or DVR playback."""
     if force_vod_path:
-        clean_plot = _PLOT_ITEM_RE.sub("", get_info_label("ListItem.Plot") or "").strip()
+        rec = recording_meta or {}
+        if ignore_gui_listitem:
+            clean_plot = str(rec.get("plot") or "")
+            sub = str(rec.get("subtitle") or "")
+            icon = str(rec.get("icon") or "")
+            dur = int(rec.get("duration") or 0)
+            title = str(rec.get("title") or explicit_title or force_vod_path)
+            meta = dict(rec.get("meta") or {})
+            if rec.get("genre") and not meta.get("genre"):
+                meta["genre"] = rec.get("genre")
+        else:
+            clean_plot = _PLOT_ITEM_RE.sub("", get_info_label("ListItem.Plot") or "").strip()
+            sub = get_info_label("ListItem.EpisodeName") or ""
+            icon = get_info_label("ListItem.Art(thumb)") or get_info_label("ListItem.Icon") or ""
+            dur = 0
+            title = explicit_title or get_info_label("ListItem.Title") or force_vod_path
+            meta = {}
         return {
             "path": force_vod_path,
-            "title": explicit_title or get_info_label("ListItem.Title") or force_vod_path,
-            "subtitle": get_info_label("ListItem.EpisodeName") or "",
+            "title": title,
+            "subtitle": sub,
             "plot": clean_plot,
-            "icon": get_info_label("ListItem.Art(thumb)") or get_info_label("ListItem.Icon") or "",
-            "duration": 0,
+            "icon": icon,
+            "duration": dur,
             "seek_seconds": max(0, int(explicit_seek or 0)),
-            "programme": {"path": force_vod_path},
+            "programme": {
+                "path": force_vod_path,
+                "title": title,
+                "subtitle": sub,
+                "plot": clean_plot,
+                "icon": icon,
+                "meta": meta,
+            },
         }
 
     prog = (
@@ -565,11 +614,24 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
 
     # VOD Catchup, Future-Item On-Demand & DVR playback (plays clicked item from start)
     if mode in ("vod", "dvr"):
-        vid_path = resolve_vid_param(params.get("vid", "")) or str(plot_meta.get("f", ""))
-        title = unquote(params.get("title", "")) or str(plot_meta.get("t", "")) or get_info_label("ListItem.Title")
+        vid_path = resolve_vid_param(params.get("vid", "")) or ("" if mode == "dvr" else str(plot_meta.get("f", "")))
+        rec_id = unquote(params.get("rec_id", "")) if mode == "dvr" else ""
+        rec_meta = fetch_recording_from_proxy(rec_id=rec_id, vid_path=vid_path) if mode == "dvr" else None
+        title = (
+            (str(rec_meta.get("title") or "") if rec_meta else "")
+            or unquote(params.get("title", ""))
+            or ("" if mode == "dvr" else (str(plot_meta.get("t", "")) or get_info_label("ListItem.Title")))
+        )
         seek_val = int(params["seek"]) if (mode == "dvr" and params.get("seek", "").isdigit()) else 0
         resolved = (
-            resolve_channel_play(channel_id, force_vod_path=vid_path, explicit_seek=seek_val, explicit_title=title)
+            resolve_channel_play(
+                channel_id,
+                force_vod_path=vid_path,
+                explicit_seek=seek_val,
+                explicit_title=title,
+                ignore_gui_listitem=(mode == "dvr"),
+                recording_meta=rec_meta,
+            )
             if vid_path
             else resolve_channel_play(channel_id, explicit_seek=0)
         )
@@ -584,7 +646,10 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
             _launch_vod_detached(channel_id, resolved, handle=handle)
             return
         if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
-            set_property(PROP_ACTIVE_CHANNEL, channel_id)
+            if channel_id:
+                set_property(PROP_ACTIVE_CHANNEL, channel_id)
+            else:
+                clear_property(PROP_ACTIVE_CHANNEL)
             set_property(PROP_LIVE_SEEK_TARGET, str(max(0, int(resolved.get("seek_seconds") or 0))))
             set_property(PROP_LIVE_MODE, mode)
             set_property(PROP_LIVE_PROG_START, "0")
@@ -675,7 +740,10 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
                 xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
             return
         if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
-            set_property(PROP_ACTIVE_CHANNEL, channel_id)
+            if channel_id:
+                set_property(PROP_ACTIVE_CHANNEL, channel_id)
+            else:
+                clear_property(PROP_ACTIVE_CHANNEL)
             set_property(PROP_LIVE_SEEK_TARGET, str(max(0, int(resolved.get("seek_seconds") or 0))))
             set_property(PROP_LIVE_MODE, "live")
             set_property(PROP_LIVE_PROG_START, str(int((resolved.get("programme") or {}).get("start") or 0)))

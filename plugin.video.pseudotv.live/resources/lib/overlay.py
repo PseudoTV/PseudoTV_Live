@@ -2013,7 +2013,7 @@ class MemPlayer(_BasePlayer):
         ch_name = pvr_ch_name or chid
         logo_url = ""
         rules: dict[str, Any] = {}
-        if self.resolve_channel:
+        if self.resolve_channel and not (live_mode == "dvr" and not chid):
             resolved_id, resolved_name, resolved_logo, rules = self.resolve_channel(pvr_ch_name or chid)
             if not resolved_id and pvr_ch_name and chid:
                 resolved_id, resolved_name, resolved_logo, rules = self.resolve_channel(chid)

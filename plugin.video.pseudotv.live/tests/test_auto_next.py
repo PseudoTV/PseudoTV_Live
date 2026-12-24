@@ -2520,6 +2520,40 @@ def test_crt_up_down_respects_kodi_confirm_channel_switch(monkeypatch):
     assert steps == [1]
 
 
+def test_dvr_recording_ignores_stale_gui_listitem_meta(monkeypatch):
+    from resources.lib import playback
+
+    monkeypatch.setattr(
+        playback,
+        "get_info_label",
+        lambda k: {"ListItem.Title": "Alice", "ListItem.Plot": "Alice plot", "ListItem.EpisodeName": "Alice ep"}.get(k, ""),
+    )
+    rec = {
+        "id": "rec_tz",
+        "title": "The Twilight Zone",
+        "subtitle": "Time Enough at Last",
+        "plot": "Henry Bemis just wants to read.",
+        "icon": "/tz.jpg",
+        "duration": 1500,
+        "path": "/tv/tz_s01e08.mkv",
+        "meta": {"season": 1, "episode": 8},
+    }
+    res = playback.resolve_channel_play(
+        "",
+        force_vod_path="/tv/tz_s01e08.mkv",
+        explicit_seek=120,
+        explicit_title="The Twilight Zone",
+        ignore_gui_listitem=True,
+        recording_meta=rec,
+    )
+    assert res["title"] == "The Twilight Zone"
+    assert res["subtitle"] == "Time Enough at Last"
+    assert res["plot"] == "Henry Bemis just wants to read."
+    assert res["icon"] == "/tz.jpg"
+    assert res["duration"] == 1500
+    assert res["seek_seconds"] == 120
+
+
 
 
 
