@@ -2554,6 +2554,49 @@ def test_dvr_recording_ignores_stale_gui_listitem_meta(monkeypatch):
     assert res["seek_seconds"] == 120
 
 
+def test_context_record_del_matches_pvr_tail_and_m3u_has_tvg_id(monkeypatch):
+    import gzip
+    import io
+    import json
+    from resources.lib import context_record, mem_store
+
+    store = mem_store.MemStore()
+    store.add_recording("rec_tz", {"id": "rec_tz", "title": "The Twilight Zone (2002)", "path": "/tv/tz.avi", "duration": 30})
+    m3u_gz, _ = store.get_m3u()
+    m3u = gzip.decompress(m3u_gz).decode("utf-8")
+    assert 'tvg-id="rec_tz"' in m3u
+    assert "rec_id=rec_tz" in m3u
+
+    calls = []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+        def __exit__(self, *_a):
+            return False
+
+    def fake_urlopen(req, timeout=4):
+        url = req if isinstance(req, str) else req.full_url
+        method = "GET" if isinstance(req, str) else req.get_method()
+        calls.append((method, url))
+        if method == "GET":
+            return _Resp(json.dumps({"recordings": [{"id": "rec_tz", "title": "The Twilight Zone (2002)", "path": "/tv/tz.avi"}]}).encode("utf-8"))
+        return _Resp(b'{"ok": true}')
+
+    monkeypatch.setattr(context_record.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(context_record, "notify", lambda *_a: None)
+    monkeypatch.setattr(
+        context_record,
+        "get_info_label",
+        lambda k: {
+            "ListItem.Title": "Alice s01e01 Pilot",
+            "ListItem.FileNameAndPath": "pvr://recordings/tv/active/Recordings/Alice s01e01%20Pilot, TV, 20261223_205300, 202074437-/Recordings/The Twilight Zone (2002).pvr",
+        }.get(k, ""),
+    )
+    context_record.main(["context_record.py", "del"])
+    assert ("DELETE", f"{context_record.get_active_proxy_base_url()}/api/recordings/rec_tz") in calls
+
+
 
 
 

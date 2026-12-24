@@ -135,19 +135,35 @@ def main(argv: list[str] | None = None) -> None:
             notify("PseudoTV Live", f"Added Recording: {title}")
 
         elif action == "del":
-            target_id = rec_id
+            from urllib.parse import unquote
+
+            target_id = ""
+            matched_title = title
+            pvr_tail = os.path.splitext(os.path.basename(unquote(fpath).rstrip("/\\")))[0].strip().lower() if fpath else ""
+            title_l = title.strip().lower()
             try:
                 with urllib.request.urlopen(f"{base_url}/api/recordings", timeout=4) as resp:
                     recs = json.loads(resp.read().decode("utf-8")).get("recordings", [])
                 for r in recs:
-                    if r.get("id") == rec_id or r.get("title") == title:
-                        target_id = r["id"]
+                    rt = str(r.get("title") or "").strip()
+                    rtl = rt.lower()
+                    if (
+                        r.get("id") == rec_id
+                        or (title_l and rtl == title_l)
+                        or (pvr_tail and rtl == pvr_tail)
+                        or (fpath and str(r.get("path") or "") == fpath)
+                    ):
+                        target_id = str(r.get("id") or "")
+                        matched_title = rt or title
                         break
             except Exception:
                 pass
+            if not target_id:
+                notify("PseudoTV Live", f"Recording not found: {title}")
+                return
             req = urllib.request.Request(f"{base_url}/api/recordings/{target_id}", method="DELETE")
             urllib.request.urlopen(req, timeout=5).read()
-            notify("PseudoTV Live", f"Removed Recording: {title}")
+            notify("PseudoTV Live", f"Removed Recording: {matched_title}")
     except Exception as exc:
         notify("PseudoTV Live", f"Recording failed: {exc}")
 
