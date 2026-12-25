@@ -106,7 +106,7 @@ def load_xsp_file(path: str) -> dict[str, Any] | None:
     if not os.path.isfile(real_path):
         return None
     try:
-        with open(real_path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(real_path, encoding="utf-8", errors="replace") as fh:
             return parse_xsp_xml(fh.read())
     except Exception:
         return None

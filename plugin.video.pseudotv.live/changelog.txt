@@ -1,4 +1,7 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.8
+- Fixed Delete Recording context menu visibility in video and radio recording windows.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.7
 - Fixed: Clicking the currently-airing schedule cell no longer misdirects playback when its path differs from the resolved channel path.
 - Added: Custom overlay and idle background images now accept BMP, TGA and TIFF formats, with format validation and error messages in the Web Manager.

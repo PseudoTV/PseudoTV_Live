@@ -40,7 +40,9 @@ import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
-from typing import Any, Callable
+from collections.abc import Callable
+from datetime import timezone
+from typing import Any
 
 if not __package__:
     _root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -58,6 +60,7 @@ if not __package__:
     from resources.lib.kodi_compat import (
         IN_KODI,
         detect_friendly_name,
+        detect_lan_ip,
         get_property,
         get_setting,
         get_setting_bool,
@@ -81,6 +84,7 @@ else:
     from .kodi_compat import (
         IN_KODI,
         detect_friendly_name,
+        detect_lan_ip,
         get_property,
         get_setting,
         get_setting_bool,
@@ -96,20 +100,6 @@ try:
     import xbmcgui
 except ImportError:
     xbmcgui = None
-
-
-def detect_lan_ip() -> str:
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except OSError:
-        try:
-            return socket.gethostbyname(socket.gethostname())
-        except OSError:
-            return "127.0.0.1"
 
 
 def publish_remote_feed_settings(
@@ -443,7 +433,7 @@ class MultiroomSync:
                         self._known_peer_names[peer_url] = peer_rec["name"]
                     self._notify_peer_state(peer_url, peer_rec["name"], "online", peer_ip=p_ip)
                     self._maybe_schedule_peer_sync(peer_rec)
-            except (socket.timeout, ValueError, KeyError, OSError):
+            except (TimeoutError, ValueError, KeyError, OSError):
                 pass
             if (now - getattr(self, "_last_stale_chk", 0.0)) >= 20.0:
                 self._last_stale_chk = now
@@ -492,7 +482,7 @@ class MultiroomSync:
                             "xmltv": f"{peer_url}/{XMLTVFLE}",
                             "genres": f"{peer_url}/{GENREFLE}",
                         }
-                except (socket.timeout, ValueError, KeyError, OSError):
+                except (TimeoutError, ValueError, KeyError, OSError):
                     continue
         except OSError:
             pass
@@ -598,6 +588,7 @@ class MultiroomSync:
             l_cnt = 0
             if isinstance(ai_logos, dict) and ai_logos:
                 import base64
+
                 from .kodi_compat import get_addon_data_dir
 
                 ai_dir = os.path.join(get_addon_data_dir(), "ai_logos")
@@ -667,8 +658,7 @@ class MultiroomSync:
                     sign = 1 if tz[0] == "+" else -1
                     off = (int(tz[1:3]) * 3600 + int(tz[3:5]) * 60) * sign
                     ts -= off
-                if ts > max_ts:
-                    max_ts = ts
+                max_ts = max(max_ts, ts)
             except Exception:
                 continue
         return max_ts if max_ts > now else (now + 3 * 86400)
@@ -816,9 +806,12 @@ class MultiroomSync:
                 purl = str(cached.get("peer_url") or "").strip().rstrip("/")
                 if not purl or purl in by_url or not self.is_peer_enabled_for_lineup(purl):
                     continue
+                pname = str(cached.get("peer_name") or "Peer").strip()
+                if pname and pname != purl:
+                    self._known_peer_names[purl] = pname
                 by_url[purl] = {
                     "url": purl,
-                    "name": str(cached.get("peer_name") or "Peer").strip(),
+                    "name": pname,
                     "m3u": cached.get("m3u", ""),
                     "xmltv": cached.get("xmltv", ""),
                     "genres": cached.get("genres", ""),
@@ -840,14 +833,15 @@ class MultiroomSync:
         if not xmltv or not channel_id:
             return None
         import xml.etree.ElementTree as ET
-        from datetime import datetime, timezone
+        from datetime import datetime
+
         from .mem_store import _PLOT_ITEM_RE, decode_plot_meta
 
         now = int(now_ts if now_ts is not None else time.time())
-        try:
-            root = ET.fromstring(xmltv)
-        except Exception:
-            return None
+        ch_pat = re.compile(
+            rf'<programme\b[^>]*\bchannel="{re.escape(channel_id)}"[^>]*>.*?</programme>',
+            re.DOTALL,
+        )
 
         def _parse_dt(val: str) -> int:
             s = str(val or "").strip()
@@ -863,8 +857,10 @@ class MultiroomSync:
                     continue
             return 0
 
-        for prog in root.findall("programme"):
-            if str(prog.attrib.get("channel") or "") != channel_id:
+        for m in ch_pat.finditer(xmltv):
+            try:
+                prog = ET.fromstring(m.group(0))
+            except Exception:
                 continue
             s_ts = _parse_dt(prog.attrib.get("start", ""))
             e_ts = _parse_dt(prog.attrib.get("stop", ""))
@@ -951,7 +947,7 @@ class MultiroomSync:
                     peer_q = urllib.parse.quote(purl.rstrip("/"), safe="")
                     s = re.sub(
                         r'catchup-source="(plugin://plugin\.video\.pseudotv\.live/[^"]*?)(?:\.pvr)?"',
-                        lambda m: (
+                        lambda m, peer_q=peer_q: (
                             f'catchup-source="{m.group(1)}'
                             + ("" if "peer=" in m.group(1) else f"&peer={peer_q}")
                             + (".pvr" if m.group(0).endswith('.pvr"') else "")

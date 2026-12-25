@@ -24,7 +24,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import os
-import socket
 import sys
 from typing import Any
 
@@ -32,9 +31,10 @@ if not __package__:
     _root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if _root not in sys.path:
         sys.path.insert(0, _root)
-    from resources.lib.constants import ADDON_ID, DEFAULT_PROXY_HOST, DEFAULT_PROXY_PORT
+    from resources.lib.constants import ADDON_ID, DEFAULT_PROXY_PORT
     from resources.lib.kodi_compat import (
         IN_KODI,
+        detect_lan_ip,
         execute_builtin,
         get_addon_data_dir,
         get_addon_path,
@@ -44,9 +44,10 @@ if not __package__:
     )
     from resources.lib.manager_ui import get_proxy_base_url, open_manager
 else:
-    from .constants import ADDON_ID, DEFAULT_PROXY_HOST, DEFAULT_PROXY_PORT
+    from .constants import ADDON_ID, DEFAULT_PROXY_PORT
     from .kodi_compat import (
         IN_KODI,
+        detect_lan_ip,
         execute_builtin,
         get_addon_data_dir,
         get_addon_path,
@@ -68,18 +69,7 @@ def get_lan_base_url() -> str:
     """Return LAN-reachable URL for QR codes (so phones can scan and open Web Manager)."""
     port_str = get_property("proxy_port")
     port = int(port_str) if port_str.isdigit() else DEFAULT_PROXY_PORT
-    host = DEFAULT_PROXY_HOST
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.connect(("8.8.8.8", 80))
-        host = sock.getsockname()[0]
-        sock.close()
-    except OSError:
-        try:
-            host = socket.gethostbyname(socket.gethostname())
-        except OSError:
-            pass
-    return f"http://{host}:{port}"
+    return f"http://{detect_lan_ip()}:{port}"
 
 
 def generate_qr_png(url: str) -> str | None:
@@ -221,7 +211,7 @@ def run_utility_action(action: str) -> None:
         txt = "PseudoTV Live (0.9.0+mem)"
         if os.path.isfile(clog):
             try:
-                with open(clog, "r", encoding="utf-8", errors="replace") as fh:
+                with open(clog, encoding="utf-8", errors="replace") as fh:
                     txt = fh.read()
             except OSError:
                 pass

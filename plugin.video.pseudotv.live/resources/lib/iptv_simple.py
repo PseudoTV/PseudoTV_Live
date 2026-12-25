@@ -30,7 +30,17 @@ import xml.etree.ElementTree as ET
 from typing import Any
 
 from .constants import ADDON_NAME, GENREFLE, IPTV_SIMPLE_ID, M3UFLE, XMLTVFLE
-from .kodi_compat import IN_KODI, detect_friendly_name, execute_builtin, get_info_bool, get_monitor, get_setting_bool, log, notify, translate_path
+from .kodi_compat import (
+    IN_KODI,
+    detect_friendly_name,
+    execute_builtin,
+    get_info_bool,
+    get_monitor,
+    get_setting_bool,
+    log,
+    notify,
+    translate_path,
+)
 from .kodi_rpc import KodiRPC
 from .mem_store import MemStore
 
@@ -163,25 +173,6 @@ def configure_iptv_simple(base_url: str) -> bool:
     return changed
 
 
-def sync_provider_mappings(providers_gz_bytes: bytes) -> bool:
-    """Write merged providers.xml to pvr.iptvsimple's providerMappingFile path if addon_data exists."""
-    import gzip
-
-    prov_dir = translate_path(f"special://userdata/addon_data/{IPTV_SIMPLE_ID}/providers")
-    parent_dir = os.path.dirname(prov_dir)
-    if not os.path.isdir(parent_dir):
-        return False
-    try:
-        raw = gzip.decompress(providers_gz_bytes) if providers_gz_bytes[:2] == b"\x1f\x8b" else providers_gz_bytes
-        os.makedirs(prov_dir, exist_ok=True)
-        out_path = os.path.join(prov_dir, "providerMappings.xml")
-        with open(out_path, "wb") as fh:
-            fh.write(raw)
-        return True
-    except Exception:
-        return False
-
-
 def check_stale_pvr_guard(store_channel_count: int) -> bool:
     """Detect if Kodi PVR UI holds stale channels when MEM store is empty, and trigger reset."""
     if store_channel_count == 0 and get_info_bool("Pvr.HasTVChannels"):
@@ -306,8 +297,8 @@ def reload_iptv_simple(force_backend: bool = True) -> None:
         log("Triggered IPTV Simple backend reload", -1)
 
 
-_PVR_ERR_RE = re.compile(r"<pvr\.iptvsimple>:.*(?:unable to connect|Unable to load|Failed|error)", re.I)
-_PVR_GENRE_RE = re.compile(r"LoadGenres\s*-\s*Loaded\s+(\d+)\s+genres", re.I)
+_PVR_ERR_RE = re.compile(r"<pvr\.iptvsimple>:.*(?:unable to connect|Unable to load|Failed|error)", re.IGNORECASE)
+_PVR_GENRE_RE = re.compile(r"LoadGenres\s*-\s*Loaded\s+(\d+)\s+genres", re.IGNORECASE)
 
 
 def scan_pvr_log_tail(max_tail_bytes: int = 65536) -> dict[str, Any]:

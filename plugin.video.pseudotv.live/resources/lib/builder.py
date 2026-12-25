@@ -44,12 +44,18 @@ from .constants import (
 )
 from .db import MemDatabase
 from .fillers import FillerPool
-from .kodi_compat import BackgroundProgress, IN_KODI, get_monitor, get_setting_bool, get_setting_int, log
+from .kodi_compat import (
+    IN_KODI,
+    BackgroundProgress,
+    get_monitor,
+    get_setting_bool,
+    get_setting_int,
+    log,
+)
 from .mem_store import ChannelConfig, MemStore, _is_low_ram_soc
 from .rules import apply_rules
 from .scheduler import build_schedule
 from .sources import fetch_source_items
-
 
 _RADIO_BLOCK_SEC = 10800  # 3-hour EPG blocks for radio channels
 _IS_ANDROID = os.path.exists("/system/build.prop") or "android" in platform.platform().lower()
@@ -84,62 +90,6 @@ def _build_radio_epg_cells(
         }
         for i in range(total_cells)
     ]
-
-
-def _collapse_radio_blocks(
-    schedule: list[dict[str, Any]],
-    channel_name: str,
-    block_sec: int = _RADIO_BLOCK_SEC,
-) -> list[dict[str, Any]]:
-    """Group individual radio tracks into 3-hour EPG blocks while preserving full playback lineup."""
-    if not schedule:
-        return []
-    blocks: list[dict[str, Any]] = []
-    cur_bucket: int | None = None
-    cur_items: list[dict[str, Any]] = []
-
-    def _flush() -> None:
-        if not cur_items:
-            return
-        first = cur_items[0]
-        last = cur_items[-1]
-        start_ts = int(first["start"])
-        stop_ts = int(last["start"]) + int(last.get("duration") or 0)
-        dur = max(1, stop_ts - start_ts)
-        seen: list[str] = []
-        for it in cur_items:
-            label = str(it.get("subtitle") or it.get("title") or "").strip()
-            if label and label not in seen:
-                seen.append(label)
-        preview = ", ".join(seen[:8])
-        more = len(seen) - 8
-        plot = f"Featuring ({len(cur_items)} tracks): {preview}" + (f" (+{more} more)" if more > 0 else "")
-        genre = next((str(it.get("genre") or "") for it in cur_items if it.get("genre")), "Music")
-        icon = next((str(it.get("icon") or "") for it in cur_items if it.get("icon")), "")
-        blocks.append(
-            {
-                "start": start_ts,
-                "duration": dur,
-                "title": f"{channel_name} — Music Block",
-                "subtitle": f"{len(cur_items)} tracks",
-                "plot": plot,
-                "path": str(first.get("path") or ""),
-                "icon": icon,
-                "genre": genre,
-                "meta": {"block_tracks": len(cur_items)},
-                "flags": FLAG_MUSIC | FLAG_RADIO,
-            }
-        )
-
-    for prog in schedule:
-        bucket = int(prog["start"]) // block_sec
-        if cur_bucket is not None and bucket != cur_bucket:
-            _flush()
-            cur_items = []
-        cur_bucket = bucket
-        cur_items.append(prog)
-    _flush()
-    return blocks
 
 
 def _empty_source_hint(cfg: ChannelConfig) -> tuple[str, str]:
@@ -446,9 +396,8 @@ class ChannelBuilder:
                         self.db.flush(self.store)
                         self.store.evict_cold_blobs(max_ram_bytes=2 * 1024 * 1024, evict_lineups_after_sec=30)
                         gc.collect(1)
-                    if _IS_ANDROID or _is_low_ram_soc():
-                        if mon.waitForAbort(0.08):
-                            break
+                    if (_IS_ANDROID or _is_low_ram_soc()) and mon.waitForAbort(0.08):
+                        break
             else:
                 with ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="ptvl-build") as ex:
                     futures = {

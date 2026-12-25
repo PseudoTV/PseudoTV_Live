@@ -38,7 +38,7 @@ from typing import Any
 
 from .constants import DB_FILENAME, DB_SCHEMA_VERSION
 from .kodi_compat import get_addon_data_dir, log
-from .mem_store import ChannelConfig, MemStore, StringTable, PROG_FMT_VERSION
+from .mem_store import PROG_FMT_VERSION, ChannelConfig, MemStore, StringTable
 
 
 class MemDatabase:

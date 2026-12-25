@@ -35,7 +35,14 @@ from collections import OrderedDict
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .kodi_compat import IN_KODI, get_setting, get_setting_bool, get_setting_int, log, translate_path
+from .kodi_compat import (
+    IN_KODI,
+    get_setting,
+    get_setting_bool,
+    get_setting_int,
+    log,
+    translate_path,
+)
 
 try:
     import xbmcvfs
@@ -228,8 +235,8 @@ def _parse_ts_duration(path: str, head: bytes) -> int:
     return max(0, int(round(diff / 90000.0)))
 
 
-_NFO_SEC_RE = re.compile(r"<durationinseconds>\s*(\d+)\s*</durationinseconds>", re.I)
-_NFO_MIN_RE = re.compile(r"<runtime>\s*(\d+)\s*</runtime>", re.I)
+_NFO_SEC_RE = re.compile(r"<durationinseconds>\s*(\d+)\s*</durationinseconds>", re.IGNORECASE)
+_NFO_MIN_RE = re.compile(r"<runtime>\s*(\d+)\s*</runtime>", re.IGNORECASE)
 
 
 def _parse_nfo_duration(path: str) -> int:
@@ -242,7 +249,7 @@ def _parse_nfo_duration(path: str) -> int:
     local = translate_path(nfo_path)
     if os.path.isfile(local):
         try:
-            with open(local, "r", encoding="utf-8", errors="ignore") as fh:
+            with open(local, encoding="utf-8", errors="ignore") as fh:
                 raw = fh.read(32768)
         except OSError:
             pass
@@ -340,9 +347,23 @@ def _kodi_meta_worker() -> None:
             _KODI_META_QUEUE.task_done()
 
 
+def _enqueue_kodi_meta(method: str, id_key: str, dbid: int, payload: dict[str, Any]) -> bool:
+    """Start the background Kodi metadata writer if needed and enqueue a JSON-RPC update."""
+    global _KODI_WORKER_STARTED
+    with _DURATION_LOCK:
+        if not _KODI_WORKER_STARTED:
+            t = threading.Thread(target=_kodi_meta_worker, name="ptvl-kodi-meta-writer", daemon=True)
+            t.start()
+            _KODI_WORKER_STARTED = True
+    try:
+        _KODI_META_QUEUE.put_nowait((method, id_key, dbid, payload))
+        return True
+    except queue.Full:
+        return False
+
+
 def enqueue_kodi_duration_write(raw_item: dict[str, Any] | None, duration_sec: int) -> bool:
     """Queue a low-priority Kodi JSON-RPC runtime update for a library movie/episode/musicvideo/song."""
-    global _KODI_WORKER_STARTED
     if not raw_item or duration_sec <= 0:
         return False
     mapping = (
@@ -367,15 +388,7 @@ def enqueue_kodi_duration_write(raw_item: dict[str, Any] | None, duration_sec: i
         if len(_ENQUEUED_KODI_IDS) > 4096:
             _ENQUEUED_KODI_IDS.clear()
         _ENQUEUED_KODI_IDS.add(dedup_key)
-        if not _KODI_WORKER_STARTED:
-            t = threading.Thread(target=_kodi_meta_worker, name="ptvl-kodi-meta-writer", daemon=True)
-            t.start()
-            _KODI_WORKER_STARTED = True
-    try:
-        _KODI_META_QUEUE.put_nowait((method, id_key, dbid, {"runtime": int(duration_sec)}))
-        return True
-    except queue.Full:
-        return False
+    return _enqueue_kodi_meta(method, id_key, dbid, {"runtime": int(duration_sec)})
 
 
 def _aspect_cache_key(path: str, overlay_path: str = "", meta_aspect: float = 0.0) -> str:
@@ -401,10 +414,7 @@ def get_cached_aspect(path: str, overlay_path: str = "", meta_aspect: float = 0.
             db_val = float(_DURATION_DB.get_cached_aspect(ckey) or 0.0)
             if 0.5 <= db_val <= 4.0:
                 with _DURATION_LOCK:
-                    _ASPECT_MEM_CACHE[ckey] = db_val
-                    _ASPECT_MEM_CACHE.move_to_end(ckey)
-                    while len(_ASPECT_MEM_CACHE) > _MAX_DUR_CACHE:
-                        _ASPECT_MEM_CACHE.popitem(last=False)
+                    _lru_put(_ASPECT_MEM_CACHE, ckey, db_val, _MAX_DUR_CACHE)
                 return db_val
         except Exception:
             pass
@@ -418,10 +428,7 @@ def save_cached_aspect(path: str, aspect: float, overlay_path: str = "", meta_as
     ckey = _aspect_cache_key(path, overlay_path=overlay_path, meta_aspect=meta_aspect)
     val = round(float(aspect), 2)
     with _DURATION_LOCK:
-        _ASPECT_MEM_CACHE[ckey] = val
-        _ASPECT_MEM_CACHE.move_to_end(ckey)
-        while len(_ASPECT_MEM_CACHE) > _MAX_DUR_CACHE:
-            _ASPECT_MEM_CACHE.popitem(last=False)
+        _lru_put(_ASPECT_MEM_CACHE, ckey, val, _MAX_DUR_CACHE)
     if _DURATION_DB is not None:
         try:
             _DURATION_DB.save_cached_aspect(ckey, val)
@@ -431,7 +438,6 @@ def save_cached_aspect(path: str, aspect: float, overlay_path: str = "", meta_as
 
 def enqueue_kodi_aspect_write(file_path: str, aspect: float) -> bool:
     """Queue a low-priority Kodi library aspect update when Verify_Aspect_Ratio + Kodi storage is enabled."""
-    global _KODI_WORKER_STARTED
     if not file_path or not (0.5 <= float(aspect or 0.0) <= 4.0):
         return False
     if not (get_setting_bool("Verify_Aspect_Ratio", False) and get_setting_int("Store_Aspect_Mode", 0) in (1, 2)):
@@ -465,18 +471,9 @@ def enqueue_kodi_aspect_write(file_path: str, aspect: float) -> bool:
     if not target:
         return False
     set_method, id_key, dbid = target
-    with _DURATION_LOCK:
-        if not _KODI_WORKER_STARTED:
-            t = threading.Thread(target=_kodi_meta_worker, name="ptvl-kodi-meta-writer", daemon=True)
-            t.start()
-            _KODI_WORKER_STARTED = True
-    try:
-        _KODI_META_QUEUE.put_nowait(
-            (set_method, id_key, dbid, {"streamdetails": {"video": [{"aspect": round(float(aspect), 2)}]}})
-        )
-        return True
-    except queue.Full:
-        return False
+    return _enqueue_kodi_meta(
+        set_method, id_key, dbid, {"streamdetails": {"video": [{"aspect": round(float(aspect), 2)}]}}
+    )
 
 
 def _lru_put(cache: OrderedDict[str, int], key: str, val: int, limit: int) -> None:

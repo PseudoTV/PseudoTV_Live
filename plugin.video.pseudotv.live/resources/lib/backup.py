@@ -62,7 +62,7 @@ def export_channels(store: MemStore, dest_path: str | None = None) -> str:
 
 def import_channels(store: MemStore, src_path: str) -> int:
     """Import channel configurations from a JSON backup file into MemStore."""
-    with open(src_path, "r", encoding="utf-8") as fh:
+    with open(src_path, encoding="utf-8") as fh:
         payload = json.load(fh)
     count = 0
     for item in payload.get("channels", []):

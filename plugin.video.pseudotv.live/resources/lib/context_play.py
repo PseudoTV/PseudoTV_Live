@@ -30,11 +30,19 @@ if not __package__:
         sys.path.insert(0, _root)
     from resources.lib.kodi_compat import get_info_label, notify
     from resources.lib.mem_store import decode_plot_meta
-    from resources.lib.playback import _launch_vod_detached, play_continuous_playlist, resolve_channel_play
+    from resources.lib.playback import (
+        _launch_vod_detached,
+        play_continuous_playlist,
+        resolve_channel_play,
+    )
 else:
     from .kodi_compat import get_info_label, notify
     from .mem_store import decode_plot_meta
-    from .playback import _launch_vod_detached, play_continuous_playlist, resolve_channel_play
+    from .playback import (
+        _launch_vod_detached,
+        play_continuous_playlist,
+        resolve_channel_play,
+    )
 
 try:
     import xbmc

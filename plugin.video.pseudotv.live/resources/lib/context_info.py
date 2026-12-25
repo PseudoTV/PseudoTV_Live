@@ -28,7 +28,12 @@ if not __package__:
     _root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if _root not in sys.path:
         sys.path.insert(0, _root)
-    from resources.lib.kodi_compat import IN_KODI, execute_builtin, get_info_label, notify
+    from resources.lib.kodi_compat import (
+        IN_KODI,
+        execute_builtin,
+        get_info_label,
+        notify,
+    )
     from resources.lib.mem_store import decode_plot_meta
 else:
     from .kodi_compat import IN_KODI, execute_builtin, get_info_label, notify

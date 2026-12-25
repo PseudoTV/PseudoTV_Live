@@ -33,7 +33,8 @@ import struct
 import threading
 import time
 import zlib
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 from urllib.parse import quote
 
 from .constants import (
@@ -48,7 +49,6 @@ from .constants import (
     PROP_LIVE_SEEK_TARGET,
 )
 from .edl import get_edl_intro_skip_target
-from .sources import get_unified_thumb
 from .kodi_compat import (
     IN_KODI,
     clear_property,
@@ -64,6 +64,7 @@ from .kodi_compat import (
     translate_path,
 )
 from .kodi_rpc import KodiRPC
+from .sources import get_unified_thumb
 
 try:
     import xbmc
@@ -74,6 +75,7 @@ except ImportError:
 
 _BasePlayer = xbmc.Player if (IN_KODI and xbmc is not None) else object
 _BaseWindow = xbmcgui.WindowXML if (IN_KODI and xbmcgui is not None) else object
+_BaseDialog = xbmcgui.WindowXMLDialog if (IN_KODI and xbmcgui is not None) else object
 _POS_RE = re.compile(r"(-?\d+)\s*,\s*(-?\d+)")
 _DAY_RE = re.compile(r"_Day(?=\.[^.]+$)", re.IGNORECASE)
 _NIGHT_RE = re.compile(r"_Night(?=\.[^.]+$)", re.IGNORECASE)
@@ -336,14 +338,10 @@ def _box_from_alpha_grid(w: int, h: int, is_trans_fn: Callable[[int, int], bool]
             total_cnt += 1
             if is_trans_fn(x, y):
                 trans_cnt += 1
-                if x < min_x:
-                    min_x = x
-                if x > max_x:
-                    max_x = x
-                if y < min_y:
-                    min_y = y
-                if y > max_y:
-                    max_y = y
+                min_x = min(min_x, x)
+                max_x = max(max_x, x)
+                min_y = min(min_y, y)
+                max_y = max(max_y, y)
     if max_x < min_x or max_y < min_y or total_cnt <= 0:
         return None
     cov_w = (max_x - min_x) / float(w)
@@ -674,6 +672,79 @@ def format_programme_display(prog: dict[str, Any], channel_name: str = "") -> tu
             title = f"{title} ({yr})"
     sub_line = f"{ep_tag}  •  {subtitle}" if (ep_tag and subtitle) else (ep_tag or subtitle or channel_name)
     return title, ep_tag, sub_line
+
+
+class TransitionBackgroundDialog(_BaseDialog):  # type: ignore[misc]
+    """Nightly-style WindowXMLDialog backdrop shown between auto-next items (non-CRT)."""
+
+    def __init__(
+        self,
+        xmlFilename: str,
+        scriptPath: str,
+        defaultSkin: str = "default",
+        defaultRes: str = "1080i",
+        tex_path: str = "",
+        diffuse: str = "",
+        show_gif: bool = True,
+        onnext_title: str = "",
+        onnext_icon: str = "",
+        status_text: str = "",
+    ) -> None:
+        self.tex_path = tex_path
+        self.diffuse = diffuse
+        self.show_gif = show_gif
+        self.onnext_title = onnext_title
+        self.onnext_icon = onnext_icon
+        self.status_text = status_text
+        if IN_KODI and xbmcgui is not None:
+            try:
+                super().__init__(xmlFilename, scriptPath, defaultSkin, defaultRes)
+            except Exception:
+                pass
+
+    def onInit(self) -> None:
+        try:
+            bg = self.getControl(40000)
+            if self.tex_path:
+                bg.setImage(self.tex_path)
+            if self.diffuse and hasattr(bg, "setColorDiffuse"):
+                bg.setColorDiffuse(self.diffuse)
+        except Exception:
+            pass
+        try:
+            self.getControl(40006).setVisible(bool(self.show_gif))
+        except Exception:
+            pass
+        try:
+            grp = self.getControl(40001)
+            if self.onnext_title or self.onnext_icon:
+                grp.setVisible(True)
+                try:
+                    img = self.getControl(40004)
+                    if self.onnext_icon:
+                        img.setImage(self.onnext_icon)
+                        img.setVisible(True)
+                    else:
+                        img.setVisible(False)
+                except Exception:
+                    pass
+                try:
+                    self.getControl(40003).setText(self.onnext_title)
+                except Exception:
+                    pass
+            else:
+                grp.setVisible(False)
+        except Exception:
+            pass
+        try:
+            sb = self.getControl(40005)
+            if self.status_text:
+                sb.setText(self.status_text)
+                sb.setVisible(True)
+            else:
+                sb.setVisible(False)
+        except Exception:
+            pass
 
 
 class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
@@ -1075,45 +1146,6 @@ class OverlayController:
             except Exception as exc:
                 log(f"Channel bug attach failed: {exc}", 1)
                 self._bug_ctrl = None
-
-    def _apply_overlay_view_box(self, tex_path: str) -> None:
-        """Scale Kodi's fullscreen video into the overlay's transparent bezel opening when smaller than fullscreen."""
-        box = compute_overlay_transparent_box(tex_path)
-        if box is None or not IN_KODI:
-            return
-        x0, y0, x1, y1 = box
-        box_w = max(0.1, x1 - x0)
-        box_h = max(0.1, y1 - y0)
-        cy = (y0 + y1) / 2.0
-        zoom = round(max(0.5, min(1.0, min(box_w, box_h))), 3)
-        vshift = round(max(-2.0, min(2.0, (cy - 0.5) * 2.0)), 3)
-        def _apply() -> None:
-            try:
-                if self._saved_view_mode is None:
-                    cur = KodiRPC.call("Player.GetViewMode") or {}
-                    if isinstance(cur, dict) and cur:
-                        self._saved_view_mode = {
-                            k: cur[k]
-                            for k in ("viewmode", "zoom", "verticalshift", "pixelratio", "nonlinearstretch")
-                            if k in cur
-                        }
-                KodiRPC.call(
-                    "Player.SetViewMode",
-                    {
-                        "viewmode": {
-                            "zoom": float(zoom),
-                            "verticalshift": float(vshift),
-                            "pixelratio": 1.0,
-                            "nonlinearstretch": False,
-                        }
-                    },
-                )
-            except Exception as exc:
-                log(f"Player.SetViewMode failed: {exc}", 1)
-
-        t = threading.Timer(0.5, _apply)
-        t.daemon = True
-        t.start()
 
     def _restore_overlay_view_box(self) -> None:
         if self._saved_view_mode is None or not IN_KODI:
@@ -1829,7 +1861,12 @@ class OverlayController:
             self._purge_prop_cids(win, "overlay_next_cids")
         clear_property("onnext.title")
 
-    def _show_transition_backdrop(self, idle_bg: str = "", idle_bg_custom: str = "") -> None:
+    def _show_transition_backdrop(
+        self,
+        idle_bg: str = "",
+        idle_bg_custom: str = "",
+        next_info: dict[str, Any] | None = None,
+    ) -> None:
         """Keep a fullscreen backdrop up between auto-next items so Kodi UI doesn't flash."""
         if not (IN_KODI and xbmcgui is not None):
             return
@@ -1841,6 +1878,7 @@ class OverlayController:
             self._transition_timer = None
         if self._crt_win is None and self._transition_win is None:
             try:
+                mode = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
                 tex_val, diffuse_val = self._resolve_idle_bg_spec(idle_bg, idle_bg_custom)
                 if not (tex_val.startswith("/") or "://" in tex_val or (len(tex_val) > 1 and tex_val[1] == ":")):
                     tex_val = os.path.join(
@@ -1851,12 +1889,29 @@ class OverlayController:
                         "media",
                         tex_val.replace("/", os.sep),
                     )
-                dlg = xbmcgui.WindowDialog()
-                kwargs: dict[str, Any] = {"aspectRatio": 0}
-                if diffuse_val:
-                    kwargs["colorDiffuse"] = diffuse_val
-                img_ctrl = xbmcgui.ControlImage(0, 0, 1920, 1080, tex_val, **kwargs)
-                dlg.addControl(img_ctrl)
+                info = next_info or {}
+                nxt_title = str(info.get("title") or "").strip()
+                nxt_sub = str(info.get("subtitle") or "").strip()
+                if nxt_title and nxt_sub:
+                    nxt_label = f"[B]Up Next:[/B] {nxt_title} — {nxt_sub}"
+                elif nxt_title:
+                    nxt_label = f"[B]Up Next:[/B] {nxt_title}"
+                else:
+                    nxt_label = ""
+                ch_label = str(info.get("channel_name") or "").strip()
+                status_txt = f"{ch_label}  •  Loading next program..." if ch_label else ""
+                dlg = TransitionBackgroundDialog(
+                    "plugin.video.pseudotv.live.background.xml",
+                    get_addon_path(),
+                    "default",
+                    "1080i",
+                    tex_path=tex_val,
+                    diffuse=diffuse_val,
+                    show_gif=(mode == "black"),
+                    onnext_title=nxt_label,
+                    onnext_icon=str(info.get("icon") or ""),
+                    status_text=status_txt,
+                )
                 dlg.show()
                 self._transition_win = dlg
             except Exception as exc:
@@ -1888,14 +1943,24 @@ class OverlayController:
                 pass
             self._transition_win = None
 
-    def hide(self, keep_crt: bool = False, idle_bg: str = "", idle_bg_custom: str = "") -> None:
+    def hide(
+        self,
+        keep_crt: bool = False,
+        idle_bg: str = "",
+        idle_bg_custom: str = "",
+        next_info: dict[str, Any] | None = None,
+    ) -> None:
         with self._lock:
             self._crt_bg_restore = None
             self._hide_onnext_controls()
             self._remove_vignette(close_crt=not keep_crt)
             self._remove_bug_ctrl()
             if keep_crt:
-                self._show_transition_backdrop(idle_bg=idle_bg, idle_bg_custom=idle_bg_custom)
+                self._show_transition_backdrop(
+                    idle_bg=idle_bg,
+                    idle_bg_custom=idle_bg_custom,
+                    next_info=next_info,
+                )
             else:
                 self._crt_bg_restore = None
                 self._close_transition_backdrop()
@@ -1943,6 +2008,8 @@ class MemPlayer(_BasePlayer):
         self._onnext_shown_file: str = ""
         self._intro_skipped_file: str = ""
         self._replay_prompted_file: str = ""
+        self._pre_transition_file: str = ""
+        self._pre_transition_timer: threading.Timer | None = None
         self.play_gen: int = 0
         self._ctx: dict[str, Any] = {}
         self._ctx_started_at: float = 0.0
@@ -1998,7 +2065,17 @@ class MemPlayer(_BasePlayer):
         self._ctx["is_rec"] = is_rec
         self._ctx["pvr_seen"] = is_tv or is_radio or is_epg or is_rec
 
+    def _cancel_pre_transition(self) -> None:
+        t = getattr(self, "_pre_transition_timer", None)
+        if t is not None:
+            try:
+                t.cancel()
+            except Exception:
+                pass
+            self._pre_transition_timer = None
+
     def onAVStarted(self) -> None:
+        self._cancel_pre_transition()
         self.overlay._close_transition_backdrop()
         self.play_gen += 1
         self._ctx = {}
@@ -2050,6 +2127,7 @@ class MemPlayer(_BasePlayer):
         self._onnext_shown_file = ""
         self._intro_skipped_file = ""
         self._replay_prompted_file = ""
+        self._pre_transition_file = ""
         self._ctx = {
             "gen": self.play_gen,
             "chid": chid,
@@ -2207,6 +2285,58 @@ class MemPlayer(_BasePlayer):
         except Exception:
             return
 
+        rem = total - pos
+        if (
+            total > 5
+            and 0 < rem <= 3.5
+            and self._last_file
+            and self._pre_transition_file != self._last_file
+            and self.overlay._crt_win is None
+            and is_autonext_eligible(self._ctx)
+            and self.on_playback_ended
+            and get_setting_bool("Enable_Auto_Next", True)
+        ):
+            self._pre_transition_file = self._last_file
+            gen = self.play_gen
+            ch_name = str(self._ctx.get("ch_name") or "")
+            rules = dict(self._active_rules)
+            next_info: dict[str, Any] = {"channel_name": ch_name} if ch_name else {}
+            try:
+                try:
+                    _c, up_pre = get_upnext_fn(chid, max_next=1)
+                except TypeError:
+                    _c, up_pre = get_upnext_fn(chid)
+                if up_pre:
+                    nxt = up_pre[0]
+                    next_info.update(
+                        {
+                            "title": str(nxt.get("title") or ""),
+                            "subtitle": str(nxt.get("subtitle") or ""),
+                            "icon": str(nxt.get("icon") or ""),
+                        }
+                    )
+            except Exception:
+                pass
+
+            def _open_pre() -> None:
+                if self.play_gen != gen:
+                    return
+                self.overlay._show_transition_backdrop(
+                    idle_bg=str(rules.get("overlay_idle_bg", "") or ""),
+                    idle_bg_custom=str(rules.get("overlay_idle_bg_custom", "") or ""),
+                    next_info=next_info,
+                )
+
+            delay = max(0.0, rem - 1.2)
+            self._cancel_pre_transition()
+            if delay <= 0.15:
+                _open_pre()
+            else:
+                t = threading.Timer(delay, _open_pre)
+                t.daemon = True
+                self._pre_transition_timer = t
+                t.start()
+
         if total <= 60:
             return
         if (
@@ -2244,17 +2374,43 @@ class MemPlayer(_BasePlayer):
         self._record_bookmark()
 
     def onPlayBackStopped(self) -> None:
+        self._cancel_pre_transition()
         self.play_gen += 1
         self._ctx = {}
         self._record_bookmark()
         self._cleanup()
 
     def onPlayBackEnded(self) -> None:
+        self._cancel_pre_transition()
         ctx = dict(self._ctx)
         self._ctx = {}
         eligible = is_autonext_eligible(ctx)
-        self._cleanup(keep_crt=bool(eligible and self.on_playback_ended))
-        if eligible and self.on_playback_ended:
+        keep_transition = bool(
+            eligible and self.on_playback_ended and get_setting_bool("Enable_Auto_Next", True)
+        )
+        next_info: dict[str, Any] | None = None
+        if keep_transition and self.overlay._crt_win is None:
+            chid = str(ctx.get("chid") or "")
+            ch_name = str(ctx.get("ch_name") or "")
+            next_info = {"channel_name": ch_label} if (ch_label := ch_name) else {}
+            if chid:
+                try:
+                    from .playback import fetch_upnext_from_proxy
+
+                    _curr, up = fetch_upnext_from_proxy(chid, max_next=1)
+                    if up:
+                        nxt = up[0]
+                        next_info.update(
+                            {
+                                "title": str(nxt.get("title") or ""),
+                                "subtitle": str(nxt.get("subtitle") or ""),
+                                "icon": str(nxt.get("icon") or ""),
+                            }
+                        )
+                except Exception:
+                    pass
+        self._cleanup(keep_crt=keep_transition, transition_info=next_info)
+        if keep_transition and self.on_playback_ended:
             self.on_playback_ended(ctx)
 
     def _record_bookmark(self) -> None:
@@ -2269,7 +2425,11 @@ class MemPlayer(_BasePlayer):
         if self._last_file and self._last_pos > 0:
             self.on_bookmark(chid, self._last_file, self._last_pos)
 
-    def _cleanup(self, keep_crt: bool = False) -> None:
+    def _cleanup(
+        self,
+        keep_crt: bool = False,
+        transition_info: dict[str, Any] | None = None,
+    ) -> None:
         self._restore_watched_state()
         rules = dict(self._active_rules)
         self._active_rules = {}
@@ -2277,6 +2437,7 @@ class MemPlayer(_BasePlayer):
             keep_crt=keep_crt,
             idle_bg=str(rules.get("overlay_idle_bg", "") or ""),
             idle_bg_custom=str(rules.get("overlay_idle_bg_custom", "") or ""),
+            next_info=transition_info,
         )
         clear_property(PROP_ACTIVE_CHANNEL)
         clear_property(PROP_LIVE_MODE)
@@ -2322,7 +2483,7 @@ def _show_replay_overlay(
 
             if bezel_box is not None:
                 rects = compute_bezel_scaled_rects(bezel_box)
-                vx, vy, vw, vh = rects["video"]
+                _vx, vy, vw, vh = rects["video"]
                 onx, ony, onw, _onh = rects["onnext"]
                 sx = vw / 1920.0
                 sy = vh / 1080.0

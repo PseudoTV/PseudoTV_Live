@@ -227,7 +227,7 @@ def parse_basic_playlist_file(path: str) -> list[dict[str, Any]]:
     if not real_path or not os.path.isfile(real_path):
         return []
     try:
-        with open(real_path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(real_path, encoding="utf-8", errors="replace") as fh:
             text = fh.read()
     except OSError:
         return []
@@ -726,7 +726,7 @@ def fetch_source_items(
                     pass
             elif sp.lower().endswith((".m3u", ".m3u8")):
                 try:
-                    with open(sp, "r", encoding="utf-8", errors="replace") as fh:
+                    with open(sp, encoding="utf-8", errors="replace") as fh:
                         cur_items.extend(parse_m3u_text(fh.read()))
                 except OSError:
                     pass

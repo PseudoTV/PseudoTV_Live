@@ -47,7 +47,7 @@ def parse_edl(media_path: str) -> list[tuple[float, float, int]]:
     raw = ""
     if os.path.isfile(edl_path):
         try:
-            with open(edl_path, "r", encoding="utf-8", errors="replace") as fh:
+            with open(edl_path, encoding="utf-8", errors="replace") as fh:
                 raw = fh.read()
         except OSError:
             return []

@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> None:
     fpath = str(meta.get("f") or get_info_label("ListItem.FileNameAndPath") or "")
     dur = int(meta.get("d") or 1800)
     ch_name = get_info_label("ListItem.ChannelName") or chid
-    rec_id = "rec_" + hashlib.md5(f"{title}:{fpath}".encode("utf-8")).hexdigest()[:12]
+    rec_id = "rec_" + hashlib.md5(f"{title}:{fpath}".encode()).hexdigest()[:12]
 
     try:
         if action == "add":
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> None:
                         return
                     if c_idx == 1:
                         start_ts = int(time.time()) + 1800
-                        tid = "tmr_" + hashlib.md5(f"watch:{chid}:{title}".encode("utf-8")).hexdigest()[:12]
+                        tid = "tmr_" + hashlib.md5(f"watch:{chid}:{title}".encode()).hexdigest()[:12]
                         schedule_timer_via_proxy(
                             {
                                 "id": tid,

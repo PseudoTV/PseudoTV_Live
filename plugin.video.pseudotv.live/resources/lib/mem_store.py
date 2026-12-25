@@ -43,8 +43,9 @@ import struct
 import threading
 import time
 import zlib
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from typing import Any, Iterable
+from typing import Any
 from urllib.parse import quote
 from xml.sax.saxutils import escape as xml_escape
 
@@ -103,7 +104,7 @@ def _is_low_ram_soc() -> bool:
         result = True
     else:
         try:
-            with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as fh:
+            with open("/proc/meminfo", encoding="utf-8", errors="ignore") as fh:
                 for line in fh:
                     if line.startswith("MemTotal:"):
                         kb = int(line.split()[1])
@@ -218,7 +219,7 @@ class StringTable:
         return zlib.compress(b"".join(parts), level=6)
 
     @classmethod
-    def load(cls, blob: bytes) -> "StringTable":
+    def load(cls, blob: bytes) -> StringTable:
         st = cls()
         if not blob:
             return st
@@ -267,7 +268,7 @@ class ChannelConfig:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ChannelConfig":
+    def from_dict(cls, data: dict[str, Any]) -> ChannelConfig:
         # Accept both MEM keys (source_paths/groups/enabled) and legacy nightly keys (path/group/enable/type)
         paths = data.get("source_paths") if "source_paths" in data else data.get("path", [])
         if isinstance(paths, str):
@@ -657,7 +658,7 @@ _CANONICAL_GROUPS = {
 _KEEP_SINGLETON_GROUPS = {"Favorites", "Seasonal", ADDON_NAME}
 
 
-def _compact_groups(channels: list["ChannelConfig"]) -> dict[str, list[str]]:
+def _compact_groups(channels: list[ChannelConfig]) -> dict[str, list[str]]:
     """Normalize legacy group names and prune 1-channel singleton groups."""
     from collections import Counter
 

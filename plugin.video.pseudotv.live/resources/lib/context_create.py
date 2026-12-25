@@ -34,7 +34,10 @@ if not __package__:
     from resources.lib.kodi_compat import IN_KODI, get_info_label, notify
     from resources.lib.mem_store import decode_plot_meta
     from resources.lib.playback import get_active_proxy_base_url
-    from resources.lib.source_browser import apply_parsed_source_to_channel, parse_and_normalize_path
+    from resources.lib.source_browser import (
+        apply_parsed_source_to_channel,
+        parse_and_normalize_path,
+    )
 else:
     from .constants import ADDON_NAME, CHANNEL_LIMIT
     from .kodi_compat import IN_KODI, get_info_label, notify

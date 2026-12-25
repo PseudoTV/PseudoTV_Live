@@ -25,7 +25,7 @@ import itertools
 import json
 import threading
 import time
-from typing import Any
+from typing import Any, ClassVar
 
 from .constants import DEFAULT_PAGE_LIMIT
 from .kodi_compat import execute_jsonrpc, log
@@ -55,8 +55,8 @@ class KodiRPC:
 
     _file_fields_cache: list[str] | None = None
     _cache_lock = threading.Lock()
-    _read_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-    _inflight: dict[str, threading.Event] = {}
+    _read_cache: ClassVar[dict[str, tuple[float, dict[str, Any]]]] = {}
+    _inflight: ClassVar[dict[str, threading.Event]] = {}
     _CACHE_TTL_SEC = 15.0
     _READ_PREFIXES = (
         "VideoLibrary.Get",
@@ -479,6 +479,7 @@ class KodiRPC:
         """List Kodi image/video resource addons from JSON-RPC and Kodi addon folders."""
         import os
         import xml.etree.ElementTree as ET
+
         from .kodi_compat import translate_path
 
         want_img = kind in ("all", "images")

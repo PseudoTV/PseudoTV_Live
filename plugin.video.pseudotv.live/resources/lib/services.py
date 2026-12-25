@@ -21,9 +21,9 @@
 
 from __future__ import annotations
 
+import gc
 import gzip
 import hashlib
-import gc
 import os
 import threading
 import time
@@ -55,8 +55,6 @@ from .constants import (
 from .db import MemDatabase
 from .duration_parser import set_duration_db
 from .fillers import FillerPool
-from .seasonal import set_seasonal_db
-from .trakt import set_trakt_db
 from .iptv_simple import (
     PVRSyncMonitor,
     check_stale_pvr_guard,
@@ -65,8 +63,8 @@ from .iptv_simple import (
     reload_iptv_simple,
 )
 from .kodi_compat import (
-    BackgroundProgress,
     IN_KODI,
+    BackgroundProgress,
     get_addon_data_dir,
     get_monitor,
     get_setting,
@@ -79,10 +77,17 @@ from .kodi_compat import (
 )
 from .kodi_rpc import KodiRPC
 from .mem_store import MemStore, _is_low_ram_soc
-from .multiroom import MultiroomSync, detect_lan_ip, probe_peer_status, publish_remote_feed_settings
+from .multiroom import (
+    MultiroomSync,
+    detect_lan_ip,
+    probe_peer_status,
+    publish_remote_feed_settings,
+)
 from .overlay import MemPlayer, OverlayController
 from .playback import fetch_upnext_from_proxy
 from .proxy import MemProxyServer
+from .seasonal import set_seasonal_db
+from .trakt import set_trakt_db
 
 try:
     import xbmc
@@ -92,7 +97,7 @@ except ImportError:
 
 def _read_mem_available_kb() -> int | None:
     try:
-        with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as fh:
+        with open("/proc/meminfo", encoding="utf-8", errors="ignore") as fh:
             for line in fh:
                 if line.startswith("MemAvailable:"):
                     return int(line.split()[1])
@@ -255,6 +260,7 @@ class MemService:
 
     def _handle_clean_start(self) -> None:
         import shutil
+
         from .kodi_compat import get_addon_data_dir, set_setting
 
         self.multiroom.stop_sse_follower()
@@ -284,7 +290,7 @@ class MemService:
             chid = tmr.get("channel_id", "")
             ch_name = tmr.get("channel_name") or chid
             if ttype == "record":
-                rid = "rec_" + hashlib.md5(f"{title}:{tmr.get('path','')}".encode("utf-8")).hexdigest()[:12]
+                rid = "rec_" + hashlib.md5(f"{title}:{tmr.get('path','')}".encode()).hexdigest()[:12]
                 self.store.add_recording(
                     rid,
                     {

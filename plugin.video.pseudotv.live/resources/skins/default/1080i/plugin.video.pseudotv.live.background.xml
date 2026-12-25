@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<window>
+    <backgroundcolor>0x00000000</backgroundcolor>
+    <onload>SetProperty(plugin.video.pseudotv.live.BACKGROUND_OVERLAY.Running,true,10000)</onload>
+    <onunload>SetProperty(plugin.video.pseudotv.live.BACKGROUND_OVERLAY.Running,false,10000)</onunload>
+    <controls>
+        <control type="group">
+            <posx>0</posx>
+            <posy>0</posy>
+            <animation type="WindowOpen" reversible="false">
+                <effect type="fade" start="0" end="100" time="320"/>
+            </animation>
+            <animation type="WindowClose" reversible="false">
+                <effect type="fade" start="100" end="0" time="240"/>
+            </animation>
+            <control type="image" id="40000">
+                <description>Backdrop Layer</description>
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>1920</width>
+                <height>1080</height>
+                <texture>colors/white.png</texture>
+                <colordiffuse>0xFF000000</colordiffuse>
+                <aspectratio scalediffuse="true" align="center" aligny="center">scale</aspectratio>
+            </control>
+            <control type="image" id="40006">
+                <description>Background Dynamic</description>
+                <top>40</top>
+                <left>360</left>
+                <width>1200</width>
+                <height>1000</height>
+                <texture>backgrounds/background.gif</texture>
+                <aspectratio scalediffuse="false" align="center" aligny="center">keep</aspectratio>
+                <animation effect="fade" start="75" end="75" condition="True">Conditional</animation>
+            </control>
+            <control type="image" id="40002">
+                <description>Background Logo</description>
+                <top>412</top>
+                <left>832</left>
+                <width>256</width>
+                <height>256</height>
+                <texture fallback="logo.png">logo.png</texture>
+                <aspectratio scalediffuse="true" align="center" aligny="center">keep</aspectratio>
+                <animation type="WindowOpen" reversible="false">
+                    <effect type="fade" start="0" end="100" time="350" delay="120"/>
+                </animation>
+            </control>
+            <control type="textbox" id="40005">
+                <description>Background Status Text</description>
+                <bottom>50</bottom>
+                <left>50</left>
+                <width>1200</width>
+                <height>60</height>
+                <font>font13</font>
+                <scroll>true</scroll>
+                <textcolor>FFFFFFFF</textcolor>
+                <shadowcolor>FF444444</shadowcolor>
+                <scrolltime>600</scrolltime>
+                <autoscroll delay="4000" time="1000">false</autoscroll>
+                <label/>
+            </control>
+            <control type="grouplist">
+                <posx>1410</posx>
+                <posy>850</posy>
+                <width>480</width>
+                <itemgap>4</itemgap>
+                <orientation>vertical</orientation>
+                <animation type="WindowOpen" reversible="false">
+                    <effect type="fade" start="0" end="100" time="350" delay="180"/>
+                </animation>
+                <control type="label">
+                    <description>Time</description>
+                    <align>center</align>
+                    <aligny>center</aligny>
+                    <font>font14</font>
+                    <textcolor>FF888888</textcolor>
+                    <height>50</height>
+                    <label>[B]$INFO[System.Time][/B]</label>
+                </control>
+                <control type="image">
+                    <height>90</height>
+                    <texture colordiffuse="FF888888">splashtext.png</texture>
+                    <aspectratio scalediffuse="true" align="center" aligny="center">keep</aspectratio>
+                </control>
+            </control>
+            <control type="group" id="40001">
+                <posx>130</posx>
+                <posy>735</posy>
+                <width>960</width>
+                <control type="image" id="40004">
+                    <description>OnNext Image</description>
+                    <posx>0</posx>
+                    <posy>0</posy>
+                    <height>135</height>
+                    <width>240</width>
+                    <texture border="5" fallback="fanart.jpg">fanart.jpg</texture>
+                    <bordersize>5</bordersize>
+                    <aspectratio scalediffuse="true" align="center" aligny="center">keep</aspectratio>
+                    <bordertexture border="5" infill="false" colordiffuse="FF01416B">colors/white.png</bordertexture>
+                </control>
+                <control type="textbox" id="40003">
+                    <posx>0</posx>
+                    <posy>145</posy>
+                    <height>70</height>
+                    <width>960</width>
+                    <font>font13</font>
+                    <scroll>true</scroll>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <shadowcolor>FF444444</shadowcolor>
+                    <scrolltime>600</scrolltime>
+                    <autoscroll delay="4000" time="1000">false</autoscroll>
+                    <label/>
+                </control>
+            </control>
+        </control>
+    </controls>
+</window>

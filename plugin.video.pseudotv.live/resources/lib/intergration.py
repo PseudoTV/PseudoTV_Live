@@ -164,11 +164,11 @@ def parse_ai_channel_json(raw_text: str, fallback_name: str = "AI Channel") -> d
     if not raw_text:
         return None
     cleaned = raw_text.strip()
-    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.S)
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
     if fence:
         cleaned = fence.group(1)
     else:
-        brace = re.search(r"(\{.*\})", cleaned, re.S)
+        brace = re.search(r"(\{.*\})", cleaned, re.DOTALL)
         if brace:
             cleaned = brace.group(1)
     try:
@@ -241,9 +241,9 @@ _PROMPT_STOPWORDS = {
 
 def _extract_subject_keywords(prompt_txt: str) -> str:
     """Extract franchise/show/topic keywords from a prompt after stripping modifiers & genres."""
-    cleaned = re.sub(r"\b(?:19|20)?[0-9]0'?s\b", " ", prompt_txt, flags=re.I)
+    cleaned = re.sub(r"\b(?:19|20)?[0-9]0'?s\b", " ", prompt_txt, flags=re.IGNORECASE)
     for kw in sorted(_GENRE_HINTS.keys(), key=len, reverse=True):
-        cleaned = re.sub(r"\b" + re.escape(kw) + r"\b", " ", cleaned, flags=re.I)
+        cleaned = re.sub(r"\b" + re.escape(kw) + r"\b", " ", cleaned, flags=re.IGNORECASE)
     tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9'&-]*", cleaned)
     kept = [t for t in tokens if t.lower() not in _PROMPT_STOPWORDS and not t.isdigit()]
     return " ".join(kept[:4]).strip()

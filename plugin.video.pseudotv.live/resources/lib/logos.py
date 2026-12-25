@@ -39,9 +39,9 @@ import tempfile
 import threading
 import urllib.parse
 import urllib.request
-from typing import Any
 import zlib
 from collections import OrderedDict
+from typing import Any
 
 from .kodi_compat import (
     IN_KODI,

@@ -41,7 +41,13 @@ import os
 from typing import Any
 from urllib.parse import quote
 
-from .constants import DEFAULT_MAX_DAYS, FLAG_EPISODE, FLAG_MOVIE, FLAG_SEASONAL, SRC_SEASONAL
+from .constants import (
+    DEFAULT_MAX_DAYS,
+    FLAG_EPISODE,
+    FLAG_MOVIE,
+    FLAG_SEASONAL,
+    SRC_SEASONAL,
+)
 from .kodi_compat import get_addon_path, get_setting_bool, log
 from .kodi_rpc import KodiRPC
 from .mem_store import ChannelConfig
@@ -277,7 +283,7 @@ def _load_daily_season_entry(d: datetime.date) -> dict[str, Any] | None:
     if not os.path.isfile(s_path):
         return None
     try:
-        with open(s_path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(s_path, encoding="utf-8", errors="replace") as fh:
             data = json.load(fh)
         m_name = _MONTH_NAMES[d.month]
         entry = (data.get(m_name) or {}).get(str(d.day))
@@ -294,7 +300,7 @@ def _load_holiday_query_spec(keyword: str) -> dict[str, Any] | None:
     if not os.path.isfile(h_path):
         return None
     try:
-        with open(h_path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(h_path, encoding="utf-8", errors="replace") as fh:
             data = json.load(fh)
         spec = data.get(keyword)
         return dict(spec) if isinstance(spec, dict) else None

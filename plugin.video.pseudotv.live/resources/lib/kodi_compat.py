@@ -19,14 +19,17 @@
 
 """Lightweight Kodi compatibility layer with pure-Python test fallbacks."""
 
-import os
+from __future__ import annotations
+
 import json
-import time
 import logging
+import os
 import tempfile
 import threading
+import time
 from collections import deque
 from pathlib import Path
+from typing import ClassVar
 
 from .constants import ADDON_ID
 
@@ -50,7 +53,7 @@ except ImportError:
 
 class _FallbackSettings:
     """In-memory settings store for non-Kodi environments and unit tests."""
-    _store: dict[str, str] = {}
+    _store: ClassVar[dict[str, str]] = {}
 
     def get(self, key: str, default: str = "") -> str:
         return self._store.get(key, default)
@@ -234,19 +237,36 @@ def get_info_label(label: str) -> str:
     return ""
 
 
-def detect_friendly_name(explicit: str = "") -> str:
-    """Return custom Remote_NAME / Kodi FriendlyName (if not default 'Kodi'), else system hostname."""
+def detect_lan_ip() -> str:
+    """Return this host's primary LAN IPv4 address, falling back to hostname or 127.0.0.1."""
     import socket
 
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return str(sock.getsockname()[0])
+    except OSError:
+        try:
+            return socket.gethostbyname(socket.gethostname())
+        except OSError:
+            return "127.0.0.1"
+
+
+def detect_friendly_name(explicit: str = "") -> str:
+    """Return custom Remote_NAME / Kodi FriendlyName (rejecting 'Kodi' / 'localhost'), else system hostname."""
+    import socket
+
+    invalid = {"kodi", "localhost", "localhost.localdomain", "127.0.0.1", "::1"}
     for cand in (
         explicit,
         get_setting("Remote_NAME", ""),
         get_info_label("System.FriendlyName") if IN_KODI else "",
+        socket.gethostname(),
     ):
         val = (cand or "").strip()
-        if val and val.lower() != "kodi":
+        if val and val.lower() not in invalid:
             return val
-    return (socket.gethostname() or "").strip() or "PseudoTV"
+    return "PseudoTV"
 
 
 def get_info_bool(cond: str) -> bool:
@@ -339,22 +359,6 @@ def notify(
         )
     else:
         log(f"NOTIFY [{lvl.upper()}] [{heading}]: {message}")
-
-
-def notify_info(heading: str, message: str, **kwargs) -> None:
-    notify(heading, message, level="info", **kwargs)
-
-
-def notify_success(heading: str, message: str, **kwargs) -> None:
-    notify(heading, message, level="success", **kwargs)
-
-
-def notify_warn(heading: str, message: str, **kwargs) -> None:
-    notify(heading, message, level="warn", **kwargs)
-
-
-def notify_error(heading: str, message: str, **kwargs) -> None:
-    notify(heading, message, level="error", **kwargs)
 
 
 class BackgroundProgress:

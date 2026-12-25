@@ -22,7 +22,6 @@
 from __future__ import annotations
 
 import os
-import re
 from typing import Any
 
 from .kodi_compat import (
@@ -34,6 +33,7 @@ from .kodi_compat import (
     notify,
     set_setting,
 )
+from .overlay import _parse_xy
 
 try:
     import xbmcgui
@@ -41,7 +41,6 @@ except ImportError:
     xbmcgui = None
 
 _BaseDialog = xbmcgui.WindowXMLDialog if (IN_KODI and xbmcgui is not None) else object
-_POS_RE = re.compile(r"(-?\d+)\s*,\s*(-?\d+)")
 
 _DEFAULT_BUG_XY = (1720, 930)
 _DEFAULT_ONNEXT_XY = (72, 864)
@@ -56,14 +55,6 @@ _ACTION_DOWN = 4
 _ACTION_SELECT = {7, 100}
 _ACTION_CLOSE = {9, 10, 13, 92, 110}
 _ACTION_RESET = {101, 117}
-
-
-def _parse_xy(raw: str, default_xy: tuple[int, int]) -> tuple[int, int]:
-    if raw:
-        m = _POS_RE.search(raw)
-        if m:
-            return int(m.group(1)), int(m.group(2))
-    return default_xy
 
 
 def _clamp_xy(x: int, y: int, width: int, height: int) -> tuple[int, int]:
