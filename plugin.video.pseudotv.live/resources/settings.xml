@@ -77,7 +77,7 @@
                         <close>true</close>
                     </control>
                 </setting>
-                <setting id="Import_Channels" type="string" label="32107" help="33238" parent="Backup_Channels">
+                <setting id="Import_Channels" type="string" label="32107" help="33238" parent="Export_Channels">
                     <level>2</level>
                     <default />
                     <constraints>
@@ -98,7 +98,7 @@
                 </setting>
             </group>
             <group id="3" label="30160">
-                <setting id="Launch_SmartplaylistEditor" type="string" label="30138" help="33138" parent="33138">
+                <setting id="Launch_SmartplaylistEditor" type="string" label="30138" help="33138">
                     <level>1</level>
                     <default />
                     <constraints>
@@ -140,7 +140,6 @@
                 </setting>
                 <setting id="Launch_IPTVSimple" type="action" label="30071" help="33071">
                     <level>1</level>
-                    <data>Addon.OpenSettings(pvr.iptvsimple)</data>
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
@@ -153,6 +152,7 @@
                         </dependency>
                     </dependencies>
                     <control type="button" format="action">
+                        <data>Addon.OpenSettings(pvr.iptvsimple)</data>
                         <close>true</close>
                     </control>
                 </setting>

@@ -29,7 +29,6 @@ import shutil
 import struct
 import subprocess
 import threading
-import time
 import urllib.request
 from collections import OrderedDict
 from typing import Any
@@ -333,18 +332,30 @@ _KODI_WORKER_STARTED = False
 
 
 def _kodi_meta_worker() -> None:
+    global _KODI_WORKER_STARTED
+    from .kodi_compat import get_monitor
     from .kodi_rpc import KodiRPC
 
-    while True:
-        method, id_key, dbid, fields = _KODI_META_QUEUE.get()
+    mon = get_monitor()
+    while not mon.abortRequested():
         try:
-            if IN_KODI and fields:
+            method, id_key, dbid, fields = _KODI_META_QUEUE.get(timeout=1.5)
+        except queue.Empty:
+            with _DURATION_LOCK:
+                if _KODI_META_QUEUE.empty():
+                    _KODI_WORKER_STARTED = False
+                    return
+            continue
+        try:
+            if IN_KODI and fields and not mon.abortRequested():
                 KodiRPC.call(method, {id_key: dbid, **fields})
-                time.sleep(0.25)
+                mon.waitForAbort(0.25)
         except Exception as exc:
             log(f"Low-priority Kodi metadata write failed ({method} {id_key}={dbid}): {exc}", 1)
         finally:
             _KODI_META_QUEUE.task_done()
+    with _DURATION_LOCK:
+        _KODI_WORKER_STARTED = False
 
 
 def _enqueue_kodi_meta(method: str, id_key: str, dbid: int, payload: dict[str, Any]) -> bool:

@@ -52,6 +52,7 @@ from .edl import get_edl_intro_skip_target
 from .kodi_compat import (
     IN_KODI,
     clear_property,
+    execute_builtin,
     get_addon_path,
     get_info_bool,
     get_info_label,
@@ -69,9 +70,11 @@ from .sources import get_unified_thumb
 try:
     import xbmc
     import xbmcgui
+    import xbmcvfs
 except ImportError:
     xbmc = None
     xbmcgui = None
+    xbmcvfs = None
 
 _BasePlayer = xbmc.Player if (IN_KODI and xbmc is not None) else object
 _BaseWindow = xbmcgui.WindowXML if (IN_KODI and xbmcgui is not None) else object
@@ -632,7 +635,7 @@ def compute_bezel_scaled_rects(
     bug_mx = max(10, int(round(48 * sx)))
     bug_my = max(10, int(round(40 * sy)))
     bug_rect = (ux + uw - bug_w - bug_mx, uy + uh - bug_h - bug_my, bug_w, bug_h)
-    osd_h = max(64, int(round(104 * sy)))
+    osd_h = min(max(64, uh - 16), max(96, int(round(138 * sy))))
     osd_pad = max(12, int(round(28 * sx)))
     osd_rect = (ux + osd_pad, uy + uh - osd_h - max(10, int(round(24 * sy))), max(120, uw - osd_pad * 2), osd_h)
     gap_to_bug = max(12, int(round(24 * sx)))
@@ -645,6 +648,23 @@ def compute_bezel_scaled_rects(
         "osd": osd_rect,
         "onnext": next_rect,
     }
+
+
+def _compute_osd_button_rects(ox: int, oy: int, ow: int, oh: int) -> list[tuple[int, int, int, int, int]]:
+    """Return 5 mini-OSD button rects (cid, x, y, w, h) for Pause/Play, Stop, Ch -, Ch +, Mute."""
+    pad_x = 14
+    gap = 8
+    btn_h = max(28, min(38, int(round(oh * 0.32))))
+    btn_y = oy + oh - btn_h - 8
+    avail_w = max(100, ow - pad_x * 2 - gap * 4)
+    btn_w = max(48, min(130, avail_w // 5))
+    cids = (510, 511, 512, 513, 514)
+    out: list[tuple[int, int, int, int, int]] = []
+    cur_x = ox + pad_x
+    for cid in cids:
+        out.append((cid, cur_x, btn_y, btn_w, btn_h))
+        cur_x += btn_w + gap
+    return out
 
 
 def format_programme_display(prog: dict[str, Any], channel_name: str = "") -> tuple[str, str, str]:
@@ -750,6 +770,8 @@ class TransitionBackgroundDialog(_BaseDialog):  # type: ignore[misc]
 class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
     """Custom WindowXML hosting a resized videowindow and scaled in-bezel overlays."""
 
+    _OSD_CIDS = (500, 501, 502, 510, 511, 512, 513, 514)
+
     def __init__(
         self,
         xmlFilename: str,
@@ -783,13 +805,10 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             self.setFocusId(999)
         except Exception:
             pass
-        self._set_ctrl_visible(500, False)
-        self._set_ctrl_visible(501, False)
-        self._set_ctrl_visible(502, False)
-        self._set_ctrl_visible(600, False)
-        self._set_ctrl_visible(601, False)
-        self._set_ctrl_visible(602, False)
-        self._set_ctrl_visible(603, False)
+        for cid in self._OSD_CIDS:
+            self._set_ctrl_visible(cid, False)
+        for cid in (600, 601, 602, 603):
+            self._set_ctrl_visible(cid, False)
 
     def _set_ctrl_visible(self, cid: int, vis: bool) -> None:
         try:
@@ -797,11 +816,53 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         except Exception:
             pass
 
-    def toggle_mini_osd(self, duration: float = 5.0) -> None:
+    def _hide_mini_osd(self) -> None:
+        self._osd_until = 0.0
+        for cid in self._OSD_CIDS:
+            self._set_ctrl_visible(cid, False)
+        try:
+            self.setFocusId(999)
+        except Exception:
+            pass
+
+    def _stop_playback(self) -> None:
+        self._closing = True
+        self.close()
+        if self._on_close:
+            self._on_close()
+        if xbmc is not None:
+            try:
+                xbmc.Player().stop()
+            except Exception:
+                pass
+
+    def _step_channel(self, delta: int) -> None:
+        if _kodi_confirm_channel_switch():
+            self._closing = True
+            self.close()
+            if self._on_background:
+                self._on_background()
+            elif self._on_close:
+                self._on_close()
+            if xbmc is not None:
+                act_name = "Up" if delta > 0 else "Down"
+
+                def _open_pvr_osd() -> None:
+                    try:
+                        if not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                            xbmc.executebuiltin("ActivateWindow(12005)")
+                            time.sleep(0.08)
+                        xbmc.executebuiltin(f"Action({act_name})")
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_open_pvr_osd, daemon=True).start()
+        elif self._on_step:
+            threading.Thread(target=self._on_step, args=(delta,), daemon=True).start()
+
+    def toggle_mini_osd(self, duration: float = 8.0) -> None:
         if self._osd_until > time.monotonic():
-            self._osd_until = 0.0
-            for cid in (500, 501, 502):
-                self._set_ctrl_visible(cid, False)
+            self._hide_mini_osd()
             return
         title = get_info_label("VideoPlayer.Title") or self.channel_name or "Live TV"
         sub = f"{self.channel_name}  •  {get_info_label('VideoPlayer.Time')}/{get_info_label('VideoPlayer.Duration')}".strip(" •/")
@@ -810,8 +871,20 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             self.getControl(502).setLabel(sub)
         except Exception:
             pass
-        for cid in (500, 501, 502):
+        try:
+            self.getControl(510).setLabel("Play" if get_info_bool("Player.Paused") else "Pause")
+        except Exception:
+            pass
+        try:
+            self.getControl(514).setLabel("Unmute" if get_info_bool("Player.Muted") else "Mute")
+        except Exception:
+            pass
+        for cid in self._OSD_CIDS:
             self._set_ctrl_visible(cid, True)
+        try:
+            self.setFocusId(510)
+        except Exception:
+            pass
         self._osd_until = time.monotonic() + duration
 
     def show_scaled_onnext(self, kicker: str, title: str, sub: str, thumb: str, duration: float = 8.0) -> None:
@@ -827,13 +900,43 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
 
     def tick_timers(self, now_m: float) -> None:
         if self._osd_until > 0 and now_m >= self._osd_until:
-            self._osd_until = 0.0
-            for cid in (500, 501, 502):
-                self._set_ctrl_visible(cid, False)
+            self._hide_mini_osd()
         if self._onnext_until > 0 and now_m >= self._onnext_until:
             self._onnext_until = 0.0
             for cid in (600, 601, 602, 603):
                 self._set_ctrl_visible(cid, False)
+
+    def onClick(self, controlId: int) -> None:
+        if getattr(self, "_closing", False):
+            return
+        if controlId == 510:  # Pause / Play
+            if xbmc is not None:
+                xbmc.executebuiltin("Action(PlayPause)")
+            try:
+                btn = self.getControl(510)
+                cur = str(btn.getLabel() or "")
+                btn.setLabel("Play" if cur == "Pause" else "Pause")
+            except Exception:
+                pass
+            self._osd_until = time.monotonic() + 8.0
+        elif controlId == 511:  # Stop
+            self._stop_playback()
+        elif controlId == 512:  # Ch -
+            self._hide_mini_osd()
+            self._step_channel(-1)
+        elif controlId == 513:  # Ch +
+            self._hide_mini_osd()
+            self._step_channel(1)
+        elif controlId == 514:  # Mute / Unmute
+            if xbmc is not None:
+                xbmc.executebuiltin("Action(Mute)")
+            try:
+                btn = self.getControl(514)
+                cur = str(btn.getLabel() or "")
+                btn.setLabel("Unmute" if cur == "Mute" else "Mute")
+            except Exception:
+                pass
+            self._osd_until = time.monotonic() + 8.0
 
     def onAction(self, action: Any) -> None:
         if getattr(self, "_closing", False):
@@ -842,7 +945,11 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             aid = int(action.getId()) if hasattr(action, "getId") else int(action)
         except Exception:
             aid = 0
-        if aid in (10, 92):  # BACK / PREVIOUS_MENU -> close overlay, keep video playing in background
+        osd_open = self._osd_until > time.monotonic()
+        if aid in (10, 92):  # BACK / PREVIOUS_MENU -> dismiss mini-OSD first, else background overlay
+            if osd_open:
+                self._hide_mini_osd()
+                return
             self._closing = True
             self.close()
             if self._on_background:
@@ -851,41 +958,24 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
                 self._on_close()
             if xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
                 xbmc.executebuiltin("Action(Back)")
-        elif aid == 13 and xbmc is not None:  # STOP
-            self._closing = True
-            self.close()
-            if self._on_close:
-                self._on_close()
-            try:
-                xbmc.Player().stop()
-            except Exception:
-                pass
+        elif aid in (1, 2):  # LEFT / RIGHT
+            if osd_open:
+                self._osd_until = time.monotonic() + 8.0
+        elif aid == 7:  # SELECT / OK -> open mini-OSD if hidden (otherwise let Kodi fire onClick)
+            if not osd_open:
+                self.toggle_mini_osd()
+        elif aid == 13:  # STOP
+            self._stop_playback()
         elif aid in (11, 24):  # INFO / OSD -> scaled mini-OSD, bezel stays open
             self.toggle_mini_osd()
-        elif aid in (3, 4) and _kodi_confirm_channel_switch():  # UP / DOWN with Kodi confirm-switch -> standard PVR bottom bar OSD
-            self._closing = True
-            self.close()
-            if self._on_background:
-                self._on_background()
-            elif self._on_close:
-                self._on_close()
-            if xbmc is not None:
-                act_name = "Up" if aid == 3 else "Down"
-
-                def _open_pvr_osd() -> None:
-                    try:
-                        if not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
-                            xbmc.executebuiltin("ActivateWindow(12005)")
-                            time.sleep(0.08)
-                        xbmc.executebuiltin(f"Action({act_name})")
-                    except Exception:
-                        pass
-
-                threading.Thread(target=_open_pvr_osd, daemon=True).start()
-        elif aid in (3, 5, 184):  # UP / PAGE_UP / CHANNEL_UP
+        elif aid in (3, 4):  # UP / DOWN
+            if osd_open:
+                self._hide_mini_osd()
+            self._step_channel(1 if aid == 3 else -1)
+        elif aid in (5, 184):  # PAGE_UP / CHANNEL_UP
             if self._on_step:
                 threading.Thread(target=self._on_step, args=(1,), daemon=True).start()
-        elif aid in (4, 6, 185):  # DOWN / PAGE_DOWN / CHANNEL_DOWN
+        elif aid in (6, 185):  # PAGE_DOWN / CHANNEL_DOWN
             if self._on_step:
                 threading.Thread(target=self._on_step, args=(-1,), daemon=True).start()
         elif aid in (12, 79, 229) and xbmc is not None:
@@ -896,6 +986,41 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             xbmc.executebuiltin("Action(VolumeDown)")
         elif aid == 91 and xbmc is not None:
             xbmc.executebuiltin("Action(Mute)")
+
+
+def _collect_radio_slideshow_images(artist_name: str = "") -> list[str]:
+    """Collect deduplicated fanart/backdrop URLs for fullscreen radio visualisation fallback."""
+    keys = (
+        "MusicPlayer.Property(Fanart_Image)",
+        "Player.Art(fanart)",
+        "Player.Art(artist.fanart)",
+        *(f"Player.Art(artist.fanart{i})" for i in range(1, 9)),
+        "Player.Art(albumartist.fanart)",
+        *(f"Player.Art(albumartist.fanart{i})" for i in range(1, 5)),
+    )
+    imgs: list[str] = []
+    seen: set[str] = set()
+    for k in keys:
+        u = str(get_info_label(k) or "").strip()
+        if u and u not in seen:
+            seen.add(u)
+            imgs.append(u)
+    if artist_name:
+        try:
+            for u in KodiRPC.get_artist_art(artist_name):
+                su = str(u or "").strip()
+                if su and su not in seen:
+                    seen.add(su)
+                    imgs.append(su)
+        except Exception:
+            pass
+    if not imgs:
+        for k in ("Player.Art(album.thumb)", "Player.Art(thumb)"):
+            u = str(get_info_label(k) or "").strip()
+            if u and u not in seen:
+                seen.add(u)
+                imgs.append(u)
+    return imgs
 
 
 class OverlayController:
@@ -933,6 +1058,10 @@ class OverlayController:
         self._onnext_until: float = 0.0
         self._onnext_seq: int = 0
         self._shown_for_file: str = ""
+        self._radio_art_ctrl = None
+        self._radio_art_list: list[str] = []
+        self._radio_art_idx: int = 0
+        self._radio_art_next: float = 0.0
 
     @property
     def enabled(self) -> bool:
@@ -1009,6 +1138,7 @@ class OverlayController:
     ) -> None:
         rules = rules or {}
         with self._lock:
+            self.stop_radio_slideshow()
             self._crt_bg_restore = None
             self._hide_onnext_controls()
             self._remove_vignette(close_crt=False)
@@ -1221,6 +1351,25 @@ class OverlayController:
             idle_tex = f"<texture>{xml_escape(tex_val)}</texture>"
         ov_diffuse = _overlay_brightness_diffuse()
         ov_diffuse_xml = f"\t\t\t<colordiffuse>{ov_diffuse}</colordiffuse>\n" if ov_diffuse else ""
+        osd_btn_labels = {510: "Pause", 511: "Stop", 512: "Ch -", 513: "Ch +", 514: "Mute"}
+        osd_btn_rects = _compute_osd_button_rects(ox, oy, ow, oh)
+        osd_btn_cids = [r[0] for r in osd_btn_rects]
+        osd_btns_xml = ""
+        for idx, (cid, bx_i, by_i, bw_i, bh_i) in enumerate(osd_btn_rects):
+            left_id = osd_btn_cids[(idx - 1) % len(osd_btn_cids)]
+            right_id = osd_btn_cids[(idx + 1) % len(osd_btn_cids)]
+            osd_btns_xml += (
+                f'\t\t<control type="button" id="{cid}">\n'
+                f"\t\t\t<posx>{bx_i}</posx><posy>{by_i}</posy><width>{bw_i}</width><height>{bh_i}</height>\n"
+                f"\t\t\t<label>{osd_btn_labels[cid]}</label>\n"
+                f"\t\t\t<onleft>{left_id}</onleft><onright>{right_id}</onright>\n"
+                "\t\t\t<onup>noop</onup><ondown>noop</ondown>\n"
+                "\t\t\t<texturefocus colordiffuse=\"FF2E86C1\">colors/white.png</texturefocus>\n"
+                "\t\t\t<texturenofocus colordiffuse=\"552A3B4C\">colors/white.png</texturenofocus>\n"
+                "\t\t\t<font>font10</font><textcolor>FFD0DCE8</textcolor><focusedcolor>FFFFFFFF</focusedcolor>\n"
+                "\t\t\t<align>center</align><aligny>center</aligny>\n"
+                "\t\t</control>\n"
+            )
         xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
         xml_body = (
             '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -1271,7 +1420,7 @@ class OverlayController:
             "\t\t</control>\n"
             '\t\t<control type="image" id="500">\n'
             f"\t\t\t<posx>{ox}</posx><posy>{oy}</posy><width>{ow}</width><height>{oh}</height>\n"
-            '\t\t\t<texture colordiffuse="CC0B1420">overlays/vignette.png</texture>\n'
+            '\t\t\t<texture colordiffuse="E00B1420">colors/white.png</texture>\n'
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t</control>\n"
             '\t\t<control type="label" id="501">\n'
@@ -1282,6 +1431,7 @@ class OverlayController:
             f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 46}</posy><width>{max(80, ow - 32)}</width><height>28</height>\n"
             "\t\t\t<font>font12</font><textcolor>FF5DADE2</textcolor>\n"
             "\t\t</control>\n"
+            f"{osd_btns_xml}"
             '\t\t<control type="image" id="600">\n'
             f"\t\t\t<posx>{nx}</posx><posy>{ny}</posy><width>{nw}</width><height>{nh}</height>\n"
             '\t\t\t<texture colordiffuse="CC0B1420">overlays/vignette.png</texture>\n'
@@ -1372,6 +1522,25 @@ class OverlayController:
                     c101.setImage(tex_val)
                     if diffuse_val and hasattr(c101, "setColorDiffuse"):
                         c101.setColorDiffuse(diffuse_val)
+                    try:
+                        ox, oy, ow, oh = rects["osd"]
+                        c500 = self._crt_win.getControl(500)
+                        c500.setPosition(ox, oy)
+                        c500.setWidth(ow)
+                        c500.setHeight(oh)
+                        c501 = self._crt_win.getControl(501)
+                        c501.setPosition(ox + 16, oy + 10)
+                        c501.setWidth(max(80, ow - 32))
+                        c502 = self._crt_win.getControl(502)
+                        c502.setPosition(ox + 16, oy + 46)
+                        c502.setWidth(max(80, ow - 32))
+                        for cid, bx_i, by_i, bw_i, bh_i in _compute_osd_button_rects(ox, oy, ow, oh):
+                            btn = self._crt_win.getControl(cid)
+                            btn.setPosition(bx_i, by_i)
+                            btn.setWidth(bw_i)
+                            btn.setHeight(bh_i)
+                    except Exception:
+                        pass
                 c400 = self._crt_win.getControl(400)
                 c400.setPosition(bx, by)
                 c400.setWidth(bw)
@@ -1799,6 +1968,8 @@ class OverlayController:
                             idle_bg_custom=bg_spec[5],
                             file_path=bg_spec[6],
                         )
+                        if self._shift_next <= 0:
+                            self._shift_next = now_m + _BURN_IN_SHIFT_SEC
                 except Exception:
                     pass
             if self._crt_win is not None:
@@ -1831,6 +2002,19 @@ class OverlayController:
                 except Exception:
                     pass
             if (
+                self._radio_art_ctrl is not None
+                and len(self._radio_art_list) > 1
+                and self._radio_art_next > 0
+                and now_m >= self._radio_art_next
+                and IN_KODI
+            ):
+                self._radio_art_idx = (self._radio_art_idx + 1) % len(self._radio_art_list)
+                try:
+                    self._radio_art_ctrl.setImage(self._radio_art_list[self._radio_art_idx], False)
+                except Exception:
+                    pass
+                self._radio_art_next = now_m + 12.0
+            if (
                 self._mst3k_ctrl is not None
                 and self._mst3k_next_flip > 0
                 and now_m >= self._mst3k_next_flip
@@ -1845,10 +2029,6 @@ class OverlayController:
                 except Exception as exc:
                     log(f"MST3K switch failed: {exc}", 1)
                 self._mst3k_next_flip = 0.0
-        self._shift_idx = 0
-        self._shift_next = 0.0
-        self._bug_base_pos: tuple[int, int] | None = None
-        self._crt_bug_base_pos: tuple[int, int] | None = None
 
     def _hide_onnext_controls(self) -> None:
         if IN_KODI and xbmcgui is not None:
@@ -1943,6 +2123,60 @@ class OverlayController:
                 pass
             self._transition_win = None
 
+    def start_radio_slideshow(self, artist_name: str = "", interval_sec: float = 12.0) -> None:
+        """Attach a fullscreen fanart slideshow on Window(12006) when script.artistslideshow isn't active."""
+        with self._lock:
+            self.stop_radio_slideshow()
+            if not (IN_KODI and xbmcgui is not None):
+                return
+            if get_info_bool("System.HasAddon(script.artistslideshow)") and get_info_bool(
+                "System.AddonIsEnabled(script.artistslideshow)"
+            ):
+                return
+            imgs = _collect_radio_slideshow_images(artist_name)
+            if not imgs:
+                return
+            try:
+                win = xbmcgui.Window(12006)
+                win_w = win.getWidth() or 1920
+                win_h = win.getHeight() or 1080
+                ctrl = xbmcgui.ControlImage(0, 0, win_w, win_h, imgs[0], aspectRatio=0)
+                win.addControl(ctrl)
+                self._record_cid("overlay_radio_cids", ctrl)
+                ctrl.setVisibleCondition("[Player.HasAudio + Window.IsVisible(visualisation) + !Window.IsVisible(musicosd)]")
+                ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
+                self._radio_art_ctrl = ctrl
+                self._radio_art_list = imgs
+                self._radio_art_idx = 0
+                self._radio_art_next = (time.monotonic() + interval_sec) if len(imgs) > 1 else 0.0
+            except Exception as exc:
+                log(f"Radio slideshow attach failed: {exc}", 1)
+                self._radio_art_ctrl = None
+
+    def stop_radio_slideshow(self) -> None:
+        with self._lock:
+            if IN_KODI and xbmcgui is not None:
+                win = xbmcgui.Window(12006)
+                removed_cid = ""
+                if self._radio_art_ctrl is not None:
+                    try:
+                        removed_cid = str(self._radio_art_ctrl.getId())
+                    except Exception:
+                        removed_cid = ""
+                    self._remove_ctrl(win, self._radio_art_ctrl)
+                if removed_cid:
+                    remaining = [
+                        x
+                        for x in (get_property("overlay_radio_cids") or "").split(",")
+                        if x and x != removed_cid
+                    ]
+                    set_property("overlay_radio_cids", ",".join(remaining))
+                self._purge_prop_cids(win, "overlay_radio_cids")
+            self._radio_art_ctrl = None
+            self._radio_art_list = []
+            self._radio_art_idx = 0
+            self._radio_art_next = 0.0
+
     def hide(
         self,
         keep_crt: bool = False,
@@ -1951,6 +2185,7 @@ class OverlayController:
         next_info: dict[str, Any] | None = None,
     ) -> None:
         with self._lock:
+            self.stop_radio_slideshow()
             self._crt_bg_restore = None
             self._hide_onnext_controls()
             self._remove_vignette(close_crt=not keep_crt)
@@ -1994,6 +2229,8 @@ class MemPlayer(_BasePlayer):
         on_bookmark: Callable[[str, str, int], None] | None = None,
         resolve_channel: Callable[[str], tuple[str, str, str, dict[str, Any]]] | None = None,
         on_playback_ended: Callable[[dict[str, Any]], None] | None = None,
+        on_dead_paths: Callable[[list[str]], Any] | None = None,
+        on_alive_path: Callable[[str], Any] | None = None,
     ) -> None:
         if IN_KODI and xbmc is not None:
             super().__init__()
@@ -2001,6 +2238,12 @@ class MemPlayer(_BasePlayer):
         self.on_bookmark = on_bookmark
         self.resolve_channel = resolve_channel
         self.on_playback_ended = on_playback_ended
+        self.on_dead_paths = on_dead_paths
+        self.on_alive_path = on_alive_path
+        self._pruner_lock = threading.Lock()
+        self._pruner_stop = threading.Event()
+        self._pruner_thread: threading.Thread | None = None
+        self._verified_audio_paths: set[str] = set()
         self._last_file: str = ""
         self._last_pos: int = 0
         self._active_rules: dict[str, Any] = {}
@@ -2074,12 +2317,154 @@ class MemPlayer(_BasePlayer):
                 pass
             self._pre_transition_timer = None
 
+    def stop_radio_pruner(self) -> None:
+        """Signal and briefly join any running radio look-ahead pruner thread."""
+        with self._pruner_lock:
+            self._pruner_stop.set()
+            t = self._pruner_thread
+            self._pruner_thread = None
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=1.0)
+
+    def _start_radio_queue_pruner(self, chid: str, current_file: str = "") -> None:
+        """Start a gentle, abort-aware background sweep over upcoming radio queue items."""
+        if not (IN_KODI and xbmc is not None and xbmcvfs is not None and chid):
+            return
+        with self._pruner_lock:
+            self._pruner_stop.set()
+            stop_ev = threading.Event()
+            self._pruner_stop = stop_ev
+            t = threading.Thread(
+                target=self._prune_radio_queue,
+                args=(chid, current_file, stop_ev),
+                name="ptvl-radio-pruner",
+                daemon=True,
+            )
+            self._pruner_thread = t
+            t.start()
+
+    def _prune_radio_queue(self, chid: str, current_file: str, stop_ev: threading.Event) -> None:
+        """Check up to 40 upcoming radio tracks and prune missing ones on confirmed-alive hosts."""
+        if not (IN_KODI and xbmc is not None and xbmcvfs is not None):
+            return
+        from .playback import is_probeable_media_path, media_path_host_key
+
+        try:
+            pos_res = KodiRPC.call("Player.GetProperties", {"playerid": 0, "properties": ["position"]}) or {}
+            pos = int(pos_res.get("position", 0))
+            if pos < 0:
+                pos = 0
+            items_res = KodiRPC.call("Playlist.GetItems", {"playlistid": 0, "properties": ["file"]}) or {}
+            raw_items = items_res.get("items") or []
+        except Exception:
+            return
+        if not raw_items or stop_ev.is_set():
+            return
+
+        candidates = [
+            str(it.get("file") or "")
+            for it in raw_items[pos + 1 :]
+            if it and it.get("file")
+        ]
+        confirmed_hosts: set[str] = set()
+        if current_file and is_probeable_media_path(current_file):
+            confirmed_hosts.add(media_path_host_key(current_file))
+
+        consec_fail = 0
+        dead_batch: list[str] = []
+        checked = 0
+        pl = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
+
+        for path in candidates:
+            if checked >= 40 or stop_ev.is_set():
+                break
+            try:
+                if not self.isPlayingAudio() or get_property(PROP_ACTIVE_CHANNEL) != chid:
+                    break
+            except Exception:
+                break
+            if not is_probeable_media_path(path) or path in self._verified_audio_paths:
+                continue
+            delay = 0.12 if checked < 6 else 0.25
+            if stop_ev.wait(delay):
+                break
+            try:
+                exists = bool(xbmcvfs.exists(path))
+            except Exception:
+                continue
+            checked += 1
+            hkey = media_path_host_key(path)
+            if exists:
+                consec_fail = 0
+                confirmed_hosts.add(hkey)
+                if len(self._verified_audio_paths) >= 1000:
+                    self._verified_audio_paths.clear()
+                self._verified_audio_paths.add(path)
+            else:
+                consec_fail += 1
+                if consec_fail >= 5 and hkey not in confirmed_hosts:
+                    break
+                if hkey in confirmed_hosts:
+                    try:
+                        cur_now = self.getPlayingFile()
+                    except Exception:
+                        cur_now = ""
+                    if cur_now != path:
+                        try:
+                            pl.remove(path)
+                        except Exception:
+                            pass
+                        dead_batch.append(path)
+                        if len(dead_batch) >= 5 and self.on_dead_paths:
+                            try:
+                                self.on_dead_paths(dead_batch)
+                            except Exception:
+                                pass
+                            dead_batch = []
+
+        if dead_batch and self.on_dead_paths:
+            try:
+                self.on_dead_paths(dead_batch)
+            except Exception:
+                pass
+
     def onAVStarted(self) -> None:
         self._cancel_pre_transition()
         self.overlay._close_transition_backdrop()
         self.play_gen += 1
         self._ctx = {}
         self._ctx_started_at = time.monotonic()
+        if IN_KODI:
+            try:
+                is_audio_only = bool(self.isPlayingAudio() and not self.isPlayingVideo())
+            except Exception:
+                is_audio_only = False
+            if is_audio_only:
+                if get_property("radio_activate_vis") == "1":
+                    clear_property("radio_activate_vis")
+                    self.overlay._close_crt_window()
+                    if not get_info_bool("Window.IsVisible(visualisation)"):
+                        execute_builtin("ActivateWindow(visualisation)")
+                chid_audio = get_property(PROP_ACTIVE_CHANNEL)
+                if chid_audio:
+                    try:
+                        cur_audio = self.getPlayingFile()
+                    except Exception:
+                        cur_audio = ""
+                    if cur_audio and self.on_alive_path:
+                        try:
+                            self.on_alive_path(cur_audio)
+                        except Exception:
+                            pass
+                    self._start_radio_queue_pruner(chid_audio, current_file=cur_audio)
+
+                    def _start_radio_art() -> None:
+                        time.sleep(0.35)
+                        artist_name = get_info_label("MusicPlayer.Artist") or get_info_label("MusicPlayer.AlbumArtist")
+                        self.overlay.start_radio_slideshow(artist_name=artist_name)
+
+                    threading.Thread(target=_start_radio_art, daemon=True).start()
+                return
         chid = get_property(PROP_ACTIVE_CHANNEL)
         pvr_ch_name = get_info_label("VideoPlayer.ChannelName")
         if not chid and not pvr_ch_name:
@@ -2285,6 +2670,8 @@ class MemPlayer(_BasePlayer):
         except Exception:
             return
 
+        if pos > 0:
+            self._last_pos = int(pos)
         rem = total - pos
         if (
             total > 5
@@ -2353,6 +2740,8 @@ class MemPlayer(_BasePlayer):
                     log(f"EDL SkipIntro: jumped to {target:.1f}s in {self._last_file}", -1)
                 except Exception:
                     pass
+        if pos > 0:
+            self._last_pos = int(pos)
         rem = total - pos
         if 12 <= rem <= 45 and self._onnext_shown_file != self._last_file:
             self._onnext_shown_file = self._last_file
@@ -2375,6 +2764,13 @@ class MemPlayer(_BasePlayer):
 
     def onPlayBackStopped(self) -> None:
         self._cancel_pre_transition()
+        ev = getattr(self, "_pruner_stop", None)
+        if ev is not None:
+            try:
+                if not (IN_KODI and self.isPlayingAudio()):
+                    ev.set()
+            except Exception:
+                ev.set()
         self.play_gen += 1
         self._ctx = {}
         self._record_bookmark()
@@ -2382,6 +2778,13 @@ class MemPlayer(_BasePlayer):
 
     def onPlayBackEnded(self) -> None:
         self._cancel_pre_transition()
+        ev = getattr(self, "_pruner_stop", None)
+        if ev is not None:
+            try:
+                if not (IN_KODI and self.isPlayingAudio()):
+                    ev.set()
+            except Exception:
+                ev.set()
         ctx = dict(self._ctx)
         self._ctx = {}
         eligible = is_autonext_eligible(ctx)
@@ -2417,7 +2820,7 @@ class MemPlayer(_BasePlayer):
         chid = get_property("active_channel")
         if not chid or not self.on_bookmark:
             return
-        if IN_KODI:
+        if IN_KODI and self.isPlaying():
             try:
                 self._last_pos = int(self.getTime())
             except Exception:
@@ -2443,6 +2846,7 @@ class MemPlayer(_BasePlayer):
         clear_property(PROP_LIVE_MODE)
         clear_property(PROP_LIVE_PROG_START)
         clear_property(PROP_LIVE_DIRECT_CHAIN)
+        clear_property("radio_activate_vis")
         if IN_KODI and xbmcgui is not None:
             xbmcgui.Window(10000).clearProperty("script.trakt.exclude")
 

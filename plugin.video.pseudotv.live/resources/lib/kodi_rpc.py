@@ -57,6 +57,7 @@ class KodiRPC:
     _cache_lock = threading.Lock()
     _read_cache: ClassVar[dict[str, tuple[float, dict[str, Any]]]] = {}
     _inflight: ClassVar[dict[str, threading.Event]] = {}
+    _artist_art_cache: ClassVar[dict[str, tuple[float, list[str]]]] = {}
     _CACHE_TTL_SEC = 15.0
     _READ_PREFIXES = (
         "VideoLibrary.Get",
@@ -374,7 +375,22 @@ class KodiRPC:
         meta_out: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
-            "properties": ["title", "artist", "album", "genre", "duration", "file", "thumbnail", "year", "dateadded", "playcount"],
+            "properties": [
+                "title",
+                "artist",
+                "albumartist",
+                "displayartist",
+                "album",
+                "genre",
+                "duration",
+                "file",
+                "thumbnail",
+                "fanart",
+                "art",
+                "year",
+                "dateadded",
+                "playcount",
+            ],
         }
         if sort and sort.get("method") in ("random", "year", "dateadded", "playcount"):
             params["sort"] = sort
@@ -389,6 +405,46 @@ class KodiRPC:
             chunk_size=chunk_size,
             meta_out=meta_out,
         )
+
+    @classmethod
+    def get_artist_art(cls, artist_name: str, ttl_sec: float = 600.0) -> list[str]:
+        """Return deduplicated fanart/backdrop URLs for an artist (cached 10 min)."""
+        name = (artist_name or "").strip()
+        if not name:
+            return []
+        key = name.lower()
+        now = time.monotonic()
+        with cls._cache_lock:
+            hit = cls._artist_art_cache.get(key)
+            if hit is not None and (now - hit[0]) < ttl_sec:
+                return list(hit[1])
+        res = cls.call(
+            "AudioLibrary.GetArtists",
+            {
+                "filter": {"field": "artist", "operator": "is", "value": name},
+                "properties": ["fanart", "art", "thumbnail"],
+                "limits": {"start": 0, "end": 1},
+            },
+        ) or {}
+        artists = res.get("artists") or []
+        imgs: list[str] = []
+        if artists:
+            a = artists[0]
+            art = a.get("art") if isinstance(a.get("art"), dict) else {}
+            cands = [art.get("fanart", "")]
+            cands.extend(art.get(f"fanart{i}", "") for i in range(1, 11))
+            cands.extend([a.get("fanart", ""), art.get("banner", ""), art.get("thumb", ""), a.get("thumbnail", "")])
+            seen: set[str] = set()
+            for u in cands:
+                su = str(u or "").strip()
+                if su and su not in seen:
+                    seen.add(su)
+                    imgs.append(su)
+        with cls._cache_lock:
+            if len(cls._artist_art_cache) >= 64:
+                cls._artist_art_cache.clear()
+            cls._artist_art_cache[key] = (now, imgs)
+        return list(imgs)
 
     @classmethod
     def get_directory(

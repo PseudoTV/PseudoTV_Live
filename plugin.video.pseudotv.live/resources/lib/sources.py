@@ -108,16 +108,62 @@ def normalize_kodi_item(raw: dict[str, Any], default_flags: int = FLAG_NONE) -> 
         flags |= FLAG_EPISODE
         subtitle = title
         title = show
-    elif raw.get("artist"):
+    elif raw.get("artist") or raw.get("displayartist") or raw.get("songid"):
         flags |= FLAG_MUSIC
-        artist = raw["artist"]
+        artist = raw.get("displayartist") or raw.get("artist") or ""
         if isinstance(artist, list):
-            artist = ", ".join(artist)
+            artist = ", ".join(str(a).strip() for a in artist if str(a).strip())
         subtitle = f"{artist} - {title}" if artist else title
     elif not (flags & (FLAG_LIVE | FLAG_MUSIC)):
         flags |= FLAG_MOVIE
 
     meta: dict[str, Any] = {}
+    if (flags & FLAG_MUSIC) or raw.get("artist") or raw.get("songid"):
+        art_raw_str = raw.get("displayartist") or raw.get("artist") or ""
+        if isinstance(art_raw_str, list):
+            art_raw_str = ", ".join(str(a).strip() for a in art_raw_str if str(a).strip())
+        art_raw_str = str(art_raw_str).strip()
+        if art_raw_str:
+            meta["artist"] = art_raw_str
+        alb_art = raw.get("albumartist") or ""
+        if isinstance(alb_art, list):
+            alb_art = ", ".join(str(a).strip() for a in alb_art if str(a).strip())
+        alb_art = str(alb_art).strip()
+        if alb_art:
+            meta["albumartist"] = alb_art
+        if raw.get("album"):
+            meta["album"] = str(raw["album"]).strip()
+        sid_raw = raw.get("songid") if raw.get("songid") is not None else raw.get("id")
+        try:
+            sid_int = int(sid_raw or 0)
+            if sid_int > 0:
+                meta["songid"] = sid_int
+        except (TypeError, ValueError):
+            pass
+        allowed_art = (
+            {"thumb", "icon", "fanart", "artist.fanart", "albumartist.fanart", "album.thumb", "clearlogo", "artist.clearlogo", "banner", "discart"}
+            | {f"fanart{i}" for i in range(1, 9)}
+            | {f"artist.fanart{i}" for i in range(1, 9)}
+            | {f"albumartist.fanart{i}" for i in range(1, 5)}
+        )
+        raw_art = raw.get("art") if isinstance(raw.get("art"), dict) else {}
+        art_out: dict[str, str] = {}
+        for k, v in raw_art.items():
+            if k in allowed_art and v:
+                art_out[k] = str(v)
+                if len(art_out) >= 14:
+                    break
+        fanart_url = (
+            art_out.get("artist.fanart")
+            or art_out.get("albumartist.fanart")
+            or art_out.get("fanart")
+            or str(raw.get("fanart") or "")
+        )
+        if fanart_url:
+            meta["fanart"] = fanart_url
+            art_out.setdefault("fanart", fanart_url)
+        if art_out:
+            meta["art"] = art_out
     season = raw.get("season")
     episode = raw.get("episode")
     if isinstance(season, int) and season >= 0 and isinstance(episode, int) and episode >= 0:
@@ -751,8 +797,17 @@ def fetch_source_items(
     if not per_path_items:
         log(f"Source returned 0 items ({source_type}): {source_paths[0][:120]}", -1) if source_paths else None
         return []
+    dead_paths: set[str] = set()
+    if db is not None and hasattr(db, "load_dead_paths"):
+        try:
+            dead_paths = db.load_dead_paths()
+        except Exception:
+            dead_paths = set()
+
     if len(per_path_items) == 1:
         items = per_path_items[0]
+        if dead_paths:
+            items = [it for it in items if str(it.get("path") or "") not in dead_paths]
         return items[:limit] if limit > 0 else items
 
     path_mode = str(rules.get("path_mode") or "").lower()
@@ -769,4 +824,6 @@ def fetch_source_items(
         repeat_short = bool(rules.get("path_repeat")) or get_setting_bool("Interleave_Repeat", False)
         items = _interleave_lists(per_path_items, block_size=block, repeat_short=repeat_short)
 
+    if dead_paths:
+        items = [it for it in items if str(it.get("path") or "") not in dead_paths]
     return items[:limit] if limit > 0 else items

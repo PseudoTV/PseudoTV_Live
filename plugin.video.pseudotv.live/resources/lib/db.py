@@ -34,6 +34,7 @@ import sqlite3
 import threading
 import time
 import zlib
+from collections.abc import Iterable
 from typing import Any
 
 from .constants import DB_FILENAME, DB_SCHEMA_VERSION
@@ -51,18 +52,27 @@ class MemDatabase:
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._lock = threading.RLock()
         self._last_flushed_strings_sig: tuple[int, int] | None = None
+        self._dead_paths_cache: dict[str, int] | None = None
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False, timeout=15.0)
         self._conn.row_factory = sqlite3.Row
         self._init_pragmas()
         self._init_schema()
 
     def _init_pragmas(self) -> None:
+        from .mem_store import _is_low_ram_soc
+
         cur = self._conn.cursor()
         cur.execute("PRAGMA journal_mode=WAL;")
         cur.execute("PRAGMA synchronous=NORMAL;")
         cur.execute("PRAGMA temp_store=MEMORY;")
         cur.execute("PRAGMA cache_size=-4000;")
         cur.execute("PRAGMA busy_timeout=5000;")
+        cur.execute("PRAGMA wal_autocheckpoint=400;")
+        mmap_bytes = 8 * 1024 * 1024 if _is_low_ram_soc() else 32 * 1024 * 1024
+        try:
+            cur.execute(f"PRAGMA mmap_size={mmap_bytes};")
+        except sqlite3.Error:
+            pass
         self._conn.commit()
 
     def _init_schema(self) -> None:
@@ -152,6 +162,10 @@ class MemDatabase:
                     img_blob BLOB NOT NULL,
                     updated_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS dead_paths (
+                    path TEXT PRIMARY KEY,
+                    flagged_at INTEGER NOT NULL
+                );
                 """
             )
             try:
@@ -177,15 +191,18 @@ class MemDatabase:
             "duration_cache",
             "kv_state",
             "trailer_catalog",
+            "dead_paths",
         )
         with self._lock:
             for tbl in tables:
                 self._conn.execute(f"DELETE FROM {tbl}")
             self._conn.commit()
+            self._dead_paths_cache = {}
 
     def close(self) -> None:
         with self._lock:
             try:
+                self._conn.execute("PRAGMA optimize;")
                 self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
             except sqlite3.Error:
                 pass
@@ -267,6 +284,30 @@ class MemDatabase:
             return 0
 
         now = int(time.time())
+        rec_rows = (
+            [
+                (
+                    str(rec["id"]),
+                    sqlite3.Binary(zlib.compress(json.dumps(rec, separators=(",", ":")).encode("utf-8"), level=6)),
+                    int(rec.get("added_at", now)),
+                )
+                for rec in store.list_recordings()
+            ]
+            if rec_dirty
+            else []
+        )
+        tmr_rows = (
+            [
+                (
+                    str(tmr["id"]),
+                    sqlite3.Binary(zlib.compress(json.dumps(tmr, separators=(",", ":")).encode("utf-8"), level=6)),
+                    int(tmr.get("start", now)),
+                )
+                for tmr in store.list_timers()
+            ]
+            if tmr_dirty
+            else []
+        )
         with self._lock:
             cur = self._conn.cursor()
             try:
@@ -290,29 +331,19 @@ class MemDatabase:
                 )
 
                 if rec_dirty:
-                    # Sync DVR recordings snapshot only when recordings changed
                     cur.execute("DELETE FROM recordings;")
-                    for rec in store.list_recordings():
-                        rid = str(rec["id"])
-                        rblob = zlib.compress(
-                            json.dumps(rec, separators=(",", ":")).encode("utf-8"), level=6
-                        )
-                        cur.execute(
+                    if rec_rows:
+                        cur.executemany(
                             "INSERT INTO recordings(id, rec_blob, added_at) VALUES (?, ?, ?)",
-                            (rid, sqlite3.Binary(rblob), int(rec.get("added_at", now))),
+                            rec_rows,
                         )
 
                 if tmr_dirty:
-                    # Sync Scheduled Timers snapshot only when timers changed
                     cur.execute("DELETE FROM timers;")
-                    for tmr in store.list_timers():
-                        tid = str(tmr["id"])
-                        tblob = zlib.compress(
-                            json.dumps(tmr, separators=(",", ":")).encode("utf-8"), level=6
-                        )
-                        cur.execute(
+                    if tmr_rows:
+                        cur.executemany(
                             "INSERT INTO timers(id, timer_blob, start_ts) VALUES (?, ?, ?)",
-                            (tid, sqlite3.Binary(tblob), int(tmr.get("start", now))),
+                            tmr_rows,
                         )
 
                 for cid in deleted:
@@ -650,6 +681,10 @@ class MemDatabase:
         if not url_key:
             return
         now = int(time.time())
+        m3u_comp = zlib.compress((m3u_txt or "").encode("utf-8"), level=5)
+        xmltv_comp = zlib.compress((xmltv_txt or "").encode("utf-8"), level=5)
+        genres_comp = zlib.compress((genres_txt or "").encode("utf-8"), level=5)
+        exp_ts = int(expires_at or (now + 3 * 86400))
         with self._lock:
             self._conn.execute(
                 """
@@ -666,25 +701,87 @@ class MemDatabase:
                 (
                     url_key,
                     str(peer_name or url_key),
-                    zlib.compress((m3u_txt or "").encode("utf-8"), level=5),
-                    zlib.compress((xmltv_txt or "").encode("utf-8"), level=5),
-                    zlib.compress((genres_txt or "").encode("utf-8"), level=5),
+                    m3u_comp,
+                    xmltv_comp,
+                    genres_comp,
                     now,
-                    int(expires_at or (now + 3 * 86400)),
+                    exp_ts,
                 ),
             )
             self._conn.commit()
 
-    def get_peer_feed(self, peer_url: str, now_ts: int | None = None) -> dict[str, Any] | None:
-        """Return cached peer feeds if still valid (expires_at > now), else None."""
+    def get_peer_xmltv(self, peer_url: str, now_ts: int | None = None, known_updated_at: int | None = None) -> tuple[int, str] | None:
+        """Return (updated_at, xmltv_str) for a valid cached peer feed; skips decompress if updated_at == known_updated_at."""
         url_key = str(peer_url or "").strip().rstrip("/")
         if not url_key:
             return None
         now = int(time.time() if now_ts is None else now_ts)
         with self._lock:
+            meta_row = self._conn.execute(
+                "SELECT updated_at, expires_at FROM peer_feed_cache WHERE peer_url = ?",
+                (url_key,),
+            ).fetchone()
+            if not meta_row:
+                return None
+            if int(meta_row["expires_at"]) <= now:
+                self._conn.execute("DELETE FROM peer_feed_cache WHERE peer_url = ?", (url_key,))
+                self._conn.commit()
+                return None
+            upd = int(meta_row["updated_at"])
+            if known_updated_at is not None and upd == known_updated_at:
+                return upd, ""
+            blob_row = self._conn.execute(
+                "SELECT xmltv_blob FROM peer_feed_cache WHERE peer_url = ?",
+                (url_key,),
+            ).fetchone()
+        if not blob_row:
+            return None
+        return upd, zlib.decompress(blob_row["xmltv_blob"]).decode("utf-8", errors="replace")
+
+    @staticmethod
+    def _peer_feed_cols(feed_kind: str) -> str:
+        if feed_kind == "m3u":
+            return "peer_url, peer_name, m3u_blob, updated_at, expires_at"
+        if feed_kind == "xmltv":
+            return "peer_url, peer_name, xmltv_blob, updated_at, expires_at"
+        if feed_kind == "genres":
+            return "peer_url, peer_name, genres_blob, updated_at, expires_at"
+        if feed_kind == "providers":
+            return "peer_url, peer_name, updated_at, expires_at"
+        return "peer_url, peer_name, m3u_blob, xmltv_blob, genres_blob, updated_at, expires_at"
+
+    @staticmethod
+    def _decode_peer_feed_row(row: sqlite3.Row, feed_kind: str) -> dict[str, Any]:
+        return {
+            "peer_url": row["peer_url"],
+            "peer_name": row["peer_name"],
+            "m3u": zlib.decompress(row["m3u_blob"]).decode("utf-8", errors="replace") if feed_kind in ("all", "m3u") else "",
+            "xmltv": zlib.decompress(row["xmltv_blob"]).decode("utf-8", errors="replace") if feed_kind in ("all", "xmltv") else "",
+            "genres": zlib.decompress(row["genres_blob"]).decode("utf-8", errors="replace") if feed_kind in ("all", "genres") else "",
+            "updated_at": int(row["updated_at"]),
+            "expires_at": int(row["expires_at"]),
+        }
+
+    def get_peer_feed_versions(self, now_ts: int | None = None) -> dict[str, int]:
+        """Return {peer_url: updated_at} for all valid cached peer feeds without reading blobs."""
+        now = int(time.time() if now_ts is None else now_ts)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT peer_url, updated_at FROM peer_feed_cache WHERE expires_at > ?",
+                (now,),
+            ).fetchall()
+        return {str(r["peer_url"]): int(r["updated_at"]) for r in rows}
+
+    def get_peer_feed(self, peer_url: str, now_ts: int | None = None, feed_kind: str = "all") -> dict[str, Any] | None:
+        """Return cached peer feeds if still valid (expires_at > now), else None."""
+        url_key = str(peer_url or "").strip().rstrip("/")
+        if not url_key:
+            return None
+        now = int(time.time() if now_ts is None else now_ts)
+        cols = self._peer_feed_cols(feed_kind)
+        with self._lock:
             row = self._conn.execute(
-                "SELECT peer_url, peer_name, m3u_blob, xmltv_blob, genres_blob, updated_at, expires_at "
-                "FROM peer_feed_cache WHERE peer_url = ?",
+                f"SELECT {cols} FROM peer_feed_cache WHERE peer_url = ?",
                 (url_key,),
             ).fetchone()
             if not row:
@@ -693,15 +790,7 @@ class MemDatabase:
                 self._conn.execute("DELETE FROM peer_feed_cache WHERE peer_url = ?", (url_key,))
                 self._conn.commit()
                 return None
-        return {
-            "peer_url": row["peer_url"],
-            "peer_name": row["peer_name"],
-            "m3u": zlib.decompress(row["m3u_blob"]).decode("utf-8", errors="replace"),
-            "xmltv": zlib.decompress(row["xmltv_blob"]).decode("utf-8", errors="replace"),
-            "genres": zlib.decompress(row["genres_blob"]).decode("utf-8", errors="replace"),
-            "updated_at": int(row["updated_at"]),
-            "expires_at": int(row["expires_at"]),
-        }
+        return self._decode_peer_feed_row(row, feed_kind)
 
     def upsert_peer_logo(self, logo_key: str, mime: str, img_bytes: bytes) -> None:
         """Persist a peer channel logo image in SQLite for offline availability."""
@@ -736,27 +825,73 @@ class MemDatabase:
             return None
         return bytes(row["img_blob"]), str(row["mime"] or "image/png")
 
-    def list_valid_peer_feeds(self, now_ts: int | None = None) -> list[dict[str, Any]]:
+    def list_valid_peer_feeds(self, now_ts: int | None = None, feed_kind: str = "all") -> list[dict[str, Any]]:
         """Return all non-expired cached peer feeds, pruning any whose cache has run dry."""
         now = int(time.time() if now_ts is None else now_ts)
+        cols = self._peer_feed_cols(feed_kind)
         with self._lock:
             self._conn.execute("DELETE FROM peer_feed_cache WHERE expires_at <= ?", (now,))
             rows = self._conn.execute(
-                "SELECT peer_url, peer_name, m3u_blob, xmltv_blob, genres_blob, updated_at, expires_at "
-                "FROM peer_feed_cache ORDER BY peer_name"
+                f"SELECT {cols} FROM peer_feed_cache ORDER BY peer_name"
             ).fetchall()
             self._conn.commit()
-        out: list[dict[str, Any]] = []
-        for row in rows:
-            out.append(
-                {
-                    "peer_url": row["peer_url"],
-                    "peer_name": row["peer_name"],
-                    "m3u": zlib.decompress(row["m3u_blob"]).decode("utf-8", errors="replace"),
-                    "xmltv": zlib.decompress(row["xmltv_blob"]).decode("utf-8", errors="replace"),
-                    "genres": zlib.decompress(row["genres_blob"]).decode("utf-8", errors="replace"),
-                    "updated_at": int(row["updated_at"]),
-                    "expires_at": int(row["expires_at"]),
-                }
+        return [self._decode_peer_feed_row(row, feed_kind) for row in rows]
+
+    def load_dead_paths(self, max_age_sec: int = 604800) -> set[str]:
+        """Return active dead/missing media paths using an in-memory cache with TTL."""
+        now = int(time.time())
+        cutoff = now - max(0, int(max_age_sec))
+        with self._lock:
+            if self._dead_paths_cache is None:
+                rows = self._conn.execute(
+                    "SELECT path, flagged_at FROM dead_paths WHERE flagged_at >= ?",
+                    (cutoff,),
+                ).fetchall()
+                self._dead_paths_cache = {str(r["path"]): int(r["flagged_at"]) for r in rows}
+            else:
+                expired = [p for p, ts in self._dead_paths_cache.items() if ts < cutoff]
+                for p in expired:
+                    self._dead_paths_cache.pop(p, None)
+            return {p for p, ts in self._dead_paths_cache.items() if ts >= cutoff}
+
+    def mark_dead_paths(self, paths: Iterable[str]) -> int:
+        """Persist missing media paths in SQLite and update the in-memory dead-path cache."""
+        cleaned = list(dict.fromkeys(str(p).strip() for p in paths if p and str(p).strip()))
+        if not cleaned:
+            return 0
+        now = int(time.time())
+        rows = [(p, now) for p in cleaned]
+        with self._lock:
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO dead_paths(path, flagged_at) VALUES (?, ?)",
+                rows,
             )
-        return out
+            self._conn.commit()
+            if self._dead_paths_cache is not None:
+                for p in cleaned:
+                    self._dead_paths_cache[p] = now
+        return len(cleaned)
+
+    def unmark_dead_path(self, path: str) -> bool:
+        """Remove a path from dead_paths if it is currently flagged (zero-write fast path)."""
+        p = str(path or "").strip()
+        if not p:
+            return False
+        if self._dead_paths_cache is not None and p not in self._dead_paths_cache:
+            return False
+        with self._lock:
+            if self._dead_paths_cache is not None and p not in self._dead_paths_cache:
+                return False
+            cur = self._conn.execute("DELETE FROM dead_paths WHERE path = ?", (p,))
+            self._conn.commit()
+            if self._dead_paths_cache is not None:
+                self._dead_paths_cache.pop(p, None)
+            return cur.rowcount > 0
+
+    def clear_dead_paths(self) -> int:
+        """Clear all flagged dead paths from SQLite and the in-memory cache."""
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM dead_paths")
+            self._conn.commit()
+            self._dead_paths_cache = {}
+            return max(0, int(cur.rowcount or 0))

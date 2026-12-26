@@ -126,13 +126,13 @@ def encode_item_token(payload: dict[str, Any]) -> str:
 
 
 def decode_item_token(token: str) -> dict[str, Any]:
-    """Decode compact URL-safe base64+zlib token."""
+    """Decode compact URL-safe base64 JSON (or legacy base64+zlib) token."""
     if not token:
         return {}
     try:
         pad = "=" * (-len(token) % 4)
-        comp = base64.urlsafe_b64decode(token + pad)
-        raw = zlib.decompress(comp)
+        raw_bytes = base64.urlsafe_b64decode(token + pad)
+        raw = raw_bytes if raw_bytes[:1] == b"{" else zlib.decompress(raw_bytes)
         data = json.loads(raw.decode("utf-8"))
         return data if isinstance(data, dict) else {}
     except Exception:
@@ -160,7 +160,7 @@ class StringTable:
     """Bi-directional interning table mapping strings <-> uint32 IDs with zlib quantization & lazy index."""
 
     __slots__ = ("_strings", "_index", "_gen")
-    _ZLIB_THRESHOLD = 128
+    _ZLIB_THRESHOLD = 256
 
     def __init__(self) -> None:
         self._strings: list[str | bytes] = [""]
@@ -192,7 +192,7 @@ class StringTable:
         idx = len(self._strings)
         raw_b = value.encode("utf-8", errors="replace")
         if len(raw_b) > self._ZLIB_THRESHOLD:
-            comp = zlib.compress(raw_b, level=6)
+            comp = zlib.compress(raw_b, level=1)
             stored: str | bytes = comp if len(comp) < len(raw_b) else value
         else:
             stored = value
@@ -233,7 +233,7 @@ class StringTable:
             raw_b = raw[offset : offset + slen]
             offset += slen
             if slen > cls._ZLIB_THRESHOLD:
-                comp = zlib.compress(raw_b, level=6)
+                comp = zlib.compress(raw_b, level=1)
                 strings.append(comp if len(comp) < slen else raw_b.decode("utf-8", errors="replace"))
             else:
                 strings.append(raw_b.decode("utf-8", errors="replace"))
@@ -695,6 +695,7 @@ class MemStore:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
+        self._render_lock = threading.Lock()
         self.strings = StringTable()
         self.channels: dict[str, ChannelConfig] = {}
         self.epg_blobs: dict[str, bytes] = {}
@@ -751,6 +752,8 @@ class MemStore:
             return b""
         hit = self._raw_epg_cache.get(channel_id)
         if hit is not None and hit[0] is blob:
+            del self._raw_epg_cache[channel_id]
+            self._raw_epg_cache[channel_id] = hit
             return hit[1]
         raw = zlib.decompress(blob)
         cap = 4 if _is_low_ram_soc() else 8
@@ -848,6 +851,10 @@ class MemStore:
                 freed += rc_bytes
                 cur_total -= rc_bytes
 
+            if cur_total > max_ram_bytes and self._raw_epg_cache:
+                freed += sum(len(raw) for _b, raw in self._raw_epg_cache.values())
+                self._raw_epg_cache.clear()
+
             if cur_total > max_ram_bytes:
                 for is_en, last_ts, cid in candidates:
                     if cur_total <= max_ram_bytes:
@@ -857,6 +864,7 @@ class MemStore:
                         blob = self.epg_blobs.pop(cid, b"")
                         if blob:
                             self._bounds_cache[cid] = get_blob_bounds(blob)
+                            self._raw_epg_cache.pop(cid, None)
                             self._swapped_epg.add(cid)
                             self._swap_outs += 1
                             ev_epg += 1
@@ -1180,12 +1188,60 @@ class MemStore:
             if cached is not None:
                 self._render_cache_ts[cache_key] = time.monotonic()
                 return cached
+        with self._render_lock:
+            with self._lock:
+                cached = self._render_cache.get(cache_key)
+                if cached is not None:
+                    self._render_cache_ts[cache_key] = time.monotonic()
+                    return cached
+                ver = self.version
             raw_bytes = builder_fn()
             gz_bytes = gzip.compress(raw_bytes, compresslevel=1)
             etag = f'"{hashlib.md5(raw_bytes).hexdigest()}"'
-            self._render_cache[cache_key] = (gz_bytes, etag)
-            self._render_cache_ts[cache_key] = time.monotonic()
+            with self._lock:
+                if self.version == ver:
+                    self._render_cache[cache_key] = (gz_bytes, etag)
+                    self._render_cache_ts[cache_key] = time.monotonic()
+                    self.evict_render_cache()
+            return gz_bytes, etag
+
+    def _get_or_build_stream(self, cache_key: str, stream_fn) -> tuple[bytes, str]:
+        with self._lock:
             self.evict_render_cache()
+            cached = self._render_cache.get(cache_key)
+            if cached is not None:
+                self._render_cache_ts[cache_key] = time.monotonic()
+                return cached
+        with self._render_lock:
+            with self._lock:
+                cached = self._render_cache.get(cache_key)
+                if cached is not None:
+                    self._render_cache_ts[cache_key] = time.monotonic()
+                    return cached
+                ver = self.version
+            comp = zlib.compressobj(1, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+            md5 = hashlib.md5()
+            gz_chunks: list[bytes] = []
+
+            def _emit(chunk: bytes) -> None:
+                if not chunk:
+                    return
+                md5.update(chunk)
+                c = comp.compress(chunk)
+                if c:
+                    gz_chunks.append(c)
+
+            stream_fn(_emit)
+            tail = comp.flush()
+            if tail:
+                gz_chunks.append(tail)
+            gz_bytes = b"".join(gz_chunks)
+            etag = f'"{md5.hexdigest()}"'
+            with self._lock:
+                if self.version == ver:
+                    self._render_cache[cache_key] = (gz_bytes, etag)
+                    self._render_cache_ts[cache_key] = time.monotonic()
+                    self.evict_render_cache()
             return gz_bytes, etag
 
     def get_m3u(
@@ -1297,15 +1353,20 @@ class MemStore:
         """Return (gzip_bytes, etag) for XMLTV EPG with catchup-id and Kodi plot item= tags."""
         cache_key = f"xmltv:{base_url}:{int(embed_plot_meta)}"
 
-        def _build() -> bytes:
+        def _stream(emit) -> None:
+            with self._lock:
+                st_snap = self.strings
+                channels = [
+                    c
+                    for c in self.list_channels(enabled_only=True)
+                    if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_xmltv") and not c.rules.get("media_vod")
+                ]
+                blobs_map = {ch.id: self._get_epg_blob(ch.id) for ch in channels}
+                errs_map = dict(self.channel_errors)
+
             parts = [
                 '<?xml version="1.0" encoding="UTF-8"?>\n',
                 '<tv generator-info-name="PseudoTV Live">\n',
-            ]
-            channels = [
-                c
-                for c in self.list_channels(enabled_only=True)
-                if not c.rules.get("hide_channel") and not c.rules.get("exclude_from_xmltv") and not c.rules.get("media_vod")
             ]
             for ch in channels:
                 logo = ch.logo or f"{base_url}/logos/{quote(ch.name)}.png?v=2"
@@ -1315,19 +1376,23 @@ class MemStore:
                 if logo:
                     parts.append(f'    <icon src="{xml_escape(logo)}" />\n')
                 parts.append("  </channel>\n")
+            emit("".join(parts).encode("utf-8"))
+            parts.clear()
 
             catchup_tok_cache: dict[int, str] = {}
-            plot_desc_cache: dict[tuple[str, int, int, int, int], str] = {}
+            plot_esc_cache: dict[int, str] = {}
+            sub_esc_cache: dict[int, str] = {}
+            tok_prefix_cache: dict[tuple[str, int, int, int], bytes] = {}
             now_ts = int(time.time())
 
             for ch in channels:
-                blob = self._get_epg_blob(ch.id)
+                blob = blobs_map.get(ch.id, b"")
                 _min_s, max_stop, p_count = get_blob_bounds(blob) if blob else (0, 0, 0)
                 ch_id_esc = xml_escape(ch.id)
 
                 if p_count == 0 or max_stop <= now_ts:
                     # Emit "Unavailable" EPG slots with actionable troubleshooting description
-                    err = self.channel_errors.get(ch.id)
+                    err = errs_map.get(ch.id)
                     reason = err[0] if err else "Channel schedule is currently unavailable."
                     hint = err[1] if err else "Verify the channel source or library media, then run Rebuild Guide in Channel Manager."
                     desc_esc = xml_escape(f"{reason} {hint}".strip())
@@ -1342,6 +1407,8 @@ class MemStore:
                         parts.append(f"    <desc>{desc_esc}</desc>\n")
                         parts.append("    <category>Undefined</category>\n")
                         parts.append("  </programme>\n")
+                    emit("".join(parts).encode("utf-8"))
+                    parts.clear()
                     continue
 
                 raw = zlib.decompress(blob)
@@ -1359,17 +1426,21 @@ class MemStore:
                 ) in PROG_STRUCT.iter_unpack(raw):
                     start_s = _fmt_xmltv_time(start_ts)
                     stop_s = _fmt_xmltv_time(start_ts + duration)
-                    title = self.strings.get(title_id) or ch.name
-                    sub = self.strings.get(sub_id)
-                    icon = self.strings.get(icon_id)
-                    genre = self.strings.get(genre_id)
-                    meta = unpack_meta(meta_bin, self.strings)
+                    title = st_snap.get(title_id) or ch.name
+                    sub_esc = sub_esc_cache.get(sub_id)
+                    if sub_esc is None:
+                        sub_raw = st_snap.get(sub_id)
+                        sub_esc = xml_escape(sub_raw) if sub_raw else ""
+                        sub_esc_cache[sub_id] = sub_esc
+                    icon = st_snap.get(icon_id)
+                    genre = st_snap.get(genre_id)
+                    meta = unpack_meta(meta_bin, st_snap)
 
                     catchup_attr = ""
                     if ch.catchup and path_id and not (flags & FLAG_LIVE):
                         cid_tok = catchup_tok_cache.get(path_id)
                         if cid_tok is None:
-                            cid_tok = encode_item_token({"p": self.strings.get(path_id)})
+                            cid_tok = encode_item_token({"p": st_snap.get(path_id)})
                             catchup_tok_cache[path_id] = cid_tok
                         catchup_attr = f' catchup-id="{cid_tok}"'
 
@@ -1377,31 +1448,33 @@ class MemStore:
                         f'  <programme start="{start_s}" stop="{stop_s}" channel="{ch_id_esc}"{catchup_attr}>\n'
                     )
                     parts.append(f"    <title>{xml_escape(title)}</title>\n")
-                    if sub:
-                        parts.append(f"    <sub-title>{xml_escape(sub)}</sub-title>\n")
+                    if sub_esc:
+                        parts.append(f"    <sub-title>{sub_esc}</sub-title>\n")
 
-                    desc_key = (
-                        ch.id,
-                        plot_id,
-                        path_id,
-                        title_id,
-                        duration,
-                        int(start_ts) if embed_plot_meta else 0,
-                        int(start_ts + duration) if embed_plot_meta else 0,
-                    )
-                    desc_esc = plot_desc_cache.get(desc_key)
-                    if desc_esc is None:
-                        plot = self.strings.get(plot_id)
-                        media_path = self.strings.get(path_id)
-                        if embed_plot_meta and media_path:
-                            desc_raw = encode_plot_meta(
-                                plot,
-                                {"c": ch.id, "f": media_path, "t": title, "d": duration, "s": int(start_ts), "e": int(start_ts + duration)},
-                            )
+                    plot_esc = plot_esc_cache.get(plot_id)
+                    if plot_esc is None:
+                        p_raw = (st_snap.get(plot_id) or "").strip()
+                        plot_esc = xml_escape(p_raw) if p_raw else ""
+                        plot_esc_cache[plot_id] = plot_esc
+
+                    if embed_plot_meta and path_id:
+                        media_path = st_snap.get(path_id)
+                        if media_path:
+                            pkey = (ch.id, path_id, title_id, duration)
+                            pref = tok_prefix_cache.get(pkey)
+                            if pref is None:
+                                pref = (
+                                    f'{{"c":{json.dumps(ch.id)},"f":{json.dumps(media_path)},'
+                                    f'"t":{json.dumps(title)},"d":{int(duration)},"s":'
+                                ).encode("utf-8")
+                                tok_prefix_cache[pkey] = pref
+                            tok_raw = pref + f'{int(start_ts)},"e":{int(start_ts + duration)}}}'.encode("utf-8")
+                            tok = base64.urlsafe_b64encode(tok_raw).decode("ascii").rstrip("=")
+                            desc_esc = f'{plot_esc} [COLOR item="{tok}"][/COLOR]' if plot_esc else f'[COLOR item="{tok}"][/COLOR]'
                         else:
-                            desc_raw = plot
-                        desc_esc = xml_escape(desc_raw) if desc_raw else ""
-                        plot_desc_cache[desc_key] = desc_esc
+                            desc_esc = plot_esc
+                    else:
+                        desc_esc = plot_esc
                     if desc_esc:
                         parts.append(f"    <desc>{desc_esc}</desc>\n")
 
@@ -1460,13 +1533,13 @@ class MemStore:
                                     parts.append(f"      <actor>{xml_escape(str(a_name))}</actor>\n")
                             parts.append("    </credits>\n")
                     parts.append("  </programme>\n")
+                if parts:
+                    emit("".join(parts).encode("utf-8"))
+                    parts.clear()
 
-            parts.append("</tv>\n")
-            raw = "".join(parts).encode("utf-8")
-            parts.clear()
-            return raw
+            emit(b"</tv>\n")
 
-        return self._get_or_build(cache_key, _build)
+        return self._get_or_build_stream(cache_key, _stream)
 
     def get_genres(self) -> tuple[bytes, str]:
         """Return (gzip_bytes, etag) for IPTV Simple genres.xml.
@@ -1514,10 +1587,15 @@ class MemStore:
             # 3. Dynamically expand with actual programme <category> values across all channels
             # (including evicted SQLite-backed blobs, without re-pinning them in RAM)
             seen_genre_ids: set[int] = set()
-            for ch in self.list_channels(enabled_only=True):
-                blob = self.epg_blobs.get(ch.id)
-                if blob is None and self._db is not None:
-                    blob = self._db.load_channel_blob(ch.id, "epg")
+            with self._lock:
+                st_snap = self.strings
+                ch_list = self.list_channels(enabled_only=True)
+                mem_blobs = {ch.id: self.epg_blobs.get(ch.id) for ch in ch_list}
+                db_ref = self._db
+            for ch in ch_list:
+                blob = mem_blobs.get(ch.id)
+                if blob is None and db_ref is not None:
+                    blob = db_ref.load_channel_blob(ch.id, "epg")
                 if not blob:
                     continue
                 raw = zlib.decompress(blob)
@@ -1527,7 +1605,7 @@ class MemStore:
                         seen_genre_ids.add(gid)
 
             for gid in seen_genre_ids:
-                g_str = self.strings.get(gid)
+                g_str = st_snap.get(gid)
                 if not g_str:
                     continue
                 parts_cat = [c.strip() for c in re.split(r"\s*/\s*|\s*,\s*|\s*;\s*", g_str) if c.strip()]

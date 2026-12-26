@@ -1568,7 +1568,6 @@ def test_mst3k_overlay_scales_fullscreen_and_switches_once_to_loop_second():
         assert fake_xbmcgui.ControlImage.call_args[1]["aspectRatio"] == 0
         ov.tick()
         ov.tick()
-        ov._shift_next = 1.0
         ov.tick()
 
     ctrl_inst.setImage.assert_called_once_with("/addon/resources/skins/default/media/overlays/MST3K_2.gif", False)
@@ -2710,6 +2709,607 @@ def test_dim_provider_logo_and_offline_provider_icon(monkeypatch):
     monkeypatch.setattr(mgr, "_resolve_lineup_peer_feeds", lambda _k="all": [{"url": "http://192.168.0.123:50001", "name": "Living Room"}])
     out_full = gzip.decompress(mgr.merge_peer_providers(base_xml)).decode("utf-8")
     assert "Living Room" in out_full and "provider-logo.png" in out_full and "provider-logo-dim.png" not in out_full
+
+
+def test_oled_pixel_shifter_advances_across_ticks(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    now = [1000.0]
+    monkeypatch.setattr(overlay.time, "monotonic", lambda: now[0])
+
+    oc = overlay.OverlayController()
+    oc._shift_idx = 0
+    oc._shift_next = now[0] + overlay._BURN_IN_SHIFT_SEC
+    oc._bug_base_pos = (1600, 900)
+    oc._crt_bug_base_pos = (1400, 800)
+    oc._bug_ctrl = MagicMock()
+    oc._vignette_ctrl = MagicMock()
+    oc._mst3k_ctrl = MagicMock()
+    c300, c400 = MagicMock(), MagicMock()
+    crt_win = MagicMock()
+    crt_win.getControl.side_effect = lambda cid: c300 if cid == 300 else c400
+    oc._crt_win = crt_win
+
+    # Early ticks before 45s must NOT wipe _shift_next or base positions
+    now[0] = 1002.0
+    oc.tick()
+    assert oc._shift_next == 1000.0 + overlay._BURN_IN_SHIFT_SEC
+    assert oc._bug_base_pos == (1600, 900)
+    assert oc._crt_bug_base_pos == (1400, 800)
+    oc._bug_ctrl.setPosition.assert_not_called()
+
+    # Once 45s elapses, controls shift to _BURN_IN_OFFSETS[1] == (8, 4)
+    now[0] = 1046.0
+    oc.tick()
+    dx, dy = overlay._BURN_IN_OFFSETS[1]
+    oc._bug_ctrl.setPosition.assert_called_once_with(1600 + dx, 900 + dy)
+    oc._vignette_ctrl.setPosition.assert_called_once_with(-16 + dx, -16 + dy)
+    oc._mst3k_ctrl.setPosition.assert_called_once_with(-16 + dx, -16 + dy)
+    c300.setPosition.assert_called_once_with(-16 + dx, -16 + dy)
+    c400.setPosition.assert_called_once_with(1400 + dx, 800 + dy)
+    assert oc._shift_idx == 1
+    assert oc._shift_next == 1046.0 + overlay._BURN_IN_SHIFT_SEC
+
+
+def test_crt_mini_osd_transport_buttons(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    box = (0.2, 0.1, 0.8, 0.9)
+    rects = overlay.compute_bezel_scaled_rects(box)
+    ox, oy, ow, oh = rects["osd"]
+    btn_rects = overlay._compute_osd_button_rects(ox, oy, ow, oh)
+    assert [r[0] for r in btn_rects] == [510, 511, 512, 513, 514]
+    for _cid, bx, by, bw, bh in btn_rects:
+        assert bx >= ox and by >= oy
+        assert bx + bw <= ox + ow and by + bh <= oy + oh
+
+    mgr = overlay.OverlayController()
+    mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", box)
+    xml_path = tmp_path / "resources" / "skins" / "default" / "1080i" / "plugin.video.pseudotv.live.crtbezel.xml"
+    xml = xml_path.read_text(encoding="utf-8")
+    for cid, label in ((510, "Pause"), (511, "Stop"), (512, "Ch -"), (513, "Ch +"), (514, "Mute")):
+        assert f'<control type="button" id="{cid}">' in xml
+        assert f"<label>{label}</label>" in xml
+    assert "<onleft>514</onleft><onright>511</onright>" in xml
+    assert '<texturefocus colordiffuse="FF2E86C1">colors/white.png</texturefocus>' in xml
+
+    fake_xbmc = MagicMock()
+    monkeypatch.setattr(overlay, "xbmc", fake_xbmc)
+    monkeypatch.setattr(overlay, "get_info_label", lambda k: "Back to the Future" if "Title" in k else "00:10")
+    monkeypatch.setattr(overlay, "get_info_bool", lambda _k: False)
+
+    closed = []
+    win = overlay.CRTBezelWindow(
+        "plugin.video.pseudotv.live.crtbezel.xml",
+        "/addon",
+        box=box,
+        channel_name="Retro",
+        on_close=lambda: closed.append(True),
+    )
+    win.close = MagicMock()
+    win.setFocusId = MagicMock()
+    ctrls = {cid: MagicMock() for cid in (500, 501, 502, 510, 511, 512, 513, 514, 600, 601, 602, 603)}
+    ctrls[510].getLabel.return_value = "Pause"
+    ctrls[514].getLabel.return_value = "Mute"
+    win.getControl = lambda cid: ctrls[cid]
+
+    # OK opens mini-OSD and focuses Play/Pause (510)
+    win.onAction(7)
+    for cid in (500, 501, 502, 510, 511, 512, 513, 514):
+        ctrls[cid].setVisible.assert_called_with(True)
+    win.setFocusId.assert_called_with(510)
+
+    # Play/Pause and Mute button clicks
+    win.onClick(510)
+    fake_xbmc.executebuiltin.assert_any_call("Action(PlayPause)")
+    win.onClick(514)
+    fake_xbmc.executebuiltin.assert_any_call("Action(Mute)")
+
+    # BACK while mini-OSD is open hides mini-OSD without closing bezel window
+    win.onAction(92)
+    win.close.assert_not_called()
+    for cid in (500, 501, 502, 510, 511, 512, 513, 514):
+        ctrls[cid].setVisible.assert_called_with(False)
+
+    # Re-open mini-OSD and click Stop (511)
+    win.onAction(7)
+    win.onClick(511)
+    win.close.assert_called_once()
+    assert closed == [True]
+    fake_xbmc.Player().stop.assert_called_once()
+
+
+def test_radio_playback_activates_visualisation_once_confirmed(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay, playback
+
+    calls = []
+    # _focus_playback_window(is_audio=True) waits for isPlayingAudio(), ignoring isPlaying() while False
+    audio_states = iter([False, False, True])
+    fake_player = MagicMock()
+    fake_player.isPlaying.return_value = True
+    fake_player.isPlayingAudio.side_effect = lambda: next(audio_states, True)
+    fake_mon = MagicMock()
+    fake_mon.abortRequested.return_value = False
+    fake_mon.waitForAbort.return_value = False
+    monkeypatch.setattr(playback, "get_monitor", lambda: fake_mon)
+    monkeypatch.setattr(playback, "get_info_bool", lambda _k: False)
+    monkeypatch.setattr(playback, "execute_builtin", lambda cmd: calls.append(cmd))
+
+    playback._focus_playback_window(fake_player, is_audio=True, timeout_sec=5.0)
+    assert calls == ["ActivateWindow(visualisation)"]
+    assert fake_player.isPlayingAudio.call_count >= 3
+
+    # MemPlayer.onAVStarted() fires ActivateWindow(visualisation) once and clears the flag
+    props = {"radio_activate_vis": "1"}
+    ov_calls = []
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "get_property", lambda k: props.get(k, ""))
+    monkeypatch.setattr(overlay, "clear_property", lambda k: props.pop(k, None))
+    monkeypatch.setattr(overlay, "get_info_bool", lambda _k: False)
+    monkeypatch.setattr(overlay, "get_info_label", lambda _k: "")
+    monkeypatch.setattr(overlay, "execute_builtin", lambda cmd: ov_calls.append(cmd))
+
+    mp = overlay.MemPlayer()
+    mp.overlay = MagicMock()
+    mp.isPlayingAudio = lambda: True
+    mp.isPlayingVideo = lambda: False
+
+    mp.onAVStarted()
+    assert ov_calls == ["ActivateWindow(visualisation)"]
+    assert "radio_activate_vis" not in props
+    mp.overlay._close_crt_window.assert_called_once()
+    mp.overlay.show.assert_not_called()
+
+    # Second track must NOT re-trigger ActivateWindow(visualisation)
+    mp.onAVStarted()
+    assert ov_calls == ["ActivateWindow(visualisation)"]
+
+
+def test_streaming_xmltv_and_plain_base64_tokens():
+    import gzip
+    import hashlib
+    import re
+    import time
+    import xml.etree.ElementTree as ET
+    from resources.lib.mem_store import (
+        ChannelConfig,
+        MemStore,
+        decode_item_token,
+        encode_item_token,
+    )
+
+    # Legacy zlib token remains readable
+    legacy_tok = encode_item_token({"c": "ptv_1", "f": "smb://nas/legacy.mkv", "t": "Legacy"})
+    assert decode_item_token(legacy_tok) == {"c": "ptv_1", "f": "smb://nas/legacy.mkv", "t": "Legacy"}
+
+    st = MemStore()
+    now_ts = int(time.time())
+    cfg = ChannelConfig(id="ptv_1", number=1, name="Movies")
+    progs = [
+        {"start": now_ts, "duration": 1800, "title": "Heat", "plot": "Crime drama", "path": "smb://nas/heat.mkv"},
+        {"start": now_ts + 1800, "duration": 1800, "title": "Heat", "plot": "Crime drama", "path": "smb://nas/heat.mkv"},
+    ]
+    st.upsert_channel(cfg, lineup_items=[], programmes=progs, mark_dirty=False)
+    gz, etag = st.get_xmltv(base_url="http://127.0.0.1:50001")
+    raw = gzip.decompress(gz)
+    assert etag == f'"{hashlib.md5(raw).hexdigest()}"'
+    xml_txt = raw.decode("utf-8")
+    ET.fromstring(xml_txt)
+    m = re.search(r'\[COLOR item="([^"]+)"\]\[/COLOR\]', xml_txt)
+    assert m is not None
+    decoded = decode_item_token(m.group(1))
+    assert decoded["c"] == "ptv_1"
+    assert decoded["f"] == "smb://nas/heat.mkv"
+    assert decoded["t"] == "Heat"
+
+
+def test_peer_feed_single_column_projection_and_merge_cache(tmp_path):
+    import gzip
+    import time
+    from resources.lib.db import MemDatabase
+    from resources.lib.multiroom import MultiroomSync
+
+    db = MemDatabase(str(tmp_path / "mem.db"))
+    exp = int(time.time()) + 3600
+    peer_url = "http://192.168.0.53:50001"
+    db.upsert_peer_feed(
+        peer_url,
+        "Bedroom",
+        '#EXTM3U\n#EXTINF:-1 tvg-id="ptv_1",Show\nplugin://plugin.video.pseudotv.live/?mode=live&chid=ptv_1.pvr\n',
+        '<tv><channel id="ptv_1"><display-name>Show</display-name></channel></tv>',
+        '<genres><genre genreId="0x10">Movie</genre></genres>',
+        exp,
+    )
+    f_m3u = db.get_peer_feed(peer_url, feed_kind="m3u")
+    assert f_m3u["m3u"] and f_m3u["xmltv"] == "" and f_m3u["genres"] == ""
+    f_prov = db.get_peer_feed(peer_url, feed_kind="providers")
+    assert f_prov["m3u"] == "" and f_prov["xmltv"] == "" and f_prov["genres"] == ""
+    vers = db.get_peer_feed_versions()
+    assert peer_url in vers
+
+    mr = MultiroomSync(50001, db=db)
+    base_xml = gzip.compress(b'<?xml version="1.0"?><tv></tv>')
+    out1 = mr.merge_peer_xmltv(base_xml, base_etag='"e1"')
+    out2 = mr.merge_peer_xmltv(base_xml, base_etag='"e1"')
+    assert out1 is out2  # served straight from _merged_cache
+    assert "peer_" in gzip.decompress(out1).decode("utf-8")
+    db.close()
+
+
+def test_raw_epg_cache_evicted_on_memory_pressure(tmp_path):
+    import time
+    from resources.lib.db import MemDatabase
+    from resources.lib.mem_store import ChannelConfig, MemStore
+
+    db = MemDatabase(str(tmp_path / "evict.db"))
+    st = MemStore()
+    st.attach_db(db)
+    now_ts = int(time.time())
+    cfg = ChannelConfig(id="ptv_ev", number=1, name="Test")
+    progs = [{"start": now_ts + i * 1800, "duration": 1800, "title": f"Ep {i}", "path": f"/m/{i}.mkv"} for i in range(40)]
+    st.upsert_channel(cfg, lineup_items=[], programmes=progs, mark_dirty=True)
+    db.flush(st)
+    _ = st.get_now_playing("ptv_ev", now_ts=now_ts)
+    assert "ptv_ev" in st._raw_epg_cache
+    st.evict_cold_blobs(max_ram_bytes=0, cold_age_sec=0.0, evict_lineups_after_sec=0.0)
+    assert "ptv_ev" not in st._raw_epg_cache
+    db.close()
+
+
+def test_radio_artwork_normalization_and_pack_roundtrip():
+    from resources.lib.constants import FLAG_MUSIC, FLAG_RADIO
+    from resources.lib.mem_store import StringTable, pack_lineup, unpack_lineup
+    from resources.lib.sources import normalize_kodi_item
+
+    raw = {
+        "songid": 42,
+        "file": "smb://nas/Music/Pink Floyd/Time.mp3",
+        "title": "Time",
+        "artist": ["Pink Floyd"],
+        "albumartist": ["Pink Floyd"],
+        "album": "The Dark Side of the Moon",
+        "genre": ["Rock", "Progressive Rock"],
+        "year": 1973,
+        "duration": 413,
+        "thumbnail": "image://thumb.jpg/",
+        "fanart": "image://fanart.jpg/",
+        "art": {
+            "artist.fanart": "image://af0.jpg/",
+            "artist.fanart1": "image://af1.jpg/",
+            "clearlogo": "image://logo.png/",
+            "discart": "image://disc.png/",
+        },
+    }
+    item = normalize_kodi_item(raw, default_flags=FLAG_MUSIC | FLAG_RADIO)
+    assert item["meta"]["artist"] == "Pink Floyd"
+    assert item["meta"]["albumartist"] == "Pink Floyd"
+    assert item["meta"]["album"] == "The Dark Side of the Moon"
+    assert item["meta"]["songid"] == 42
+    assert item["meta"]["fanart"] == "image://af0.jpg/"
+    assert item["meta"]["art"]["artist.fanart1"] == "image://af1.jpg/"
+    assert item["meta"]["art"]["clearlogo"] == "image://logo.png/"
+    assert item["meta"]["art"]["discart"] == "image://disc.png/"
+
+    st = StringTable()
+    restored = unpack_lineup(pack_lineup([item], st), st)[0]
+    assert restored["meta"]["songid"] == 42
+    assert restored["meta"]["album"] == "The Dark Side of the Moon"
+    assert restored["meta"]["art"]["discart"] == "image://disc.png/"
+
+
+def test_build_kodi_music_listitem_sets_full_art_and_dbid(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import playback
+
+    fake_li = MagicMock()
+    fake_mtag = MagicMock()
+    fake_li.getMusicInfoTag.return_value = fake_mtag
+    fake_gui = MagicMock()
+    fake_gui.ListItem.return_value = fake_li
+    monkeypatch.setattr(playback, "xbmcgui", fake_gui)
+
+    track = {
+        "path": "smb://nas/Music/Time.mp3",
+        "title": "Time",
+        "subtitle": "Pink Floyd - Time",
+        "genre": "Rock / Progressive Rock",
+        "duration": 413,
+        "icon": "image://thumb.jpg/",
+        "meta": {
+            "artist": "Pink Floyd",
+            "albumartist": "Pink Floyd",
+            "album": "The Dark Side of the Moon",
+            "year": 1973,
+            "songid": 42,
+            "fanart": "image://af0.jpg/",
+            "art": {
+                "artist.fanart1": "image://af1.jpg/",
+                "clearlogo": "image://logo.png/",
+                "discart": "image://disc.png/",
+            },
+        },
+    }
+    playback._build_kodi_music_listitem(track)
+    art_arg = fake_li.setArt.call_args[0][0]
+    assert art_arg["thumb"] == "image://thumb.jpg/"
+    assert art_arg["fanart"] == "image://af0.jpg/"
+    assert art_arg["artist.fanart1"] == "image://af1.jpg/"
+    assert art_arg["clearlogo"] == "image://logo.png/"
+    assert art_arg["discart"] == "image://disc.png/"
+    fake_mtag.setArtist.assert_called_once_with("Pink Floyd")
+    fake_mtag.setAlbumArtist.assert_called_once_with("Pink Floyd")
+    fake_mtag.setAlbum.assert_called_once_with("The Dark Side of the Moon")
+    fake_mtag.setGenres.assert_called_once_with(["Rock", "Progressive Rock"])
+    fake_mtag.setYear.assert_called_once_with(1973)
+    fake_mtag.setDuration.assert_called_once_with(413)
+    fake_mtag.setDbId.assert_called_once_with(42, "song")
+
+
+def test_radio_slideshow_fallback_and_artistslideshow_defer(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    fake_win = MagicMock()
+    fake_win.getWidth.return_value = 1920
+    fake_win.getHeight.return_value = 1080
+    fake_ctrl = MagicMock()
+    fake_gui = MagicMock()
+    fake_gui.Window.return_value = fake_win
+    fake_gui.ControlImage.return_value = fake_ctrl
+    now = [2000.0]
+
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "xbmcgui", fake_gui)
+    monkeypatch.setattr(overlay.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(overlay, "get_info_label", lambda k: "image://af0.jpg/" if k == "Player.Art(fanart)" else "")
+    monkeypatch.setattr(overlay.KodiRPC, "get_artist_art", classmethod(lambda _cls, _n: ["image://af0.jpg/", "image://af1.jpg/"]))
+
+    oc = overlay.OverlayController()
+    # When script.artistslideshow is installed & enabled -> defer completely
+    monkeypatch.setattr(overlay, "get_info_bool", lambda _k: True)
+    oc.start_radio_slideshow(artist_name="Pink Floyd")
+    assert oc._radio_art_ctrl is None
+    fake_gui.ControlImage.assert_not_called()
+
+    # When script.artistslideshow is absent -> attach fullscreen slideshow on Window(12006)
+    monkeypatch.setattr(overlay, "get_info_bool", lambda _k: False)
+    oc.start_radio_slideshow(artist_name="Pink Floyd", interval_sec=12.0)
+    fake_gui.Window.assert_called_with(12006)
+    assert oc._radio_art_list == ["image://af0.jpg/", "image://af1.jpg/"]
+    assert oc._radio_art_ctrl is fake_ctrl
+
+    # Advance 13s -> cycles to second image
+    now[0] = 2013.0
+    oc.tick()
+    fake_ctrl.setImage.assert_called_once_with("image://af1.jpg/", False)
+
+    # hide() cleans up radio slideshow
+    oc.hide()
+    assert oc._radio_art_ctrl is None
+    assert oc._radio_art_list == []
+
+
+def test_dead_paths_db_lifecycle_and_ttl(tmp_path):
+    import time
+    from resources.lib.db import MemDatabase
+
+    db = MemDatabase(str(tmp_path / "dead.db"))
+    try:
+        assert db.load_dead_paths() == set()
+        assert db.mark_dead_paths(["smb://nas/a.mp3", "  ", "smb://nas/a.mp3", "smb://nas/b.flac"]) == 2
+        assert db.load_dead_paths() == {"smb://nas/a.mp3", "smb://nas/b.flac"}
+
+        # Force old timestamp on a.mp3 to verify TTL pruning
+        old_ts = int(time.time()) - 1000
+        with db._lock:
+            db._conn.execute("UPDATE dead_paths SET flagged_at = ? WHERE path = ?", (old_ts, "smb://nas/a.mp3"))
+            db._conn.commit()
+            db._dead_paths_cache = None
+        assert db.load_dead_paths(max_age_sec=600) == {"smb://nas/b.flac"}
+
+        # Fast-path unmark on unflagged path returns False
+        assert db.unmark_dead_path("smb://nas/never.mp3") is False
+        assert db.unmark_dead_path("smb://nas/b.flac") is True
+        assert db.load_dead_paths() == set()
+
+        db.mark_dead_paths(["smb://nas/c.mp3"])
+        # Includes expired a.mp3 still stored in SQLite plus c.mp3
+        assert db.clear_dead_paths() == 2
+        assert db.load_dead_paths() == set()
+
+        db.mark_dead_paths(["smb://nas/d.mp3"])
+        db.wipe_all()
+        assert db.load_dead_paths() == set()
+    finally:
+        db.close()
+
+
+def test_proxy_lineup_filters_dead_paths_and_api_endpoints(tmp_path):
+    import json
+    import urllib.request
+    from resources.lib.db import MemDatabase
+    from resources.lib.mem_store import ChannelConfig, MemStore
+    from resources.lib.proxy import MemProxyServer
+
+    store = MemStore()
+    db = MemDatabase(str(tmp_path / "proxy_dead.db"))
+    cfg = ChannelConfig(
+        id="ptv_r1",
+        number=101,
+        name="Test Radio",
+        source_type="playlist",
+        source_paths=["musicdb://genres/1/"],
+        radio=True,
+    )
+    store.upsert_channel(cfg, lineup_items=[], programmes=[])
+    rkey = "radio_lineup:ptv_r1:musicdb://genres/1/:250"
+    db.save_library_cache(
+        rkey,
+        [
+            {"path": "smb://nas/alive.mp3", "title": "Alive"},
+            {"path": "smb://nas/dead.mp3", "title": "Dead"},
+        ],
+    )
+    proxy = MemProxyServer(store, host="127.0.0.1", port=0, db=db)
+    port = proxy.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        # POST /api/dead-paths flags dead.mp3
+        req = urllib.request.Request(
+            f"{base}/api/dead-paths",
+            data=json.dumps({"paths": ["smb://nas/dead.mp3"]}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        post_res = json.loads(urllib.request.urlopen(req, timeout=3).read().decode("utf-8"))
+        assert post_res["ok"] is True
+        assert post_res["added"] == 1
+        assert post_res["count"] == 1
+
+        # GET /api/dead-paths lists it
+        get_res = json.loads(urllib.request.urlopen(f"{base}/api/dead-paths", timeout=3).read().decode("utf-8"))
+        assert get_res["paths"] == ["smb://nas/dead.mp3"]
+
+        # GET /lineup/ptv_r1 filters dead.mp3 even from cached library_cache
+        lineup_res = json.loads(urllib.request.urlopen(f"{base}/lineup/ptv_r1", timeout=3).read().decode("utf-8"))
+        assert [it["path"] for it in lineup_res["items"]] == ["smb://nas/alive.mp3"]
+
+        # DELETE /api/dead-paths clears it
+        del_req = urllib.request.Request(f"{base}/api/dead-paths", method="DELETE")
+        del_res = json.loads(urllib.request.urlopen(del_req, timeout=3).read().decode("utf-8"))
+        assert del_res == {"ok": True, "cleared": 1}
+        assert db.load_dead_paths() == set()
+    finally:
+        proxy.stop()
+        db.close()
+
+
+def test_play_radio_playlist_verifies_first_track_and_respects_nas_safeguard(monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import playback
+
+    items = [
+        {"path": "smb://nas/missing1.mp3", "title": "M1"},
+        {"path": "smb://nas/missing2.mp3", "title": "M2"},
+        {"path": "smb://nas/alive.mp3", "title": "A1"},
+        {"path": "smb://nas/later.mp3", "title": "L1"},
+    ]
+    reported = []
+    added_paths = []
+    fake_pl = MagicMock()
+    fake_pl.add.side_effect = lambda p, _li: added_paths.append(p)
+    fake_xbmc = MagicMock()
+    fake_xbmc.PLAYLIST_MUSIC = 0
+    fake_xbmc.PlayList.return_value = fake_pl
+    fake_gui = MagicMock()
+    fake_vfs = MagicMock()
+    fake_vfs.exists.side_effect = lambda p: p in ("smb://nas/alive.mp3", "smb://nas/later.mp3")
+
+    monkeypatch.setattr(playback, "IN_KODI", True)
+    monkeypatch.setattr(playback, "xbmc", fake_xbmc)
+    monkeypatch.setattr(playback, "xbmcgui", fake_gui)
+    monkeypatch.setattr(playback, "xbmcvfs", fake_vfs)
+    monkeypatch.setattr(playback, "fetch_lineup_from_proxy", lambda *_a, **_kw: list(items))
+    monkeypatch.setattr(playback, "_build_kodi_music_listitem", lambda trk: MagicMock(title=trk["title"]))
+    monkeypatch.setattr(playback, "_focus_playback_window", lambda *_a, **_kw: None)
+    monkeypatch.setattr(playback, "report_dead_paths_to_proxy", lambda paths, base_url=None: reported.extend(paths) or True)
+    monkeypatch.setattr(playback.random, "shuffle", lambda _lst: None)
+
+    playback.play_radio_playlist("ptv_r1", channel_name="Test Radio")
+
+    assert added_paths[0] == "smb://nas/alive.mp3"
+    assert "smb://nas/missing1.mp3" not in added_paths
+    assert "smb://nas/missing2.mp3" not in added_paths
+    assert reported == ["smb://nas/missing1.mp3", "smb://nas/missing2.mp3"]
+    fake_pl.shuffle.assert_not_called()
+
+    # NAS completely unreachable -> do NOT blacklist anything
+    reported.clear()
+    added_paths.clear()
+    fake_vfs.exists.side_effect = lambda _p: False
+    playback.play_radio_playlist("ptv_r1", channel_name="Test Radio")
+    assert reported == []
+    assert len(added_paths) == 4
+
+
+def test_radio_queue_pruner_removes_missing_upcoming_and_aborts_when_nas_offline(monkeypatch):
+    import threading
+    from unittest.mock import MagicMock
+    from resources.lib import overlay
+
+    dead_reported = []
+    removed = []
+    fake_pl = MagicMock()
+    fake_pl.remove.side_effect = lambda p: removed.append(p)
+    fake_xbmc = MagicMock()
+    fake_xbmc.PLAYLIST_MUSIC = 0
+    fake_xbmc.PlayList.return_value = fake_pl
+    fake_vfs = MagicMock()
+
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "xbmc", fake_xbmc)
+    monkeypatch.setattr(overlay, "xbmcvfs", fake_vfs)
+    monkeypatch.setattr(overlay, "get_property", lambda k: "ptv_r1" if k == "active_channel" else "")
+
+    def _rpc(method, _params=None):
+        if method == "Player.GetProperties":
+            return {"position": 0}
+        if method == "Playlist.GetItems":
+            return {
+                "items": [
+                    {"file": "smb://nas/current.mp3"},
+                    {"file": "smb://nas/good.mp3"},
+                    {"file": "smb://nas/dead.mp3"},
+                    {"file": "smb://nas/already_verified.mp3"},
+                ]
+            }
+        return {}
+
+    monkeypatch.setattr(overlay.KodiRPC, "call", staticmethod(_rpc))
+
+    player = overlay.MemPlayer(on_dead_paths=lambda ps: dead_reported.extend(ps))
+    player.isPlayingAudio = lambda: True
+    player.getPlayingFile = lambda: "smb://nas/current.mp3"
+    player._verified_audio_paths.add("smb://nas/already_verified.mp3")
+
+    checked = []
+
+    def _exists(p):
+        checked.append(p)
+        return p != "smb://nas/dead.mp3"
+
+    fake_vfs.exists.side_effect = _exists
+    stop_ev = threading.Event()
+    monkeypatch.setattr(stop_ev, "wait", lambda _d: False)
+
+    player._prune_radio_queue("ptv_r1", "smb://nas/current.mp3", stop_ev)
+    assert removed == ["smb://nas/dead.mp3"]
+    assert dead_reported == ["smb://nas/dead.mp3"]
+    assert "smb://nas/already_verified.mp3" not in checked
+    assert "smb://nas/good.mp3" in player._verified_audio_paths
+
+    # Offline unconfirmed host -> aborts after 5 consecutive failures without blacklisting
+    dead_reported.clear()
+    removed.clear()
+    checked.clear()
+
+    def _rpc_offline(method, _params=None):
+        if method == "Player.GetProperties":
+            return {"position": 0}
+        if method == "Playlist.GetItems":
+            return {"items": [{"file": f"smb://other/{i}.mp3"} for i in range(8)]}
+        return {}
+
+    monkeypatch.setattr(overlay.KodiRPC, "call", staticmethod(_rpc_offline))
+    fake_vfs.exists.side_effect = lambda p: checked.append(p) or False
+    player._prune_radio_queue("ptv_r1", "", stop_ev)
+    assert dead_reported == []
+    assert removed == []
+    assert len(checked) == 5
 
 
 

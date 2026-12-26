@@ -127,6 +127,8 @@ class MemService:
             on_bookmark=self.db.save_bookmark,
             resolve_channel=self._resolve_channel_meta,
             on_playback_ended=self._handle_playback_ended,
+            on_dead_paths=self.db.mark_dead_paths,
+            on_alive_path=self.db.unmark_dead_path,
         )
         if proxy_port is not None:
             port = proxy_port
@@ -153,6 +155,8 @@ class MemService:
         self.proxy.pvr_monitor = self.pvr_monitor
         self._pvr_ready_notified = False
         self._last_pvr_notify_check = 0.0
+        self._stopping = False
+        self._bg_threads: list[threading.Thread] = []
 
     def _maybe_notify_pvr_ready(self) -> bool:
         """Toast channel count only once Kodi PVR has actually loaded the channels."""
@@ -458,34 +462,42 @@ class MemService:
                 self.builder.build_all(force_refresh=True, flush=True, days=1)
                 set_property("has.Channels", "true" if len(self.store.channels) > 0 else "false")
                 pvr_changed = True
-                threading.Thread(
+                t_fil = threading.Thread(
                     target=self.fillers.populate_from_kodi,
                     name="ptvl-fillers",
                     daemon=True,
-                ).start()
+                )
+                self._bg_threads.append(t_fil)
+                t_fil.start()
             elif loaded > 0:
                 def _deferred_verify() -> None:
                     delay = 45.0 if _is_low_ram_soc() else 15.0
-                    if get_monitor().waitForAbort(delay):
+                    if self._stopping or get_monitor().waitForAbort(delay) or self._stopping:
                         return
                     try:
                         self.builder.build_all(force_refresh=False, flush=True)
                     except Exception as exc:
                         log(f"Deferred schedule verify error: {exc}", 1)
+                    if self._stopping or get_monitor().abortRequested():
+                        return
                     if _is_low_ram_soc() and IN_KODI and xbmc is not None:
                         while xbmc.Player().isPlayingVideo():
-                            if get_monitor().waitForAbort(5.0):
+                            if self._stopping or get_monitor().waitForAbort(5.0) or self._stopping:
                                 return
+                    if self._stopping:
+                        return
                     try:
                         self.fillers.populate_from_kodi()
                     except Exception:
                         pass
 
-                threading.Thread(
+                t_ver = threading.Thread(
                     target=_deferred_verify,
                     name="ptvl-verify",
                     daemon=True,
-                ).start()
+                )
+                self._bg_threads.append(t_ver)
+                t_ver.start()
 
             if pvr_changed and get_setting_bool("Enable_PVR_RELOAD", True):
                 prog.update(85, message="Syncing channels with Kodi PVR...")
@@ -495,12 +507,14 @@ class MemService:
 
             if IN_KODI and get_setting_bool("Enable_ZeroConf", True):
                 self.multiroom.start_beacon()
-                threading.Thread(
+                t_ps = threading.Thread(
                     target=MultiroomSync.push_media_caches_to_peers,
                     args=(self.multiroom.list_peers(), self.db),
                     name="ptvl-peer-sync",
                     daemon=True,
-                ).start()
+                )
+                self._bg_threads.append(t_ps)
+                t_ps.start()
 
             self._export_feeds_if_enabled()
             self._update_status_settings()
@@ -608,6 +622,7 @@ class MemService:
         self.stop()
 
     def stop(self) -> None:
+        self._stopping = True
         with self._autonext_lock:
             if self._autonext_timer is not None:
                 self._autonext_timer.cancel()
@@ -628,6 +643,15 @@ class MemService:
         if getattr(self, "pvr_monitor", None) is not None:
             try:
                 self.pvr_monitor.stop()
+            except Exception:
+                pass
+        for t in list(getattr(self, "_bg_threads", [])):
+            if t.is_alive() and t is not threading.current_thread():
+                t.join(timeout=1.5)
+        self._bg_threads = []
+        if self.player is not None:
+            try:
+                self.player.stop_radio_pruner()
             except Exception:
                 pass
         self.player = None

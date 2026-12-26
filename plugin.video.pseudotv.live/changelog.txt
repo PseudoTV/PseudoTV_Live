@@ -1,6 +1,18 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.8a
+- Fixed: settings.xml action/parent bindings and OLED overlay pixel shifter.
+- Added: Interactive mini-OSD transport buttons (Pause/Play, Stop, Ch -, Ch +, Mute) for overlay channels.
+- Improved: Radio playback auto-opens Kodi visualisation window with full music artwork metadata, built-in fanart slideshow fallback, and zero-lag dead-track detection with look-ahead queue pruning.
+- Optimized: Feed rendering, streaming gzip, SQLite WAL/mmap pragmas, multiroom merge caching/circuit breaker, and clean shutdown thread joins.
+- Fixed: Delete-recording context menu now appears in radio recordings and on non-PseudoTV items, instead of only PseudoTV Live TV recordings.
+- Added: Persistent dead-path tracking table in the SQLite store so missing media paths survive channel rebuilds.
+- Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.8
 - Fixed Delete Recording context menu visibility in video and radio recording windows.
+- Tweaked Miscellaneous improvements and tweaks.
+- Improved Delete Recording context menu now also appears in radio recordings and requires a playable, non-folder item.
+- Removed Collapsed radio music blocks from the EPG; radio channels now show individual track entries instead of 3-hour aggregated blocks.
+- Optimized Database writes now batch recordings/timers and prepare compressed peer-cache data before acquiring the lock.
 - Tweaked Miscellaneous improvements and tweaks.
 v.0.9.7
 - Fixed: Clicking the currently-airing schedule cell no longer misdirects playback when its path differs from the resolved channel path.

@@ -119,8 +119,9 @@ def fetch_now_playing_from_proxy(
     base_url: str | None = None,
 ) -> dict[str, Any] | None:
     base = base_url or get_active_proxy_base_url()
+    req_timeout = 1.5 if base_url else 4
     try:
-        with urllib.request.urlopen(f"{base}/now/{channel_id}", timeout=4) as resp:
+        with urllib.request.urlopen(f"{base}/now/{channel_id}", timeout=req_timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = ""
@@ -138,7 +139,7 @@ def fetch_now_playing_from_proxy(
                 local_base = get_active_proxy_base_url()
                 q_peer = quote(str(base_url).rstrip("/"), safe="")
                 q_ch = quote(str(channel_id), safe="")
-                with urllib.request.urlopen(f"{local_base}/peer-now?peer={q_peer}&chid={q_ch}", timeout=2) as lresp:
+                with urllib.request.urlopen(f"{local_base}/peer-now?peer={q_peer}&chid={q_ch}", timeout=4) as lresp:
                     cached_prog = json.loads(lresp.read().decode("utf-8"))
                     if isinstance(cached_prog, dict) and cached_prog.get("path"):
                         return cached_prog
@@ -421,7 +422,9 @@ def _launch_vod_detached(
         li = _build_kodi_listitem(resolved)
         path = resolved["path"]
         if handle >= 0 and delay_sec > 0:
-            threading.Timer(delay_sec, lambda: xbmc.Player().play(path, li)).start()
+            t_vod = threading.Timer(delay_sec, lambda: xbmc.Player().play(path, li))
+            t_vod.daemon = True
+            t_vod.start()
         else:
             player.play(path, li)
 
@@ -467,20 +470,81 @@ def play_continuous_playlist(
 
 def _build_kodi_music_listitem(track: dict[str, Any]):
     title = str(track.get("title") or track.get("path") or "")
+    meta = track.get("meta") if isinstance(track.get("meta"), dict) else {}
     li = xbmcgui.ListItem(label=title, path=track["path"])
     li.setProperty("IsPlayable", "true")
-    if track.get("icon"):
-        li.setArt({"thumb": track["icon"], "icon": track["icon"]})
+    art_dict: dict[str, str] = {}
+    if isinstance(meta.get("art"), dict):
+        for k, v in meta["art"].items():
+            if v:
+                art_dict[str(k)] = str(v)
+    icon_url = str(track.get("icon") or "")
+    if icon_url:
+        art_dict.setdefault("thumb", icon_url)
+        art_dict.setdefault("icon", icon_url)
+    fanart_url = (
+        str(meta.get("fanart") or "")
+        or art_dict.get("artist.fanart", "")
+        or art_dict.get("albumartist.fanart", "")
+        or art_dict.get("fanart", "")
+        or icon_url
+    )
+    if fanart_url:
+        art_dict.setdefault("fanart", fanart_url)
+    if art_dict:
+        li.setArt(art_dict)
     try:
         mtag = li.getMusicInfoTag()
-        mtag.setTitle(title)
-        sub = str(track.get("subtitle") or "")
-        if " - " in sub:
-            mtag.setArtist(sub.split(" - ", 1)[0].strip())
-        elif sub:
-            mtag.setArtist(sub)
+        try:
+            mtag.setTitle(title)
+        except (AttributeError, TypeError, ValueError):
+            pass
+        artist_val = str(meta.get("artist") or "").strip()
+        if not artist_val:
+            sub = str(track.get("subtitle") or "")
+            if " - " in sub:
+                artist_val = sub.split(" - ", 1)[0].strip()
+            elif sub:
+                artist_val = sub.strip()
+        if artist_val:
+            try:
+                mtag.setArtist(artist_val)
+            except (AttributeError, TypeError, ValueError):
+                pass
+        if meta.get("albumartist"):
+            try:
+                mtag.setAlbumArtist(str(meta["albumartist"]))
+            except (AttributeError, TypeError, ValueError):
+                pass
+        if meta.get("album"):
+            try:
+                mtag.setAlbum(str(meta["album"]))
+            except (AttributeError, TypeError, ValueError):
+                pass
+        genre_raw = str(track.get("genre") or "").strip()
+        if genre_raw:
+            genres = [g.strip() for g in re.split(r"\s*/\s*|\s*,\s*|\s*;\s*", genre_raw) if g.strip()]
+            if genres:
+                try:
+                    mtag.setGenres(genres)
+                except (AttributeError, TypeError, ValueError):
+                    pass
+        if meta.get("year"):
+            try:
+                mtag.setYear(int(meta["year"]))
+            except (AttributeError, TypeError, ValueError):
+                pass
         if track.get("duration"):
-            mtag.setDuration(int(track["duration"]))
+            try:
+                mtag.setDuration(int(track["duration"]))
+            except (AttributeError, TypeError, ValueError):
+                pass
+        try:
+            song_id = int(meta.get("songid") or 0)
+            if song_id > 0:
+                mtag.setDbId(song_id, "song")
+        except (AttributeError, TypeError, ValueError):
+            pass
     except AttributeError:
         pass
     return li
@@ -490,11 +554,80 @@ def _focus_playback_window(player: Any, is_audio: bool = False, timeout_sec: flo
     """Wait briefly for Kodi playback to start, then focus the visualisation/fullscreen window."""
     mon = get_monitor()
     deadline = time.monotonic() + timeout_sec
-    while not mon.abortRequested() and not player.isPlaying():
+
+    def _ready() -> bool:
+        try:
+            return bool(player.isPlayingAudio()) if is_audio else bool(player.isPlaying())
+        except Exception:
+            return False
+
+    while not mon.abortRequested() and not _ready():
         if time.monotonic() >= deadline or mon.waitForAbort(0.25):
             return
+    if mon.waitForAbort(0.25):
+        return
     window = "visualisation" if (is_audio or player.isPlayingAudio()) else "fullscreenvideo"
-    execute_builtin(f"ActivateWindow({window})")
+    if not get_info_bool(f"Window.IsVisible({window})"):
+        execute_builtin(f"ActivateWindow({window})")
+
+
+def is_probeable_media_path(path: str) -> bool:
+    """Return True if path is a local/network filesystem path safe for xbmcvfs.exists()."""
+    p = str(path or "").strip()
+    if not p:
+        return False
+    low = p.lower()
+    if low.startswith(
+        (
+            "http://",
+            "https://",
+            "plugin://",
+            "pvr://",
+            "upnp://",
+            "musicdb://",
+            "videodb://",
+            "library://",
+            "rtmp://",
+            "rtsp://",
+            "mms://",
+        )
+    ):
+        return False
+    if low.startswith(("smb://", "nfs://", "ftp://", "sftp://", "dav://", "davs://", "/", "\\\\")):
+        return True
+    return len(p) >= 3 and p[1] == ":" and p[2] in ("\\", "/")
+
+
+def media_path_host_key(path: str) -> str:
+    """Return a normalized host key ('scheme://host' or 'local') for NAS-alive checks."""
+    p = str(path or "").strip()
+    if "://" in p:
+        scheme, rest = p.split("://", 1)
+        host = rest.split("/", 1)[0].split("\\", 1)[0]
+        if host:
+            return f"{scheme.lower()}://{host.lower()}"
+    return "local"
+
+
+def report_dead_paths_to_proxy(paths: list[str], base_url: str | None = None) -> bool:
+    """Report confirmed missing media paths to the local MemProxyServer (fail-silent)."""
+    cleaned = [str(p).strip() for p in paths if p and str(p).strip()]
+    if not cleaned:
+        return False
+    base = base_url or get_active_proxy_base_url()
+    body = json.dumps({"paths": cleaned}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base}/api/dead-paths",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        urllib.request.urlopen(req, timeout=2).read()
+        return True
+    except Exception as exc:
+        log(f"Report dead paths failed: {exc}", 1)
+        return False
 
 
 def play_radio_playlist(
@@ -527,26 +660,56 @@ def play_radio_playlist(
         if not dir_urls and fallback_dir.lower().startswith("musicdb://"):
             dir_urls = [fallback_dir]
         if dir_urls:
-            from .kodi_compat import KodiRPC
+            from .kodi_rpc import KodiRPC
 
             res = KodiRPC.call(
                 "Files.GetDirectory",
                 {
                     "directory": dir_urls[0],
                     "media": "music",
-                    "properties": ["title", "artist", "album", "duration", "file", "thumbnail"],
+                    "properties": ["title", "artist", "albumartist", "album", "genre", "year", "duration", "file", "thumbnail", "fanart", "art"],
                     "limits": {"start": 0, "end": int(limit)},
                 },
             ) or {}
             for f in res.get("files") or []:
                 fpath = str(f.get("file") or "")
                 if fpath and not fpath.lower().startswith(("musicdb://", "videodb://", "library://")):
+                    f_art = f.get("art") if isinstance(f.get("art"), dict) else {}
+                    f_artist = f.get("artist") or ""
+                    if isinstance(f_artist, list):
+                        f_artist = ", ".join(str(a).strip() for a in f_artist if str(a).strip())
+                    f_alb_artist = f.get("albumartist") or ""
+                    if isinstance(f_alb_artist, list):
+                        f_alb_artist = ", ".join(str(a).strip() for a in f_alb_artist if str(a).strip())
+                    f_genre = f.get("genre") or ""
+                    if isinstance(f_genre, list):
+                        f_genre = " / ".join(str(g).strip() for g in f_genre if str(g).strip())
+                    f_title = f.get("title") or f.get("label") or fpath
+                    f_meta: dict[str, Any] = {}
+                    if f_artist:
+                        f_meta["artist"] = str(f_artist)
+                    if f_alb_artist:
+                        f_meta["albumartist"] = str(f_alb_artist)
+                    if f.get("album"):
+                        f_meta["album"] = str(f["album"])
+                    if f.get("year"):
+                        f_meta["year"] = f["year"]
+                    if f.get("id") or f.get("songid"):
+                        f_meta["songid"] = int(f.get("songid") or f.get("id") or 0)
+                    f_fanart = str(f_art.get("artist.fanart") or f_art.get("fanart") or f.get("fanart") or "")
+                    if f_fanart:
+                        f_meta["fanart"] = f_fanart
+                    if f_art:
+                        f_meta["art"] = {str(k): str(v) for k, v in f_art.items() if v}
                     playable.append(
                         {
                             "path": fpath,
-                            "title": f.get("title") or f.get("label") or fpath,
+                            "title": f_title,
+                            "subtitle": f"{f_artist} - {f_title}" if f_artist else "",
+                            "genre": str(f_genre),
                             "duration": int(f.get("duration") or 0),
                             "icon": f.get("thumbnail") or "",
+                            "meta": f_meta,
                         }
                     )
     if not playable:
@@ -558,16 +721,52 @@ def play_radio_playlist(
 
     shuffled = list(playable)
     random.shuffle(shuffled)
+    if IN_KODI and xbmcvfs is not None and shuffled:
+        # Verify only until the first reachable track so startup stays instant.
+        dead_candidates: list[str] = []
+        found_idx: int | None = None
+        alive_host = ""
+        for idx, cand in enumerate(shuffled[:8]):
+            cpath = str(cand.get("path") or "")
+            if not is_probeable_media_path(cpath):
+                found_idx = idx
+                break
+            try:
+                exists = bool(xbmcvfs.exists(cpath))
+            except Exception:
+                # Treat VFS errors as inconclusive so we never blacklist on transient hiccups.
+                found_idx = idx
+                break
+            if exists:
+                found_idx = idx
+                alive_host = media_path_host_key(cpath)
+                break
+            dead_candidates.append(cpath)
+        if found_idx is not None:
+            dead_set = set(dead_candidates)
+            first_trk = shuffled[found_idx]
+            rest = [
+                trk
+                for i, trk in enumerate(shuffled)
+                if i != found_idx and str(trk.get("path") or "") not in dead_set
+            ]
+            shuffled = [first_trk] + rest
+            if dead_candidates and alive_host:
+                confirmed_dead = [
+                    p for p in dead_candidates if media_path_host_key(p) == alive_host
+                ]
+                if confirmed_dead:
+                    report_dead_paths_to_proxy(confirmed_dead, base_url=base)
     if IN_KODI and xbmc and xbmcgui:
         pl = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         pl.clear()
         for trk in shuffled[:limit]:
             pl.add(trk["path"], _build_kodi_music_listitem(trk))
-        pl.shuffle()
         set_property(PROP_ACTIVE_CHANNEL, channel_id)
         set_property(PROP_LIVE_MODE, "playlist")
         set_property(PROP_LIVE_PROG_START, "0")
         set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+        set_property("radio_activate_vis", "1")
         player = xbmc.Player()
         player.play(pl)
         _focus_playback_window(player, is_audio=True)

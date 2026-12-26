@@ -610,35 +610,62 @@ class MemProxyServer:
                     and not get_setting_bool("Enable_Client", False)
                     and get_setting_bool("Enable_ZeroConf", True)
                     and proxy.multiroom is not None
-                    and get_setting_bool("Enable_ZeroConf", True)
                 )
+
+                def _serve_feed(ctype: str, gz: bytes, etag: str, kind: str, merge_fn: Callable[[bytes, str], bytes]) -> None:
+                    if share_peers:
+                        peer_sig = proxy.multiroom.get_peer_lineup_signature(kind)
+                        eff_etag = f'"{etag.strip(chr(34))}:{peer_sig}"' if peer_sig and peer_sig != "none" else etag
+                        inm = self.headers.get("If-None-Match", "")
+                        if inm and inm == eff_etag:
+                            self.send_response(HTTPStatus.NOT_MODIFIED)
+                            self.send_header("ETag", eff_etag)
+                            self.send_header("Content-Length", "0")
+                            self.end_headers()
+                            return
+                        gz = merge_fn(gz, etag)
+                        self._serve_gz_or_raw(ctype, gz, eff_etag)
+                    else:
+                        self._serve_gz_or_raw(ctype, gz, etag)
 
                 if lower_path in ("/m3u", f"/{M3UFLE}"):
                     group = qs.get("group", [None])[0]
                     gz, etag = proxy.store.get_m3u(base_url=base_url, group_filter=group)
                     proxy.pvr_telemetry["m3u_last_fetch"] = int(time.time())
                     proxy.pvr_telemetry["m3u_last_etag"] = etag
-                    if share_peers:
-                        gz = proxy.multiroom.merge_peer_m3u(gz, group_filter=group)
-                    self._serve_gz_or_raw("application/vnd.apple.mpegurl; charset=utf-8", gz, etag)
+                    _serve_feed(
+                        "application/vnd.apple.mpegurl; charset=utf-8",
+                        gz,
+                        etag,
+                        "m3u",
+                        lambda b, e, g=group: proxy.multiroom.merge_peer_m3u(b, group_filter=g, base_etag=e),
+                    )
                     return
 
                 if lower_path in ("/xmltv", f"/{XMLTVFLE}"):
                     gz, etag = proxy.store.get_xmltv(base_url=base_url)
                     proxy.pvr_telemetry["xmltv_last_fetch"] = int(time.time())
                     proxy.pvr_telemetry["xmltv_last_etag"] = etag
-                    if share_peers:
-                        gz = proxy.multiroom.merge_peer_xmltv(gz)
-                    self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
+                    _serve_feed(
+                        "application/xml; charset=utf-8",
+                        gz,
+                        etag,
+                        "xmltv",
+                        lambda b, e: proxy.multiroom.merge_peer_xmltv(b, base_etag=e),
+                    )
                     return
 
                 if lower_path in ("/genres", f"/{GENREFLE}"):
                     gz, etag = proxy.store.get_genres()
                     proxy.pvr_telemetry["genres_last_fetch"] = int(time.time())
                     proxy.pvr_telemetry["genres_last_etag"] = etag
-                    if share_peers:
-                        gz = proxy.multiroom.merge_peer_genres(gz)
-                    self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
+                    _serve_feed(
+                        "application/xml; charset=utf-8",
+                        gz,
+                        etag,
+                        "genres",
+                        lambda b, e: proxy.multiroom.merge_peer_genres(b, base_etag=e),
+                    )
                     return
 
                 if lower_path in ("/tv_groups", f"/{TVGROUPFLE}"):
@@ -653,9 +680,13 @@ class MemProxyServer:
 
                 if lower_path in ("/providers", f"/{PROVIDERFLE}"):
                     gz, etag = proxy.store.get_providers_xml()
-                    if share_peers:
-                        gz = proxy.multiroom.merge_peer_providers(gz)
-                    self._serve_gz_or_raw("application/xml; charset=utf-8", gz, etag)
+                    _serve_feed(
+                        "application/xml; charset=utf-8",
+                        gz,
+                        etag,
+                        "providers",
+                        lambda b, e: proxy.multiroom.merge_peer_providers(b, base_etag=e),
+                    )
                     return
 
                 if lower_path == "/custom.css":
@@ -846,12 +877,27 @@ class MemProxyServer:
                                 ][:lim]
                                 if items:
                                     proxy.db.save_library_cache(rkey, items)
+                    if proxy.db is not None and hasattr(proxy.db, "load_dead_paths"):
+                        dead = proxy.db.load_dead_paths()
+                        if dead:
+                            items = [it for it in items if str(it.get("path") or "") not in dead]
                     self._send_json(HTTPStatus.OK, {"items": items})
+                    return
+
+                if lower_path == "/api/dead-paths":
+                    dead = proxy.db.load_dead_paths() if proxy.db is not None and hasattr(proxy.db, "load_dead_paths") else set()
+                    self._send_json(HTTPStatus.OK, {"count": len(dead), "paths": sorted(dead)[:200]})
                     return
 
                 if lower_path == "/events":
                     sub_q: queue.Queue = queue.Queue(maxsize=32)
                     with proxy._sse_lock:
+                        while len(proxy._sse_subs) >= 6:
+                            oldest = proxy._sse_subs.pop(0)
+                            try:
+                                oldest.put_nowait(None)
+                            except queue.Full:
+                                pass
                         proxy._sse_subs.append(sub_q)
                     try:
                         self.send_response(HTTPStatus.OK)
@@ -1508,6 +1554,22 @@ class MemProxyServer:
                         )
                         return
 
+                    if path == "/api/dead-paths":
+                        data = self._read_json_body()
+                        paths_in = [str(p).strip() for p in (data.get("paths") or []) if str(p).strip()]
+                        unmark_in = [str(p).strip() for p in (data.get("unmark") or []) if str(p).strip()]
+                        added = 0
+                        if proxy.db is not None and hasattr(proxy.db, "mark_dead_paths"):
+                            if paths_in:
+                                added = proxy.db.mark_dead_paths(paths_in)
+                            for p in unmark_in:
+                                proxy.db.unmark_dead_path(p)
+                            count = len(proxy.db.load_dead_paths())
+                        else:
+                            count = 0
+                        self._send_json(HTTPStatus.OK, {"ok": True, "added": added, "count": count})
+                        return
+
                     if path == "/api/check-source":
                         data = self._read_json_body()
                         paths_in = [str(p).strip() for p in (data.get("paths") or []) if str(p).strip()]
@@ -2150,6 +2212,14 @@ class MemProxyServer:
                         MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), seasons)
                     proxy.publish_event("seasonal_updated", {"date_key": dkey, "deleted": True})
                     self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+                if lower_path == "/api/dead-paths":
+                    cleared = (
+                        proxy.db.clear_dead_paths()
+                        if proxy.db is not None and hasattr(proxy.db, "clear_dead_paths")
+                        else 0
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "cleared": cleared})
                     return
                 if lower_path == "/api/peer-proxy":
                     qs = parse_qs(parsed.query)
