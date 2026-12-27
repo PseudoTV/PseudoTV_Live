@@ -10,15 +10,15 @@ PseudoTV Live supports several ways to run multiple Kodi boxes across your home.
 
 | Mode | Needs Always-On Primary? | Needs Shared MySQL + SMB/NFS? | Same Lineup & Timeline Across Rooms? | Outlier Rooms Allowed? | Best For |
 |---|---|---|---|---|---|
-| **1. Peer Lineup Clone & Sync** *(Recommended)* | **No** | Yes | **Yes** (deterministic daily seed) | **Yes** (`Enable_Peer_Lineup_Sync` opt-in) | Households that sleep/power off Kodi boxes when leaving a room |
-| **2. Primary + Client Mode** | **Yes** | Yes (or primary serves paths) | **Yes** (live SSE mirror) | No (clients mirror primary) | One always-on HTPC/server + low-RAM sticks |
+| **1. Primary + Client Mode** *(Recommended if one box stays on)* | **Yes** | Yes (or primary serves paths) | **Yes** (live SSE mirror, zero drift) | No (clients mirror primary) | One always-on HTPC/Shield + any secondary boxes |
+| **2. Peer Lineup Clone & Sync** *(Best if you power boxes off)* | **No** | Yes | **Yes** (deterministic daily seed) | **Yes** (`Enable_Peer_Lineup_Sync` opt-in) | Households that sleep/power off Kodi boxes when leaving a room |
 | **3. ZeroConf Peer Mesh** | Partial (cached XMLTV while valid) | Yes (`share_verified`) | Merged per-box channels | Yes (each box owns its own) | Different rooms owning different specialty channels |
 | **4. Hybrid (Shared Core + Outliers)** | **No** | Yes | Yes on synced boxes | **Yes** | Main TVs synced + Kids/Guest room with custom channels |
 | **5. Static Export / Remote URLs** | Depends on host | Yes | Static snapshot only | Yes | Third-party IPTV apps requiring static `.m3u`/`.xml` files |
 
 ---
 
-## 1. Independent Peer Lineup Clone & Sync *(Recommended)*
+## 1. Independent Peer Lineup Clone & Sync *(Best When Boxes Are Powered Off)*
 
 **Best for:** Turning off the basement Kodi box, walking to the living room or bedroom, and picking right back up on the **exact same channels, numbers, rules, and timeline** — without needing any other Kodi box left powered on.
 
@@ -35,7 +35,7 @@ PseudoTV Live supports several ways to run multiple Kodi boxes across your home.
 
 ---
 
-## 2. Primary Server + Multiroom Client Mode (Thin Client)
+## 2. Primary Server + Multiroom Client Mode *(Recommended When One Box Stays On)*
 
 **Best for:** Setups where one Kodi box (e.g. a living-room Shield or always-on HTPC) stays running 24/7 and secondary boxes are lightweight streaming sticks.
 
@@ -81,9 +81,9 @@ PseudoTV Live supports several ways to run multiple Kodi boxes across your home.
 
 ## Recommended Configuration
 
-For most multi-room Kodi households, we recommend **Option 1 (Independent Peer Lineup Clone & Sync)**:
-
-1. Configure a shared **MySQL/MariaDB** Kodi library and **SMB/NFS** media paths on all boxes.
-2. Give each box a unique **Friendly Instance Name** in **Settings → General**.
-3. On every box you want synced, enable **Settings → Multiroom → Enable Peer Instances Over Network** (`ON`) and **Allow Peer Lineup Sync / Clone** (`ON`), leaving **Multiroom Client Mode** (`OFF`). *(Leave `Allow Peer Lineup Sync / Clone` `OFF` on any outlier room.)*
-4. Build or edit your channels in Channel Studio on any box, then click **Multiroom Proxy → Clone My Lineup → All Online Peers**.
+- **If at least one Kodi box stays powered on or awake (Recommended default):** Use **Option 2 (Primary Server + Multiroom Client Mode)**. It gives you a true single source of truth over SSE with zero config drift, zero duplicate library scans/builds, and guaranteed identical live EPG/timelines across every room.
+- **If you shut down/sleep every Kodi box when leaving a room:** Use **Option 1 (Independent Peer Lineup Clone & Sync)**:
+  1. Configure a shared **MySQL/MariaDB** Kodi library and **SMB/NFS** media paths on all boxes.
+  2. Give each box a unique **Friendly Instance Name** in **Settings → General**.
+  3. On every box you want synced, enable **Settings → Multiroom → Enable Peer Instances Over Network** (`ON`) and **Allow Peer Lineup Sync / Clone** (`ON`), leaving **Multiroom Client Mode** (`OFF`). *(Leave `Allow Peer Lineup Sync / Clone` `OFF` on any outlier room.)*
+  4. Build or edit your channels in Channel Studio on any box, then click **Multiroom Proxy → Clone My Lineup → All Online Peers**.
