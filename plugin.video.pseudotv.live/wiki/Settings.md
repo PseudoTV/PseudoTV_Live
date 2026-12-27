@@ -133,6 +133,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **Genre URL** (`Remote_GENRE`) | text | (empty) | Genre mapping URL served by this instance. Default: Generated at startup. Tip: Enables EPG colors. Always greyed out (read-only). |
 | **Multiroom Client Mode** (`Enable_Client`) | bool | `false` | Follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and SSE updates instead of building locally). Default: OFF. |
 | **Enable Peer Instances Over Network** (`Enable_ZeroConf`) | bool | `true` | Broadcast and discover other PseudoTV Live instances on your LAN for the top instance switcher and EPG/seasonal sharing. Default: ON. |
+| **Allow Peer Lineup Sync / Clone** (`Enable_Peer_Lineup_Sync`) | bool | `false` | Opt-in to share and receive cloned channel lineups with other enabled LAN peers; boxes with this OFF remain independent outliers. Default: OFF. |
 | **Peers Included in Lineups** (`Disabled_Peers`) | checkbox list (Web Studio) | `""` (all checked) | Per-peer checkboxes in **Settings → Multiroom** to include or exclude individual share-verified LAN peers from merged M3U/XMLTV lineups. |
 | **ZeroConf Status** (`ZeroConf_Status`) | action button | `[COLOR=red][B]Offline[/B][/COLOR]` | Toggles ZeroConf (`multiroom.py Enable_ZeroConf`). Discovery status of this instance. Default: Shows live status. |
 | **Select server** (`Select_server`) | action button | (empty) | Opens the server picker (`multiroom.py Select_Servers`). Choose which discovered servers to use. Default: Auto. |

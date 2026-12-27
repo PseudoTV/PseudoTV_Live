@@ -34,6 +34,7 @@
 | [Settings](Settings) | Every setting with defaults, dependencies and tips (Kodi dialog + Web Studio tab) |
 | [Rules](Rules) | Every per-channel rule: what it does, its options, and when it runs |
 | [Channel Studio](Web-Channel-Manager) | The Web UI editor: channels, rules, live EPG, DVR, seasons, multiroom, settings, backups |
+| [Multi-Room Setups](Multiroom) | Peer Lineup Clone & Sync, Primary/Client mode, ZeroConf mesh, hybrid outliers, and recommended setup |
 | [Opening Channel Studio from Kodi](Channel-Manager) | QR launcher & Kodi context-menu shortcuts to open the Web Studio |
 | [Fillers](Fillers) | Bumpers, ratings, adverts, trailers and EDL mid-rolls |
 | [Playback & Auto-Next](Playback-and-Next-Show) | How playback works, catch-up VOD, auto-next, skip intro, troubleshooting |
