@@ -1,4 +1,11 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.8c
+- Fixed: Honored Kodi advancedsettings.xml <pathsubstitution> and VFS (smb://, nfs://, special://) paths in Smart Playlist discovery, Autotune, XSP parsing, and basic playlist parsing.
+- Added: Named rule presets dropdowns (save/apply/delete via /api/presets), Web Manager keyboard shortcuts (/, Esc, Ctrl+S), and drag-to-reorder channels.
+- Optimized: Batch preload of remotes/seasons.json and custom_seasons in seasonal calendar and multi-day schedule builders.
+- Added: New seasonal holiday channels — Ghibli Anime, Mystery Cinema, and Rom-Com Classics with keyword and genre-based playlists.
+- Tweaked: Expanded Twin Peaks and Cult holiday playlists with broader search keywords, added genre filters, and randomized movie ordering.
+- Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.8b
 - Fixed: Mini-OSD transport button overlap on scaled CRT overlays, Replay_Percentage=0 fallback bug, incomplete DB wipe_all(), duplicate HTML IDs, and duplicate JS PIN declaration.
 - Added: Strict Episode Air Date rule, decade quick-presets, resolution/studio/only_watched/daypart rules, Bulk Channel Actions, Clone, server-saved rule presets (/api/presets), Channel Health badges, AI 3-Channel Pack builder, and Dead-Track Health / Kodi Library Clean panel.

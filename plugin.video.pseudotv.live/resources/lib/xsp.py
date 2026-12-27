@@ -27,7 +27,7 @@ import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import quote
 
-from .kodi_compat import translate_path
+from .kodi_compat import vfs_read_text
 
 
 def build_xsp_url(
@@ -101,12 +101,11 @@ def parse_xsp_xml(xml_text: str) -> dict[str, Any]:
 
 
 def load_xsp_file(path: str) -> dict[str, Any] | None:
-    """Read and parse a local or special:// .xsp file."""
-    real_path = translate_path(path)
-    if not os.path.isfile(real_path):
+    """Read and parse a local, special://, or VFS/path-substituted .xsp file."""
+    text = vfs_read_text(path)
+    if not text:
         return None
     try:
-        with open(real_path, encoding="utf-8", errors="replace") as fh:
-            return parse_xsp_xml(fh.read())
+        return parse_xsp_xml(text)
     except Exception:
         return None

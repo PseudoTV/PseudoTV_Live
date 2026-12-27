@@ -69,6 +69,7 @@ from .kodi_compat import (
     log,
     set_setting,
     translate_path,
+    vfs_listdir,
 )
 from .kodi_rpc import KodiRPC
 from .logos import LogoResolver
@@ -503,36 +504,36 @@ class MemProxyServer:
         """Return compact Kodi library catalog for the Web Studio's Quick Source Picker."""
         playlists: list[dict[str, Any]] = []
         for sub in ("video", "music", "mixed"):
-            folder = translate_path(f"special://profile/playlists/{sub}")
-            if os.path.isdir(folder):
-                for fn in sorted(os.listdir(folder)):
-                    low_fn = fn.lower()
-                    full = os.path.join(folder, fn)
-                    if low_fn.endswith(".xsp"):
-                        spec = load_xsp_file(full)
-                        nm = (spec or {}).get("name") or os.path.splitext(fn)[0]
-                        playlists.append(
-                            {
-                                "label": f"[{sub.title()}] {nm}",
-                                "name": nm,
-                                "path": full,
-                                "source_type": "xsp",
-                                "groups": ["Playlists"],
-                                "radio": sub == "music",
-                            }
-                        )
-                    elif low_fn.endswith(BASIC_PLAYLISTS):
-                        nm = os.path.splitext(fn)[0]
-                        playlists.append(
-                            {
-                                "label": f"[Basic Playlist] {nm}",
-                                "name": nm,
-                                "path": full,
-                                "source_type": "playlist",
-                                "groups": ["Playlists"],
-                                "radio": sub == "music",
-                            }
-                        )
+            vdir = f"special://profile/playlists/{sub}"
+            _dirs, files = vfs_listdir(vdir)
+            for fn in sorted(files):
+                low_fn = fn.lower()
+                full = f"{vdir}/{fn}"
+                if low_fn.endswith(".xsp"):
+                    spec = load_xsp_file(full)
+                    nm = (spec or {}).get("name") or os.path.splitext(fn)[0]
+                    playlists.append(
+                        {
+                            "label": f"[{sub.title()}] {nm}",
+                            "name": nm,
+                            "path": full,
+                            "source_type": "xsp",
+                            "groups": ["Playlists"],
+                            "radio": sub == "music",
+                        }
+                    )
+                elif low_fn.endswith(BASIC_PLAYLISTS):
+                    nm = os.path.splitext(fn)[0]
+                    playlists.append(
+                        {
+                            "label": f"[Basic Playlist] {nm}",
+                            "name": nm,
+                            "path": full,
+                            "source_type": "playlist",
+                            "groups": ["Playlists"],
+                            "radio": sub == "music",
+                        }
+                    )
 
         tvshows = KodiRPC.get_tvshows(limit=250)
         shows = [

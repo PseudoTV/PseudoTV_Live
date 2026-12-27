@@ -27,6 +27,7 @@ import os
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
 from collections import deque
 from pathlib import Path
 from typing import ClassVar
@@ -133,8 +134,11 @@ def log(msg: str, level: int = 0) -> None:
             _LOGGER.info(msg)
 
 
-def translate_path(path: str) -> str:
-    """Resolve Kodi special:// paths or return local path in test mode."""
+_PATH_SUB_CACHE: tuple[str, float, list[tuple[str, str]]] | None = None
+
+
+def _raw_translate_path(path: str) -> str:
+    """Translate Kodi special:// paths without applying advancedsettings pathsubstitution."""
     if IN_KODI:
         return xbmcvfs.translatePath(path)
     if path.startswith("special://profile/addon_data/"):
@@ -148,6 +152,131 @@ def translate_path(path: str) -> str:
         os.makedirs(os.path.dirname(base), exist_ok=True)
         return base
     return path
+
+
+def _load_path_substitutions() -> list[tuple[str, str]]:
+    """Parse <pathsubstitution> rules from Kodi's advancedsettings.xml (mtime-cached)."""
+    global _PATH_SUB_CACHE
+    adv_path = _raw_translate_path("special://profile/advancedsettings.xml")
+    if not adv_path or not os.path.isfile(adv_path):
+        _PATH_SUB_CACHE = None
+        return []
+    try:
+        mtime = os.path.getmtime(adv_path)
+    except OSError:
+        return []
+    if _PATH_SUB_CACHE is not None and _PATH_SUB_CACHE[0] == adv_path and _PATH_SUB_CACHE[1] == mtime:
+        return _PATH_SUB_CACHE[2]
+    subs: list[tuple[str, str]] = []
+    try:
+        root = ET.parse(adv_path).getroot()
+        for sub_el in root.findall(".//pathsubstitution/substitute"):
+            frm = (sub_el.findtext("from") or "").strip()
+            to = (sub_el.findtext("to") or "").strip()
+            if frm and to:
+                subs.append((frm, to))
+    except Exception:
+        subs = []
+    subs.sort(key=lambda pair: len(pair[0]), reverse=True)
+    _PATH_SUB_CACHE = (adv_path, mtime, subs)
+    return subs
+
+
+def apply_path_substitutions(path: str) -> str:
+    """Rewrite a path using Kodi advancedsettings.xml <pathsubstitution> rules if matched."""
+    raw = str(path or "").strip()
+    if not raw:
+        return raw
+    subs = _load_path_substitutions()
+    if not subs:
+        return raw
+    norm_raw = raw.replace("\\", "/")
+    low_raw = norm_raw.lower()
+    for frm, to in subs:
+        norm_from = frm.replace("\\", "/").rstrip("/")
+        low_from = norm_from.lower()
+        if not low_from:
+            continue
+        if low_raw == low_from or low_raw.startswith(low_from + "/"):
+            rest = norm_raw[len(norm_from) :].lstrip("/")
+            base_to = to.rstrip("/\\")
+            if "://" in base_to:
+                return f"{base_to}/{rest}" if rest else base_to
+            return os.path.join(base_to, *rest.split("/")) if rest else base_to
+    return raw
+
+
+def translate_path(path: str) -> str:
+    """Resolve Kodi special:// paths (honoring advancedsettings pathsubstitution)."""
+    sub = apply_path_substitutions(path)
+    return _raw_translate_path(sub)
+
+
+def vfs_listdir(path: str) -> tuple[list[str], list[str]]:
+    """List (dirs, files) for a local, special://, or path-substituted/VFS directory."""
+    candidates = [path]
+    sub = apply_path_substitutions(path)
+    if sub and sub != path:
+        candidates.insert(0, sub)
+
+    if IN_KODI and xbmcvfs is not None:
+        for cand in (path, sub) if sub != path else (path,):
+            try:
+                dirs, files = xbmcvfs.listdir(cand)
+                if dirs or files:
+                    return list(dirs), list(files)
+            except Exception:
+                pass
+
+    for cand in candidates:
+        local = _raw_translate_path(cand)
+        if local and os.path.isdir(local):
+            dirs_out: list[str] = []
+            files_out: list[str] = []
+            try:
+                for entry in os.listdir(local):
+                    full = os.path.join(local, entry)
+                    if os.path.isdir(full):
+                        dirs_out.append(entry)
+                    else:
+                        files_out.append(entry)
+                return dirs_out, files_out
+            except OSError:
+                continue
+    return [], []
+
+
+def vfs_read_text(path: str) -> str:
+    """Read UTF-8 text from a local, special://, or path-substituted/VFS file."""
+    candidates = [path]
+    sub = apply_path_substitutions(path)
+    if sub and sub != path:
+        candidates.insert(0, sub)
+
+    for cand in candidates:
+        local = _raw_translate_path(cand)
+        if local and os.path.isfile(local):
+            try:
+                with open(local, encoding="utf-8", errors="replace") as fh:
+                    return fh.read()
+            except OSError:
+                pass
+
+    if IN_KODI and xbmcvfs is not None:
+        for cand in (path, sub) if sub != path else (path,):
+            try:
+                fh = xbmcvfs.File(cand)
+                try:
+                    raw = fh.readBytes() if hasattr(fh, "readBytes") else fh.read()
+                finally:
+                    fh.close()
+                if isinstance(raw, (bytes, bytearray)):
+                    return bytes(raw).decode("utf-8", errors="replace")
+                if isinstance(raw, str) and raw:
+                    return raw
+            except Exception:
+                continue
+    return ""
 
 
 def get_addon_data_dir() -> str:

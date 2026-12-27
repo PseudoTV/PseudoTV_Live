@@ -4033,6 +4033,72 @@ def test_get_month_calendar_loads_seasons_json_once(monkeypatch):
     assert len(load_calls) == 1
 
 
+def test_kodi_path_substitution_smart_playlists(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from resources.lib import autotune, kodi_compat, kodi_rpc, sources, xsp
+    from resources.lib.mem_store import MemStore
+    from resources.lib.proxy import MemProxyServer
+
+    profile_dir = tmp_path / "profile"
+    sub_root = tmp_path / "shared_playlists"
+    (profile_dir).mkdir()
+    (sub_root / "video").mkdir(parents=True)
+    (sub_root / "music").mkdir(parents=True)
+    (profile_dir / "advancedsettings.xml").write_text(
+        "<advancedsettings><pathsubstitution><substitute>"
+        f"<from>special://profile/playlists</from><to>{sub_root}</to>"
+        "</substitute></pathsubstitution></advancedsettings>",
+        encoding="utf-8",
+    )
+    (sub_root / "video" / "80s.xsp").write_text(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>'
+        '<smartplaylist type="episodes"><name>80s Sitcoms</name><match>all</match><limit>25</limit>'
+        '<rule field="year" operator="lessthan"><value>1990</value></rule></smartplaylist>',
+        encoding="utf-8",
+    )
+    (sub_root / "music" / "chill.m3u").write_text("#EXTM3U\n#EXTINF:180,Track 1\nsmb://nas/track1.mp3\n", encoding="utf-8")
+
+    kodi_compat._PATH_SUB_CACHE = None
+    monkeypatch.setattr(
+        kodi_compat,
+        "_raw_translate_path",
+        lambda p: str(profile_dir / p[len("special://profile/") :]) if p.startswith("special://profile/") else p,
+    )
+
+    assert xsp.load_xsp_file("special://profile/playlists/video/80s.xsp")["name"] == "80s Sitcoms"
+    assert xsp.load_xsp_file("special://profile/playlists/video/80s.xsp")["limit"] == 25
+    m3u_items = sources.parse_basic_playlist_file("special://profile/playlists/music/chill.m3u")
+    assert len(m3u_items) == 1 and m3u_items[0]["path"] == "smb://nas/track1.mp3"
+
+    auto_pls = autotune._discover_smart_playlists()
+    assert any(p["name"] == "80s Sitcoms" and p["path"] == "special://profile/playlists/video/80s.xsp" for p in auto_pls)
+
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_tvshows", classmethod(lambda _cls, limit=250: []))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_movie_genres", classmethod(lambda _cls: []))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_tv_genres", classmethod(lambda _cls: []))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_music_genres", classmethod(lambda _cls: []))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_addons", classmethod(lambda _cls, _t="video": []))
+
+    cat = MemProxyServer(MemStore(), host="127.0.0.1", port=0)._build_library_catalog()
+    assert any(p["name"] == "80s Sitcoms" for p in cat["playlists"])
+    assert any(p["name"] == "chill" and p["source_type"] == "playlist" for p in cat["playlists"])
+
+    # Also verify Kodi xbmcvfs VFS fallback (e.g. smb:// substitution where local os.path is False)
+    fake_vfs = MagicMock()
+    fake_vfs.listdir.side_effect = lambda p: ([], ["nas_list.xsp"]) if p == "special://profile/playlists/video" else ([], [])
+    fake_fh = MagicMock()
+    fake_fh.readBytes.return_value = b'<smartplaylist type="movies"><name>NAS Movies</name><limit>50</limit></smartplaylist>'
+    fake_vfs.File.return_value = fake_fh
+    monkeypatch.setattr(kodi_compat, "IN_KODI", True)
+    monkeypatch.setattr(kodi_compat, "xbmcvfs", fake_vfs)
+    monkeypatch.setattr(kodi_compat, "_raw_translate_path", lambda _p: "")
+    kodi_compat._PATH_SUB_CACHE = None
+
+    assert kodi_compat.vfs_listdir("special://profile/playlists/video") == ([], ["nas_list.xsp"])
+    assert xsp.load_xsp_file("special://profile/playlists/video/nas_list.xsp")["limit"] == 50
+    kodi_compat._PATH_SUB_CACHE = None
+
+
 
 
 

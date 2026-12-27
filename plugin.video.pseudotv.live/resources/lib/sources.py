@@ -272,16 +272,12 @@ def parse_m3u_text(text: str) -> list[dict[str, Any]]:
 
 def parse_basic_playlist_file(path: str) -> list[dict[str, Any]]:
     """Parse .m3u, .m3u8, .pls, .cue, or .strm playlist files into normalized items."""
-    from .kodi_compat import translate_path
+    from .kodi_compat import translate_path, vfs_read_text
 
-    real_path = translate_path(path)
-    if not real_path or not os.path.isfile(real_path):
+    text = vfs_read_text(path)
+    if not text:
         return []
-    try:
-        with open(real_path, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-    except OSError:
-        return []
+    real_path = translate_path(path) or path
 
     low = real_path.lower()
     if low.endswith((".m3u", ".m3u8")):

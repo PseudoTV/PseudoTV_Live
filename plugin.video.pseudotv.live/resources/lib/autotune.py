@@ -25,7 +25,7 @@ import os
 from collections import Counter
 
 from .constants import AUTOTUNE_CHANNEL_LIMIT
-from .kodi_compat import BackgroundProgress, get_setting_bool, log, translate_path
+from .kodi_compat import BackgroundProgress, get_setting_bool, log, vfs_listdir
 from .kodi_rpc import KodiRPC
 from .mem_store import ChannelConfig, MemStore
 from .predefined import build_predefined_channels, get_active_seasonal_channel
@@ -35,18 +35,14 @@ from .xsp import load_xsp_file
 def _discover_smart_playlists() -> list[dict[str, str]]:
     found: list[dict[str, str]] = []
     for sub, media in (("video", "video"), ("music", "music")):
-        folder = translate_path(f"special://profile/playlists/{sub}")
-        if not os.path.isdir(folder):
-            continue
-        try:
-            for fname in sorted(os.listdir(folder)):
-                if fname.lower().endswith(".xsp"):
-                    fpath = os.path.join(folder, fname)
-                    spec = load_xsp_file(fpath)
-                    name = (spec or {}).get("name") or os.path.splitext(fname)[0]
-                    found.append({"name": name, "path": fpath, "media": media})
-        except OSError:
-            pass
+        vdir = f"special://profile/playlists/{sub}"
+        _dirs, files = vfs_listdir(vdir)
+        for fname in sorted(files):
+            if fname.lower().endswith(".xsp"):
+                fpath = f"{vdir}/{fname}"
+                spec = load_xsp_file(fpath)
+                name = (spec or {}).get("name") or os.path.splitext(fname)[0]
+                found.append({"name": name, "path": fpath, "media": media})
     return found
 
 
