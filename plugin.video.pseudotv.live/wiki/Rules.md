@@ -118,6 +118,22 @@ append                  → A1, A2, A3, B1
 | `min_days` | int (days) | global `Min_Days` | Per-channel guide horizon — how many days ahead this channel's schedule is kept filled. |
 | `force_rebuild` | bool | off | One-shot flag: rebuild this channel on the next update, then it clears itself. |
 
+## Additional Filters & Overrides
+
+| Rule key | Type | Default | What it does |
+|---|---|---|---|
+| `strict_aired_year` | bool | off | When `year_min`/`year_max` is set, filter TV episodes by each episode's original air date (`firstaired`) instead of the series premiere year. |
+| `only_watched` | bool | off | Include only already-watched items (rewatch / sleep mode). |
+| `min_resolution` / `max_resolution` | string | "" | Filter by video resolution tier (`sd`, `720p`, `1080p`, `4k`). |
+| `include_studios` / `exclude_studios` | list / comma string | "" | Keep or skip items matching the specified studios or networks. |
+| `daypart` | string | "" | Prioritize `day_family` (6am–8pm) or `night_mature` (9pm–5am) ratings. |
+| `logo_override` | string | "" | Custom logo URL or Kodi image path overriding the fuzzy-matched logo. |
+| `guide_label` | string | "" | Short prefix label shown before the channel name in M3U/XMLTV. |
+| `renumber` | number | 0 | Override displayed channel number in M3U/XMLTV without changing channel ID. |
+| `skip_intro_max` | int (sec) | 300 | Max seconds from episode start to scan for EDL intro-skip markers. |
+| `exclude_from_m3u` | bool | off | Omit channel from the M3U playlist while keeping it in the editor/XMLTV. |
+| `exclude_from_xmltv` | bool | off | Omit channel programmes from XMLTV while keeping it in the editor/M3U. |
+
 **Example — weekday-afternoon block on a 30-minute grid:**
 
 ```json

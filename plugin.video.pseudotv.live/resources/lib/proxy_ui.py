@@ -349,11 +349,22 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <button class="blue" onclick="openEditor()" title="Create a new custom channel from library paths, playlists, plugins, or streams">+ New Channel</button>
       <button class="blue" onclick="createAiChannel()" title="Describe a channel in plain English and build it against your Kodi library">+ Create with AI</button>
       <button class="blue" onclick="openSmartPicks()" title="Build channels from Smart Picks, Trakt &amp; MDBList lists">+ Smart Picks</button>
+      <span id="chHealthBadge" class="pill" style="display:none;border-color:#f39c12;color:#f8c471" title="Enabled channels with errors or empty guides"></span>
       <button class="sec" onclick="runAutotune()" style="margin-left:auto" title="Auto-scan your Kodi library to add missing genre, network, studio, show, playlist &amp; seasonal channels (keeps existing channels, rebuilds guide)">Autotune</button>
       <button class="danger" onclick="clearAllChannels()" title="Delete all channels to start clean">Delete All</button>
     </div>
+    <div id="chBulkBar" class="toolbar" style="display:none;margin-bottom:8px;padding:7px 10px;border:1px solid var(--accent);border-radius:6px;background:rgba(93,173,226,0.12);gap:6px;flex-wrap:wrap">
+      <span id="chBulkCount" class="pill">0 selected</span>
+      <button type="button" class="sec" onclick="bulkToggleEnabled(true)">Enable</button>
+      <button type="button" class="sec" onclick="bulkToggleEnabled(false)">Disable</button>
+      <select id="bulkPresetSelect" style="min-width:130px" title="Choose saved rule preset"><option value="default">Default Preset</option></select>
+      <button type="button" class="sec" onclick="bulkApplyPreset()">Apply Preset</button>
+      <button type="button" class="sec" onclick="bulkRebuildChannels()">Rebuild</button>
+      <button type="button" class="danger" onclick="bulkDeleteChannels()">Delete Selected</button>
+      <button type="button" class="sec" onclick="clearChannelSelection()" style="margin-left:auto">Clear</button>
+    </div>
     <table>
-      <thead><tr><th>#</th><th>Channel</th><th>Groups</th><th>Rules &amp; Sources</th><th>Now Playing</th><th>Actions</th></tr></thead>
+      <thead><tr><th style="width:32px"><input type="checkbox" id="chSelectAll" onchange="toggleSelectAllChannels(this.checked)" title="Select all visible channels" /></th><th>#</th><th>Channel</th><th>Groups</th><th>Rules &amp; Sources</th><th>Now Playing</th><th>Actions</th></tr></thead>
       <tbody id="chBody"></tbody>
     </table>
   </section>
@@ -677,15 +688,6 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           </div>
         </div>
       </div>
-      <details class="card" style="margin-top:12px" ontoggle="if(this.open)loadCustomCss()">
-        <summary style="cursor:pointer;font-weight:600;color:var(--accent)">Custom Web UI CSS (Optional — <code>custom.css</code>)</summary>
-        <p style="color:var(--muted);font-size:0.8rem;margin:8px 0">Override theme colors or styles without changing the default UI. Saved to <code>addon_data/.../custom.css</code>. Example: <code>:root { --accent: #f39c12; --bg-dark: #1a1025; }</code></p>
-        <textarea id="customCssText" rows="6" style="width:100%;font-family:monospace;font-size:0.8rem" placeholder=":root {&#10;  --accent: #5dade2;&#10;}"></textarea>
-        <div class="toolbar" style="margin:8px 0 0">
-          <button type="button" onclick="saveCustomCss()">Save &amp; Apply CSS</button>
-          <button type="button" class="sec" onclick="resetCustomCss()">Reset to Default</button>
-        </div>
-      </details>
     </div>
 
     <div id="set-sub-fillers" class="set-sub" style="display:none">
@@ -834,15 +836,6 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           </div>
         </div>
       </div>
-      <details class="card" style="margin-top:12px" ontoggle="if(this.open)loadCustomCss()">
-        <summary style="cursor:pointer;font-weight:600;color:var(--accent)">Custom Web UI CSS (Optional — <code>custom.css</code>)</summary>
-        <p style="color:var(--muted);font-size:0.8rem;margin:8px 0">Override theme colors or styles without changing the default UI. Saved to <code>addon_data/.../custom.css</code>. Example: <code>:root { --accent: #f39c12; --bg-dark: #1a1025; }</code></p>
-        <textarea id="customCssText" rows="6" style="width:100%;font-family:monospace;font-size:0.8rem" placeholder=":root {&#10;  --accent: #5dade2;&#10;}"></textarea>
-        <div class="toolbar" style="margin:8px 0 0">
-          <button type="button" onclick="saveCustomCss()">Save &amp; Apply CSS</button>
-          <button type="button" class="sec" onclick="resetCustomCss()">Reset to Default</button>
-        </div>
-      </details>
     </div>
 
     <div id="set-sub-diag" class="set-sub" style="display:none">
@@ -864,6 +857,21 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             <li><b style="color:var(--text)">Multiroom box offline:</b> Confirm both boxes share the same subnet, port <code>50001</code> is reachable, and click <b>Scan Peers</b>.</li>
           </ul>
         </div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="toolbar" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <h3 style="margin:0">Dead-Track Health (Pruned Missing Paths)</h3>
+            <span id="diagDeadPathsCount" class="pill">0</span>
+          </div>
+          <div class="toolbar" style="margin:0;flex-wrap:wrap;gap:6px">
+            <button type="button" class="sec" onclick="loadDiagDeadPaths()">Refresh</button>
+            <button type="button" class="sec" onclick="clearDiagDeadPaths()">Clear Dead Paths</button>
+            <button type="button" class="sec" onclick="triggerKodiLibraryClean('music')">Clean Music Library</button>
+            <button type="button" class="sec" onclick="triggerKodiLibraryClean('video')">Clean Video Library</button>
+          </div>
+        </div>
+        <pre id="diagDeadPathsOut" style="margin:0;padding:10px;border-radius:6px;background:rgba(0,0,0,0.42);border:1px solid var(--border);max-height:180px;overflow:auto;font-size:0.75rem;line-height:1.4;white-space:pre-wrap;word-break:break-word;color:#d6eaf8">No dead tracks currently flagged.</pre>
       </div>
       <div class="card" style="margin-top:12px">
         <div class="toolbar" style="justify-content:space-between;margin-bottom:8px">
@@ -1172,6 +1180,20 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         </div>
         <div class="field"><label title="Excludes items with a Kodi/IMDb rating below this score (0–10).">Min Rating (0–10)</label><input id="edRatingMin" type="number" min="0" max="10" step="0.5" placeholder="e.g. 7.0" oninput="scheduleRulePreview()" /></div>
       </div>
+      <div class="field" style="margin-top:-2px;margin-bottom:8px">
+        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px">
+          <span style="font-size:0.74rem;color:var(--muted);margin-right:2px">Decade:</span>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1960,1969)">60s</button>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1970,1979)">70s</button>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1980,1989)">80s</button>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1990,1999)">90s</button>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(2000,2009)">00s</button>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(2010,2019)">10s</button>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(2020,2029)">20s</button>
+          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(0,0)">Clear</button>
+        </div>
+        <label title="When Year From/To is set, filter TV episodes by each episode's original air date instead of the series premiere year (e.g. keeps only 1980s episodes of a show that ran into the 1990s)."><input type="checkbox" id="edStrictAiredYear" onchange="scheduleRulePreview()" /> Strict Episode Air Date (Enforce Decade/Year per Episode)</label>
+      </div>
       <div class="grid2">
         <div class="field">
           <label title="Requires items to have at least one of these genres.">Include Genres</label>
@@ -1224,16 +1246,44 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div class="field"><label title="Override global Ignore .strm Files for this channel.">.strm Files</label><select id="edExclStrm" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
         <div class="field"><label title="Override global Ignore Extras for this channel.">Extras</label><select id="edExclExtras" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
       </div>
+      <div class="grid2" style="margin-top:6px">
+        <div class="field"><label title="Custom logo URL or Kodi image path overriding the fuzzy-matched logo for this channel.">Logo Override URL</label><input id="edLogoOverride" placeholder="e.g. https://... or special://..." /></div>
+        <div class="field"><label title="Optional short prefix label displayed before the channel name in the M3U/guide.">Guide Prefix Label</label><input id="edGuideLabel" placeholder="e.g. [HD] or [4K]" /></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label title="Max seconds from start of an episode to search for EDL intro skip markers (0 = default 300s).">Skip Intro Max Window (sec)</label><input id="edSkipIntroMax" type="number" min="0" max="900" value="0" /></div>
+        <div class="field"><label title="Override the displayed channel number in M3U/XMLTV without changing its internal ID.">Channel Number Override</label><input id="edRenumber" type="number" min="0" step="0.1" placeholder="Optional" /></div>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <div class="field"><label title="Require at least this video resolution (SD, 720p, 1080p, 4k).">Min Resolution</label><select id="edMinRes" onchange="scheduleRulePreview()"><option value="">Any</option><option value="sd">SD</option><option value="720p">720p</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
+        <div class="field"><label title="Cap video resolution at or below this tier.">Max Resolution</label><select id="edMaxRes" onchange="scheduleRulePreview()"><option value="">Any</option><option value="sd">SD</option><option value="720p">720p</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label title="Comma-separated studios or networks to include (e.g. HBO, A24).">Include Studios</label><input id="edIncStudios" placeholder="e.g. HBO, A24" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Comma-separated studios or networks to exclude.">Exclude Studios</label><input id="edExcStudios" placeholder="e.g. Hallmark" oninput="scheduleRulePreview()" /></div>
+      </div>
+      <div class="field" style="margin-bottom:6px">
+        <label title="Prioritize family-friendly items during daytime or mature items at night.">Daypart Mode</label><select id="edDaypart" onchange="scheduleRulePreview()"><option value="">Off</option><option value="day_family">Family Daytime (6am–8pm)</option><option value="night_mature">Mature Late Night (9pm–5am)</option></select>
+      </div>
       <div class="toolbar" style="margin-bottom:4px">
+        <label title="Only include items already marked watched (rewatch / sleep mode)."><input type="checkbox" id="edOnlyWatched" onchange="scheduleRulePreview()" /> Only Watched (Rewatch)</label>
         <label title="Removes duplicate file paths or titles if multiple sources return the same item."><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
         <label title="Suppresses channel bug and info overlays on this channel even when global overlays are enabled."><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
         <label title="Hides the corner channel bug logo on this channel even when global Channel Bug is enabled."><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
+        <label title="Keep this channel in XMLTV/editor but omit it from the M3U playlist."><input type="checkbox" id="edExcludeM3u" /> Exclude from M3U</label>
+        <label title="Keep this channel in M3U/editor but omit its programmes from the XMLTV guide."><input type="checkbox" id="edExcludeXmltv" /> Exclude from XMLTV</label>
       </div>
     </details>
     <div id="edLiveStats" class="badge" style="display:none;margin-bottom:8px;padding:6px 10px"></div>
     <div id="edDraftNote" class="badge" style="display:none;margin-bottom:8px;padding:7px 10px;border-color:var(--accent);color:var(--text);line-height:1.4"></div>
     <div id="previewBox" class="codebox" style="display:none;margin-bottom:10px"></div>
-    <div class="toolbar" style="justify-content:flex-end;margin:0">
+    <div class="toolbar" style="justify-content:flex-end;margin:0;flex-wrap:wrap;gap:6px">
+      <div style="display:flex;align-items:center;gap:5px;margin-right:auto;flex-wrap:wrap">
+        <select id="edPresetSelect" style="min-width:130px" title="Saved rule &amp; overlay presets"><option value="default">Default Preset</option></select>
+        <button class="sec" type="button" onclick="copyChannelPreset()" title="Save this channel's rules, overlay &amp; filler as a named preset">Save Preset</button>
+        <button class="sec" type="button" onclick="pasteChannelPreset()" title="Apply selected preset onto this channel">Apply Preset</button>
+        <button class="sec" type="button" onclick="deleteSelectedPreset()" title="Delete selected preset">&#10005;</button>
+      </div>
       <button class="sec" type="button" onclick="previewEditor()" title="Test-build this channel's sources and rules to preview the resulting lineup">Preview Lineup</button>
       <button class="sec" type="button" onclick="closeEditor(true)" title="Close without saving changes">Cancel</button>
       <button id="edSaveBtn" type="button" onclick="saveEditor()" title="Save channel configuration and update the guide">Save Channel</button>
@@ -1289,8 +1339,10 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <div class="toolbar" style="margin-bottom:0">
         <input id="aiPromptInput" placeholder='e.g. "90s sci-fi shows after 8pm" or "Cozy family movies"' style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')runAiChannelSearch()" title="Describe the genre, era, mood, or shows you want on this channel" />
         <button class="blue" type="button" onclick="runAiChannelSearch()" title="Generate a channel spec matched against your Kodi library">Generate &amp; Review</button>
+        <button class="sec" type="button" onclick="generateAiPack()" title="Generate a themed 3-channel pack from this prompt">Build 3-Ch Pack</button>
       </div>
     </div>
+    <div id="aiPackBox" class="card" style="display:none;margin-bottom:12px"></div>
     <div id="aiReviewBox" class="card" style="display:none;margin-bottom:12px">
       <div class="grid2">
         <div class="field"><label title="Editable name for the generated channel">Channel Name</label><input id="aiRevName" /></div>
@@ -1965,6 +2017,7 @@ async function loadAll() {
     }
     STATE.channels = chs.channels || [];
     STATE.peers = pr.peers || [];
+    loadSavedPresets();
     if (STATE.activePeer) {
       const ap = STATE.peers.find(x => x.url === STATE.activePeer);
       if (ap && st && st.ok !== false) { ap.status = 'online'; ap.status_detail = 'Online'; }
@@ -2033,7 +2086,7 @@ async function loadAll() {
     ['Trailers Cataloged', sys.trailers_cataloged ?? 0],
     ['Library / Trakt Cache', `${sys.library_cached ?? 0} / ${sys.trakt_cached ?? 0}`],
   ];
-  document.getElementById('sysDetails').innerHTML = sysGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  document.getElementById('sysDetails').innerHTML = sysGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(v)}</div></div>`).join('');
 
   const tot = Math.max(1, m.total_payload_bytes || 1);
   const segs = [
@@ -2058,7 +2111,7 @@ async function loadAll() {
     ['Swapped to DB', `${m.swapped_epg || 0} EPG · ${m.swapped_lineups || 0} Lineups`],
     ['Page-Ins / Swap-Outs', `${m.page_ins || 0} / ${m.swap_outs || 0}`],
   ];
-  document.getElementById('ramDetails').innerHTML = ramGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  document.getElementById('ramDetails').innerHTML = ramGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(v)}</div></div>`).join('');
   const origin = location.origin;
   document.getElementById('urlM3u').textContent = origin + '/pseudotv.m3u';
   document.getElementById('urlXml').textContent = origin + '/pseudotv.xml';
@@ -2070,12 +2123,19 @@ const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Pl
 const ORD_LABELS = { interleave:'Interleave', random:'Random', episode:'Episode Order', series_marathon:'Series Marathon', unwatched_first:'Unwatched First', recent_first:'Recent First', year:'Release Year', duration:'Runtime' };
 function formatRulesList(r) {
   const bits = [];
+  if (r.only_watched) bits.push('Rewatch');
+  if (r.min_resolution) bits.push('≥' + String(r.min_resolution).toUpperCase());
+  if (r.max_resolution) bits.push('≤' + String(r.max_resolution).toUpperCase());
+  if (r.daypart) bits.push(r.daypart === 'day_family' ? 'Family Day' : 'Late Night');
   if (r.order && r.order !== 'default') bits.push(ORD_LABELS[r.order] || r.order);
   if (r.exclude_watched) bits.push('Unwatched');
   if (r.exclude_specials) bits.push('No Specials');
   if (r.rating_max) bits.push('Max ' + r.rating_max);
   if (r.rating_min) bits.push('★ ' + r.rating_min + '+');
-  if (r.year_min || r.year_max) bits.push((r.year_min || '…') + '–' + (r.year_max || '…'));
+  if (r.year_min || r.year_max) bits.push((r.year_min || '…') + '–' + (r.year_max || '…') + (r.strict_aired_year ? ' (strict air date)' : ''));
+  if (r.guide_label) bits.push('Label: ' + r.guide_label);
+  if (r.renumber) bits.push('#' + r.renumber);
+  if (r.logo_override) bits.push('Custom logo');
   if (r.keyword_include) bits.push('+' + r.keyword_include);
   if (r.keyword_exclude) bits.push('-' + r.keyword_exclude);
   if (r.grid_align_min) bits.push(r.grid_align_min + 'm Grid');
@@ -2108,29 +2168,61 @@ function renderChannels() {
   const q = (document.getElementById('searchBox').value || '').toLowerCase();
   const tbody = document.getElementById('chBody');
   const frag = document.createDocumentFragment();
+  let issueCount = 0;
   for (const c of STATE.channels) {
     const hay = `${c.number} ${c.name} ${(c.groups||[]).join(' ')}`.toLowerCase();
     if (q && !hay.includes(q)) continue;
     const logo = channelLogoUrl(c.logo, c.name);
     const fb = channelLogoUrl('', c.name).replace(/'/g, "\\'");
     const onErr = `retryImg(this,'${fb}')`;
-    const errBadge = c.error ? `<div class="badge err" title="${c.error}">Unavailable</div>` : '';
+    const errBadge = c.error ? `<div class="badge err" title="${escHtml(c.error)}">Unavailable</div>` : '';
+    const isEmptyGuide = c.enabled && !c.radio && !(c.rules && c.rules.media_vod) && !c.error && !c.now_playing && !(c.prog_count > 0);
+    const emptyBadge = isEmptyGuide ? `<span class="badge" style="color:#f8c471;border-color:#f39c12" title="No upcoming programmes built — check sources or click Rebuild Guide.">Empty Guide</span>` : '';
+    const pinBadge = (c.rules && c.rules.pin_lock) ? `<span class="badge" title="Parental PIN required">PIN</span>` : '';
+    if (c.enabled && (c.error || isEmptyGuide)) issueCount++;
     const vodBadge = (c.rules && c.rules.media_vod) ? `<div class="badge" style="color:var(--accent);border-color:var(--accent)" title="Not on the Live TV guide — published in Kodi PVR → Recordings as on-demand VOD.">VOD / Recordings (Off-Guide)</div>` : '';
     const disBadge = !c.enabled ? `<span class="badge">Disabled</span>` : '';
     const srcLabel = SRC_LABELS[c.source_type] || c.source_type || 'Library';
-    const ruleBadges = formatRulesList(c.rules || {}).map(b => `<span class="badge">${b}</span>`).join('');
+    const ruleBadges = formatRulesList(c.rules || {}).map(b => `<span class="badge">${escHtml(b)}</span>`).join('');
     const tr = document.createElement('tr');
     tr.dataset.chid = c.id;
+    const selSet = STATE.selectedChannelIds || (STATE.selectedChannelIds = new Set());
+    const isSel = selSet.has(c.id);
+    const dragHandle = !q ? `<span class="drag-hdl" title="Drag to reorder" style="cursor:grab;color:var(--muted);margin-right:4px;user-select:none">&#8942;&#8942;</span>` : '';
     tr.innerHTML =
-      `<td><b>${c.number}</b></td>` +
-      `<td><img class="logo-sm" src="${logo}" alt="" loading="lazy" onerror="${onErr}"/><b>${c.name}</b> ${c.favorite ? '★' : ''} ${disBadge} ${vodBadge} ${errBadge}</td>` +
-      `<td>${(c.groups||[]).join(', ')}</td>` +
+      `<td><input type="checkbox" class="ch-sel" data-chid="${escHtml(c.id)}" ${isSel ? 'checked' : ''} onchange="toggleSelectChannel('${escHtml(c.id)}', this.checked)" /></td>` +
+      `<td>${dragHandle}<b>${c.number}</b></td>` +
+      `<td><img class="logo-sm" src="${logo}" alt="" loading="lazy" onerror="${onErr}"/><b>${escHtml(c.name)}</b> ${c.favorite ? '★' : ''} ${disBadge} ${vodBadge} ${pinBadge} ${emptyBadge} ${errBadge}</td>` +
+      `<td>${escHtml((c.groups||[]).join(', '))}</td>` +
       `<td><div style="display:flex;flex-wrap:wrap;gap:4px"><span class="badge">${srcLabel}</span>${ruleBadges}</div></td>` +
-      `<td>${c.now_playing || '-'}</td>` +
+      `<td>${escHtml(c.now_playing || '-')}</td>` +
       `<td><div class="ch-actions" style="display:flex;gap:6px;align-items:center">` +
         `<button class="sec" onclick="editChannelById('${escHtml(c.id)}')">Edit</button>` +
-        `<button class="danger" onclick="delCh('${c.id}')">Delete</button>` +
+        `<button class="sec" onclick="cloneChannelById('${escHtml(c.id)}')" title="Duplicate this channel">Clone</button>` +
+        `<button class="danger" onclick="delCh('${escHtml(c.id)}')">Delete</button>` +
       `</div></td>`;
+    if (!q) {
+      tr.draggable = true;
+      tr.addEventListener('dragstart', (ev) => {
+        STATE.dragChannelId = c.id;
+        tr.style.opacity = '0.45';
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', c.id); }
+      });
+      tr.addEventListener('dragover', (ev) => {
+        if (!STATE.dragChannelId || STATE.dragChannelId === c.id) return;
+        ev.preventDefault();
+        tr.style.outline = '2px dashed var(--accent)';
+      });
+      tr.addEventListener('dragleave', () => { tr.style.outline = ''; });
+      tr.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        tr.style.outline = '';
+        const srcId = STATE.dragChannelId || (ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : '');
+        STATE.dragChannelId = '';
+        if (srcId && srcId !== c.id) reorderChannelsByDrop(srcId, c.id);
+      });
+      tr.addEventListener('dragend', () => { STATE.dragChannelId = ''; tr.style.opacity = ''; tr.style.outline = ''; });
+    }
     frag.appendChild(tr);
     if (STATE.highlightChannelId && c.id === STATE.highlightChannelId) {
       tr.style.background = 'rgba(93,173,226,0.22)';
@@ -2144,24 +2236,348 @@ function renderChannels() {
   }
   tbody.innerHTML = '';
   tbody.appendChild(frag);
+  const hb = document.getElementById('chHealthBadge');
+  if (hb) {
+    if (issueCount > 0) {
+      hb.style.display = 'inline-block';
+      hb.textContent = `${issueCount} need attention`;
+    } else {
+      hb.style.display = 'none';
+    }
+  }
+  updateBulkBar();
+}
+
+function toggleSelectChannel(cid, checked) {
+  if (!STATE.selectedChannelIds) STATE.selectedChannelIds = new Set();
+  if (checked) STATE.selectedChannelIds.add(cid);
+  else STATE.selectedChannelIds.delete(cid);
+  updateBulkBar();
+}
+
+function toggleSelectAllChannels(checked) {
+  if (!STATE.selectedChannelIds) STATE.selectedChannelIds = new Set();
+  document.querySelectorAll('#chBody .ch-sel').forEach(cb => {
+    const cid = cb.getAttribute('data-chid');
+    cb.checked = !!checked;
+    if (cid) {
+      if (checked) STATE.selectedChannelIds.add(cid);
+      else STATE.selectedChannelIds.delete(cid);
+    }
+  });
+  updateBulkBar();
+}
+
+function clearChannelSelection() {
+  if (STATE.selectedChannelIds) STATE.selectedChannelIds.clear();
+  const sa = document.getElementById('chSelectAll');
+  if (sa) sa.checked = false;
+  document.querySelectorAll('#chBody .ch-sel').forEach(cb => { cb.checked = false; });
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const bar = document.getElementById('chBulkBar');
+  const cnt = document.getElementById('chBulkCount');
+  const n = STATE.selectedChannelIds ? STATE.selectedChannelIds.size : 0;
+  if (bar) bar.style.display = n > 0 ? 'flex' : 'none';
+  if (cnt) cnt.textContent = `${n} selected`;
+}
+
+async function bulkToggleEnabled(enabled) {
+  const ids = [...(STATE.selectedChannelIds || [])];
+  if (!ids.length) return;
+  const upserts = (STATE.channels || []).filter(c => ids.includes(c.id)).map(c => Object.assign({}, c, { enabled: !!enabled }));
+  const res = await fetch(apiUrl('/api/channels/batch'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upserts, deletes: [] })
+  }).then(r => r.json());
+  if (res.ok) {
+    showToast(`${enabled ? 'Enabled' : 'Disabled'} ${upserts.length} channel(s).`, 'success');
+    clearChannelSelection();
+    loadAll();
+  }
+}
+
+async function loadSavedPresets() {
+  try {
+    const res = await fetch(apiUrl('/api/presets')).then(r => r.json());
+    if (res && res.ok && res.presets && typeof res.presets === 'object') {
+      STATE.savedPresets = res.presets;
+    }
+  } catch (e) {}
+  const presets = STATE.savedPresets || {};
+  const names = Object.keys(presets).sort((a, b) => a === 'default' ? -1 : b === 'default' ? 1 : a.localeCompare(b));
+  if (!names.length) names.push('default');
+  for (const selId of ['edPresetSelect', 'bulkPresetSelect']) {
+    const sel = document.getElementById(selId);
+    if (!sel) continue;
+    const prev = sel.value || 'default';
+    sel.innerHTML = names.map(n => `<option value="${escHtml(n)}">${escHtml(n === 'default' ? 'Default Preset' : n)}</option>`).join('');
+    sel.value = names.includes(prev) ? prev : names[0];
+  }
+}
+
+async function _loadSavedDefaultPreset(name = 'default') {
+  try {
+    const res = await fetch(apiUrl('/api/presets')).then(r => r.json());
+    if (res && res.ok && res.presets) {
+      STATE.savedPresets = res.presets;
+      if (res.presets[name]) return res.presets[name];
+      if (res.presets.default) return res.presets.default;
+    }
+  } catch (e) {}
+  if (STATE.savedPresets && STATE.savedPresets[name]) return STATE.savedPresets[name];
+  if (STATE.copiedPreset) return STATE.copiedPreset;
+  try { return JSON.parse(localStorage.getItem('pstvl_rule_preset') || 'null'); } catch (e) { return null; }
+}
+
+async function bulkApplyPreset() {
+  const ids = [...(STATE.selectedChannelIds || [])];
+  if (!ids.length) return;
+  const pName = document.getElementById('bulkPresetSelect')?.value || 'default';
+  const preset = await _loadSavedDefaultPreset(pName);
+  if (!preset || !preset.rules) {
+    showToast('Save a channel preset first in the Channel Editor.', 'info');
+    return;
+  }
+  const upserts = (STATE.channels || []).filter(c => ids.includes(c.id)).map(c => {
+    const copy = JSON.parse(JSON.stringify(c));
+    copy.rules = Object.assign({}, copy.rules || {}, preset.rules);
+    if (preset.filler_mode !== undefined && preset.filler_mode !== '') copy.filler_mode = preset.filler_mode;
+    return copy;
+  });
+  const res = await fetch(apiUrl('/api/channels/batch'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upserts, deletes: [] })
+  }).then(r => r.json());
+  if (res.ok) {
+    showToast(`Applied preset "${pName}" to ${upserts.length} channel(s).`, 'success');
+    clearChannelSelection();
+    loadAll();
+  }
+}
+
+async function reorderChannelsByDrop(srcId, targetId) {
+  const list = [...(STATE.channels || [])];
+  const fromIdx = list.findIndex(c => c.id === srcId);
+  const toIdx = list.findIndex(c => c.id === targetId);
+  if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+  const [moved] = list.splice(fromIdx, 1);
+  list.splice(toIdx, 0, moved);
+  const changed = [];
+  list.forEach((ch, idx) => {
+    const newNum = idx + 1;
+    if (Number(ch.number) !== newNum) {
+      ch.number = newNum;
+      changed.push(ch);
+    }
+  });
+  STATE.channels = list;
+  renderChannels();
+  if (!changed.length) return;
+  try {
+    const res = await fetch(apiUrl('/api/channels/batch'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ upserts: changed, deletes: [] })
+    }).then(r => r.json());
+    if (res.ok) showToast(`Reordered ${changed.length} channel(s).`, 'success');
+  } catch (e) {
+    showToast('Failed to save channel order: ' + e.message, 'error');
+  }
+}
+
+async function bulkRebuildChannels() {
+  const ids = [...(STATE.selectedChannelIds || [])];
+  if (!ids.length) return;
+  const upserts = (STATE.channels || []).filter(c => ids.includes(c.id)).map(c => {
+    const copy = JSON.parse(JSON.stringify(c));
+    copy.rules = Object.assign({}, copy.rules || {}, { force_rebuild: true });
+    return copy;
+  });
+  const res = await fetch(apiUrl('/api/channels/batch'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upserts, deletes: [] })
+  }).then(r => r.json());
+  if (res.ok) {
+    showToast(`Queued rebuild for ${upserts.length} channel(s).`, 'success');
+    clearChannelSelection();
+    loadAll();
+  }
+}
+
+async function bulkDeleteChannels() {
+  const ids = [...(STATE.selectedChannelIds || [])];
+  if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} selected channel(s)?`)) return;
+  const res = await fetch(apiUrl('/api/channels/batch'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upserts: [], deletes: ids })
+  }).then(r => r.json());
+  if (res.ok) {
+    showToast(`Deleted ${ids.length} channel(s).`, 'success');
+    clearChannelSelection();
+    loadAll();
+  }
+}
+
+function cloneChannelById(cid) {
+  const src = (STATE.channels || []).find(c => c.id === cid);
+  if (!src) return;
+  const maxNum = (STATE.channels || []).reduce((m, c) => Math.max(m, Number(c.number) || 0), 0);
+  const clone = JSON.parse(JSON.stringify(src));
+  clone.id = '';
+  clone.number = Math.floor(maxNum) + 1;
+  clone.name = `Copy of ${src.name}`;
+  openEditor(clone);
+}
+
+async function copyChannelPreset() {
+  const p = collectEditorPayload();
+  const selName = document.getElementById('edPresetSelect')?.value || 'default';
+  const suggested = selName === 'default' ? (p.name || 'default') : selName;
+  const rawName = prompt('Save preset name (use "default" for default):', suggested);
+  if (rawName === null) return;
+  const name = (rawName.trim() || 'default').slice(0, 64);
+  const preset = { rules: p.rules || {}, filler_mode: p.filler_mode || '' };
+  STATE.copiedPreset = preset;
+  try { localStorage.setItem('pstvl_rule_preset', JSON.stringify(preset)); } catch (e) {}
+  try {
+    const res = await fetch(apiUrl('/api/presets'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, rules: preset.rules, filler_mode: preset.filler_mode })
+    }).then(r => r.json());
+    if (res && res.ok && res.presets) STATE.savedPresets = res.presets;
+  } catch (e) {}
+  await loadSavedPresets();
+  const edSel = document.getElementById('edPresetSelect');
+  if (edSel) edSel.value = name;
+  showToast(`Saved preset "${name}".`, 'success');
+}
+
+async function pasteChannelPreset() {
+  const name = document.getElementById('edPresetSelect')?.value || 'default';
+  const preset = await _loadSavedDefaultPreset(name);
+  if (!preset || !preset.rules) {
+    showToast('No preset saved yet.', 'info');
+    return;
+  }
+  const cur = collectEditorPayload();
+  cur.rules = Object.assign({}, preset.rules);
+  cur.filler_mode = preset.filler_mode || cur.filler_mode || '';
+  openEditor(cur);
+  showToast(`Applied preset "${name}" — click Save Channel to keep.`, 'success');
+}
+
+async function deleteSelectedPreset() {
+  const name = document.getElementById('edPresetSelect')?.value || 'default';
+  if (!STATE.savedPresets || !STATE.savedPresets[name]) {
+    showToast('No saved preset selected.', 'info');
+    return;
+  }
+  if (!confirm(`Delete preset "${name}"?`)) return;
+  try {
+    await fetch(apiUrl('/api/presets/' + encodeURIComponent(name)), { method: 'DELETE' });
+    delete STATE.savedPresets[name];
+    await loadSavedPresets();
+    showToast(`Deleted preset "${name}".`, 'success');
+  } catch (e) {
+    showToast('Failed to delete preset: ' + e.message, 'error');
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName || '').toUpperCase();
+  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!(e.target && e.target.isContentEditable);
+  if (e.key === 'Escape') {
+    if (document.getElementById('editorModal')?.classList.contains('open')) { closeEditor(true); return; }
+    if (document.getElementById('epgDetailModal')?.classList.contains('open')) { closeEpgDetail(); return; }
+    if (document.getElementById('aiBuilderModal')?.classList.contains('open')) { closeAiBuilder(); return; }
+    document.querySelectorAll('.modal-bg.open').forEach(m => m.classList.remove('open'));
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    if (document.getElementById('editorModal')?.classList.contains('open')) {
+      e.preventDefault();
+      saveEditor();
+    }
+    return;
+  }
+  if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const sb = document.getElementById('searchBox');
+    if (sb && document.getElementById('pane-channels')?.classList.contains('active')) {
+      e.preventDefault();
+      sb.focus();
+      sb.select();
+    }
+  }
+});
+
+async function generateAiPack() {
+  const prompt = (document.getElementById('aiPromptInput')?.value || '').trim();
+  const box = document.getElementById('aiPackBox');
+  if (!prompt || !box) return;
+  box.style.display = 'block';
+  box.innerHTML = '<span style="color:var(--muted);font-size:0.82rem">Generating 3-channel pack...</span>';
+  try {
+    const res = await fetch(apiUrl('/api/ai/pack'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, count: 3 })
+    }).then(r => r.json());
+    if (!res.ok || !(res.channels || []).length) {
+      box.innerHTML = `<span style="color:#ff9f96">${escHtml(res.error || 'Could not generate channel pack.')}</span>`;
+      return;
+    }
+    STATE.aiPackChannels = res.channels;
+    const listHtml = res.channels.map(c => `<li><b>${escHtml(c.name)}</b> (${escHtml((c.groups || []).join(', '))})</li>`).join('');
+    box.innerHTML = `<div style="margin-bottom:8px"><b>Generated ${res.channels.length} channels${res.used_local_fallback ? ' (local fallback)' : ''}:</b><ul style="margin:6px 0">${listHtml}</ul></div><button type="button" class="blue" onclick="saveAiPack()">Add All ${res.channels.length} Channels</button>`;
+  } catch (e) {
+    box.innerHTML = `<span style="color:#ff9f96">Pack generation failed: ${escHtml(e.message)}</span>`;
+  }
+}
+
+async function saveAiPack() {
+  const list = STATE.aiPackChannels || [];
+  if (!list.length) return;
+  let nextNum = (STATE.channels || []).reduce((m, c) => Math.max(m, Number(c.number) || 0), 0);
+  const upserts = list.map((ch, idx) => Object.assign({}, ch, { id: ch.id || ('ptv_ai_' + Date.now() + '_' + idx), number: Math.floor(nextNum) + idx + 1, enabled: true }));
+  const res = await fetch(apiUrl('/api/channels/batch'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upserts, deletes: [] })
+  }).then(r => r.json());
+  if (res.ok) {
+    showToast(`Added ${upserts.length} channels from AI pack!`, 'success');
+    STATE.aiPackChannels = [];
+    closeAiBuilder();
+    loadAll();
+  }
 }
 
 async function ensureLibraryCatalog(force = false) {
   if (!force && STATE.libLoaded && Array.isArray(STATE.libGroups)) return;
   try {
-    const lib = await fetch(apiUrl('/api/library')).then(r => r.json());
+    const qs = STATE.rawMusicGenres ? '?raw_music_genres=1' : '';
+    const lib = await fetch(apiUrl('/api/library' + qs)).then(r => r.json());
+    STATE.rawMusicGenresCount = lib.raw_music_genres_count || (lib.music_genres || []).length;
     STATE.libGroups = [
       { label: 'Smart Playlists (.xsp)', items: lib.playlists || [] },
       { label: 'TV Networks', items: lib.networks || [] },
       { label: 'TV Shows (24/7)', items: lib.shows || [] },
       { label: 'Movie Genres', items: lib.movie_genres || [] },
       { label: 'TV Genres', items: lib.tv_genres || [] },
-      { label: 'Music Genres (Radio)', items: lib.music_genres || [] },
+      { label: 'Music Genres (Radio)', items: lib.music_genres || [], isMusicGenres: true },
       { label: 'Add-ons (plugin://)', items: lib.addons || [] },
     ].filter(g => g.items.length > 0);
     STATE.libLoaded = true;
-    renderQuickLibTree('');
+    renderQuickLibTree(document.getElementById('edQuickLibSearch')?.value || '');
   } catch (e) {}
+}
+
+function toggleRawMusicGenres() {
+  STATE.rawMusicGenres = !STATE.rawMusicGenres;
+  ensureLibraryCatalog(true);
 }
 
 function renderQuickLibTree(query) {
@@ -2179,10 +2595,21 @@ function renderQuickLibTree(query) {
     det.className = 'lib-grp';
     if (q) det.open = true;
     const sum = document.createElement('summary');
-    sum.innerHTML = `<span>${grp.label}</span><span class="cnt">${matched.length}</span>`;
+    sum.innerHTML = `<span>${escHtml(grp.label)}</span><span class="cnt">${matched.length}</span>`;
     det.appendChild(sum);
     const wrap = document.createElement('div');
     wrap.className = 'lib-items';
+    if (grp.isMusicGenres && (STATE.rawMusicGenresCount > grp.items.length || STATE.rawMusicGenres)) {
+      const tog = document.createElement('button');
+      tog.type = 'button';
+      tog.className = 'sec';
+      tog.style.cssText = 'font-size:0.72rem;padding:2px 8px;margin-bottom:4px';
+      tog.textContent = STATE.rawMusicGenres
+        ? 'Switch back to prime categories'
+        : `Show all ${STATE.rawMusicGenresCount} raw genres`;
+      tog.onclick = () => toggleRawMusicGenres();
+      wrap.appendChild(tog);
+    }
     for (const it of matched) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -2465,7 +2892,7 @@ function populateGroupDatalist() {
     for (const c of (STATE.channels || [])) {
       for (const g of (c.groups || [])) { if (g) presets.add(String(g).trim()); }
     }
-    dl.innerHTML = [...presets].sort().map(g => `<option value="${g.replace(/"/g, '&quot;')}"></option>`).join('');
+    dl.innerHTML = [...presets].sort().map(g => `<option value="${escHtml(g)}"></option>`).join('');
   }
   const gdl = document.getElementById('edGenreOpts');
   if (gdl) {
@@ -2473,7 +2900,7 @@ function populateGroupDatalist() {
     for (const it of (STATE.libCatalog || [])) {
       for (const g of (it.groups || [])) { if (g) gset.add(String(g).trim()); }
     }
-    gdl.innerHTML = [...gset].sort().map(g => `<option value="${g.replace(/"/g, '&quot;')}"></option>`).join('');
+    gdl.innerHTML = [...gset].sort().map(g => `<option value="${escHtml(g)}"></option>`).join('');
   }
 }
 
@@ -2773,6 +3200,7 @@ async function openEditor(ch = null, draftWrap = null) {
   document.getElementById('edMaxDur').value = String(r.max_duration ? Math.round(r.max_duration / 60) : 0);
   document.getElementById('edYearMin').value = r.year_min ? String(r.year_min) : '';
   document.getElementById('edYearMax').value = r.year_max ? String(r.year_max) : '';
+  document.getElementById('edStrictAiredYear').checked = !!r.strict_aired_year;
   document.getElementById('edRatingMin').value = r.rating_min ? String(r.rating_min) : '';
   setTagField('incG', r.include_genres || []);
   setTagField('excG', r.exclude_genres || []);
@@ -2787,6 +3215,18 @@ async function openEditor(ch = null, draftWrap = null) {
   document.getElementById('edExclExtras').value = r.include_extras ? 'include' : (r.exclude_extras ? 'exclude' : '');
   document.getElementById('edNoOverlay').checked = !!r.disable_overlay;
   document.getElementById('edNoBug').checked = r.show_channel_bug === false;
+  if (document.getElementById('edOnlyWatched')) document.getElementById('edOnlyWatched').checked = !!r.only_watched;
+  if (document.getElementById('edMinRes')) document.getElementById('edMinRes').value = r.min_resolution || '';
+  if (document.getElementById('edMaxRes')) document.getElementById('edMaxRes').value = r.max_resolution || '';
+  if (document.getElementById('edIncStudios')) document.getElementById('edIncStudios').value = Array.isArray(r.include_studios) ? r.include_studios.join(', ') : (r.include_studios || '');
+  if (document.getElementById('edExcStudios')) document.getElementById('edExcStudios').value = Array.isArray(r.exclude_studios) ? r.exclude_studios.join(', ') : (r.exclude_studios || '');
+  if (document.getElementById('edDaypart')) document.getElementById('edDaypart').value = r.daypart || '';
+  if (document.getElementById('edLogoOverride')) document.getElementById('edLogoOverride').value = r.logo_override || '';
+  if (document.getElementById('edGuideLabel')) document.getElementById('edGuideLabel').value = r.guide_label || '';
+  if (document.getElementById('edSkipIntroMax')) document.getElementById('edSkipIntroMax').value = String(r.skip_intro_max || 0);
+  if (document.getElementById('edRenumber')) document.getElementById('edRenumber').value = r.renumber ? String(r.renumber) : '';
+  if (document.getElementById('edExcludeM3u')) document.getElementById('edExcludeM3u').checked = !!r.exclude_from_m3u;
+  if (document.getElementById('edExcludeXmltv')) document.getElementById('edExcludeXmltv').checked = !!r.exclude_from_xmltv;
   toggleOrderBlockField(r);
   document.getElementById('edLiveStats').style.display = 'none';
   STATE.edBaseline = baseObj || collectEditorPayload();
@@ -2945,6 +3385,28 @@ function collectEditorPayload() {
   if (yMin > 0) rules.year_min = yMin;
   const yMax = parseInt(document.getElementById('edYearMax')?.value || '0', 10);
   if (yMax > 0) rules.year_max = yMax;
+  if (document.getElementById('edStrictAiredYear')?.checked) rules.strict_aired_year = true;
+  const logoOv = (document.getElementById('edLogoOverride')?.value || '').trim();
+  if (logoOv) rules.logo_override = logoOv;
+  const guideLbl = (document.getElementById('edGuideLabel')?.value || '').trim();
+  if (guideLbl) rules.guide_label = guideLbl;
+  const introMax = parseInt(document.getElementById('edSkipIntroMax')?.value || '0', 10);
+  if (introMax > 0) rules.skip_intro_max = introMax;
+  const renum = parseFloat(document.getElementById('edRenumber')?.value || '0');
+  if (renum > 0) rules.renumber = renum;
+  if (document.getElementById('edExcludeM3u')?.checked) rules.exclude_from_m3u = true;
+  if (document.getElementById('edExcludeXmltv')?.checked) rules.exclude_from_xmltv = true;
+  if (document.getElementById('edOnlyWatched')?.checked) rules.only_watched = true;
+  const minRes = (document.getElementById('edMinRes')?.value || '').trim();
+  if (minRes) rules.min_resolution = minRes;
+  const maxRes = (document.getElementById('edMaxRes')?.value || '').trim();
+  if (maxRes) rules.max_resolution = maxRes;
+  const incSt = (document.getElementById('edIncStudios')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (incSt.length) rules.include_studios = incSt;
+  const excSt = (document.getElementById('edExcStudios')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (excSt.length) rules.exclude_studios = excSt;
+  const dp = (document.getElementById('edDaypart')?.value || '').trim();
+  if (dp) rules.daypart = dp;
   const rMin = parseFloat(document.getElementById('edRatingMin')?.value || '0');
   if (rMin > 0) rules.rating_min = rMin;
   const incG = (document.getElementById('edIncGenres')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -3428,7 +3890,7 @@ async function loadMyLists(silent = false) {
     if (!res.ok) {
       if (!silent) {
         box.style.display = 'flex';
-        box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'Set Trakt Client ID or MDBList API Key in Settings first.'}</span>`;
+        box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${escHtml(res.error || 'Set Trakt Client ID or MDBList API Key in Settings first.')}</span>`;
       }
       return;
     }
@@ -3469,7 +3931,7 @@ async function searchTraktLists(overrideQuery) {
     fetch(apiUrl('/api/trakt/search?q=' + encodeURIComponent(q))).then(r => r.json())
   );
   if (!res.ok) {
-    box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${res.error || 'List search failed.'}</span>`;
+    box.innerHTML = `<span style="color:#ff9f96;font-size:0.8rem">${escHtml(res.error || 'List search failed.')}</span>`;
     return;
   }
   const lists = res.lists || [];
@@ -4004,7 +4466,52 @@ function switchSettingsSub(name, btn) {
   const pane = document.getElementById('set-sub-' + name);
   if (pane) pane.style.display = 'block';
   try { localStorage.setItem('pstvl_settings_sub', name); } catch (e) {}
-  if (name === 'diag') loadDiagLogs();
+  if (name === 'diag') { loadDiagLogs(); loadDiagDeadPaths(); }
+}
+
+function setDecadePreset(yMin, yMax) {
+  const minEl = document.getElementById('edYearMin');
+  const maxEl = document.getElementById('edYearMax');
+  if (minEl) minEl.value = yMin > 0 ? String(yMin) : '';
+  if (maxEl) maxEl.value = yMax > 0 ? String(yMax) : '';
+  scheduleRulePreview();
+}
+
+async function loadDiagDeadPaths() {
+  const cntEl = document.getElementById('diagDeadPathsCount');
+  const outEl = document.getElementById('diagDeadPathsOut');
+  try {
+    const res = await fetch(apiUrl('/api/dead-paths')).then(r => r.json());
+    const paths = res.paths || [];
+    if (cntEl) cntEl.textContent = String(res.count || paths.length);
+    if (outEl) outEl.textContent = paths.length ? paths.join('\\n') : 'No dead tracks currently flagged.';
+  } catch (e) {
+    if (outEl) outEl.textContent = 'Failed to load dead paths: ' + e.message;
+  }
+}
+
+async function clearDiagDeadPaths() {
+  try {
+    const res = await fetch(apiUrl('/api/dead-paths'), { method: 'DELETE' }).then(r => r.json());
+    showToast(`Cleared ${res.cleared || 0} flagged dead path(s).`, 'success');
+    loadDiagDeadPaths();
+  } catch (e) {
+    showToast('Failed to clear dead paths: ' + e.message, 'error');
+  }
+}
+
+async function triggerKodiLibraryClean(media) {
+  try {
+    const res = await fetch(apiUrl('/api/library/clean'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ media: media, clear_dead_paths: true })
+    }).then(r => r.json());
+    showToast(`Started Kodi ${(res.cleaned || [media]).join(' + ')} library clean.`, 'success');
+    loadDiagDeadPaths();
+  } catch (e) {
+    showToast('Library clean failed: ' + e.message, 'error');
+  }
 }
 
 async function loadDiagLogs() {

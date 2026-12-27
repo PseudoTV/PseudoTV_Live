@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import itertools
+from collections import OrderedDict
 import json
 import threading
 import time
@@ -40,6 +41,8 @@ _SAFE_FILE_FIELDS = [
     "plot",
     "genre",
     "year",
+    "firstaired",
+    "premiered",
     "mpaa",
     "art",
     "thumbnail",
@@ -55,7 +58,7 @@ class KodiRPC:
 
     _file_fields_cache: list[str] | None = None
     _cache_lock = threading.Lock()
-    _read_cache: ClassVar[dict[str, tuple[float, dict[str, Any]]]] = {}
+    _read_cache: ClassVar[OrderedDict[str, tuple[float, dict[str, Any]]]] = OrderedDict()
     _inflight: ClassVar[dict[str, threading.Event]] = {}
     _artist_art_cache: ClassVar[dict[str, tuple[float, list[str]]]] = {}
     _CACHE_TTL_SEC = 15.0
@@ -81,6 +84,7 @@ class KodiRPC:
                 with cls._cache_lock:
                     hit = cls._read_cache.get(cache_key)
                     if hit is not None and (time.monotonic() - hit[0]) < cls._CACHE_TTL_SEC:
+                        cls._read_cache.move_to_end(cache_key)
                         return hit[1]
                     evt = cls._inflight.get(cache_key)
                     if evt is None:
@@ -105,9 +109,10 @@ class KodiRPC:
                 result = resp.get("result", {}) if isinstance(resp, dict) else {}
             if is_read and result:
                 with cls._cache_lock:
-                    if len(cls._read_cache) > 256:
-                        cls._read_cache.clear()
                     cls._read_cache[cache_key] = (time.monotonic(), result)
+                    cls._read_cache.move_to_end(cache_key)
+                    while len(cls._read_cache) > 256:
+                        cls._read_cache.popitem(last=False)
             return result
         finally:
             if is_read and cache_key:
@@ -134,7 +139,7 @@ class KodiRPC:
         if isinstance(items, list) and items:
             cls._file_fields_cache = [f for f in items if f != "streamdetails"]
             return cls._file_fields_cache
-        cls._file_fields_cache = ["title", "file", "runtime", "duration", "plot", "genre", "year", "dateadded", "art", "playcount", "showtitle", "season", "episode"]
+        cls._file_fields_cache = ["title", "file", "runtime", "duration", "plot", "genre", "year", "firstaired", "premiered", "dateadded", "art", "playcount", "showtitle", "season", "episode"]
         return cls._file_fields_cache
 
     @classmethod

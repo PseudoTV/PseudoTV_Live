@@ -176,6 +176,42 @@ def fetch_trakt_me(client_id: str, access_token: str) -> str:
     return ""
 
 
+def refresh_trakt_token(client_id: str = "", client_secret: str = "") -> str:
+    """Refresh an expired Trakt access token using Trakt_Refresh_Token."""
+    cid = (client_id or get_trakt_client_id()).strip()
+    csec = (client_secret or get_trakt_client_secret()).strip()
+    rtok = (get_setting("Trakt_Refresh_Token", "") or "").strip()
+    if not cid or not rtok:
+        return ""
+    payload: dict[str, str] = {
+        "refresh_token": rtok,
+        "client_id": cid,
+        "grant_type": "refresh_token",
+    }
+    if csec:
+        payload["client_secret"] = csec
+    req = urllib.request.Request(
+        f"{_TRAKT_API}/oauth/token",
+        data=json.dumps(payload).encode("utf-8"),
+        headers=_trakt_headers(cid),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8.0) as resp:
+            tok = json.loads(resp.read().decode("utf-8"))
+        access = str(tok.get("access_token") or "").strip()
+        new_refresh = str(tok.get("refresh_token") or "").strip()
+        if access:
+            set_setting("Trakt_Access_Token", access)
+            if new_refresh:
+                set_setting("Trakt_Refresh_Token", new_refresh)
+            log("Refreshed Trakt access token automatically", -1)
+            return access
+    except Exception as exc:
+        log(f"Trakt token refresh failed: {exc}", 1)
+    return ""
+
+
 def _trakt_get(endpoint: str, client_id: str = "") -> Any:
     cid = (client_id or get_trakt_client_id()).strip()
     if not cid:
@@ -209,6 +245,29 @@ def _trakt_get(endpoint: str, client_id: str = "") -> Any:
             except Exception:
                 pass
         return data
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            new_tok = refresh_trakt_token(cid)
+            if new_tok:
+                retry_req = urllib.request.Request(
+                    f"{_TRAKT_API}{endpoint}",
+                    headers=_trakt_headers(cid, new_tok),
+                )
+                try:
+                    with urllib.request.urlopen(retry_req, timeout=8.0) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    _mem_cache_put(cache_key, now, data)
+                    if _TRAKT_DB is not None:
+                        try:
+                            _TRAKT_DB.set_kv(cache_key, {"ts": now, "data": data})
+                        except Exception:
+                            pass
+                    return data
+                except Exception as retry_exc:
+                    log(f"Trakt API retry failed ({endpoint}): {retry_exc}", 1)
+                    return None
+        log(f"Trakt API request failed ({endpoint}): {exc}", 1)
+        return None
     except Exception as exc:
         log(f"Trakt API request failed ({endpoint}): {exc}", 1)
         return None

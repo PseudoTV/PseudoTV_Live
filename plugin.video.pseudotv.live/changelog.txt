@@ -1,4 +1,12 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.8b
+- Fixed: Mini-OSD transport button overlap on scaled CRT overlays, Replay_Percentage=0 fallback bug, incomplete DB wipe_all(), duplicate HTML IDs, and duplicate JS PIN declaration.
+- Added: Strict Episode Air Date rule, decade quick-presets, resolution/studio/only_watched/daypart rules, Bulk Channel Actions, Clone, server-saved rule presets (/api/presets), Channel Health badges, AI 3-Channel Pack builder, and Dead-Track Health / Kodi Library Clean panel.
+- Improved: Prime Radio Genre rollup (~22 categories with raw toggle), Trakt 401 token auto-refresh, MDBList 429 cooldown backoff, KodiRPC LRU cache, unchanged CRT XML write skip, and Seasonal Twemoji standardization (366/366 icons) with movable international/fandom holiday specs.
+- Security: Hardened peer-proxy SSRF/traversal checks, CSRF/CORS origin allowlisting, JSON body size caps, cookie/image path confinement, magic-byte validation, XSS escaping, and subprocess argument handling.
+- Added: New themed channel presets for Ghibli/Anime, Mystery Cinema, and Rom-Com Classics, with randomized ordering.
+- Improved: Cult, midnight-movie, and Twin Peaks holiday channels now match broader keyword and genre filters with randomized ordering.
+- Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.8a
 - Fixed: settings.xml action/parent bindings and OLED overlay pixel shifter.
 - Added: Interactive mini-OSD transport buttons (Pause/Play, Stop, Ch -, Ch +, Mute) for overlay channels.
@@ -7,6 +15,10 @@ v.0.9.8a
 - Fixed: Delete-recording context menu now appears in radio recordings and on non-PseudoTV items, instead of only PseudoTV Live TV recordings.
 - Added: Persistent dead-path tracking table in the SQLite store so missing media paths survive channel rebuilds.
 - Tweaked: Miscellaneous improvements and tweaks.
+- Optimized: Recording and timer snapshots are now compressed outside the database lock, reducing save-time stalls.
+- Added: Aspect-ratio and multiroom peer feed/logo caches in the SQLite store for faster repeated lookups.
+- Fixed: Internal ADDON_VERSION constant now matches the released addon version instead of the stale 0.9.2 value.
+- Refactored: Removed dead radio EPG block-collapsing code, tidied imports, and applied minor code cleanups.
 v.0.9.8
 - Fixed Delete Recording context menu visibility in video and radio recording windows.
 - Tweaked Miscellaneous improvements and tweaks.

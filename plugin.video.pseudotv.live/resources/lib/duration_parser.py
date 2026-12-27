@@ -304,6 +304,7 @@ def _parse_ffprobe_duration(path: str) -> int:
                 "format=duration",
                 "-of",
                 "default=noprint_wrappers=1:nokey=1",
+                "-i",
                 local,
             ],
             stderr=subprocess.DEVNULL,
@@ -603,11 +604,11 @@ def _parse_youtube_duration(path: str) -> int:
 
     if dur <= 0:
         ytdlp = shutil.which("yt-dlp")
-        if ytdlp:
+        if ytdlp and str(url).startswith(("http://", "https://")):
             cmd = [ytdlp, "--no-warnings", "--skip-download", "--print", "duration"]
             if cookies_path and os.path.isfile(cookies_path):
                 cmd.extend(["--cookies", cookies_path])
-            cmd.append(url)
+            cmd.extend(["--", url])
             try:
                 out = subprocess.check_output(
                     cmd,

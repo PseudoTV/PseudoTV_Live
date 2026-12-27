@@ -38,8 +38,9 @@ import calendar
 import datetime
 import json
 import os
+import re
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from .constants import (
     DEFAULT_MAX_DAYS,
@@ -71,10 +72,56 @@ _MONTH_NAMES = (
 )
 
 _TWEMOJI = "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72"
+_TRUSTED_LOGO_HOSTS = ("cdn.jsdelivr.net", "raw.githubusercontent.com")
+
+_LUNAR_NEW_YEAR_DATES: dict[int, tuple[int, int]] = {
+    2025: (1, 29), 2026: (2, 17), 2027: (2, 6), 2028: (1, 26), 2029: (2, 13),
+    2030: (2, 3), 2031: (1, 23), 2032: (2, 11), 2033: (1, 31), 2034: (2, 19),
+    2035: (2, 8),
+}
+_DIWALI_DATES: dict[int, tuple[int, int]] = {
+    2025: (10, 20), 2026: (11, 8), 2027: (10, 29), 2028: (10, 17), 2029: (11, 5),
+    2030: (10, 26), 2031: (11, 14), 2032: (11, 2), 2033: (10, 22), 2034: (11, 10),
+    2035: (10, 30),
+}
+_HANUKKAH_STARTS: dict[int, tuple[int, int]] = {
+    2025: (12, 15), 2026: (12, 5), 2027: (12, 25), 2028: (12, 13), 2029: (12, 2),
+    2030: (12, 21), 2031: (12, 10), 2032: (11, 28), 2033: (12, 17), 2034: (12, 7),
+    2035: (12, 26),
+}
 
 
 def _tw(code: str) -> str:
     return f"{_TWEMOJI}/{code}.png"
+
+
+def _sanitize_seasonal_logo(logo: str, name: str = "", genres: list[str] | None = None) -> str:
+    """Ensure seasonal logo URL is local/trusted CDN; fall back to theme-matched Twemoji."""
+    raw = str(logo or "").strip()
+    if raw.startswith(("/api/thumb", "/logos/", "image://", "special://", "resource://")):
+        return raw
+    if raw.startswith(("http://", "https://")):
+        host = (urlparse(raw).hostname or "").lower()
+        if host in _TRUSTED_LOGO_HOSTS:
+            return raw
+    text = f"{name} {' '.join(genres or [])}".lower()
+    if any(k in text for k in ("halloween", "horror", "ghost", "vampire", "zombie", "slasher", "friday the 13th", "paranormal")):
+        return _tw("1f383")
+    if any(k in text for k in ("christmas", "holiday", "santa", "hanukkah", "yuletide")):
+        return _tw("1f384")
+    if any(k in text for k in ("valentine", "romance", "love")):
+        return _tw("2764")
+    if any(k in text for k in ("sci-fi", "science fiction", "star wars", "star trek", "alien", "space", "cyberpunk")):
+        return _tw("1f680")
+    if any(k in text for k in ("anime", "ghibli", "cartoon", "animation", "family")):
+        return _tw("1f4fa")
+    if any(k in text for k in ("mystery", "detective", "noir", "crime", "spy", "bond")):
+        return _tw("1f50d")
+    if any(k in text for k in ("action", "superhero", "batman", "marvel")):
+        return _tw("1f4a5")
+    if any(k in text for k in ("lunar", "diwali", "bastille", "canada", "international", "world", "british", "victoria", "oktoberfest", "anzac")):
+        return _tw("1f30d")
+    return _tw("1f3ac")
 
 
 # Major multi-day seasonal windows (Tier 2 fallback & Nearest_Holiday anchors)
@@ -100,6 +147,17 @@ MAJOR_SEASONS: list[dict[str, Any]] = [
         "genres": ["Romance", "Comedy", "Drama"],
         "keywords": ["Valentine", "Love", "Wedding"],
         "logo": _tw("2764"),
+    },
+    {
+        "key": "awards_season",
+        "name": "Awards Season Showcase",
+        "tagline": "Best Picture winners, acclaimed dramas, and prestige cinema.",
+        "month": 2,
+        "start_day": 20,
+        "end_day": 28,
+        "genres": ["Drama", "Biography", "History"],
+        "keywords": ["Oscar", "Academy", "Award", "Best Picture"],
+        "logo": _tw("1f3c6"),
     },
     {
         "key": "stpatrick",
@@ -226,7 +284,7 @@ def check_movable_holiday(d: datetime.date) -> dict[str, Any] | None:
             "tagline": "Lock the doors — it's Friday the 13th.",
             "keyword": "friday13",
             "genres": ["Horror", "Thriller"],
-            "keywords": ["Friday the 13th", "Camp", "Horror", "Slasher"],
+            "keywords": ["Friday the 13th", "Jason Voorhees", "Crystal Lake", "Camp Crystal", "Slasher", "13th"],
             "logo": _tw("1f52a"),
         }
     if d == compute_easter(d.year):
@@ -244,7 +302,7 @@ def check_movable_holiday(d: datetime.date) -> dict[str, Any] | None:
             "tagline": "Pass the gravy and enjoy all-day family classics.",
             "keyword": "thanksgiving_day",
             "genres": ["Family", "Comedy", "Drama"],
-            "keywords": ["Thanksgiving", "Planes, Trains", "Family"],
+            "keywords": ["Thanksgiving", "Turkey", "Pilgrim", "Friendsgiving", "Planes, Trains", "Feast"],
             "logo": _tw("1f983"),
         }
     if d.month == 5 and d == _nth_weekday(d.year, 5, 6, 2):  # 2nd Sunday of May
@@ -274,22 +332,102 @@ def check_movable_holiday(d: datetime.date) -> dict[str, Any] | None:
             "keywords": ["War", "Hero", "Soldier"],
             "logo": _tw("1f396"),
         }
+    if d.month == 9 and d == _nth_weekday(d.year, 9, 0, 1):  # 1st Monday of September
+        return {
+            "name": "Labor Day — Workplace & Comedy Classics",
+            "tagline": "Blue-collar legends, office comedies, and everyday heroes.",
+            "keyword": "labor_day",
+            "genres": ["Comedy", "Drama"],
+            "keywords": ["Labor Day", "Union", "Blue Collar", "Factory", "Worker", "Office"],
+            "logo": _tw("1f6e0"),
+        }
+    lny = _LUNAR_NEW_YEAR_DATES.get(d.year)
+    if lny and (d.month, d.day) == lny:
+        return {
+            "name": "Lunar New Year — Asian Cinema",
+            "tagline": "Wuxia epics, martial arts legends, and family classics.",
+            "keyword": "lunar_new_year",
+            "genres": ["Action", "Fantasy", "Adventure", "Family"],
+            "keywords": ["Dragon", "Kung Fu", "China", "Samurai", "Martial"],
+            "logo": _tw("1f3ee"),
+        }
+    if d == compute_easter(d.year) - datetime.timedelta(days=47):  # Mardi Gras / Carnival
+        return {
+            "name": "Mardi Gras & Carnival Cinema",
+            "tagline": "New Orleans jazz, parades, mystery, and late-night fun.",
+            "keyword": "mardi_gras",
+            "genres": ["Comedy", "Music", "Mystery", "Drama"],
+            "keywords": ["New Orleans", "Carnival", "Mardi Gras", "Jazz", "Parade"],
+            "logo": _tw("1f3ad"),
+        }
+    # Victoria Day (Canada): Monday strictly before May 25
+    if d.month == 5 and 18 <= d.day <= 24 and d.weekday() == 0:
+        return {
+            "name": "Victoria Day — British & Commonwealth Classics",
+            "tagline": "Period dramas, British wit, and classic Commonwealth TV.",
+            "keyword": "victoria_day",
+            "genres": ["Drama", "Comedy", "History", "Mystery"],
+            "keywords": ["British", "London", "Royal", "Crown", "Canada", "BBC"],
+            "logo": _tw("1f451"),
+        }
+    if d.month == 9 and d == _nth_weekday(d.year, 9, 5, 3):  # 3rd Saturday of September (Batman Day)
+        return {
+            "name": "Batman Day — Gotham Marathon",
+            "tagline": "Dark Knights, neo-noir animation, and superhero classics.",
+            "keyword": "batman_day",
+            "genres": ["Action", "Animation", "Crime", "Sci-Fi"],
+            "keywords": ["Batman", "Gotham", "Joker", "Dark Knight", "Justice League"],
+            "logo": _tw("1f987"),
+        }
+    diw = _DIWALI_DATES.get(d.year)
+    if diw and (d.month, d.day) == diw:
+        return {
+            "name": "Diwali — Festival of Lights Cinema",
+            "tagline": "Mythic epics, vibrant family stories, and world cinema.",
+            "keyword": "diwali",
+            "genres": ["Family", "Fantasy", "Adventure", "Drama"],
+            "keywords": ["India", "Light", "Festival", "Mumbai", "Bollywood"],
+            "logo": _tw("1fa94"),
+        }
+    han = _HANUKKAH_STARTS.get(d.year)
+    if han and (d.month, d.day) not in ((12, 24), (12, 25)):
+        h_start = datetime.date(d.year, han[0], han[1])
+        if h_start <= d < h_start + datetime.timedelta(days=8):
+            return {
+                "name": "Hanukkah — Festival of Lights",
+                "tagline": "Heartwarming family classics, comedy, and holiday favorites.",
+                "keyword": "hanukkah",
+                "genres": ["Family", "Comedy", "Drama", "Animation"],
+                "keywords": ["Hanukkah", "Holiday", "Family", "Miracle", "Lights"],
+                "logo": _tw("1f54e"),
+            }
     return None
 
 
-def _load_daily_season_entry(d: datetime.date) -> dict[str, Any] | None:
-    """Read ONLY target month/day from remotes/seasons.json without keeping file in RAM."""
+def _load_seasons_json() -> dict[str, Any]:
+    """Load remotes/seasons.json once for a single batch operation (never cached persistently)."""
     s_path = os.path.join(get_addon_path(), "remotes", "seasons.json")
     if not os.path.isfile(s_path):
-        return None
+        return {}
     try:
         with open(s_path, encoding="utf-8", errors="replace") as fh:
             data = json.load(fh)
-        m_name = _MONTH_NAMES[d.month]
-        entry = (data.get(m_name) or {}).get(str(d.day))
-        return dict(entry) if isinstance(entry, dict) else None
+        return data if isinstance(data, dict) else {}
     except Exception:
+        return {}
+
+
+def _load_daily_season_entry(
+    d: datetime.date,
+    seasons_data: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Read target month/day from remotes/seasons.json (or preloaded dict) without keeping it in RAM."""
+    data = seasons_data if seasons_data is not None else _load_seasons_json()
+    if not data:
         return None
+    m_name = _MONTH_NAMES[d.month]
+    entry = (data.get(m_name) or {}).get(str(d.day))
+    return dict(entry) if isinstance(entry, dict) else None
 
 
 def _load_holiday_query_spec(keyword: str) -> dict[str, Any] | None:
@@ -378,6 +516,8 @@ def delete_custom_season(date_key: str, db: Any = None) -> dict[str, dict[str, A
 def resolve_theme_for_date(
     d: datetime.date | None = None,
     nearest_fallback: bool | None = None,
+    seasons_data: dict[str, Any] | None = None,
+    custom_map: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Return full theme descriptor {date, name, tagline, keyword, logo, genres, keywords} for date d."""
     target = d or datetime.date.today()
@@ -385,21 +525,21 @@ def resolve_theme_for_date(
         nearest_fallback = get_setting_bool("Nearest_Holiday", False)
 
     # 0. Check custom DB overrides (YYYY-MM-DD exact date, then recurring MM-DD)
-    custom_map = get_custom_seasons()
+    cmap = custom_map if custom_map is not None else get_custom_seasons()
     iso_key = target.isoformat()
     mmdd_key = f"{target.month:02d}-{target.day:02d}"
-    c_entry = custom_map.get(iso_key) or custom_map.get(mmdd_key)
+    c_entry = cmap.get(iso_key) or cmap.get(mmdd_key)
     if c_entry and c_entry.get("name"):
         kws = list(c_entry.get("keywords") or [])
         if c_entry.get("keyword") and c_entry["keyword"] not in kws:
             kws.insert(0, c_entry["keyword"])
         return {
             "date": iso_key,
-            "date_key": iso_key if iso_key in custom_map else mmdd_key,
+            "date_key": iso_key if iso_key in cmap else mmdd_key,
             "name": c_entry["name"],
             "tagline": c_entry.get("tagline", ""),
             "keyword": c_entry.get("keyword", ""),
-            "logo": c_entry.get("logo", ""),
+            "logo": _sanitize_seasonal_logo(c_entry.get("logo", ""), c_entry["name"], c_entry.get("genres")),
             "genres": c_entry.get("genres") or ["Seasonal"],
             "keywords": kws,
             "tier": "custom",
@@ -410,12 +550,16 @@ def resolve_theme_for_date(
     # 1. Check movable holidays first (Friday 13th, Thanksgiving Day, Easter, etc.)
     movable = check_movable_holiday(target)
     if movable:
+        logo = _sanitize_seasonal_logo(movable.get("logo", ""), movable["name"], movable["genres"])
+        hq = _match_hq_library_logo(movable.get("keywords", []), movable["name"])
+        if hq:
+            logo = hq
         return {
             "date": target.isoformat(),
             "name": movable["name"],
             "tagline": movable["tagline"],
             "keyword": movable["keyword"],
-            "logo": movable.get("logo", ""),
+            "logo": logo,
             "genres": movable["genres"],
             "keywords": movable["keywords"],
             "tier": "movable",
@@ -425,15 +569,18 @@ def resolve_theme_for_date(
     major = find_major_season(target, nearest_fallback=False)
 
     # 3. Daily pop-culture entry from remotes/seasons.json
-    daily = _load_daily_season_entry(target)
+    daily = _load_daily_season_entry(target, seasons_data=seasons_data)
     if daily and daily.get("name"):
         fallback_genres = (major or WEEKDAY_THEMES[target.weekday()])["genres"]
         fallback_kws = (major or {}).get("keywords", [])
-        logo = daily.get("logo") or (major or WEEKDAY_THEMES[target.weekday()]).get("logo", _tw("1f4c5"))
-        if not daily.get("logo") or "twemoji" not in daily.get("logo", ""):
-            hq = _match_hq_library_logo(fallback_kws, daily["name"])
-            if hq:
-                logo = hq
+        logo = _sanitize_seasonal_logo(
+            daily.get("logo") or (major or WEEKDAY_THEMES[target.weekday()]).get("logo", ""),
+            daily["name"],
+            fallback_genres,
+        )
+        hq = _match_hq_library_logo(fallback_kws, daily["name"])
+        if hq:
+            logo = hq
         return {
             "date": target.isoformat(),
             "name": daily["name"],
@@ -449,7 +596,7 @@ def resolve_theme_for_date(
     if major is None and nearest_fallback:
         major = find_major_season(target, nearest_fallback=True)
     if major:
-        logo = major.get("logo") or _tw("1f384")
+        logo = _sanitize_seasonal_logo(major.get("logo") or "", major["name"], major["genres"])
         hq = _match_hq_library_logo(major.get("keywords", []), major["name"])
         if hq:
             logo = hq
@@ -471,7 +618,7 @@ def resolve_theme_for_date(
         "name": wk["name"],
         "tagline": wk["tagline"],
         "keyword": f"weekday_{target.weekday()}",
-        "logo": wk.get("logo", _tw("1f4fa")),
+        "logo": _sanitize_seasonal_logo(wk.get("logo", ""), wk["name"], wk["genres"]),
         "genres": wk["genres"],
         "keywords": [],
         "tier": "weekday",
@@ -480,22 +627,81 @@ def resolve_theme_for_date(
 
 _HQ_LOGO_CACHE: dict[str, str] = {}
 
+_GENERIC_LOGO_TERMS: frozenset[str] = frozenset(
+    {
+        "horror", "comedy", "drama", "action", "adventure", "fantasy", "mystery",
+        "thriller", "romance", "family", "holiday", "christmas", "halloween",
+        "thanksgiving", "easter", "valentine", "new year", "summer", "winter",
+        "spring", "autumn", "sci-fi", "science fiction", "anime", "animation",
+        "cartoon", "music", "war", "history", "love", "party", "classic",
+        "international", "british", "french", "canadian", "german", "japanese",
+        "world", "superhero", "slasher", "ghost", "vampire", "zombie", "witch",
+        "camp", "hero", "soldier", "mother", "father", "award", "oscar", "feast",
+        "festival", "lights", "cinema", "marathon", "showcase", "specials",
+        "day", "night", "week", "month", "blockbusters", "celebration", "countdown",
+        "classics", "movies", "films", "tv", "show", "series", "animated", "cult",
+        "midnight", "retro", "nostalgia", "epic", "magic", "dream", "quest",
+        "western", "crime", "noir", "spy", "dinosaur", "robot", "space", "galaxy",
+    }
+)
+
+_BOILERPLATE_TAIL_RE = re.compile(
+    r"(?:'s\s+birthday!?|\s+(?:day|week|marathon|night|cinema|showcase|classics|celebration|specials|tv|movies|films|festival|slasher|blockbusters|countdown))+$",
+    re.IGNORECASE,
+)
+
+
+def _extract_specific_logo_subjects(theme_name: str, keywords: list[str] | None = None) -> list[str]:
+    """Return specific title/franchise subjects eligible for clearlogo matching (empty = stay on emoji)."""
+    raw_cands: list[str] = []
+    for part in re.split(r"[—–\-&:|/]", str(theme_name or "")):
+        cleaned = _BOILERPLATE_TAIL_RE.sub("", part.strip()).strip(" !?.")
+        if cleaned:
+            raw_cands.append(cleaned)
+    for kw in keywords or []:
+        k_clean = str(kw or "").strip()
+        if k_clean:
+            raw_cands.append(k_clean)
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for cand in raw_cands:
+        low = cand.lower()
+        if len(low) < 5 or low in seen or low in _GENERIC_LOGO_TERMS:
+            continue
+        words = [w for w in re.split(r"\W+", low) if w]
+        if not words or all(w in _GENERIC_LOGO_TERMS for w in words):
+            continue
+        seen.add(low)
+        out.append(low)
+    return out
+
 
 def _match_hq_library_logo(keywords: list[str], theme_name: str) -> str:
-    """If a Kodi show/movie matches the seasonal theme and has clearlogo/logo art, return its /api/thumb URL."""
-    terms = [t.strip().lower() for t in ([theme_name] + list(keywords or [])) if len(t.strip()) >= 4]
-    if not terms:
+    """Return /api/thumb clearlogo/logo ONLY when a specific theme subject matches a Kodi library title."""
+    subjects = _extract_specific_logo_subjects(theme_name, keywords)
+    if not subjects:
         return ""
-    ck = terms[0]
+    ck = "|".join(subjects[:4])
     if ck in _HQ_LOGO_CACHE:
         return _HQ_LOGO_CACHE[ck]
     try:
         for row in KodiRPC.get_tvshows(limit=80) + KodiRPC.get_movies(limit=80):
-            title = str(row.get("title") or "").lower()
-            if not title or not any(t in title for t in terms):
+            title = str(row.get("title") or "").strip().lower()
+            if not title:
+                continue
+            matched = False
+            for subj in subjects:
+                if title == subj or title.startswith(subj + " ") or title.startswith(subj + ":"):
+                    matched = True
+                    break
+                if len(subj) >= 8 and " " in subj and re.search(rf"(?<!\w){re.escape(subj)}(?!\w)", title):
+                    matched = True
+                    break
+            if not matched:
                 continue
             art = row.get("art") or {}
-            hq = art.get("clearlogo") or art.get("logo") or art.get("thumb") or ""
+            hq = art.get("clearlogo") or art.get("logo") or ""
             if hq:
                 res = f"/api/thumb?url={quote(str(hq), safe='')}"
                 if len(_HQ_LOGO_CACHE) > 64:
@@ -540,20 +746,28 @@ def fetch_seasonal_items_for_theme(theme: dict[str, Any], limit: int = 120) -> l
             )
             _collect(raw_mvs, FLAG_MOVIE)
 
-    # Tier 1B: Keyword title/plot search if movable/major keywords exist and pool is small
-    if len(items) < 4 and theme.get("keywords"):
+    # Tier 1B: Keyword title/plot/tvshow search if movable/major keywords exist and pool is small
+    min_pool = max(12, min(limit, limit // 5))
+    if len(items) < min_pool and theme.get("keywords"):
         kw_list = list(theme["keywords"])
-        kfilter = {
+        mv_filter = {
             "or": [
                 {"field": "title", "operator": "contains", "value": kw_list},
                 {"field": "plot", "operator": "contains", "value": kw_list},
             ]
         }
-        _collect(KodiRPC.get_movies(limit=limit // 2, kodi_filter=kfilter), FLAG_MOVIE)
-        _collect(KodiRPC.get_episodes(limit=limit // 2, kodi_filter=kfilter), FLAG_EPISODE)
+        ep_filter = {
+            "or": [
+                {"field": "tvshow", "operator": "contains", "value": kw_list},
+                {"field": "title", "operator": "contains", "value": kw_list},
+                {"field": "plot", "operator": "contains", "value": kw_list},
+            ]
+        }
+        _collect(KodiRPC.get_movies(limit=limit // 2, kodi_filter=mv_filter), FLAG_MOVIE)
+        _collect(KodiRPC.get_episodes(limit=limit // 2, kodi_filter=ep_filter), FLAG_EPISODE)
 
-    # Tier 2 & 3: Cascade to theme genres so the Seasonal channel is NEVER empty
-    if len(items) < 4 and theme.get("genres"):
+    # Tier 2 & 3: Cascade to theme genres so the Seasonal channel is richly populated and NEVER empty
+    if len(items) < min_pool and theme.get("genres"):
         g_list = list(theme["genres"])
         gfilter = {"field": "genre", "operator": "contains", "value": g_list}
         _collect(KodiRPC.get_movies(limit=limit, kodi_filter=gfilter), FLAG_MOVIE)
@@ -580,6 +794,8 @@ def build_multiday_seasonal_schedule(
     schedule: list[dict[str, Any]] = []
     combined_lineup: list[dict[str, Any]] = []
     seen_lineup_paths: set[str] = set()
+    seasons_data = _load_seasons_json()
+    custom_map = get_custom_seasons()
 
     while cursor < end_ts:
         dt = datetime.datetime.fromtimestamp(cursor, tz=datetime.timezone.utc)
@@ -591,7 +807,7 @@ def build_multiday_seasonal_schedule(
         )
         day_end_ts = min(end_ts, int(next_midnight_dt.timestamp()))
 
-        theme = resolve_theme_for_date(cur_date)
+        theme = resolve_theme_for_date(cur_date, seasons_data=seasons_data, custom_map=custom_map)
         day_items = fetch_seasonal_items_for_theme(theme)
         if not day_items and fallback_lineup:
             day_items = list(fallback_lineup)
@@ -644,17 +860,28 @@ def get_seasonal_calendar_preview(
 ) -> list[dict[str, Any]]:
     """Return a lightweight N-day calendar preview of upcoming seasonal themes for UI/API."""
     base = start_date or datetime.date.today()
-    return [resolve_theme_for_date(base + datetime.timedelta(days=offset)) for offset in range(max(1, days))]
+    seasons_data = _load_seasons_json()
+    custom_map = get_custom_seasons()
+    return [
+        resolve_theme_for_date(
+            base + datetime.timedelta(days=offset),
+            seasons_data=seasons_data,
+            custom_map=custom_map,
+        )
+        for offset in range(max(1, days))
+    ]
 
 
 def get_month_calendar(year: int, month: int) -> dict[str, Any]:
     """Return full month calendar structure (Sun-Sat grid + daily resolved/custom themes)."""
     cal = calendar.Calendar(firstweekday=6)  # Sunday first
     weeks = cal.monthdatescalendar(year, month)
+    seasons_data = _load_seasons_json()
+    custom_map = get_custom_seasons()
     days_out: list[dict[str, Any]] = []
     for wk in weeks:
         for dt in wk:
-            theme = resolve_theme_for_date(dt)
+            theme = resolve_theme_for_date(dt, seasons_data=seasons_data, custom_map=custom_map)
             theme["in_month"] = dt.month == month
             theme["day"] = dt.day
             theme["mmdd"] = f"{dt.month:02d}-{dt.day:02d}"

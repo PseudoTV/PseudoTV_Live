@@ -23,6 +23,9 @@ from __future__ import annotations
 
 import datetime
 
+import re
+from typing import Any
+
 from .constants import AUTOTUNE_CHANNEL_LIMIT, SRC_PREDEFINED, SRC_XSP
 from .mem_store import ChannelConfig
 from .xsp import build_xsp_url
@@ -93,12 +96,107 @@ def make_movie_studio_xsp(studio: str) -> list[str]:
     ]
 
 
-def make_music_genre_xsp(genre: str) -> list[str]:
+PRIME_MUSIC_GENRES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Hip Hop & Rap", ("hip hop", "hip-hop", "rap", "trap", "grime", "boom bap", "drill")),
+    ("Classic Rock", ("classic rock", "southern rock", "heartland rock", "arena rock")),
+    ("Alternative & Indie", ("alternative", "indie", "shoegaze", "britpop", "post-punk", "post punk", "new wave", "grunge")),
+    ("Metal", ("metal", "thrash", "doom", "sludge", "metalcore", "deathcore")),
+    ("Punk", ("punk", "emo", "hardcore", "pop punk", "ska punk")),
+    ("Rock", ("rock", "garage", "psychedelic", "prog", "progressive")),
+    ("Pop", ("pop", "synthpop", "electropop", "dance-pop", "k-pop", "j-pop", "teen pop")),
+    ("R&B & Soul", ("r&b", "rnb", "soul", "motown", "neo soul", "quiet storm", "contemporary r&b")),
+    ("Funk & Disco", ("funk", "disco", "boogie", "p-funk")),
+    ("Electronic & Dance", ("electronic", "edm", "house", "techno", "trance", "dubstep", "drum and bass", "dnb", "ambient", "synthwave", "lo-fi", "lofi", "dance", "club", "electro", "chillout", "downtempo")),
+    ("Jazz", ("jazz", "bebop", "swing", "bossa nova", "big band", "fusion")),
+    ("Blues", ("blues", "delta blues", "chicago blues")),
+    ("Country", ("country", "americana", "bluegrass", "honky tonk", "outlaw country", "alt-country")),
+    ("Folk & Acoustic", ("folk", "acoustic", "singer-songwriter", "celtic", "roots")),
+    ("Reggae & Ska", ("reggae", "dub", "dancehall", "ska", "rocksteady")),
+    ("Classical", ("classical", "orchestral", "opera", "baroque", "chamber", "symphony", "piano", "choral")),
+    ("Soundtrack & Score", ("soundtrack", "score", "ost", "musical", "stage", "film", "video game")),
+    ("Latin", ("latin", "salsa", "reggaeton", "bachata", "cumbia", "mariachi", "tango", "flamenco", "merengue")),
+    ("World", ("world", "afrobeat", "bollywood", "middle eastern", "african", "asian")),
+    ("Gospel & Christian", ("gospel", "christian", "worship", "ccm", "religious")),
+    ("Holiday", ("christmas", "holiday", "xmas", "seasonal")),
+    ("Comedy & Spoken Word", ("comedy", "spoken", "audiobook", "podcast", "stand-up", "humour", "humor")),
+)
+
+_PRIME_MUSIC_PATTERNS: list[tuple[str, list[tuple[str, re.Pattern[str]]]]] = [
+    (
+        prime_name,
+        [(kw, re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)", re.IGNORECASE)) for kw in kws],
+    )
+    for prime_name, kws in PRIME_MUSIC_GENRES
+]
+
+
+def rollup_music_genres(raw_genres: list[str]) -> list[dict[str, Any]]:
+    """Collapse noisy/compound Kodi music genres into prime radio categories."""
+    cleaned_raw = [str(g).strip() for g in (raw_genres or []) if str(g).strip()]
+    buckets: dict[str, dict[str, Any]] = {}
+    unmatched: list[str] = []
+
+    for raw in cleaned_raw:
+        parts = [p.strip() for p in re.split(r"[;/,|]", raw) if p.strip()]
+        candidates = parts if parts else [raw]
+        matched_any = False
+        for cand in candidates:
+            cand_matched = False
+            for prime_name, pats in _PRIME_MUSIC_PATTERNS:
+                for kw, pat in pats:
+                    if pat.search(cand):
+                        b = buckets.setdefault(prime_name, {"raw": set(), "kws": []})
+                        b["raw"].add(raw)
+                        if kw not in b["kws"]:
+                            b["kws"].append(kw)
+                        cand_matched = True
+                        matched_any = True
+                        break
+                if cand_matched and prime_name in ("Country", "Punk", "Classic Rock"):
+                    # Keep compound subgenres like Bluegrass / Pop Punk in their specific bucket
+                    break
+        if not matched_any:
+            unmatched.append(raw)
+
+    rolled = [
+        {
+            "name": prime_name,
+            "keywords": data["kws"],
+            "subgenre_count": len(data["raw"]),
+        }
+        for prime_name, data in buckets.items()
+        if data["raw"]
+    ]
+    rolled.sort(key=lambda x: (-int(x["subgenre_count"]), x["name"].lower()))
+
+    if len(cleaned_raw) <= 30:
+        existing_names = {r["name"].lower() for r in rolled}
+        for g in unmatched:
+            if not any(sep in g for sep in (";", "/", ",", "|")) and g.lower() not in existing_names:
+                rolled.append({"name": g, "keywords": [g], "subgenre_count": 1})
+                existing_names.add(g.lower())
+
+    return rolled
+
+
+def make_music_genre_xsp(genre: str, keywords: list[str] | None = None) -> list[str]:
+    kws = list(dict.fromkeys(str(k).strip() for k in (keywords or [genre]) if k and str(k).strip()))
+    if not kws:
+        kws = [genre]
+    if len(kws) > 1:
+        return [
+            build_xsp_url(
+                "musicdb://songs/",
+                "songs",
+                or_rules=[{"field": "genre", "operator": "contains", "value": [k]} for k in kws],
+                order_method="random",
+            )
+        ]
     return [
         build_xsp_url(
             "musicdb://songs/",
             "songs",
-            and_rules=[{"field": "genre", "operator": "contains", "value": [genre]}],
+            and_rules=[{"field": "genre", "operator": "contains", "value": [kws[0]]}],
             order_method="random",
         )
     ]
@@ -295,16 +393,17 @@ def build_predefined_channels(
         )
 
     # 9. Music Genres & Mixed Recent Music (appended at end with radio=True)
-    for mg in (music_genres or [])[:per_category_limit]:
+    rolled_music = rollup_music_genres(music_genres or [])
+    for entry in rolled_music[:per_category_limit]:
         n = num
         cid = _next_id()
         chans.append(
             ChannelConfig(
                 id=cid,
                 number=n,
-                name=f"{mg} Radio",
+                name=f"{entry['name']} Radio",
                 source_type=SRC_PREDEFINED,
-                source_paths=make_music_genre_xsp(mg),
+                source_paths=make_music_genre_xsp(entry["name"], keywords=entry["keywords"]),
                 groups=["Music"],
                 rules={"order": "random", "deduplicate": True},
                 radio=True,

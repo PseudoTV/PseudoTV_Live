@@ -174,6 +174,11 @@ def normalize_kodi_item(raw: dict[str, Any], default_flags: int = FLAG_NONE) -> 
         meta["year"] = raw["year"]
     elif raw.get("firstaired") and str(raw["firstaired"])[:4].isdigit():
         meta["year"] = int(str(raw["firstaired"])[:4])
+    for air_key in ("firstaired", "premiered"):
+        air_val = str(raw.get(air_key) or "").strip()
+        if len(air_val) >= 4 and air_val[:4].isdigit():
+            meta["aired_year"] = int(air_val[:4])
+            break
     if raw.get("mpaa"):
         meta["mpaa"] = raw["mpaa"]
     if raw.get("studio"):

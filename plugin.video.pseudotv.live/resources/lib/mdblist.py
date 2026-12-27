@@ -171,9 +171,15 @@ def fetch_mdblist_public_list(source_path: str, db: Any = None, api_key: str = "
     return out
 
 
+_RATE_LIMITED_UNTIL: float = 0.0
+
+
 def _mdblist_api_get(url: str) -> Any:
+    global _RATE_LIMITED_UNTIL
     now = time.time()
     cached = _MEM_CACHE.get(url)
+    if now < _RATE_LIMITED_UNTIL:
+        return cached[1] if cached else None
     if cached and now - cached[0] < 900:
         return cached[1]
     req = urllib.request.Request(
@@ -185,6 +191,18 @@ def _mdblist_api_get(url: str) -> Any:
             data = json.loads(resp.read().decode("utf-8", errors="replace"))
         _mem_cache_put(url, now, data)
         return data
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                wait_sec = max(60, min(900, int(retry_after))) if retry_after else 120
+            except (TypeError, ValueError):
+                wait_sec = 120
+            _RATE_LIMITED_UNTIL = now + wait_sec
+            log(f"MDBList API rate-limited (429); backing off for {wait_sec}s", 1)
+            return cached[1] if cached else None
+        log(f"MDBList API GET {url.split('?')[0]} error: {exc}", 1)
+        return None
     except Exception as exc:
         log(f"MDBList API GET {url.split('?')[0]} error: {exc}", 1)
         return None

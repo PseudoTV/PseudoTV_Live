@@ -2763,7 +2763,7 @@ def test_crt_mini_osd_transport_buttons(tmp_path, monkeypatch):
     btn_rects = overlay._compute_osd_button_rects(ox, oy, ow, oh)
     assert [r[0] for r in btn_rects] == [510, 511, 512, 513, 514]
     for _cid, bx, by, bw, bh in btn_rects:
-        assert bx >= ox and by >= oy
+        assert bx >= ox and by >= oy + 74
         assert bx + bw <= ox + ow and by + bh <= oy + oh
 
     mgr = overlay.OverlayController()
@@ -3310,6 +3310,727 @@ def test_radio_queue_pruner_removes_missing_upcoming_and_aborts_when_nas_offline
     assert dead_reported == []
     assert removed == []
     assert len(checked) == 5
+
+
+def test_strict_aired_year_enforces_episode_decade():
+    from resources.lib import proxy_ui, rules, sources
+
+    ep_87 = sources.normalize_kodi_item(
+        {
+            "title": "Encounter at Farpoint",
+            "showtitle": "Star Trek: The Next Generation",
+            "season": 1,
+            "episode": 1,
+            "year": 1987,
+            "firstaired": "1987-09-28",
+            "runtime": 2700,
+            "file": "smb://nas/tng/s01e01.mkv",
+        }
+    )
+    ep_91 = sources.normalize_kodi_item(
+        {
+            "title": "Darmok",
+            "showtitle": "Star Trek: The Next Generation",
+            "season": 5,
+            "episode": 2,
+            "year": 1987,
+            "firstaired": "1991-09-30",
+            "runtime": 2700,
+            "file": "smb://nas/tng/s05e02.mkv",
+        }
+    )
+    assert ep_87["meta"]["aired_year"] == 1987
+    assert ep_91["meta"]["aired_year"] == 1991
+
+    # Default (strict_aired_year=False): uses series premiere year -> keeps both
+    default_out = rules.apply_rules(
+        [ep_87, ep_91],
+        {"year_min": 1980, "year_max": 1989, "deduplicate": False},
+    )
+    assert [it["subtitle"] for it in default_out] == ["Encounter at Farpoint", "Darmok"]
+
+    # Strict episode air date: enforces 1980-1989 per episode -> keeps only 1987 episode
+    strict_out = rules.apply_rules(
+        [ep_87, ep_91],
+        {"year_min": 1980, "year_max": 1989, "strict_aired_year": True, "deduplicate": False},
+    )
+    assert [it["subtitle"] for it in strict_out] == ["Encounter at Farpoint"]
+    assert 'id="edStrictAiredYear"' in proxy_ui._WEB_MANAGER_HTML
+    assert "strict_aired_year" in proxy_ui._WEB_MANAGER_HTML
+
+
+def test_replay_percentage_zero_disables_prompt_and_crt_xml_skips_unchanged_write(tmp_path, monkeypatch):
+    import os
+    from resources.lib import overlay
+
+    # 1. _write_crt_bezel_xml skips rewriting when contents are identical
+    mgr = overlay.OverlayController()
+    mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", (0.2, 0.1, 0.8, 0.9))
+    xml_path = tmp_path / "resources" / "skins" / "default" / "1080i" / "plugin.video.pseudotv.live.crtbezel.xml"
+    mtime_1 = os.path.getmtime(xml_path)
+    os.utime(xml_path, (mtime_1 - 10, mtime_1 - 10))
+    old_mtime = os.path.getmtime(xml_path)
+    mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", (0.2, 0.1, 0.8, 0.9))
+    assert os.path.getmtime(xml_path) == old_mtime
+
+    # 2. _OVERLAY_BOX_CACHE caps at 64 entries
+    overlay._OVERLAY_BOX_CACHE.clear()
+    for i in range(70):
+        overlay._OVERLAY_BOX_CACHE[f"k{i}"] = None
+    assert overlay.compute_overlay_transparent_box(str(tmp_path / "missing.png")) is None
+    assert len(overlay._OVERLAY_BOX_CACHE) == 1
+
+    # 3. Replay_Percentage == 0 sets restart_percentage to "0" (not fallback 85)
+    props = {}
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "xbmcgui", None)
+    monkeypatch.setattr(overlay, "get_property", lambda k: "ptv_1" if k == overlay.PROP_ACTIVE_CHANNEL else "")
+    monkeypatch.setattr(overlay, "set_property", lambda k, v: props.__setitem__(k, v))
+    monkeypatch.setattr(overlay, "get_info_label", lambda _k: "")
+    monkeypatch.setattr(overlay, "get_setting_int", lambda k, d=0: 0 if k == "Replay_Percentage" else d)
+    monkeypatch.setattr(overlay, "get_setting_bool", lambda _k, d=False: d)
+    mp = overlay.MemPlayer(resolve_channel=lambda _x: ("ptv_1", "Ch 1", "", {}))
+    mp.isPlayingAudio = lambda: False
+    mp.isPlayingVideo = lambda: True
+    mp.getPlayingFile = lambda: "smb://nas/show.mkv"
+    mp.onAVStarted()
+    assert props["restart_percentage"] == "0"
+
+
+def test_db_wipe_all_clears_all_tables_and_kodi_rpc_lru_eviction(tmp_path, monkeypatch):
+    import time
+    from resources.lib.db import MemDatabase
+    from resources.lib.kodi_rpc import KodiRPC
+
+    db = MemDatabase(str(tmp_path / "wipe.db"))
+    try:
+        db.save_cached_aspect("smb://nas/a.mkv", 1.33)
+        db.upsert_peer_feed("http://peer1:50001", "Peer 1", "m3u", "xmltv", "genres", int(time.time()) + 3600)
+        db.upsert_peer_logo("peer1_logo", "image/png", b"png")
+        db.mark_dead_paths(["smb://nas/dead.mp3"])
+        db.wipe_all()
+        assert db.get_cached_aspect("smb://nas/a.mkv") == 0.0
+        assert db.get_peer_feed("http://peer1:50001") is None
+        assert db.get_peer_logo("peer1_logo") is None
+        assert db.load_dead_paths() == set()
+    finally:
+        db.close()
+
+    # LRU eviction on >256 entries keeps recent keys instead of clearing everything
+    KodiRPC.clear_cache()
+    monkeypatch.setattr("resources.lib.kodi_rpc.execute_jsonrpc", lambda _p: {"result": {"ok": 1}})
+    for i in range(260):
+        KodiRPC.call("VideoLibrary.GetMovies", {"i": i})
+    assert len(KodiRPC._read_cache) == 256
+    assert 'VideoLibrary.GetMovies:{"i": 0}' not in KodiRPC._read_cache
+    assert 'VideoLibrary.GetMovies:{"i": 259}' in KodiRPC._read_cache
+    KodiRPC.clear_cache()
+
+
+def test_proxy_library_clean_and_ui_audit_controls(tmp_path, monkeypatch):
+    import json
+    import urllib.request
+    from resources.lib import kodi_rpc, proxy_ui
+    from resources.lib.db import MemDatabase
+    from resources.lib.mem_store import MemStore
+    from resources.lib.proxy import MemProxyServer
+
+    called_methods = []
+    monkeypatch.setattr(
+        kodi_rpc.KodiRPC,
+        "call",
+        classmethod(lambda _cls, m, p=None: called_methods.append((m, p)) or {}),
+    )
+    store = MemStore()
+    db = MemDatabase(str(tmp_path / "clean.db"))
+    db.mark_dead_paths(["smb://nas/dead.mp3"])
+    proxy = MemProxyServer(store, host="127.0.0.1", port=0, db=db)
+    port = proxy.start()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/library/clean",
+            data=json.dumps({"media": "both", "clear_dead_paths": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res = json.loads(urllib.request.urlopen(req, timeout=3).read().decode("utf-8"))
+        assert res == {"ok": True, "cleaned": ["music", "video"]}
+        assert [m for m, _ in called_methods] == ["AudioLibrary.Clean", "VideoLibrary.Clean"]
+        assert db.load_dead_paths() == set()
+    finally:
+        proxy.stop()
+        db.close()
+
+    html = proxy_ui._WEB_MANAGER_HTML
+    for token in (
+        "diagDeadPathsOut",
+        "diagDeadPathsCount",
+        "setDecadePreset",
+        "edLogoOverride",
+        "edGuideLabel",
+        "edSkipIntroMax",
+        "edRenumber",
+        "edExcludeM3u",
+        "edExcludeXmltv",
+    ):
+        assert token in html
+
+
+def test_edl_parser_and_autotune_discovery(tmp_path, monkeypatch):
+    from resources.lib import autotune, edl
+    from resources.lib.mem_store import MemStore
+
+    media_file = tmp_path / "show.mkv"
+    edl_file = tmp_path / "show.edl"
+    edl_file.write_text("# comment\n10.0 95.0 0\n600.0 660.0 3\nbad line\n", encoding="utf-8")
+    parsed = edl.parse_edl(str(media_file))
+    assert parsed == [(10.0, 95.0, 0), (600.0, 660.0, 3)]
+    assert edl.get_edl_midroll_points(str(media_file), duration=1800) == [600]
+    assert edl.get_edl_intro_skip_target(str(media_file), pos_sec=12.0, max_window=300) == 95.0
+
+    monkeypatch.setattr(autotune, "_discover_smart_playlists", lambda: [])
+    monkeypatch.setattr(autotune.KodiRPC, "get_movie_genres", classmethod(lambda _cls: [{"label": "Action"}]))
+    monkeypatch.setattr(autotune.KodiRPC, "get_tv_genres", classmethod(lambda _cls: [{"label": "Comedy"}]))
+    monkeypatch.setattr(autotune.KodiRPC, "get_music_genres", classmethod(lambda _cls: []))
+    monkeypatch.setattr(autotune.KodiRPC, "get_tvshows", classmethod(lambda _cls, limit=250: [{"title": "Show A", "studio": ["HBO"]}]))
+    monkeypatch.setattr(autotune.KodiRPC, "get_movies", classmethod(lambda _cls, limit=250: [{"title": "Movie A", "studio": ["A24"]}]))
+    store = MemStore()
+    chans = autotune.run_autotune(store, include_seasonal=False)
+    assert isinstance(chans, list)
+    assert len(store.list_channels()) >= 1
+
+
+def test_music_genre_rollup_and_library_api_toggle(monkeypatch):
+    import json
+    import urllib.request
+    from urllib.parse import parse_qs, urlparse
+    from resources.lib import kodi_rpc, predefined, proxy_ui
+    from resources.lib.mem_store import MemStore
+    from resources.lib.proxy import MemProxyServer
+
+    raw_genres = [
+        "Gangsta Rap;Hip Hop;West Coast Hip Hop",
+        "Conscious Hip Hop",
+        "Trap",
+        "Blue-Eyed Soul",
+        "Neo Soul",
+        "Bluegrass",
+        "Chicago Blues",
+        "Pop Punk",
+        "Synthwave",
+    ]
+    rolled = predefined.rollup_music_genres(raw_genres)
+    by_name = {r["name"]: r for r in rolled}
+    assert "Hip Hop & Rap" in by_name
+    assert by_name["Hip Hop & Rap"]["subgenre_count"] == 3
+    assert "R&B & Soul" in by_name
+    assert by_name["R&B & Soul"]["subgenre_count"] == 2
+    assert "Country" in by_name  # Bluegrass -> Country
+    assert "Blues" in by_name and by_name["Blues"]["subgenre_count"] == 1  # only Chicago Blues
+    assert "Punk" in by_name
+    assert "Electronic & Dance" in by_name
+    assert len(rolled) < len(raw_genres)
+
+    xsp_url = predefined.make_music_genre_xsp("Hip Hop & Rap", keywords=["hip hop", "rap", "trap"])[0]
+    parsed_xsp = json.loads(parse_qs(urlparse(xsp_url).query)["xsp"][0])
+    assert "or" in parsed_xsp["rules"]
+    assert len(parsed_xsp["rules"]["or"]) == 3
+
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_tvshows", classmethod(lambda _cls, limit=250: []))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_movie_genres", classmethod(lambda _cls: []))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_tv_genres", classmethod(lambda _cls: []))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_music_genres", classmethod(lambda _cls: [{"label": g} for g in raw_genres]))
+    monkeypatch.setattr(kodi_rpc.KodiRPC, "get_addons", classmethod(lambda _cls, _t="video": []))
+
+    proxy = MemProxyServer(MemStore(), host="127.0.0.1", port=0)
+    port = proxy.start()
+    try:
+        cat_prime = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/library", timeout=3).read().decode("utf-8"))
+        assert cat_prime["music_genres_rolled_up"] is True
+        assert cat_prime["raw_music_genres_count"] == len(raw_genres)
+        assert len(cat_prime["music_genres"]) == len(rolled)
+
+        cat_raw = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/library?raw_music_genres=1", timeout=3).read().decode("utf-8"))
+        assert cat_raw["music_genres_rolled_up"] is False
+        assert len(cat_raw["music_genres"]) == len(raw_genres)
+    finally:
+        proxy.stop()
+
+    assert "raw_music_genres" in proxy_ui._WEB_MANAGER_HTML
+    assert "toggleRawMusicGenres" in proxy_ui._WEB_MANAGER_HTML
+
+
+def test_proxy_security_hardening(tmp_path, monkeypatch):
+    import base64
+    import json
+    import os
+    import urllib.error
+    import urllib.request
+    from urllib.parse import quote
+    from resources.lib import proxy as proxy_mod
+    from resources.lib.mem_store import MemStore
+
+    data_dir = tmp_path / "addon_data"
+    outside_dir = tmp_path / "outside"
+    data_dir.mkdir()
+    outside_dir.mkdir()
+    secret_file = outside_dir / "secret.xml"
+    secret_file.write_text("<secret>TOPSECRET</secret>", encoding="utf-8")
+    outside_img = outside_dir / "pic.png"
+    outside_img.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+
+    monkeypatch.setattr(proxy_mod, "get_addon_data_dir", lambda: str(data_dir))
+    monkeypatch.setattr(proxy_mod, "translate_path", lambda p: str(data_dir) if p == "special://profile" else p)
+    monkeypatch.setattr(proxy_mod, "get_addon_path", lambda: str(data_dir))
+
+    srv = proxy_mod.MemProxyServer(MemStore(), host="127.0.0.1", port=0)
+    port = srv.start()
+    base = f"http://127.0.0.1:{port}"
+
+    def _status(req):
+        try:
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                return resp.status, dict(resp.headers), resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, dict(exc.headers), exc.read()
+
+    try:
+        # 1. Arbitrary file write blocked on POST /api/youtube/cookies
+        bad_cookie_req = urllib.request.Request(
+            f"{base}/api/youtube/cookies",
+            data=json.dumps({"path": str(outside_dir / "evil.txt"), "content": "x"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        assert _status(bad_cookie_req)[0] == 403
+
+        # Valid .txt inside addon data dir allowed
+        good_cookie_req = urllib.request.Request(
+            f"{base}/api/youtube/cookies",
+            data=json.dumps({"path": str(data_dir / "ok_cookies.txt"), "content": "# Netscape"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        assert _status(good_cookie_req)[0] == 200
+
+        # 2. Custom image preview blocks paths outside allowed roots
+        code, _, _ = _status(urllib.request.Request(f"{base}/api/custom-image-preview?path={quote(str(outside_img))}"))
+        assert code == 403
+
+        # 3. /api/thumb refuses non-image bytes / outside files (no secret leak)
+        code, hdrs, body = _status(urllib.request.Request(f"{base}/api/thumb?url={quote(str(secret_file))}&fallback=Test"))
+        assert code == 200
+        assert b"TOPSECRET" not in body
+        assert hdrs.get("X-Content-Type-Options") == "nosniff"
+
+        # 4. SSRF blocked on /api/peer-proxy (metadata IP, public internet, path traversal)
+        assert _status(urllib.request.Request(f"{base}/api/peer-proxy?peer={quote('http://169.254.169.254')}&path=/api/status"))[0] == 403
+        assert _status(urllib.request.Request(f"{base}/api/peer-proxy?peer={quote('https://example.com')}&path=/api/status"))[0] == 403
+        assert _status(urllib.request.Request(f"{base}/api/peer-proxy?peer={quote('http://192.168.1.50:50001')}&path=/api/../secret"))[0] == 400
+
+        # 5. CSRF Origin check on POST
+        csrf_req = urllib.request.Request(
+            f"{base}/api/settings",
+            data=json.dumps({}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+            method="POST",
+        )
+        assert _status(csrf_req)[0] == 403
+
+        lan_req = urllib.request.Request(
+            f"{base}/api/settings",
+            data=json.dumps({}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"},
+            method="POST",
+        )
+        code, hdrs, _ = _status(lan_req)
+        assert code == 200
+        assert hdrs.get("Access-Control-Allow-Origin") == f"http://127.0.0.1:{port}"
+
+        # 6. Oversized JSON payload rejected with 413
+        big_req = urllib.request.Request(
+            f"{base}/api/settings",
+            data=b"{}",
+            headers={"Content-Type": "application/json", "Content-Length": str(25 * 1024 * 1024)},
+            method="POST",
+        )
+        assert _status(big_req)[0] == 413
+
+        # 7. /api/cache/sync refuses non-image extension (.py) in ai_logos
+        sync_req = urllib.request.Request(
+            f"{base}/api/cache/sync",
+            data=json.dumps({"ai_logos": {"evil.py": base64.b64encode(b"print(1)").decode("ascii")}}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        code, _, raw = _status(sync_req)
+        assert code == 200
+        assert json.loads(raw.decode("utf-8"))["ai_logos"] == 0
+        assert not os.path.exists(data_dir / "ai_logos" / "evil.py")
+    finally:
+        srv.stop()
+
+
+def test_trakt_401_auto_refresh_and_mdblist_429_cooldown(monkeypatch):
+    import io
+    import json
+    import urllib.error
+    from resources.lib import mdblist, trakt
+
+    settings = {
+        "Trakt_Client_ID": "cid123",
+        "Trakt_Client_Secret": "sec123",
+        "Trakt_Access_Token": "expired_tok",
+        "Trakt_Refresh_Token": "ref_tok",
+    }
+    monkeypatch.setattr(trakt, "get_setting", lambda k, d="": settings.get(k, d))
+    monkeypatch.setattr(trakt, "set_setting", lambda k, v: settings.__setitem__(k, v))
+    trakt._MEM_CACHE.clear()
+    trakt.set_trakt_db(None)
+
+    calls = []
+
+    class _FakeResp:
+        def __init__(self, obj):
+            self._buf = json.dumps(obj).encode("utf-8")
+
+        def read(self):
+            return self._buf
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    def _fake_trakt_open(req, timeout=8.0):
+        calls.append((req.full_url, req.get_header("Authorization")))
+        if req.full_url.endswith("/oauth/token"):
+            return _FakeResp({"access_token": "fresh_tok", "refresh_token": "fresh_ref"})
+        if req.get_header("Authorization") == "Bearer fresh_tok":
+            return _FakeResp([{"title": "Recovered"}])
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(trakt.urllib.request, "urlopen", _fake_trakt_open)
+    data = trakt._trakt_get("/users/me/watchlist")
+    assert data == [{"title": "Recovered"}]
+    assert settings["Trakt_Access_Token"] == "fresh_tok"
+    assert settings["Trakt_Refresh_Token"] == "fresh_ref"
+    assert len(calls) == 3
+
+    # MDBList 429 cooldown prevents hammering API
+    mdblist._MEM_CACHE.clear()
+    mdblist._RATE_LIMITED_UNTIL = 0.0
+    mdb_hits = []
+
+    def _fake_mdb_open(req, timeout=10):
+        mdb_hits.append(req.full_url)
+        raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "90"}, io.BytesIO(b""))
+
+    monkeypatch.setattr(mdblist.urllib.request, "urlopen", _fake_mdb_open)
+    assert mdblist._mdblist_api_get("https://api.mdblist.com/lists/top?apikey=k") is None
+    assert mdblist._mdblist_api_get("https://api.mdblist.com/lists/top?apikey=k") is None
+    assert len(mdb_hits) == 1
+    assert mdblist._RATE_LIMITED_UNTIL > 0
+    mdblist._RATE_LIMITED_UNTIL = 0.0
+
+
+def test_new_channel_rules_resolution_studios_only_watched_daypart(monkeypatch):
+    import time
+    from resources.lib import rules
+
+    items = [
+        {"title": "A", "duration": 1800, "meta": {"playcount": 1, "resolution": "4k", "studio": "HBO", "mpaa": "TV-MA"}},
+        {"title": "B", "duration": 1800, "meta": {"playcount": 0, "resolution": "720p", "studio": "Hallmark", "mpaa": "G"}},
+        {"title": "C", "duration": 1800, "meta": {"playcount": 2, "resolution": "1080p", "studio": "A24", "mpaa": "PG"}},
+    ]
+    assert [i["title"] for i in rules.apply_rules(items, {"only_watched": True, "deduplicate": False})] == ["A", "C"]
+    assert [i["title"] for i in rules.apply_rules(items, {"min_resolution": "1080p", "deduplicate": False})] == ["A", "C"]
+    assert [i["title"] for i in rules.apply_rules(items, {"max_resolution": "720p", "deduplicate": False})] == ["B"]
+    assert [i["title"] for i in rules.apply_rules(items, {"include_studios": ["HBO", "A24"], "deduplicate": False})] == ["A", "C"]
+    assert [i["title"] for i in rules.apply_rules(items, {"exclude_studios": "Hallmark", "deduplicate": False})] == ["A", "C"]
+
+    fake_tm = time.struct_time((2026, 12, 27, 10, 0, 0, 6, 361, 0))
+    monkeypatch.setattr(rules.time, "localtime", lambda *_a: fake_tm)
+    dp_out = rules.apply_rules(items, {"daypart": "day_family", "deduplicate": False})
+    assert "A" not in [i["title"] for i in dp_out]
+
+
+def test_ai_channel_pack_and_new_ui_controls(monkeypatch):
+    import json
+    import urllib.request
+    from resources.lib import intergration, proxy_ui
+    from resources.lib.mem_store import MemStore
+    from resources.lib.proxy import MemProxyServer
+
+    monkeypatch.setattr(intergration, "is_ai_enabled", lambda: False)
+    monkeypatch.setattr(intergration, "_collect_library_summary", lambda: {"genres": ["Sci-Fi"]})
+    monkeypatch.setattr(
+        intergration,
+        "generate_channel_locally",
+        lambda p: {"name": p[:24], "groups": ["Sci-Fi"], "source_type": "predefined", "source_paths": ["videodb://movies/genres/"], "rules": {}},
+    )
+    pack = intergration.generate_channel_pack("90s sci-fi", count=3)
+    assert pack["ok"] is True
+    assert pack["used_local_fallback"] is True
+    assert len(pack["channels"]) == 3
+
+    srv = MemProxyServer(MemStore(), host="127.0.0.1", port=0)
+    port = srv.start()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/ai/pack",
+            data=json.dumps({"prompt": "90s sci-fi", "count": 3}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res = json.loads(urllib.request.urlopen(req, timeout=3).read().decode("utf-8"))
+        assert res["ok"] is True
+        assert len(res["channels"]) == 3
+    finally:
+        srv.stop()
+
+    html = proxy_ui._WEB_MANAGER_HTML
+    for tok in (
+        "chHealthBadge",
+        "cloneChannelById",
+        "copyChannelPreset",
+        "pasteChannelPreset",
+        "edOnlyWatched",
+        "edMinRes",
+        "edMaxRes",
+        "edIncStudios",
+        "edExcStudios",
+        "edDaypart",
+        "edPin",
+        "generateAiPack",
+    ):
+        assert tok in html
+
+
+def test_seasonal_icons_international_holidays_and_rich_pool(monkeypatch):
+    import datetime
+    import json
+    import os
+    from urllib.parse import urlparse
+    from resources.lib import seasonal
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    seasons = json.load(open(os.path.join(root, "remotes", "seasons.json"), encoding="utf-8"))
+    holidays = json.load(open(os.path.join(root, "remotes", "holidays.json"), encoding="utf-8"))
+    total = 0
+    for _m, days in seasons.items():
+        for _d, val in days.items():
+            total += 1
+            assert str(val.get("name") or "").strip()
+            logo = str(val.get("logo") or "").strip()
+            assert urlparse(logo).netloc.lower() in seasonal._TRUSTED_LOGO_HOSTS
+            kw = str(val.get("keyword") or "").strip()
+            if kw:
+                assert kw in holidays
+    assert total == 366
+
+    # Movable international & fandom holidays
+    assert seasonal.check_movable_holiday(datetime.date(2026, 2, 17))["keyword"] == "lunar_new_year"
+    assert seasonal.check_movable_holiday(datetime.date(2026, 9, 19))["keyword"] == "batman_day"
+    assert seasonal.check_movable_holiday(datetime.date(2026, 11, 8))["keyword"] == "diwali"
+    assert seasonal.check_movable_holiday(datetime.date(2026, 5, 18))["keyword"] == "victoria_day"
+    assert seasonal.check_movable_holiday(datetime.date(2026, 2, 17)) is not None
+
+    # Broken/hotlink-blocked icons are replaced cleanly
+    san = seasonal._sanitize_seasonal_logo("https://pngimg.com/uploads/bad.png", "Halloween Night", ["Horror"])
+    assert "cdn.jsdelivr.net" in san and "1f383.png" in san
+
+    # Rich pool cascade + tvshow matching in Tier 1B
+    ep_filters = []
+
+    def _fake_get_movies(limit=120, kodi_filter=None, sort=None):
+        return [{"title": f"M{i}", "file": f"smb://nas/m{i}.mkv", "runtime": 5400} for i in range(6)]
+
+    def _fake_get_episodes(limit=120, kodi_filter=None, sort=None):
+        ep_filters.append(kodi_filter)
+        return [{"title": f"E{i}", "showtitle": "Show", "file": f"smb://nas/e{i}.mkv", "runtime": 2700} for i in range(2)]
+
+    monkeypatch.setattr(seasonal.KodiRPC, "get_movies", classmethod(lambda _cls, **kw: _fake_get_movies(**kw)))
+    monkeypatch.setattr(seasonal.KodiRPC, "get_episodes", classmethod(lambda _cls, **kw: _fake_get_episodes(**kw)))
+    monkeypatch.setattr(seasonal, "_load_holiday_query_spec", lambda _kw: None)
+
+    items = seasonal.fetch_seasonal_items_for_theme(
+        {"keyword": "test", "keywords": ["Ghost"], "genres": ["Horror"]},
+        limit=120,
+    )
+    assert len(items) >= 8
+    assert any(
+        isinstance(f, dict)
+        and any(cond.get("field") == "tvshow" for cond in f.get("or", []))
+        for f in ep_filters
+    )
+
+
+def test_movable_holidays_have_rich_movie_tv_plot_specs():
+    import datetime
+    import json
+    import os
+    from resources.lib import seasonal
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    holidays = json.load(open(os.path.join(root, "remotes", "holidays.json"), encoding="utf-8"))
+    expected = (
+        "friday13",
+        "thanksgiving_day",
+        "easter",
+        "mothers_day",
+        "fathers_day",
+        "memorial_day",
+        "labor_day",
+        "lunar_new_year",
+        "mardi_gras",
+        "victoria_day",
+        "batman_day",
+        "diwali",
+        "hanukkah",
+    )
+    for kw in expected:
+        assert kw in holidays
+        spec = holidays[kw]
+        assert spec.get("episodes") and spec.get("movies")
+        ep_fields = {c["field"] for c in spec["episodes"][0]["filter"]["and"][0]["or"]}
+        mv_fields = {c["field"] for c in spec["movies"][0]["filter"]["and"][0]["or"]}
+        assert {"tvshow", "title", "plot"} <= ep_fields
+        assert {"title", "plot"} <= mv_fields
+
+    # Dynamic date resolution (Friday the 13th, Thanksgiving, Labor Day)
+    for d in (datetime.date(2026, 2, 13), datetime.date(2026, 3, 13), datetime.date(2026, 11, 13)):
+        theme = seasonal.resolve_theme_for_date(d)
+        assert theme["tier"] == "movable" and theme["keyword"] == "friday13"
+    tg = seasonal.resolve_theme_for_date(datetime.date(2026, 11, 26))
+    assert tg["tier"] == "movable" and tg["keyword"] == "thanksgiving_day"
+    ld = seasonal.resolve_theme_for_date(datetime.date(2026, 9, 7))
+    assert ld["tier"] == "movable" and ld["keyword"] == "labor_day"
+
+
+def test_seasonal_twemoji_default_and_specific_clearlogo_match(monkeypatch):
+    import json
+    import os
+    from resources.lib import seasonal
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    seasons = json.load(open(os.path.join(root, "remotes", "seasons.json"), encoding="utf-8"))
+    for _m, days in seasons.items():
+        for _d, val in days.items():
+            assert str(val.get("logo") or "").startswith(seasonal._TWEMOJI + "/")
+
+    seasonal._HQ_LOGO_CACHE.clear()
+    fake_movies = [
+        {"title": "Halloween", "art": {"thumb": "image://hal_thumb.jpg/"}},
+        {"title": "Friday the 13th", "art": {"clearlogo": "image://f13_logo.png/"}},
+    ]
+    monkeypatch.setattr(seasonal.KodiRPC, "get_tvshows", classmethod(lambda _cls, limit=80: []))
+    monkeypatch.setattr(seasonal.KodiRPC, "get_movies", classmethod(lambda _cls, limit=80: fake_movies))
+
+    # Generic themes stay on Twemoji (no clearlogo override)
+    assert seasonal._match_hq_library_logo(["Halloween", "Ghost"], "Halloween Night") == ""
+    assert seasonal._match_hq_library_logo(["Summer", "Action"], "Summer Blockbusters") == ""
+
+    # Specific title with clearlogo upgrades from emoji to /api/thumb clearlogo
+    got = seasonal._match_hq_library_logo(["Friday the 13th", "Slasher"], "Friday the 13th Slasher Marathon")
+    assert got.startswith("/api/thumb?url=") and "f13_logo.png" in got
+    seasonal._HQ_LOGO_CACHE.clear()
+
+
+def test_web_manager_js_syntax_and_unique_html_ids(tmp_path):
+    import re
+    import shutil
+    import subprocess
+    from resources.lib import proxy_ui
+
+    html = proxy_ui._WEB_MANAGER_HTML
+    html_part = html.split("<script>", 1)[0]
+    ids = re.findall(r'\bid="([^"]+)"', html_part)
+    dups = sorted({x for x in ids if ids.count(x) > 1})
+    assert dups == [], f"Duplicate HTML IDs: {dups}"
+
+    node = shutil.which("node")
+    if node:
+        m = re.search(r"<script>(.*?)</script>", html, re.S)
+        assert m is not None
+        js_file = tmp_path / "web_manager_check.js"
+        js_file.write_text(m.group(1), encoding="utf-8")
+        res = subprocess.run([node, "--check", str(js_file)], capture_output=True, text=True)
+        assert res.returncode == 0, res.stderr
+
+
+def test_server_saved_presets_and_bulk_ui(tmp_path):
+    import json
+    import urllib.request
+    from resources.lib import proxy_ui
+    from resources.lib.db import MemDatabase
+    from resources.lib.mem_store import MemStore
+    from resources.lib.proxy import MemProxyServer
+
+    db = MemDatabase(str(tmp_path / "presets.db"))
+    srv = MemProxyServer(MemStore(), host="127.0.0.1", port=0, db=db)
+    port = srv.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        post_req = urllib.request.Request(
+            f"{base}/api/presets",
+            data=json.dumps(
+                {"name": "default", "rules": {"strict_aired_year": True, "year_min": 1980}, "filler_mode": "auto"}
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        post_res = json.loads(urllib.request.urlopen(post_req, timeout=3).read().decode("utf-8"))
+        assert post_res["ok"] is True
+        assert post_res["presets"]["default"]["rules"]["strict_aired_year"] is True
+
+        get_res = json.loads(urllib.request.urlopen(f"{base}/api/presets", timeout=3).read().decode("utf-8"))
+        assert get_res["presets"]["default"]["filler_mode"] == "auto"
+
+        del_req = urllib.request.Request(f"{base}/api/presets/default", method="DELETE")
+        del_res = json.loads(urllib.request.urlopen(del_req, timeout=3).read().decode("utf-8"))
+        assert del_res == {"ok": True, "deleted": "default"}
+
+        get_after = json.loads(urllib.request.urlopen(f"{base}/api/presets", timeout=3).read().decode("utf-8"))
+        assert "default" not in get_after["presets"]
+    finally:
+        srv.stop()
+        db.close()
+
+    html = proxy_ui._WEB_MANAGER_HTML
+    for tok in (
+        "chBulkBar",
+        "bulkApplyPreset",
+        "bulkDeleteChannels",
+        "bulkToggleEnabled",
+        "bulkRebuildChannels",
+        "/api/presets",
+        "edPresetSelect",
+        "bulkPresetSelect",
+        "loadSavedPresets",
+        "deleteSelectedPreset",
+        "reorderChannelsByDrop",
+        "addEventListener('keydown'",
+    ):
+        assert tok in html
+
+
+def test_get_month_calendar_loads_seasons_json_once(monkeypatch):
+    from resources.lib import seasonal
+
+    load_calls = []
+    orig_loader = seasonal._load_seasons_json
+
+    def _counting_loader():
+        load_calls.append(1)
+        return orig_loader()
+
+    monkeypatch.setattr(seasonal, "_load_seasons_json", _counting_loader)
+    monkeypatch.setattr(seasonal, "_match_hq_library_logo", lambda *_a, **_kw: "")
+    cal = seasonal.get_month_calendar(2026, 10)
+    assert len(cal["days"]) >= 28
+    assert len(load_calls) == 1
 
 
 

@@ -16661,21 +16661,27 @@
             {
               "or": [
                 {
-                  "field": "title",
-                  "operator": "contains",
-                  "value": [
-                    "Twin Peaks",
-                    "cherry pie",
-                    "mystery"
-                  ]
-                },
-                {
                   "field": "tvshow",
                   "operator": "contains",
                   "value": [
                     "Twin Peaks",
-                    "cherry pie",
-                    "mystery"
+                    "Lynch",
+                    "Mulholland",
+                    "Surreal",
+                    "Mystery",
+                    "Dream"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Twin Peaks",
+                    "Lynch",
+                    "Mulholland",
+                    "Surreal",
+                    "Mystery",
+                    "Dream"
                   ]
                 },
                 {
@@ -16683,10 +16689,22 @@
                   "operator": "contains",
                   "value": [
                     "Twin Peaks",
-                    "cherry pie",
-                    "mystery"
+                    "Lynch",
+                    "Mulholland",
+                    "Surreal",
+                    "Mystery",
+                    "Dream"
                   ]
                 }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Mystery",
+                "Drama",
+                "Thriller"
               ]
             }
           ]
@@ -16696,7 +16714,7 @@
     "movies": [
       {
         "sort": {
-          "method": "year",
+          "method": "random",
           "order": "ascending"
         },
         "filter": {
@@ -16708,8 +16726,11 @@
                   "operator": "contains",
                   "value": [
                     "Twin Peaks",
-                    "Fire Walk with Me",
-                    "mystery"
+                    "Lynch",
+                    "Mulholland",
+                    "Surreal",
+                    "Mystery",
+                    "Dream"
                   ]
                 },
                 {
@@ -16717,10 +16738,22 @@
                   "operator": "contains",
                   "value": [
                     "Twin Peaks",
-                    "Fire Walk with Me",
-                    "mystery"
+                    "Lynch",
+                    "Mulholland",
+                    "Surreal",
+                    "Mystery",
+                    "Dream"
                   ]
                 }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Mystery",
+                "Drama",
+                "Thriller"
               ]
             }
           ]
@@ -23509,32 +23542,53 @@
             {
               "or": [
                 {
-                  "field": "title",
-                  "operator": "contains",
-                  "value": [
-                    "cult",
-                    "midnight",
-                    "indie"
-                  ]
-                },
-                {
                   "field": "tvshow",
                   "operator": "contains",
                   "value": [
-                    "cult",
-                    "midnight",
-                    "indie"
+                    "Cult",
+                    "Midnight",
+                    "B-Movie",
+                    "Weird",
+                    "Retro",
+                    "Evil Dead",
+                    "Rocky Horror"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Cult",
+                    "Midnight",
+                    "B-Movie",
+                    "Weird",
+                    "Retro",
+                    "Evil Dead",
+                    "Rocky Horror"
                   ]
                 },
                 {
                   "field": "plot",
                   "operator": "contains",
                   "value": [
-                    "cult",
-                    "midnight",
-                    "indie"
+                    "Cult",
+                    "Midnight",
+                    "B-Movie",
+                    "Weird",
+                    "Retro",
+                    "Evil Dead",
+                    "Rocky Horror"
                   ]
                 }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Horror",
+                "Comedy",
+                "Sci-Fi"
               ]
             }
           ]
@@ -23544,7 +23598,7 @@
     "movies": [
       {
         "sort": {
-          "method": "year",
+          "method": "random",
           "order": "ascending"
         },
         "filter": {
@@ -23555,22 +23609,37 @@
                   "field": "title",
                   "operator": "contains",
                   "value": [
-                    "Big Lebowski",
-                    "Rocky Horror",
-                    "Clerks",
-                    "Donnie Darko"
+                    "Cult",
+                    "Midnight",
+                    "B-Movie",
+                    "Weird",
+                    "Retro",
+                    "Evil Dead",
+                    "Rocky Horror"
                   ]
                 },
                 {
                   "field": "plot",
                   "operator": "contains",
                   "value": [
-                    "Big Lebowski",
-                    "Rocky Horror",
-                    "Clerks",
-                    "Donnie Darko"
+                    "Cult",
+                    "Midnight",
+                    "B-Movie",
+                    "Weird",
+                    "Retro",
+                    "Evil Dead",
+                    "Rocky Horror"
                   ]
                 }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Horror",
+                "Comedy",
+                "Sci-Fi"
               ]
             }
           ]
@@ -27977,6 +28046,4296 @@
                     "Parks and Recreation",
                     "The Office",
                     "comedy"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "ghibli_anime": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Ghibli",
+                    "Miyazaki",
+                    "Anime",
+                    "Totoro",
+                    "Spirited",
+                    "Akira"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Ghibli",
+                    "Miyazaki",
+                    "Anime",
+                    "Totoro",
+                    "Spirited",
+                    "Akira"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Ghibli",
+                    "Miyazaki",
+                    "Anime",
+                    "Totoro",
+                    "Spirited",
+                    "Akira"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Animation",
+                "Anime",
+                "Fantasy"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Ghibli",
+                    "Miyazaki",
+                    "Anime",
+                    "Totoro",
+                    "Spirited",
+                    "Akira"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Ghibli",
+                    "Miyazaki",
+                    "Anime",
+                    "Totoro",
+                    "Spirited",
+                    "Akira"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Animation",
+                "Anime",
+                "Fantasy"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "mystery_cinema": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Mystery",
+                    "Detective",
+                    "Murder",
+                    "Whodunit",
+                    "Agatha",
+                    "Poirot"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mystery",
+                    "Detective",
+                    "Murder",
+                    "Whodunit",
+                    "Agatha",
+                    "Poirot"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mystery",
+                    "Detective",
+                    "Murder",
+                    "Whodunit",
+                    "Agatha",
+                    "Poirot"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Mystery",
+                "Crime",
+                "Thriller"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mystery",
+                    "Detective",
+                    "Murder",
+                    "Whodunit",
+                    "Agatha",
+                    "Poirot"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mystery",
+                    "Detective",
+                    "Murder",
+                    "Whodunit",
+                    "Agatha",
+                    "Poirot"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Mystery",
+                "Crime",
+                "Thriller"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "romcom_classics": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Love",
+                    "Romance",
+                    "Wedding",
+                    "Heart",
+                    "Date"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Love",
+                    "Romance",
+                    "Wedding",
+                    "Heart",
+                    "Date"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Love",
+                    "Romance",
+                    "Wedding",
+                    "Heart",
+                    "Date"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Romance",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Love",
+                    "Romance",
+                    "Wedding",
+                    "Heart",
+                    "Date"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Love",
+                    "Romance",
+                    "Wedding",
+                    "Heart",
+                    "Date"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Romance",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "cyberpunk_scifi": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Cyberpunk",
+                    "Blade Runner",
+                    "Matrix",
+                    "Robot",
+                    "Android",
+                    "Ghost in the Shell",
+                    "Dystopia"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Cyberpunk",
+                    "Blade Runner",
+                    "Matrix",
+                    "Robot",
+                    "Android",
+                    "Ghost in the Shell",
+                    "Dystopia"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Cyberpunk",
+                    "Blade Runner",
+                    "Matrix",
+                    "Robot",
+                    "Android",
+                    "Ghost in the Shell",
+                    "Dystopia"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Sci-Fi",
+                "Science Fiction",
+                "Thriller"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Cyberpunk",
+                    "Blade Runner",
+                    "Matrix",
+                    "Robot",
+                    "Android",
+                    "Ghost in the Shell",
+                    "Dystopia"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Cyberpunk",
+                    "Blade Runner",
+                    "Matrix",
+                    "Robot",
+                    "Android",
+                    "Ghost in the Shell",
+                    "Dystopia"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Sci-Fi",
+                "Science Fiction",
+                "Thriller"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "oscars_showcase": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Oscar",
+                    "Academy",
+                    "Award",
+                    "Best Picture",
+                    "Classic"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Oscar",
+                    "Academy",
+                    "Award",
+                    "Best Picture",
+                    "Classic"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Oscar",
+                    "Academy",
+                    "Award",
+                    "Best Picture",
+                    "Classic"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Biography",
+                "History"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Oscar",
+                    "Academy",
+                    "Award",
+                    "Best Picture",
+                    "Classic"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Oscar",
+                    "Academy",
+                    "Award",
+                    "Best Picture",
+                    "Classic"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Biography",
+                "History"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "videogame_cinema": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Mario",
+                    "Sonic",
+                    "Arcade",
+                    "Game",
+                    "Pixel",
+                    "Wreck-It",
+                    "Tron"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mario",
+                    "Sonic",
+                    "Arcade",
+                    "Game",
+                    "Pixel",
+                    "Wreck-It",
+                    "Tron"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mario",
+                    "Sonic",
+                    "Arcade",
+                    "Game",
+                    "Pixel",
+                    "Wreck-It",
+                    "Tron"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Adventure",
+                "Animation",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mario",
+                    "Sonic",
+                    "Arcade",
+                    "Game",
+                    "Pixel",
+                    "Wreck-It",
+                    "Tron"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mario",
+                    "Sonic",
+                    "Arcade",
+                    "Game",
+                    "Pixel",
+                    "Wreck-It",
+                    "Tron"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Adventure",
+                "Animation",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "martial_arts": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Kung Fu",
+                    "Martial",
+                    "Karate",
+                    "Samurai",
+                    "Ninja",
+                    "Bruce Lee",
+                    "Jackie Chan",
+                    "Shaolin"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Kung Fu",
+                    "Martial",
+                    "Karate",
+                    "Samurai",
+                    "Ninja",
+                    "Bruce Lee",
+                    "Jackie Chan",
+                    "Shaolin"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Kung Fu",
+                    "Martial",
+                    "Karate",
+                    "Samurai",
+                    "Ninja",
+                    "Bruce Lee",
+                    "Jackie Chan",
+                    "Shaolin"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Kung Fu",
+                    "Martial",
+                    "Karate",
+                    "Samurai",
+                    "Ninja",
+                    "Bruce Lee",
+                    "Jackie Chan",
+                    "Shaolin"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Kung Fu",
+                    "Martial",
+                    "Karate",
+                    "Samurai",
+                    "Ninja",
+                    "Bruce Lee",
+                    "Jackie Chan",
+                    "Shaolin"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "medical_drama": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Hospital",
+                    "Doctor",
+                    "ER",
+                    "Medical",
+                    "Grey",
+                    "Scrubs",
+                    "House",
+                    "Surgeon"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Hospital",
+                    "Doctor",
+                    "ER",
+                    "Medical",
+                    "Grey",
+                    "Scrubs",
+                    "House",
+                    "Surgeon"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Hospital",
+                    "Doctor",
+                    "ER",
+                    "Medical",
+                    "Grey",
+                    "Scrubs",
+                    "House",
+                    "Surgeon"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Hospital",
+                    "Doctor",
+                    "ER",
+                    "Medical",
+                    "Grey",
+                    "Scrubs",
+                    "House",
+                    "Surgeon"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Hospital",
+                    "Doctor",
+                    "ER",
+                    "Medical",
+                    "Grey",
+                    "Scrubs",
+                    "House",
+                    "Surgeon"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "high_fantasy": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Dragon",
+                    "Wizard",
+                    "Magic",
+                    "Sword",
+                    "Quest",
+                    "Kingdom",
+                    "Tolkien",
+                    "Conan"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Dragon",
+                    "Wizard",
+                    "Magic",
+                    "Sword",
+                    "Quest",
+                    "Kingdom",
+                    "Tolkien",
+                    "Conan"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Dragon",
+                    "Wizard",
+                    "Magic",
+                    "Sword",
+                    "Quest",
+                    "Kingdom",
+                    "Tolkien",
+                    "Conan"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Fantasy",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Dragon",
+                    "Wizard",
+                    "Magic",
+                    "Sword",
+                    "Quest",
+                    "Kingdom",
+                    "Tolkien",
+                    "Conan"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Dragon",
+                    "Wizard",
+                    "Magic",
+                    "Sword",
+                    "Quest",
+                    "Kingdom",
+                    "Tolkien",
+                    "Conan"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Fantasy",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "animated_classics": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Pixar",
+                    "Disney",
+                    "DreamWorks",
+                    "Animation",
+                    "Animated",
+                    "Toy"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Pixar",
+                    "Disney",
+                    "DreamWorks",
+                    "Animation",
+                    "Animated",
+                    "Toy"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Pixar",
+                    "Disney",
+                    "DreamWorks",
+                    "Animation",
+                    "Animated",
+                    "Toy"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Animation",
+                "Family",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Pixar",
+                    "Disney",
+                    "DreamWorks",
+                    "Animation",
+                    "Animated",
+                    "Toy"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Pixar",
+                    "Disney",
+                    "DreamWorks",
+                    "Animation",
+                    "Animated",
+                    "Toy"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Animation",
+                "Family",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "classic_cartoons": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Looney",
+                    "Bugs",
+                    "Cartoon",
+                    "Tom and Jerry",
+                    "Scooby",
+                    "Flintstones",
+                    "Animaniacs"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Looney",
+                    "Bugs",
+                    "Cartoon",
+                    "Tom and Jerry",
+                    "Scooby",
+                    "Flintstones",
+                    "Animaniacs"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Looney",
+                    "Bugs",
+                    "Cartoon",
+                    "Tom and Jerry",
+                    "Scooby",
+                    "Flintstones",
+                    "Animaniacs"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Animation",
+                "Comedy",
+                "Family"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Looney",
+                    "Bugs",
+                    "Cartoon",
+                    "Tom and Jerry",
+                    "Scooby",
+                    "Flintstones",
+                    "Animaniacs"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Looney",
+                    "Bugs",
+                    "Cartoon",
+                    "Tom and Jerry",
+                    "Scooby",
+                    "Flintstones",
+                    "Animaniacs"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Animation",
+                "Comedy",
+                "Family"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "anzac_cinema": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Australia",
+                    "Australian",
+                    "Sydney",
+                    "Melbourne",
+                    "New Zealand",
+                    "Mad Max",
+                    "Outback"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Australia",
+                    "Australian",
+                    "Sydney",
+                    "Melbourne",
+                    "New Zealand",
+                    "Mad Max",
+                    "Outback"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Australia",
+                    "Australian",
+                    "Sydney",
+                    "Melbourne",
+                    "New Zealand",
+                    "Mad Max",
+                    "Outback"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Action",
+                "War",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Australia",
+                    "Australian",
+                    "Sydney",
+                    "Melbourne",
+                    "New Zealand",
+                    "Mad Max",
+                    "Outback"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Australia",
+                    "Australian",
+                    "Sydney",
+                    "Melbourne",
+                    "New Zealand",
+                    "Mad Max",
+                    "Outback"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Action",
+                "War",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "superhero_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Marvel",
+                    "Avengers",
+                    "Spider-Man",
+                    "Iron Man",
+                    "X-Men",
+                    "Superhero",
+                    "Hero",
+                    "Comic"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Marvel",
+                    "Avengers",
+                    "Spider-Man",
+                    "Iron Man",
+                    "X-Men",
+                    "Superhero",
+                    "Hero",
+                    "Comic"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Marvel",
+                    "Avengers",
+                    "Spider-Man",
+                    "Iron Man",
+                    "X-Men",
+                    "Superhero",
+                    "Hero",
+                    "Comic"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Sci-Fi",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Marvel",
+                    "Avengers",
+                    "Spider-Man",
+                    "Iron Man",
+                    "X-Men",
+                    "Superhero",
+                    "Hero",
+                    "Comic"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Marvel",
+                    "Avengers",
+                    "Spider-Man",
+                    "Iron Man",
+                    "X-Men",
+                    "Superhero",
+                    "Hero",
+                    "Comic"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Sci-Fi",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "golden_week": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Japan",
+                    "Tokyo",
+                    "Samurai",
+                    "Kurosawa",
+                    "Anime",
+                    "Ghibli",
+                    "Godzilla",
+                    "Kaiju"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Japan",
+                    "Tokyo",
+                    "Samurai",
+                    "Kurosawa",
+                    "Anime",
+                    "Ghibli",
+                    "Godzilla",
+                    "Kaiju"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Japan",
+                    "Tokyo",
+                    "Samurai",
+                    "Kurosawa",
+                    "Anime",
+                    "Ghibli",
+                    "Godzilla",
+                    "Kaiju"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Animation",
+                "Drama",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Japan",
+                    "Tokyo",
+                    "Samurai",
+                    "Kurosawa",
+                    "Anime",
+                    "Ghibli",
+                    "Godzilla",
+                    "Kaiju"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Japan",
+                    "Tokyo",
+                    "Samurai",
+                    "Kurosawa",
+                    "Anime",
+                    "Ghibli",
+                    "Godzilla",
+                    "Kaiju"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Animation",
+                "Drama",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "british_tv": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "British",
+                    "BBC",
+                    "London",
+                    "England",
+                    "Sherlock",
+                    "Doctor Who",
+                    "Monty Python",
+                    "Downton"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "British",
+                    "BBC",
+                    "London",
+                    "England",
+                    "Sherlock",
+                    "Doctor Who",
+                    "Monty Python",
+                    "Downton"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "British",
+                    "BBC",
+                    "London",
+                    "England",
+                    "Sherlock",
+                    "Doctor Who",
+                    "Monty Python",
+                    "Downton"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Drama",
+                "Mystery",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "British",
+                    "BBC",
+                    "London",
+                    "England",
+                    "Sherlock",
+                    "Doctor Who",
+                    "Monty Python",
+                    "Downton"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "British",
+                    "BBC",
+                    "London",
+                    "England",
+                    "Sherlock",
+                    "Doctor Who",
+                    "Monty Python",
+                    "Downton"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Drama",
+                "Mystery",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "ghostbusters_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Ghostbusters",
+                    "Ghost",
+                    "Poltergeist",
+                    "Beetlejuice",
+                    "Paranormal",
+                    "Haunted",
+                    "Supernatural"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Ghostbusters",
+                    "Ghost",
+                    "Poltergeist",
+                    "Beetlejuice",
+                    "Paranormal",
+                    "Haunted",
+                    "Supernatural"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Ghostbusters",
+                    "Ghost",
+                    "Poltergeist",
+                    "Beetlejuice",
+                    "Paranormal",
+                    "Haunted",
+                    "Supernatural"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Horror",
+                "Fantasy"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Ghostbusters",
+                    "Ghost",
+                    "Poltergeist",
+                    "Beetlejuice",
+                    "Paranormal",
+                    "Haunted",
+                    "Supernatural"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Ghostbusters",
+                    "Ghost",
+                    "Poltergeist",
+                    "Beetlejuice",
+                    "Paranormal",
+                    "Haunted",
+                    "Supernatural"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Horror",
+                "Fantasy"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "jurassic_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Jurassic",
+                    "Dinosaur",
+                    "Dino",
+                    "Raptor",
+                    "Prehistoric",
+                    "Lost World"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Jurassic",
+                    "Dinosaur",
+                    "Dino",
+                    "Raptor",
+                    "Prehistoric",
+                    "Lost World"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Jurassic",
+                    "Dinosaur",
+                    "Dino",
+                    "Raptor",
+                    "Prehistoric",
+                    "Lost World"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Adventure",
+                "Sci-Fi",
+                "Action"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Jurassic",
+                    "Dinosaur",
+                    "Dino",
+                    "Raptor",
+                    "Prehistoric",
+                    "Lost World"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Jurassic",
+                    "Dinosaur",
+                    "Dino",
+                    "Raptor",
+                    "Prehistoric",
+                    "Lost World"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Adventure",
+                "Sci-Fi",
+                "Action"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "midsummer_cinema": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Summer",
+                    "Sweden",
+                    "Nordic",
+                    "Europe",
+                    "Festival",
+                    "Solstice",
+                    "Journey"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Summer",
+                    "Sweden",
+                    "Nordic",
+                    "Europe",
+                    "Festival",
+                    "Solstice",
+                    "Journey"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Summer",
+                    "Sweden",
+                    "Nordic",
+                    "Europe",
+                    "Festival",
+                    "Solstice",
+                    "Journey"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Mystery",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Summer",
+                    "Sweden",
+                    "Nordic",
+                    "Europe",
+                    "Festival",
+                    "Solstice",
+                    "Journey"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Summer",
+                    "Sweden",
+                    "Nordic",
+                    "Europe",
+                    "Festival",
+                    "Solstice",
+                    "Journey"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Mystery",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "canada_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Canada",
+                    "Canadian",
+                    "Toronto",
+                    "Montreal",
+                    "Vancouver",
+                    "Schitt",
+                    "Letterkenny"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Canada",
+                    "Canadian",
+                    "Toronto",
+                    "Montreal",
+                    "Vancouver",
+                    "Schitt",
+                    "Letterkenny"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Canada",
+                    "Canadian",
+                    "Toronto",
+                    "Montreal",
+                    "Vancouver",
+                    "Schitt",
+                    "Letterkenny"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Drama",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Canada",
+                    "Canadian",
+                    "Toronto",
+                    "Montreal",
+                    "Vancouver",
+                    "Schitt",
+                    "Letterkenny"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Canada",
+                    "Canadian",
+                    "Toronto",
+                    "Montreal",
+                    "Vancouver",
+                    "Schitt",
+                    "Letterkenny"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Drama",
+                "Sci-Fi"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "bastille_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Paris",
+                    "France",
+                    "French",
+                    "Amelie",
+                    "Lupin",
+                    "Riviera"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Paris",
+                    "France",
+                    "French",
+                    "Amelie",
+                    "Lupin",
+                    "Riviera"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Paris",
+                    "France",
+                    "French",
+                    "Amelie",
+                    "Lupin",
+                    "Riviera"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Comedy",
+                "Romance",
+                "Crime"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Paris",
+                    "France",
+                    "French",
+                    "Amelie",
+                    "Lupin",
+                    "Riviera"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Paris",
+                    "France",
+                    "French",
+                    "Amelie",
+                    "Lupin",
+                    "Riviera"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Comedy",
+                "Romance",
+                "Crime"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "xfiles_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "X-Files",
+                    "Mulder",
+                    "Scully",
+                    "UFO",
+                    "Paranormal",
+                    "Conspiracy",
+                    "Alien",
+                    "Fringe"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "X-Files",
+                    "Mulder",
+                    "Scully",
+                    "UFO",
+                    "Paranormal",
+                    "Conspiracy",
+                    "Alien",
+                    "Fringe"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "X-Files",
+                    "Mulder",
+                    "Scully",
+                    "UFO",
+                    "Paranormal",
+                    "Conspiracy",
+                    "Alien",
+                    "Fringe"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Sci-Fi",
+                "Mystery",
+                "Thriller"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "X-Files",
+                    "Mulder",
+                    "Scully",
+                    "UFO",
+                    "Paranormal",
+                    "Conspiracy",
+                    "Alien",
+                    "Fringe"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "X-Files",
+                    "Mulder",
+                    "Scully",
+                    "UFO",
+                    "Paranormal",
+                    "Conspiracy",
+                    "Alien",
+                    "Fringe"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Sci-Fi",
+                "Mystery",
+                "Thriller"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "oktoberfest_cinema": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Germany",
+                    "German",
+                    "Berlin",
+                    "Munich",
+                    "Bavaria",
+                    "Europe",
+                    "Vienna"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Germany",
+                    "German",
+                    "Berlin",
+                    "Munich",
+                    "Bavaria",
+                    "Europe",
+                    "Vienna"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Germany",
+                    "German",
+                    "Berlin",
+                    "Munich",
+                    "Bavaria",
+                    "Europe",
+                    "Vienna"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Thriller",
+                "History",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Germany",
+                    "German",
+                    "Berlin",
+                    "Munich",
+                    "Bavaria",
+                    "Europe",
+                    "Vienna"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Germany",
+                    "German",
+                    "Berlin",
+                    "Munich",
+                    "Bavaria",
+                    "Europe",
+                    "Vienna"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Drama",
+                "Thriller",
+                "History",
+                "Comedy"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "twilight_zone_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Twilight Zone",
+                    "Outer Limits",
+                    "Black Mirror",
+                    "Anthology",
+                    "Night Gallery",
+                    "Tales"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Twilight Zone",
+                    "Outer Limits",
+                    "Black Mirror",
+                    "Anthology",
+                    "Night Gallery",
+                    "Tales"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Twilight Zone",
+                    "Outer Limits",
+                    "Black Mirror",
+                    "Anthology",
+                    "Night Gallery",
+                    "Tales"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Sci-Fi",
+                "Horror",
+                "Mystery"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Twilight Zone",
+                    "Outer Limits",
+                    "Black Mirror",
+                    "Anthology",
+                    "Night Gallery",
+                    "Tales"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Twilight Zone",
+                    "Outer Limits",
+                    "Black Mirror",
+                    "Anthology",
+                    "Night Gallery",
+                    "Tales"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Sci-Fi",
+                "Horror",
+                "Mystery"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "james_bond_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Bond",
+                    "007",
+                    "Spy",
+                    "Agent",
+                    "Espionage",
+                    "Mission",
+                    "Bourne",
+                    "MI6"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Bond",
+                    "007",
+                    "Spy",
+                    "Agent",
+                    "Espionage",
+                    "Mission",
+                    "Bourne",
+                    "MI6"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Bond",
+                    "007",
+                    "Spy",
+                    "Agent",
+                    "Espionage",
+                    "Mission",
+                    "Bourne",
+                    "MI6"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Thriller",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Bond",
+                    "007",
+                    "Spy",
+                    "Agent",
+                    "Espionage",
+                    "Mission",
+                    "Bourne",
+                    "MI6"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Bond",
+                    "007",
+                    "Spy",
+                    "Agent",
+                    "Espionage",
+                    "Mission",
+                    "Bourne",
+                    "MI6"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Action",
+                "Thriller",
+                "Adventure"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "friday13": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Friday the 13th",
+                    "Friday 13",
+                    "Jason Voorhees",
+                    "Crystal Lake",
+                    "Camp Crystal"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Friday the 13th",
+                    "Friday 13",
+                    "Jason Voorhees",
+                    "Crystal Lake",
+                    "Camp Crystal"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Friday the 13th",
+                    "Friday 13",
+                    "Jason Voorhees",
+                    "Crystal Lake",
+                    "Camp Crystal"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Slasher",
+                    "Summer Camp",
+                    "Cabin in the Woods",
+                    "Superstition",
+                    "Unlucky",
+                    "13th",
+                    "Jason"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Slasher",
+                    "Summer Camp",
+                    "Cabin in the Woods",
+                    "Superstition",
+                    "Unlucky",
+                    "13th",
+                    "Jason"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Slasher",
+                    "Summer Camp",
+                    "Cabin in the Woods",
+                    "Superstition",
+                    "Unlucky",
+                    "13th",
+                    "Jason"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Horror",
+                "Thriller",
+                "Mystery"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Friday the 13th",
+                    "Friday 13",
+                    "Jason Voorhees",
+                    "Crystal Lake",
+                    "Camp Crystal"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Friday the 13th",
+                    "Friday 13",
+                    "Jason Voorhees",
+                    "Crystal Lake",
+                    "Camp Crystal"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Slasher",
+                    "Summer Camp",
+                    "Cabin in the Woods",
+                    "Superstition",
+                    "Unlucky",
+                    "13th",
+                    "Jason"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Slasher",
+                    "Summer Camp",
+                    "Cabin in the Woods",
+                    "Superstition",
+                    "Unlucky",
+                    "13th",
+                    "Jason"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Horror",
+                "Thriller"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "thanksgiving_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Thanksgiving",
+                    "Turkey",
+                    "Pilgrim",
+                    "Friendsgiving",
+                    "Gobble",
+                    "Planes, Trains"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Thanksgiving",
+                    "Turkey",
+                    "Pilgrim",
+                    "Friendsgiving",
+                    "Gobble",
+                    "Planes, Trains"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Thanksgiving",
+                    "Turkey",
+                    "Pilgrim",
+                    "Friendsgiving",
+                    "Gobble",
+                    "Planes, Trains"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Feast",
+                    "Harvest",
+                    "Family Reunion",
+                    "Autumn"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Feast",
+                    "Harvest",
+                    "Family Reunion",
+                    "Autumn"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Feast",
+                    "Harvest",
+                    "Family Reunion",
+                    "Autumn"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Family",
+                "Drama"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Thanksgiving",
+                    "Turkey",
+                    "Pilgrim",
+                    "Friendsgiving",
+                    "Gobble",
+                    "Planes, Trains"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Thanksgiving",
+                    "Turkey",
+                    "Pilgrim",
+                    "Friendsgiving",
+                    "Gobble",
+                    "Planes, Trains"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Feast",
+                    "Harvest",
+                    "Family Reunion",
+                    "Autumn"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Feast",
+                    "Harvest",
+                    "Family Reunion",
+                    "Autumn"
+                  ]
+                }
+              ]
+            },
+            {
+              "field": "genre",
+              "operator": "contains",
+              "value": [
+                "Comedy",
+                "Family",
+                "Drama"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "easter": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Easter",
+                    "Easter Bunny",
+                    "Egg Hunt",
+                    "Passover",
+                    "Resurrection",
+                    "Peter Rabbit",
+                    "Springtime"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Easter",
+                    "Easter Bunny",
+                    "Egg Hunt",
+                    "Passover",
+                    "Resurrection",
+                    "Peter Rabbit",
+                    "Springtime"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Easter",
+                    "Easter Bunny",
+                    "Egg Hunt",
+                    "Passover",
+                    "Resurrection",
+                    "Peter Rabbit",
+                    "Springtime"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Easter",
+                    "Easter Bunny",
+                    "Egg Hunt",
+                    "Passover",
+                    "Resurrection",
+                    "Peter Rabbit",
+                    "Springtime"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Easter",
+                    "Easter Bunny",
+                    "Egg Hunt",
+                    "Passover",
+                    "Resurrection",
+                    "Peter Rabbit",
+                    "Springtime"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "mothers_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Mother's Day",
+                    "Mothers Day",
+                    "Mother",
+                    "Mom",
+                    "Mama",
+                    "Matriarch"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mother's Day",
+                    "Mothers Day",
+                    "Mother",
+                    "Mom",
+                    "Mama",
+                    "Matriarch"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mother's Day",
+                    "Mothers Day",
+                    "Mother",
+                    "Mom",
+                    "Mama",
+                    "Matriarch"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mother's Day",
+                    "Mothers Day",
+                    "Mother",
+                    "Mom",
+                    "Mama",
+                    "Matriarch"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mother's Day",
+                    "Mothers Day",
+                    "Mother",
+                    "Mom",
+                    "Mama",
+                    "Matriarch"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "fathers_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Father's Day",
+                    "Fathers Day",
+                    "Father",
+                    "Dad",
+                    "Papa",
+                    "Patriarch"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Father's Day",
+                    "Fathers Day",
+                    "Father",
+                    "Dad",
+                    "Papa",
+                    "Patriarch"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Father's Day",
+                    "Fathers Day",
+                    "Father",
+                    "Dad",
+                    "Papa",
+                    "Patriarch"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Father's Day",
+                    "Fathers Day",
+                    "Father",
+                    "Dad",
+                    "Papa",
+                    "Patriarch"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Father's Day",
+                    "Fathers Day",
+                    "Father",
+                    "Dad",
+                    "Papa",
+                    "Patriarch"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "memorial_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Memorial Day",
+                    "Veteran",
+                    "Soldier",
+                    "Platoon",
+                    "Normandy",
+                    "D-Day",
+                    "World War",
+                    "Valor"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Memorial Day",
+                    "Veteran",
+                    "Soldier",
+                    "Platoon",
+                    "Normandy",
+                    "D-Day",
+                    "World War",
+                    "Valor"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Memorial Day",
+                    "Veteran",
+                    "Soldier",
+                    "Platoon",
+                    "Normandy",
+                    "D-Day",
+                    "World War",
+                    "Valor"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Memorial Day",
+                    "Veteran",
+                    "Soldier",
+                    "Platoon",
+                    "Normandy",
+                    "D-Day",
+                    "World War",
+                    "Valor"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Memorial Day",
+                    "Veteran",
+                    "Soldier",
+                    "Platoon",
+                    "Normandy",
+                    "D-Day",
+                    "World War",
+                    "Valor"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "labor_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Labor Day",
+                    "Union",
+                    "Blue Collar",
+                    "Factory",
+                    "Worker",
+                    "Office",
+                    "Strike"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Labor Day",
+                    "Union",
+                    "Blue Collar",
+                    "Factory",
+                    "Worker",
+                    "Office",
+                    "Strike"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Labor Day",
+                    "Union",
+                    "Blue Collar",
+                    "Factory",
+                    "Worker",
+                    "Office",
+                    "Strike"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Labor Day",
+                    "Union",
+                    "Blue Collar",
+                    "Factory",
+                    "Worker",
+                    "Office",
+                    "Strike"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Labor Day",
+                    "Union",
+                    "Blue Collar",
+                    "Factory",
+                    "Worker",
+                    "Office",
+                    "Strike"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "lunar_new_year": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Lunar New Year",
+                    "Chinese New Year",
+                    "Dragon",
+                    "Kung Fu",
+                    "Wuxia",
+                    "Shaolin",
+                    "Lantern",
+                    "Samurai"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Lunar New Year",
+                    "Chinese New Year",
+                    "Dragon",
+                    "Kung Fu",
+                    "Wuxia",
+                    "Shaolin",
+                    "Lantern",
+                    "Samurai"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Lunar New Year",
+                    "Chinese New Year",
+                    "Dragon",
+                    "Kung Fu",
+                    "Wuxia",
+                    "Shaolin",
+                    "Lantern",
+                    "Samurai"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Lunar New Year",
+                    "Chinese New Year",
+                    "Dragon",
+                    "Kung Fu",
+                    "Wuxia",
+                    "Shaolin",
+                    "Lantern",
+                    "Samurai"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Lunar New Year",
+                    "Chinese New Year",
+                    "Dragon",
+                    "Kung Fu",
+                    "Wuxia",
+                    "Shaolin",
+                    "Lantern",
+                    "Samurai"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "mardi_gras": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Mardi Gras",
+                    "Carnival",
+                    "New Orleans",
+                    "Bourbon Street",
+                    "Fat Tuesday",
+                    "Bayou",
+                    "Jazz"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mardi Gras",
+                    "Carnival",
+                    "New Orleans",
+                    "Bourbon Street",
+                    "Fat Tuesday",
+                    "Bayou",
+                    "Jazz"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mardi Gras",
+                    "Carnival",
+                    "New Orleans",
+                    "Bourbon Street",
+                    "Fat Tuesday",
+                    "Bayou",
+                    "Jazz"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Mardi Gras",
+                    "Carnival",
+                    "New Orleans",
+                    "Bourbon Street",
+                    "Fat Tuesday",
+                    "Bayou",
+                    "Jazz"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Mardi Gras",
+                    "Carnival",
+                    "New Orleans",
+                    "Bourbon Street",
+                    "Fat Tuesday",
+                    "Bayou",
+                    "Jazz"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "victoria_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Victoria",
+                    "British",
+                    "Royal",
+                    "Crown",
+                    "London",
+                    "Commonwealth",
+                    "Canada",
+                    "BBC"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Victoria",
+                    "British",
+                    "Royal",
+                    "Crown",
+                    "London",
+                    "Commonwealth",
+                    "Canada",
+                    "BBC"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Victoria",
+                    "British",
+                    "Royal",
+                    "Crown",
+                    "London",
+                    "Commonwealth",
+                    "Canada",
+                    "BBC"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Victoria",
+                    "British",
+                    "Royal",
+                    "Crown",
+                    "London",
+                    "Commonwealth",
+                    "Canada",
+                    "BBC"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Victoria",
+                    "British",
+                    "Royal",
+                    "Crown",
+                    "London",
+                    "Commonwealth",
+                    "Canada",
+                    "BBC"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "batman_day": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Batman",
+                    "Gotham",
+                    "Bruce Wayne",
+                    "Joker",
+                    "Dark Knight",
+                    "Arkham",
+                    "Batgirl",
+                    "Robin"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Batman",
+                    "Gotham",
+                    "Bruce Wayne",
+                    "Joker",
+                    "Dark Knight",
+                    "Arkham",
+                    "Batgirl",
+                    "Robin"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Batman",
+                    "Gotham",
+                    "Bruce Wayne",
+                    "Joker",
+                    "Dark Knight",
+                    "Arkham",
+                    "Batgirl",
+                    "Robin"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Batman",
+                    "Gotham",
+                    "Bruce Wayne",
+                    "Joker",
+                    "Dark Knight",
+                    "Arkham",
+                    "Batgirl",
+                    "Robin"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Batman",
+                    "Gotham",
+                    "Bruce Wayne",
+                    "Joker",
+                    "Dark Knight",
+                    "Arkham",
+                    "Batgirl",
+                    "Robin"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "diwali": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Diwali",
+                    "Festival of Lights",
+                    "India",
+                    "Mumbai",
+                    "Bollywood",
+                    "Fireworks",
+                    "Lamp"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Diwali",
+                    "Festival of Lights",
+                    "India",
+                    "Mumbai",
+                    "Bollywood",
+                    "Fireworks",
+                    "Lamp"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Diwali",
+                    "Festival of Lights",
+                    "India",
+                    "Mumbai",
+                    "Bollywood",
+                    "Fireworks",
+                    "Lamp"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Diwali",
+                    "Festival of Lights",
+                    "India",
+                    "Mumbai",
+                    "Bollywood",
+                    "Fireworks",
+                    "Lamp"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Diwali",
+                    "Festival of Lights",
+                    "India",
+                    "Mumbai",
+                    "Bollywood",
+                    "Fireworks",
+                    "Lamp"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "hanukkah": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "tvshow",
+                  "operator": "contains",
+                  "value": [
+                    "Hanukkah",
+                    "Chanukah",
+                    "Menorah",
+                    "Dreidel",
+                    "Maccabee",
+                    "Festival of Lights",
+                    "Latke"
+                  ]
+                },
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Hanukkah",
+                    "Chanukah",
+                    "Menorah",
+                    "Dreidel",
+                    "Maccabee",
+                    "Festival of Lights",
+                    "Latke"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Hanukkah",
+                    "Chanukah",
+                    "Menorah",
+                    "Dreidel",
+                    "Maccabee",
+                    "Festival of Lights",
+                    "Latke"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "field": "title",
+                  "operator": "contains",
+                  "value": [
+                    "Hanukkah",
+                    "Chanukah",
+                    "Menorah",
+                    "Dreidel",
+                    "Maccabee",
+                    "Festival of Lights",
+                    "Latke"
+                  ]
+                },
+                {
+                  "field": "plot",
+                  "operator": "contains",
+                  "value": [
+                    "Hanukkah",
+                    "Chanukah",
+                    "Menorah",
+                    "Dreidel",
+                    "Maccabee",
+                    "Festival of Lights",
+                    "Latke"
                   ]
                 }
               ]

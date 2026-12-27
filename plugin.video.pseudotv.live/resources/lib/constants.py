@@ -21,7 +21,7 @@
 
 ADDON_ID = "plugin.video.pseudotv.live"
 ADDON_NAME = "PseudoTV Live"
-ADDON_VERSION = "0.9.8a"
+ADDON_VERSION = "0.9.8b"
 IPTV_SIMPLE_ID = "pvr.iptvsimple"
 
 DEFAULT_PROXY_HOST = "127.0.0.1"

@@ -80,7 +80,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **Show OnNext** (`OnNext_Mode`) | select | `2` (0 = Disabled, 1 = Text, 2 = Artwork, 3 = OSD, 4 = UpNext) | Show what's up next near the end of a program. Default: Artwork - built-in. UpNext: requires the Up-Next addon. |
 | **OnNext Position** (`OnNext_Position_XY`) | action button | `Auto` | Opens the OnNext position mover (`utilities.py Move_OnNext`). Where the OnNext popup appears. Default: Auto. |
 | **Show OSD on Change** (`Enable_OnInfo`) | bool | `true` | Display the OSD when the channel changes. Default: ON. |
-| **Restart Prompt (%)** (`Replay_Percentage`) | slider | `85` (range 0–100, step 5) | Shows a non-blocking corner **Restart** overlay with an auto-countdown (`OSD_Timer`) to continue live when tuning in past this completion percent (`0` disables). |
+| **Restart Prompt (%)** (`Replay_Percentage`) | slider | `85` (range 0–100, step 5) | Shows a non-blocking corner **Restart** overlay with an auto-countdown (`OSD_Timer`) to continue live when tuning in past this completion percent (`0` disables the prompt completely). |
 | **Show Channel Bug** (`Enable_ChannelBug`) | bool | `true` | Show the channel logo in a corner during playback. Default: ON. |
 | **Channel Bug Transparency** (`ChannelBug_Transparency`) | slider | `25` (range 15–50, step 5) | Opacity of the channel bug logo. Default: 25%. |
 | **Channel Bug Diffuse Color** (`ChannelBug_Color`) | color button | `FFFFFFFF` | Tint applied to the channel bug. Default: White (#FFFFFFFF). Only enabled when Kodi's build version contains 20. |

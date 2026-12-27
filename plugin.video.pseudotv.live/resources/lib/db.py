@@ -189,8 +189,11 @@ class MemDatabase:
             "play_ledger",
             "library_cache",
             "duration_cache",
+            "aspect_cache",
             "kv_state",
             "trailer_catalog",
+            "peer_feed_cache",
+            "peer_logo_cache",
             "dead_paths",
         )
         with self._lock:

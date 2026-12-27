@@ -87,6 +87,16 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 | "Channel name must be 2-127 characters." / "…at least one path" | **Save** validation |
 | "Channel Saved", "Settings saved", "Import complete", "Backup created" | Successful operations |
 
+## Recent Additions
+
+- **Channel Health Badges**: Flags enabled channels with errors or empty guides (`need attention` pill in the Channels toolbar).
+- **Bulk Channel Actions**: Select multiple channels via row checkboxes to **Enable**, **Disable**, **Apply Preset**, **Rebuild**, or **Delete Selected** in one batch.
+- **Clone & Server-Saved Rule Presets**: Duplicate any channel with **Clone**, and use **Copy Preset / Paste Preset** in the Channel Editor (persisted server-side in SQLite via `/api/presets` with `localStorage` fallback).
+- **Decade Quick-Presets & Strict Air Date**: One-click `60s`–`20s` pills next to `Year From`/`Year To` plus **Strict Episode Air Date**.
+- **Prime Radio Genres + Raw Toggle**: Music genres roll up into ~22 prime radio categories by default, with a **Show all raw genres** toggle when browsing.
+- **AI 3-Channel Pack Builder**: Generate a complementary 3-channel pack from one prompt (**Build 3-Ch Pack** in the AI Channel Builder).
+- **Dead-Track Health (Settings → Diagnostics)**: View pruned missing audio tracks, clear flagged paths, or trigger Kodi **Clean Music Library** / **Clean Video Library** directly from the browser.
+
 ## See also
 
 - [Channel Studio (from Kodi)](Channel-Manager) — the QR launcher and context-menu entry points

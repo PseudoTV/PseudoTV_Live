@@ -423,9 +423,12 @@ def generate_channel_from_prompt(
         "Return ONLY one valid JSON object in the exact backend format below, with matching media IDs "
         "(imdb, tmdb, tvdb, trakt) listed in `items` in the EXACT order requested by the user:\n"
         '{"name":"Short Channel Title","groups":["Category"],"source_type":"trakt"|"predefined"|"library",'
-        '"source_paths":["videodb://... or trakt://..."],'
+        '"source_paths":["videodb://... or trakt://... or mdblist://..."],'
         '"rules":{"order":"default"|"random"|"episode"|"year"|"interleave",'
-        '"include_genres":[],"year_min":0,"year_max":0,"keyword_include":"","exclude_specials":true},'
+        '"include_genres":[],"year_min":0,"year_max":0,"strict_aired_year":false,'
+        '"only_watched":false,"min_resolution":"","max_resolution":"",'
+        '"include_studios":[],"exclude_studios":[],"daypart":"",'
+        '"keyword_include":"","exclude_specials":true,"commercial_break":false,"media_vod":false},'
         '"items":[{"type":"movie"|"show"|"episode"|"song","title":"Title","year":1999,"season":1,"episode":1,'
         '"ids":{"imdb":"tt...","tmdb":"","tvdb":"","trakt":""}}],'
         '"filler_mode":""}\n'
@@ -463,6 +466,77 @@ def generate_channel_from_prompt(
         return {
             "error": f"OpenRouter AI request failed: {exc}. Check your OpenRouter API key, internet connection, or model in Settings → AI & Integrations."
         }
+
+
+def generate_channel_pack(
+    description: str,
+    count: int = 3,
+    library_context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Generate a themed pack of 2-6 complementary channels from one prompt (AI with local fallback)."""
+    prompt_txt = (description or "").strip()
+    if not prompt_txt:
+        return {"ok": False, "error": "Enter a theme description first."}
+    n = max(2, min(6, int(count or 3)))
+    ctx = library_context if library_context else _collect_library_summary()
+    if is_ai_enabled():
+        model = (get_setting("Generative_Contextual_Model", "") or "").strip() or _DEFAULT_CTX_MODEL
+        sys_msg = (
+            f"You are a TV network programmer for PseudoTV Live. Generate exactly {n} distinct, complementary "
+            "channels for the user's theme. Return ONLY a JSON object with a `channels` array:\n"
+            '{"channels":[{"name":"Title","groups":["Category"],"source_type":"trakt"|"predefined"|"library",'
+            '"source_paths":["videodb://... or trakt://... or mdblist://..."],'
+            '"rules":{"order":"random","include_genres":[],"year_min":0,"year_max":0,"strict_aired_year":false,'
+            '"only_watched":false,"min_resolution":"","daypart":"","keyword_include":"","exclude_specials":true},'
+            '"items":[],"filler_mode":""}]}'
+        )
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": sys_msg},
+                {
+                    "role": "user",
+                    "content": f"Theme: {prompt_txt}\nLibrary Context: {json.dumps(ctx, ensure_ascii=False)[:1800]}",
+                },
+            ],
+            "temperature": 0.4,
+            "max_tokens": 2200,
+        }
+        try:
+            res = _or_request("/chat/completions", payload=payload, timeout=25.0)
+            content = ((res.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            m = re.search(r"\{.*\}", content, re.S)
+            if m:
+                raw_obj = json.loads(m.group(0))
+                raw_list = raw_obj.get("channels") if isinstance(raw_obj, dict) else None
+                if isinstance(raw_list, list):
+                    parsed_channels = []
+                    for idx, entry in enumerate(raw_list[:n], 1):
+                        p = parse_ai_channel_json(json.dumps(entry), fallback_name=f"{prompt_txt[:24].title()} {idx}")
+                        if p:
+                            parsed_channels.append(p)
+                    if parsed_channels:
+                        return {"ok": True, "channels": parsed_channels, "used_local_fallback": False}
+        except Exception as exc:
+            log(f"OpenRouter channel pack failed, falling back locally: {exc}", 1)
+
+    suffixes = ["Prime", "Late Night", "Classics", "Marathon", "Weekend", "Spotlight"]
+    channels: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    for idx in range(n):
+        sub_prompt = f"{prompt_txt} {suffixes[idx % len(suffixes)]}"
+        ch = generate_channel_locally(sub_prompt)
+        if not ch:
+            continue
+        base_name = str(ch.get("name") or f"{prompt_txt[:20].title()} {idx + 1}").strip()
+        if base_name.lower() in seen_names:
+            base_name = f"{prompt_txt[:20].title()} {suffixes[idx % len(suffixes)]}"
+        ch["name"] = base_name
+        seen_names.add(base_name.lower())
+        channels.append(ch)
+    if not channels:
+        return {"ok": False, "error": "Could not build channels from that prompt."}
+    return {"ok": True, "channels": channels, "used_local_fallback": True}
 
 
 def generate_channel_artwork(

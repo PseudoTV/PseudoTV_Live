@@ -24,6 +24,7 @@ from __future__ import annotations
 import errno
 import gzip
 import hashlib
+import ipaddress
 import json
 import os
 import platform
@@ -78,8 +79,110 @@ from .predefined import (
     make_network_xsp,
     make_show_xsp,
     make_tv_genre_xsp,
+    rollup_music_genres,
 )
 from .proxy_ui import _WEB_MANAGER_HTML
+
+_MAX_JSON_BODY_BYTES = 20 * 1024 * 1024
+_ALLOWED_IMG_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tga", ".tif", ".tiff")
+_AI_LOGO_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+
+class _PayloadTooLargeError(Exception):
+    """Raised when an HTTP request body exceeds the configured size limit."""
+
+
+def _is_local_or_lan_host(host: str) -> bool:
+    """Return True if host is localhost, .local, loopback, or RFC1918/ULA private LAN IP."""
+    h = str(host or "").strip().lower().strip("[]")
+    if not h:
+        return False
+    if h == "localhost" or h.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+        return bool(
+            (ip.is_private or ip.is_loopback)
+            and not ip.is_link_local
+            and not ip.is_multicast
+            and not ip.is_unspecified
+        )
+    except ValueError:
+        return False
+
+
+def _is_local_or_lan_origin(origin: str) -> bool:
+    """Return True if an HTTP Origin header points to localhost or a private LAN host."""
+    try:
+        parsed = urlparse(str(origin or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    return _is_local_or_lan_host(parsed.hostname or "")
+
+
+def _is_allowed_peer_url(peer_url: str, known_peers: list[dict[str, Any]] | None = None) -> bool:
+    """Validate that a peer-proxy target URL is a known peer or a private LAN HTTP(S) endpoint."""
+    try:
+        parsed = urlparse(str(peer_url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    if parsed.username or parsed.password:
+        return False
+    norm_base = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+    for p in known_peers or []:
+        p_raw = str(p.get("url") or "").strip() if isinstance(p, dict) else ""
+        if p_raw:
+            pp = urlparse(p_raw)
+            if f"{pp.scheme.lower()}://{pp.netloc.lower()}" == norm_base:
+                return True
+    return _is_local_or_lan_host(parsed.hostname)
+
+
+def _is_within_dirs(target_path: str, allowed_roots: list[str]) -> bool:
+    """Return True if realpath(target_path) lies inside at least one allowed root directory."""
+    if not target_path:
+        return False
+    try:
+        real_target = os.path.realpath(target_path)
+    except Exception:
+        return False
+    for root in allowed_roots:
+        if not root:
+            continue
+        try:
+            real_root = os.path.realpath(root)
+            if os.path.commonpath([real_target, real_root]) == real_root:
+                return True
+        except (ValueError, OSError):
+            continue
+    return False
+
+
+def _is_valid_image_bytes(data: bytes, ext: str = "") -> bool:
+    """Check magic bytes to ensure served/written payloads are real images, not arbitrary files."""
+    if not data or len(data) < 4:
+        return False
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return True
+    if data.startswith(b"\xff\xd8\xff"):
+        return True
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return True
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return True
+    if data.startswith(b"BM"):
+        return True
+    if data.startswith((b"II*\x00", b"MM\x00*")):
+        return True
+    if data.startswith(b"\x00\x00\x01\x00"):
+        return True
+    if ext.lower() == ".tga" and not data.lstrip().startswith((b"<", b"#")):
+        return True
+    return False
 from .rules import apply_rules
 from .seasonal import (
     _load_holiday_query_spec,
@@ -308,19 +411,26 @@ class MemProxyServer:
     def _forward_peer_request(
         self, method: str, peer_url: str, target_path: str, body: bytes | None = None
     ) -> tuple[int, str, bytes]:
-        if not peer_url.startswith(("http://", "https://")) or not target_path.startswith(
-            ("/api/", "/logos/", "/logo/")
+        if (
+            not peer_url.startswith(("http://", "https://"))
+            or not target_path.startswith(("/api/", "/logos/", "/logo/"))
+            or ".." in target_path
+            or "\r" in target_path
+            or "\n" in target_path
         ):
             return 400, "application/json; charset=utf-8", b'{"error":"invalid_peer_request"}'
+        known_peers = self.multiroom.list_peers() if self.multiroom is not None else []
+        if not _is_allowed_peer_url(peer_url, known_peers=known_peers):
+            return 403, "application/json; charset=utf-8", b'{"error":"forbidden_peer_url"}'
         url = f"{peer_url.rstrip('/')}{target_path}"
         headers = {"Content-Type": "application/json"} if body is not None else {}
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=8.0) as resp:
                 ctype = resp.headers.get("Content-Type", "application/json; charset=utf-8")
-                return resp.status, ctype, resp.read()
+                return resp.status, ctype, resp.read(16 * 1024 * 1024)
         except urllib.error.HTTPError as exc:
-            return exc.code, "application/json; charset=utf-8", exc.read()
+            return exc.code, "application/json; charset=utf-8", exc.read(1024 * 1024)
         except Exception as exc:
             err = json.dumps({"error": str(exc)}).encode("utf-8")
             return 502, "application/json; charset=utf-8", err
@@ -389,7 +499,7 @@ class MemProxyServer:
             )
         return out
 
-    def _build_library_catalog(self) -> dict[str, list[dict[str, Any]]]:
+    def _build_library_catalog(self, raw_music_genres: bool = False) -> dict[str, Any]:
         """Return compact Kodi library catalog for the Web Studio's Quick Source Picker."""
         playlists: list[dict[str, Any]] = []
         for sub in ("video", "music", "mixed"):
@@ -477,19 +587,38 @@ class MemProxyServer:
             for g in KodiRPC.get_tv_genres()
             if g.get("label")
         ]
-        mu_genres = [
-            {
-                "label": g["label"],
-                "name": f"{g['label']} Radio",
-                "path": make_music_genre_xsp(g["label"])[0],
-                "source_type": "predefined",
-                "groups": ["Music Genres", "Music", "Radio"],
-                "order": "random",
-                "radio": True,
-            }
-            for g in KodiRPC.get_music_genres()
-            if g.get("label")
-        ]
+        raw_mu = [str(g["label"]) for g in KodiRPC.get_music_genres() if g.get("label")]
+        if raw_music_genres:
+            mu_genres = [
+                {
+                    "label": g,
+                    "name": f"{g} Radio",
+                    "path": make_music_genre_xsp(g)[0],
+                    "source_type": "predefined",
+                    "groups": ["Music Genres", "Music", "Radio"],
+                    "order": "random",
+                    "radio": True,
+                }
+                for g in raw_mu
+            ]
+        else:
+            mu_genres = [
+                {
+                    "label": (
+                        f"{entry['name']} ({entry['subgenre_count']})"
+                        if entry["subgenre_count"] > 1
+                        else entry["name"]
+                    ),
+                    "name": f"{entry['name']} Radio",
+                    "path": make_music_genre_xsp(entry["name"], keywords=entry["keywords"])[0],
+                    "source_type": "predefined",
+                    "groups": ["Music Genres", "Music", "Radio"],
+                    "order": "random",
+                    "radio": True,
+                    "subgenre_count": entry["subgenre_count"],
+                }
+                for entry in rollup_music_genres(raw_mu)
+            ]
         addons = [
             {
                 "label": a.get("name") or a["addonid"],
@@ -522,6 +651,8 @@ class MemProxyServer:
             "movie_genres": m_genres,
             "tv_genres": t_genres,
             "music_genres": mu_genres,
+            "raw_music_genres_count": len(raw_mu),
+            "music_genres_rolled_up": not raw_music_genres,
             "addons": addons,
         }
 
@@ -550,7 +681,14 @@ class MemProxyServer:
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", cache_control)
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "SAMEORIGIN")
+                origin = (self.headers.get("Origin") or "").strip()
+                if origin and _is_local_or_lan_origin(origin):
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Vary", "Origin")
+                elif not self.path.lower().startswith("/api/"):
+                    self.send_header("Access-Control-Allow-Origin", "*")
                 if etag:
                     self.send_header("ETag", etag)
                 if is_gzip:
@@ -558,6 +696,27 @@ class MemProxyServer:
                 self.end_headers()
                 if self.command != "HEAD":
                     self.wfile.write(body)
+
+            def _reject_disallowed_origin(self) -> bool:
+                origin = (self.headers.get("Origin") or "").strip()
+                if origin and not _is_local_or_lan_origin(origin):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden_origin"})
+                    return True
+                return False
+
+            def do_OPTIONS(self) -> None:
+                origin = (self.headers.get("Origin") or "").strip()
+                if origin and not _is_local_or_lan_origin(origin):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden_origin"})
+                    return
+                self.send_response(HTTPStatus.NO_CONTENT)
+                if origin:
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def _send_json(self, status: int, data: Any) -> None:
                 body = json.dumps(data, separators=(",", ":")).encode("utf-8")
@@ -578,10 +737,15 @@ class MemProxyServer:
                     raw = gzip.decompress(gz_bytes)
                     self._send_bytes(HTTPStatus.OK, content_type, raw, etag=etag, is_gzip=False)
 
-            def _read_json_body(self) -> dict[str, Any]:
-                length = int(self.headers.get("Content-Length", "0") or 0)
+            def _read_json_body(self, max_bytes: int = _MAX_JSON_BODY_BYTES) -> dict[str, Any]:
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                except ValueError:
+                    return {}
                 if length <= 0:
                     return {}
+                if length > max_bytes:
+                    raise _PayloadTooLargeError("payload_too_large")
                 raw = self.rfile.read(length)
                 return json.loads(raw.decode("utf-8"))
 
@@ -739,11 +903,22 @@ class MemProxyServer:
                         ".tiff": "image/tiff",
                     }
                     ext = os.path.splitext(low_f)[1]
-                    if raw_img and ext in _kodi_img_mimes and os.path.isfile(raw_img):
-                        with open(raw_img, "rb") as fh:
-                            data = fh.read()
-                        self._send_bytes(HTTPStatus.OK, _kodi_img_mimes[ext], data, cache_control="no-cache")
-                        return
+                    allowed_img_roots = [
+                        get_addon_data_dir(),
+                        get_addon_path(),
+                        translate_path("special://profile"),
+                        translate_path("special://home/addons"),
+                    ]
+                    if raw_img and ext in _kodi_img_mimes:
+                        if not _is_within_dirs(raw_img, allowed_img_roots):
+                            self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden_path"})
+                            return
+                        if os.path.isfile(raw_img):
+                            with open(raw_img, "rb") as fh:
+                                data = fh.read()
+                            if _is_valid_image_bytes(data, ext):
+                                self._send_bytes(HTTPStatus.OK, _kodi_img_mimes[ext], data, cache_control="no-cache")
+                                return
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "image_not_found"})
                     return
 
@@ -797,12 +972,34 @@ class MemProxyServer:
                 if lower_path == "/api/thumb":
                     thumb_url = qs.get("url", [""])[0]
                     fallback = qs.get("fallback", [""])[0]
-                    raw = proxy.logos._read_vfs_or_http(thumb_url) if thumb_url else None
-                    if raw:
+                    raw: bytes | None = None
+                    if thumb_url:
+                        t_low = thumb_url.lower()
+                        allow_thumb = True
+                        if t_low.startswith(("http://", "https://")):
+                            tp = urlparse(thumb_url)
+                            thost = (tp.hostname or "").lower().strip("[]")
+                            if thost == "169.254.169.254" or thost.startswith("169.254."):
+                                allow_thumb = False
+                            elif thost in ("localhost", "127.0.0.1", "::1") and tp.port != proxy.actual_port:
+                                allow_thumb = False
+                        elif not t_low.startswith(("image://", "special://", "resource://", "smb://", "nfs://")):
+                            allowed_img_roots = [
+                                get_addon_data_dir(),
+                                get_addon_path(),
+                                translate_path("special://profile"),
+                                translate_path("special://home/addons"),
+                            ]
+                            allow_thumb = _is_within_dirs(thumb_url, allowed_img_roots)
+                        if allow_thumb:
+                            raw = proxy.logos._read_vfs_or_http(thumb_url)
+                    if raw and _is_valid_image_bytes(raw):
                         if raw.startswith(b"\xff\xd8\xff"):
                             mime = "image/jpeg"
                         elif raw.startswith(b"GIF8"):
                             mime = "image/gif"
+                        elif len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+                            mime = "image/webp"
                         else:
                             mime = "image/png"
                         self._send_bytes(HTTPStatus.OK, mime, raw)
@@ -889,6 +1086,12 @@ class MemProxyServer:
                     self._send_json(HTTPStatus.OK, {"count": len(dead), "paths": sorted(dead)[:200]})
                     return
 
+                if lower_path == "/api/presets":
+                    raw = proxy.db.get_kv("rule_presets") if proxy.db is not None else {}
+                    presets = raw if isinstance(raw, dict) else {}
+                    self._send_json(HTTPStatus.OK, {"ok": True, "presets": presets})
+                    return
+
                 if lower_path == "/events":
                     sub_q: queue.Queue = queue.Queue(maxsize=32)
                     with proxy._sse_lock:
@@ -904,7 +1107,11 @@ class MemProxyServer:
                         self.send_header("Content-Type", "text/event-stream")
                         self.send_header("Cache-Control", "no-cache")
                         self.send_header("Connection", "keep-alive")
-                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        sse_origin = (self.headers.get("Origin") or "").strip()
+                        if sse_origin and _is_local_or_lan_origin(sse_origin):
+                            self.send_header("Access-Control-Allow-Origin", sse_origin)
+                            self.send_header("Vary", "Origin")
                         self.end_headers()
                         self.wfile.write(b": connected\n\n")
                         self.wfile.flush()
@@ -1190,6 +1397,9 @@ class MemProxyServer:
                 if lower_path == "/api/youtube/cookies":
                     raw_path = (get_setting("Youtube_Cookies", "") or "").strip() or "special://profile/addon_data/plugin.video.pseudotv.live/www.youtube.com_cookies.txt"
                     cpath = translate_path(raw_path)
+                    if not _is_within_dirs(cpath, [get_addon_data_dir()]):
+                        self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "forbidden_path"})
+                        return
                     content = ""
                     exists = os.path.isfile(cpath)
                     if exists:
@@ -1266,6 +1476,10 @@ class MemProxyServer:
                         err = proxy.store.get_channel_error(c.id)
                         d["now_playing"] = np["title"] if np else ""
                         d["error"] = f"{err[0]} {err[1]}".strip() if err else ""
+                        if hasattr(proxy.store, "get_programme_count"):
+                            d["prog_count"] = int(proxy.store.get_programme_count(c.id))
+                        else:
+                            d["prog_count"] = len(proxy.store.get_programmes(c.id))
                         d["path_descriptions"] = [describe_path(p) for p in c.source_paths]
                         chans.append(d)
                     self._send_json(HTTPStatus.OK, {"channels": chans})
@@ -1287,7 +1501,8 @@ class MemProxyServer:
                     return
 
                 if lower_path == "/api/library":
-                    self._send_json(HTTPStatus.OK, proxy._build_library_catalog())
+                    raw_mg = qs.get("raw_music_genres", ["0"])[0].lower() in ("1", "true", "yes")
+                    self._send_json(HTTPStatus.OK, proxy._build_library_catalog(raw_music_genres=raw_mg))
                     return
 
                 if lower_path == "/api/browse":
@@ -1526,6 +1741,8 @@ class MemProxyServer:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route", "path": path})
 
             def do_POST(self) -> None:
+                if self._reject_disallowed_origin():
+                    return
                 parsed = urlparse(self.path)
                 path = (parsed.path.rstrip("/") or "/").lower()
                 try:
@@ -1554,6 +1771,26 @@ class MemProxyServer:
                         )
                         return
 
+                    if path == "/api/presets":
+                        data = self._read_json_body()
+                        name = str(data.get("name") or "default").strip()[:64] or "default"
+                        rules_in = data.get("rules") if isinstance(data.get("rules"), dict) else {}
+                        filler_in = str(data.get("filler_mode") or "").strip()
+                        raw = proxy.db.get_kv("rule_presets") if proxy.db is not None else {}
+                        presets = dict(raw) if isinstance(raw, dict) else {}
+                        if len(presets) >= 32 and name not in presets:
+                            oldest_key = next(iter(presets))
+                            presets.pop(oldest_key, None)
+                        presets[name] = {
+                            "rules": rules_in,
+                            "filler_mode": filler_in,
+                            "updated_at": int(time.time()),
+                        }
+                        if proxy.db is not None:
+                            proxy.db.set_kv("rule_presets", presets)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "name": name, "presets": presets})
+                        return
+
                     if path == "/api/dead-paths":
                         data = self._read_json_body()
                         paths_in = [str(p).strip() for p in (data.get("paths") or []) if str(p).strip()]
@@ -1568,6 +1805,23 @@ class MemProxyServer:
                         else:
                             count = 0
                         self._send_json(HTTPStatus.OK, {"ok": True, "added": added, "count": count})
+                        return
+
+                    if path == "/api/library/clean":
+                        from .kodi_rpc import KodiRPC
+
+                        data = self._read_json_body()
+                        media = str(data.get("media") or "music").strip().lower()
+                        cleaned: list[str] = []
+                        if media in ("music", "both"):
+                            KodiRPC.call("AudioLibrary.Clean", {"showdialogs": False})
+                            cleaned.append("music")
+                        if media in ("video", "both"):
+                            KodiRPC.call("VideoLibrary.Clean", {"showdialogs": False})
+                            cleaned.append("video")
+                        if data.get("clear_dead_paths") and proxy.db is not None and hasattr(proxy.db, "clear_dead_paths"):
+                            proxy.db.clear_dead_paths()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "cleaned": cleaned})
                         return
 
                     if path == "/api/check-source":
@@ -1902,6 +2156,16 @@ class MemProxyServer:
                         self._send_json(HTTPStatus.OK, {"ok": True})
                         return
 
+                    if path == "/api/ai/pack":
+                        from .intergration import generate_channel_pack
+
+                        data = self._read_json_body()
+                        prompt_txt = str(data.get("prompt") or "").strip()
+                        count_val = int(data.get("count") or 3)
+                        res = generate_channel_pack(prompt_txt, count=count_val)
+                        self._send_json(HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST, res)
+                        return
+
                     if path == "/api/ai/channel":
                         from .intergration import (
                             generate_channel_from_prompt,
@@ -1964,6 +2228,9 @@ class MemProxyServer:
                     if path == "/api/custom-css":
                         data = self._read_json_body()
                         css_text = str(data.get("css") or "")
+                        if len(css_text.encode("utf-8")) > 256 * 1024:
+                            self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "payload_too_large"})
+                            return
                         css_path = os.path.join(get_addon_data_dir(), "custom.css")
                         if css_text.strip():
                             os.makedirs(os.path.dirname(css_path), exist_ok=True)
@@ -2046,13 +2313,17 @@ class MemProxyServer:
                             os.makedirs(ai_dir, exist_ok=True)
                             for fn, b64 in ai_logos.items():
                                 safe_fn = os.path.basename(str(fn or ""))
-                                if not safe_fn or not isinstance(b64, str):
+                                ext = os.path.splitext(safe_fn)[1].lower()
+                                if not safe_fn or ext not in _AI_LOGO_EXTS or not isinstance(b64, str):
                                     continue
                                 dst_p = os.path.join(ai_dir, safe_fn)
                                 if not os.path.isfile(dst_p):
                                     try:
+                                        decoded = base64.b64decode(b64, validate=True)
+                                        if len(decoded) > 5 * 1024 * 1024 or not _is_valid_image_bytes(decoded, ext):
+                                            continue
                                         with open(dst_p, "wb") as fh:
-                                            fh.write(base64.b64decode(b64))
+                                            fh.write(decoded)
                                         l_cnt += 1
                                     except Exception:
                                         pass
@@ -2098,7 +2369,16 @@ class MemProxyServer:
                         data = self._read_json_body()
                         raw_path = (str(data.get("path") or "").strip() or (get_setting("Youtube_Cookies", "") or "").strip() or "special://profile/addon_data/plugin.video.pseudotv.live/www.youtube.com_cookies.txt")
                         cpath = translate_path(raw_path)
+                        if (
+                            os.path.splitext(cpath)[1].lower() != ".txt"
+                            or not _is_within_dirs(cpath, [get_addon_data_dir()])
+                        ):
+                            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "forbidden_path"})
+                            return
                         content = str(data.get("content") or "").replace("\r\n", "\n")
+                        if len(content.encode("utf-8")) > 512 * 1024:
+                            self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "payload_too_large"})
+                            return
                         os.makedirs(os.path.dirname(cpath), exist_ok=True)
                         with open(cpath, "w", encoding="utf-8", newline="\n") as fh:
                             fh.write(content)
@@ -2158,10 +2438,16 @@ class MemProxyServer:
                         return
 
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route"})
+                except _PayloadTooLargeError:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "payload_too_large"})
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
                 except Exception as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
             def do_DELETE(self) -> None:
+                if self._reject_disallowed_origin():
+                    return
                 parsed = urlparse(self.path)
                 path = parsed.path.rstrip("/") or "/"
                 lower_path = path.lower()
@@ -2212,6 +2498,15 @@ class MemProxyServer:
                         MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), seasons)
                     proxy.publish_event("seasonal_updated", {"date_key": dkey, "deleted": True})
                     self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+                if lower_path.startswith("/api/presets/"):
+                    pname = unquote(path[len("/api/presets/") :]).strip()[:64]
+                    raw = proxy.db.get_kv("rule_presets") if proxy.db is not None else {}
+                    presets = dict(raw) if isinstance(raw, dict) else {}
+                    deleted = presets.pop(pname, None) is not None
+                    if deleted and proxy.db is not None:
+                        proxy.db.set_kv("rule_presets", presets)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "deleted": pname if deleted else ""})
                     return
                 if lower_path == "/api/dead-paths":
                     cleared = (

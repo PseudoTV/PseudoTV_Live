@@ -387,6 +387,8 @@ def compute_overlay_transparent_box(image_path: str) -> tuple[float, float, floa
         if parsed is not None:
             w, h, rows = parsed
             res = _box_from_alpha_grid(w, h, lambda x, y: rows[y][x] < 128)
+    if len(_OVERLAY_BOX_CACHE) >= 64:
+        _OVERLAY_BOX_CACHE.clear()
     _OVERLAY_BOX_CACHE[key] = res
     return res
 
@@ -635,7 +637,7 @@ def compute_bezel_scaled_rects(
     bug_mx = max(10, int(round(48 * sx)))
     bug_my = max(10, int(round(40 * sy)))
     bug_rect = (ux + uw - bug_w - bug_mx, uy + uh - bug_h - bug_my, bug_w, bug_h)
-    osd_h = min(max(64, uh - 16), max(96, int(round(138 * sy))))
+    osd_h = min(max(64, uh - 16), max(118, int(round(156 * sy))))
     osd_pad = max(12, int(round(28 * sx)))
     osd_rect = (ux + osd_pad, uy + uh - osd_h - max(10, int(round(24 * sy))), max(120, uw - osd_pad * 2), osd_h)
     gap_to_bug = max(12, int(round(24 * sx)))
@@ -654,8 +656,12 @@ def _compute_osd_button_rects(ox: int, oy: int, ow: int, oh: int) -> list[tuple[
     """Return 5 mini-OSD button rects (cid, x, y, w, h) for Pause/Play, Stop, Ch -, Ch +, Mute."""
     pad_x = 14
     gap = 8
-    btn_h = max(28, min(38, int(round(oh * 0.32))))
-    btn_y = oy + oh - btn_h - 8
+    bottom_pad = 8
+    min_btn_y = oy + 74
+    btn_h = max(28, min(38, int(round(oh * 0.28))))
+    btn_y = max(min_btn_y, oy + oh - btn_h - bottom_pad)
+    if btn_y + btn_h > oy + oh - 4:
+        btn_h = max(24, (oy + oh - 4) - btn_y)
     avail_w = max(100, ow - pad_x * 2 - gap * 4)
     btn_w = max(48, min(130, avail_w // 5))
     cids = (510, 511, 512, 513, 514)
@@ -1424,11 +1430,11 @@ class OverlayController:
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t</control>\n"
             '\t\t<control type="label" id="501">\n'
-            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 10}</posy><width>{max(80, ow - 32)}</width><height>34</height>\n"
+            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 8}</posy><width>{max(80, ow - 32)}</width><height>32</height>\n"
             "\t\t\t<font>font13</font><textcolor>FFFFFFFF</textcolor>\n"
             "\t\t</control>\n"
             '\t\t<control type="label" id="502">\n'
-            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 46}</posy><width>{max(80, ow - 32)}</width><height>28</height>\n"
+            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 42}</posy><width>{max(80, ow - 32)}</width><height>26</height>\n"
             "\t\t\t<font>font12</font><textcolor>FF5DADE2</textcolor>\n"
             "\t\t</control>\n"
             f"{osd_btns_xml}"
@@ -1454,6 +1460,13 @@ class OverlayController:
             "</window>\n"
         )
         os.makedirs(os.path.dirname(xml_path), exist_ok=True)
+        try:
+            if os.path.isfile(xml_path):
+                with open(xml_path, "r", encoding="utf-8") as fh_r:
+                    if fh_r.read() == xml_body:
+                        return
+        except OSError:
+            pass
         with open(xml_path, "w", encoding="utf-8") as fh:
             fh.write(xml_body)
 
@@ -2492,12 +2505,13 @@ class MemPlayer(_BasePlayer):
             return
 
         self._active_rules = rules
-        restart_pct = int(
-            rules.get("restart_percentage")
-            or get_setting_int("Replay_Percentage", 0)
-            or get_setting_int("Restart_Percentage", 85)
-        )
-        set_property("restart_percentage", str(max(1, min(99, restart_pct))))
+        raw_rule_pct = rules.get("restart_percentage")
+        if raw_rule_pct is not None and str(raw_rule_pct).strip() != "":
+            restart_pct = int(raw_rule_pct)
+        else:
+            restart_pct = int(get_setting_int("Replay_Percentage", 0))
+        restart_pct = max(0, min(99, restart_pct))
+        set_property("restart_percentage", str(restart_pct))
         if (rules.get("disable_trakt") or get_setting_bool("Disable_Trakt", True)) and IN_KODI and xbmcgui is not None:
             xbmcgui.Window(10000).setProperty("script.trakt.exclude", "1")
         if rules.get("force_subtitles") and IN_KODI:

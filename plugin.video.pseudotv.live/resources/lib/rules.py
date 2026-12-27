@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
+import time
 from typing import Any
 
 from .constants import FLAG_MOVIE
@@ -56,6 +57,9 @@ def _rating_level(mpaa: str) -> int:
     return 0
 
 
+_RES_RANK = {"sd": 1, "480p": 1, "576p": 1, "720p": 2, "1080p": 3, "4k": 4, "2160p": 4}
+
+
 def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Apply channel & global build/ordering/spacing rules."""
     if not items:
@@ -85,6 +89,25 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
 
     if rules.get("exclude_watched"):
         out = [i for i in out if int((i.get("meta") or {}).get("playcount", 0)) == 0]
+    elif rules.get("only_watched"):
+        out = [i for i in out if int((i.get("meta") or {}).get("playcount", 0)) > 0]
+
+    min_res = str(rules.get("min_resolution") or "").strip().lower()
+    max_res = str(rules.get("max_resolution") or "").strip().lower()
+    if min_res in _RES_RANK:
+        min_rank = _RES_RANK[min_res]
+        out = [
+            i
+            for i in out
+            if _RES_RANK.get(str((i.get("meta") or {}).get("resolution") or "sd").lower(), 1) >= min_rank
+        ]
+    if max_res in _RES_RANK:
+        max_rank = _RES_RANK[max_res]
+        out = [
+            i
+            for i in out
+            if _RES_RANK.get(str((i.get("meta") or {}).get("resolution") or "sd").lower(), 1) <= max_rank
+        ]
 
     excl_specials = False if rules.get("include_specials") else rules.get("exclude_specials", get_setting_bool("Ignore_Specials", True))
     if excl_specials:
@@ -96,14 +119,18 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
 
     year_min = int(rules.get("year_min", 0) or 0)
     year_max = int(rules.get("year_max", 0) or 0)
-    if year_min > 0:
-        out = [i for i in out if int((i.get("meta") or {}).get("year", 0) or 0) >= year_min]
-    if year_max > 0:
-        out = [
-            i
-            for i in out
-            if 0 < int((i.get("meta") or {}).get("year", 0) or 0) <= year_max
-        ]
+    strict_aired = bool(rules.get("strict_aired_year"))
+    if year_min > 0 or year_max > 0:
+        def _item_year(it: dict[str, Any]) -> int:
+            m = it.get("meta") or {}
+            if strict_aired:
+                return int(m.get("aired_year") or m.get("year", 0) or 0)
+            return int(m.get("year", 0) or 0)
+
+        if year_min > 0:
+            out = [i for i in out if _item_year(i) >= year_min]
+        if year_max > 0:
+            out = [i for i in out if 0 < _item_year(i) <= year_max]
 
     rating_min = float(rules.get("rating_min", 0) or 0)
     if rating_min > 0:
@@ -219,6 +246,27 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
         elif not multipath_interleaved:
             out.sort(key=_episode_sort_key)
             out = _interleave_by_title(out, block_size=interleave_block)
+
+    # Studio / network include & exclude filters
+    inc_studios = _parse_kws(rules.get("include_studios"))
+    exc_studios = _parse_kws(rules.get("exclude_studios"))
+    if inc_studios:
+        out = [
+            i
+            for i in out
+            if any(s in str((i.get("meta") or {}).get("studio") or "").lower() for s in inc_studios)
+        ]
+    if exc_studios:
+        out = [
+            i
+            for i in out
+            if not any(s in str((i.get("meta") or {}).get("studio") or "").lower() for s in exc_studios)
+        ]
+
+    # Daypart filter
+    daypart = str(rules.get("daypart") or "").strip().lower()
+    if daypart in ("day_family", "night_mature"):
+        out = filter_for_daypart(out, daypart, time.localtime().tm_hour)
 
     # Programme spacing rule: prevent same show/title within N consecutive slots when possible
     min_spacing = int(rules.get("programme_spacing", 0) or 0)
