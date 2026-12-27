@@ -9,7 +9,7 @@ Rules are the per-channel settings that shape **what goes into a channel, how it
 | Surface | How |
 |---|---|
 | **Channel Studio** (browser) | Channels tab → select a channel → the editor form has dedicated fields for ordering, filters, scheduling, playback and overlay rules (see the tables below). Save the channel to persist. |
-| **AI Channel Builder** | "+ Create with AI" writes a sensible rule set for the described channel (order, rating cap, daypart, vignette, …). Review and tweak afterwards. |
+| **Smart Picks & AI** | **"+ Smart Picks → Create with AI"** writes a curated rule set or `ai_items` list for the described channel (order, rating cap, daypart, vignette, …). Review or match afterwards. |
 | **Source Browser** (in Kodi) | The Kodi-side path/rules dialog can toggle common rules (`order`, `interleave_count`, `marathon_count`, `exclude_watched`, `rating_max`, `keyword_include`, `programme_spacing`, `vignette`, `pin_lock`, `min_days`, …). |
 
 ## How rules are applied
@@ -35,6 +35,8 @@ When a channel is (re)built, the engine runs in this order:
 | `min_duration` / `max_duration` | int (seconds) | 0 (off) | Duration window. The Channel Studio form asks for **minutes** and stores seconds. Example: `min_duration=5400` keeps only items ≥ 90 min (movies). |
 | `keyword_include` | string | "" | Case-insensitive substring that must appear in the item's title, path or plot. |
 | `keyword_exclude` | string | "" | Substring that disqualifies an item. |
+| `include_genres` / `exclude_genres` | list of strings | `[]` | Require at least one matching genre (`include_genres`), or drop any item matching `exclude_genres`. |
+| `ai_items` | list of dicts | `[]` | Ordered list of curated items (`type`, `title`, `year`, `season`, `episode`, `ids`) matched against Kodi by `imdb`/`tmdb`/`tvdb`/`trakt` or title+year. Mixed movie/episode `ai_items` with `order="default"` are materialized into a `.m3u` basic playlist to preserve exact order. |
 | `include_extras` / `exclude_extras` | bool | global `Enable_Extras` | Include/exclude movie extras & featurettes (`-trailer`, `/extras/`, `featurette`, `behind the scenes` tokens). |
 | `include_strms` / `exclude_strm` | bool | global `Enable_Strms` | Include/exclude `.strm` files. |
 | `include_3d` / `exclude_3d` | bool | global `Enable_3D` | Include/exclude 3D files (`.3d.`, `.sbs.`, …). |
@@ -56,9 +58,9 @@ When a channel is (re)built, the engine runs in this order:
 | Rule key | Values | What it does |
 |---|---|---|
 | `order` | `default` \| `random` \| `episode` \| `series_marathon` \| `unwatched_first` \| `recent_first` \| `year` \| `duration` \| `interleave` | How items are arranged before scheduling. |
-| `interleave_count` | int ≥ 1 | Block size for `interleave` — round-robin this many episodes per title before switching shows. Global fallback: `Enable_Even` / `Interleave_Set`. |
+| `interleave_count` | int ≥ 1 | Block size for `interleave` (and `path_mode: interleave`/`balanced`) — consecutive items per show or source path before rotating. Global fallback: `Enable_Even` / `Interleave_Set`. |
 | `marathon_count` | int ≥ 2 | Episodes per block for `series_marathon` (default 4). |
-| `seed` | int | Optional seed so `random` is reproducible across rebuilds. |
+| `seed` | int | Optional RNG seed so `random` is reproducible across rebuilds. When omitted, `ChannelBuilder` uses a deterministic daily seed (`crc32(channel_id:day)`) so multi-room peers stay in sync. |
 
 Order meanings:
 
@@ -155,7 +157,9 @@ active_hours="20-06": 06:00–20:00 "Channel — Off-Air" → 20:00–06:00 Sche
 | `show_onnext` | bool | global `OnNext_Mode` | `false` disables the "Up Next" prompt on this channel. |
 | `disable_overlay` | bool | off | Turn off all overlay visuals (channel bug, vignette, OSD) for this channel. |
 | `show_channel_bug` | bool | global `Enable_ChannelBug` | `false` hides the corner channel logo for this channel (useful for burn-in-prone screens). |
-| `vignette` | `scanlines` \| `vignette` \| `crt` \| `mst3k` | "" (off) | Screen effect overlay for this channel. |
+| `vignette` | `scanlines` \| `vignette` \| `crt` \| `mst3k` \| custom path/URL | "" (off) | Screen effect overlay (or custom PNG/GIF/WebP path/URL) shown during playback. |
+| `overlay_idle_bg` | `black` \| `static` \| `green` \| `custom` | global `Overlay_Idle_BG` | Background shown behind the overlay when no video is playing or between transitions. |
+| `overlay_idle_bg_custom` | path / URL | "" | Custom image path/URL used when `overlay_idle_bg` is `"custom"`. |
 | `mst3k` | bool | off | Mystery Science Theater silhouette bars (also reachable via `vignette: "mst3k"`). |
 | `force_subtitles` | bool | off | Force subtitles on for this channel. |
 | `disable_trakt` | bool | global `Disable_Trakt` | Exclude this channel from Trakt scrobbling. |

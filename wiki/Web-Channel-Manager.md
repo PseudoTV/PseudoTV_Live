@@ -62,9 +62,11 @@ Switching tabs or instances while the channel form has unsaved edits prompts for
 In the **Channel Editor** (`+ New Channel` / **Edit**):
 - **Picker-only Source Paths**: Use **`+ Library Picker`** or **`+ Smart Picks`** to choose paths—`source_type` is detected automatically (`Auto: <Type>`).
 - **Multi-select Fillers dropdown**: Pick `Bumpers (Pre-Roll)`, `Ratings & Codecs (Pre-Roll)`, `Commercials (Post / Mid-Roll)`, and/or `Trailers (Post / Mid-Roll)` (or leave as `Global Default`).
-- **Hover `ⓘ` tooltips**: Hover over any field, rule, checkbox, or button for a brief description.
+- **Unified Smart Picks, AI & List Matcher (`+ Smart Picks`):** Combines **Create with AI**, **Ask Your Library**, and **Trakt & MDBList** into three tabs sharing a single **`+ Make Channel`** footer button (plus **Build 3-Ch Pack** and an **AI Key** settings shortcut). AI and Trakt/MDBList builders support both **Add Now (Background Match)** and cancelable **Wait for Full Match**; strict-order mixed movie/episode lineups automatically materialize to a static `.m3u` basic playlist.
+- **Channel Editor & Attention Helpers:** Includes multi-click **Active Days** checkboxes, searchable **Include/Exclude Studios** multiselect dropdowns, dynamic **Decade** buttons starting from the earliest decade in your Kodi library, a **Multi-Path Grouping Number** input, and a clickable/hoverable **`need attention`** badge in the Channels toolbar.
+- **Hover `ⓘ` tooltips**: Hover over any field, rule, checkbox, or button for a brief description and concrete example.
 - **Custom Web UI CSS (`custom.css`)**: Expand **Settings → General → Custom Web UI CSS** to override `:root` theme variables without altering the default layout.
-- **Diagnostics Live Logs**: **Settings → Diagnostics** includes a troubleshooting guide and live viewer for in-memory PseudoTV activity and `kodi.log` tails (`Errors & Warnings`, `PseudoTV & IPTV Simple`, `Recent kodi.log`).
+- **Diagnostics Live Logs & DB Health**: **Settings → Diagnostics** shows your active **Kodi Databases** (`Video:` / `Music:` schema or SQLite file) next to **Kodi Build**, **Dead-Path Health (Pruned Missing Media)** for movies/episodes/tracks, and a live viewer for in-memory PseudoTV activity and `kodi.log` tails (`Errors & Warnings`, `PseudoTV & IPTV Simple`, `Recent kodi.log`).
 
 ## Multi-room behaviour
 
