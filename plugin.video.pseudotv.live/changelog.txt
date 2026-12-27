@@ -1,4 +1,8 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.8d
+- Added new remote playlists: Ghibli/Anime, Mystery Cinema, and Rom-Com Classics.
+- Improved Lynch/Twin Peaks and cult-cinema playlist filters with genre matching and random ordering.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.8c
 - Fixed: Honored Kodi advancedsettings.xml <pathsubstitution> and VFS (smb://, nfs://, special://) paths in Smart Playlist discovery, Autotune, XSP parsing, and basic playlist parsing.
 - Added: Named rule presets dropdowns (save/apply/delete via /api/presets), Web Manager keyboard shortcuts (/, Esc, Ctrl+S), and drag-to-reorder channels.

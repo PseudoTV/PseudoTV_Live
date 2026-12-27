@@ -69,6 +69,7 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 ## Multi-room behaviour
 
 - Data calls go to the **selected instance's host**, so one browser can manage every instance from the same tab bar.
+- **Peer Lineup Clone & Independent Sync (`Multiroom Proxy` tab):** Each participating box opts in via **Settings → Multiroom → Allow Peer Lineup Sync / Clone** (`Enable_Peer_Lineup_Sync`); boxes with it disabled remain independent outliers with their own local lineup. Click **Clone My Lineup → All Online Peers** (`POST /api/peers/clone`) to push your full channel list, numbers, sources, and rules to all opted-in online LAN peers. Combined with deterministic daily schedule seeding (`builder.py`) and shared Kodi MySQL + network sources, every opted-in box builds and serves the exact same channels and timeline independently in RAM — no static SMB M3U/XMLTV files and no always-on primary required.
 - The Multiroom tab probes each peer's `/api/status` for the green/grey/red dots; viewing a peer's channels re-marks the tab if the request fails.
 - Peers must run a central Kodi MySQL library **or** shared network sources (verified in the peer list as "share verified") for channel media to resolve on every box. See [Home](Home) → Multi-room note.
 

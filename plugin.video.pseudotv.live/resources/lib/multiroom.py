@@ -38,6 +38,7 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
@@ -203,6 +204,7 @@ def probe_peer_details(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[
                     "pvr_state": str(pvr.get("state") or "unknown"),
                     "kodi_channels": int(pvr.get("kodi_channels") or 0),
                     "multiroom_client": bool(data.get("multiroom_client")),
+                    "peer_lineup_sync": bool(data.get("peer_lineup_sync")),
                     "hostname": str(sys_i.get("hostname") or ""),
                     "friendly_name": str(sys_i.get("friendly_name") or ""),
                 }
@@ -592,6 +594,40 @@ class MultiroomSync:
                     pass
 
         threading.Thread(target=_push, name="ptvl-seasonal-sync", daemon=True).start()
+
+    @staticmethod
+    def clone_channels_to_peers(peers: list[dict[str, Any]], channels: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Synchronize the full channel lineup (IDs, numbers, sources, rules) to online LAN peers."""
+        results: list[dict[str, Any]] = []
+        local_ids = {str(c.get("id") or "") for c in channels if c.get("id")}
+        for p in peers:
+            purl = str(p.get("url") or "").rstrip("/")
+            if not purl:
+                continue
+            pname = str(p.get("name") or purl)
+            try:
+                with urllib.request.urlopen(f"{purl}/api/channels", timeout=5) as resp:
+                    peer_data = json.loads(resp.read().decode("utf-8"))
+                peer_chs = peer_data.get("channels") or []
+                deletes = [str(pc.get("id")) for pc in peer_chs if pc.get("id") and str(pc.get("id")) not in local_ids]
+                payload = json.dumps({"upserts": channels, "deletes": deletes, "peer_clone": True}).encode("utf-8")
+                req = urllib.request.Request(
+                    f"{purl}/api/channels/batch",
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp2:
+                    res2 = json.loads(resp2.read().decode("utf-8"))
+                results.append({"name": pname, "url": purl, "ok": bool(res2.get("ok", True)), "channels": len(channels)})
+            except urllib.error.HTTPError as exc:
+                if exc.code == 403:
+                    results.append({"name": pname, "url": purl, "ok": False, "skipped": True, "error": "Lineup Sync disabled (outlier)"})
+                else:
+                    results.append({"name": pname, "url": purl, "ok": False, "error": str(exc)})
+            except Exception as exc:
+                results.append({"name": pname, "url": purl, "ok": False, "error": str(exc)})
+        return results
 
     @staticmethod
     def sync_media_caches_from_peer(peer_url: str, db: Any) -> dict[str, int]:

@@ -507,8 +507,8 @@ def match_trakt_items_to_kodi(
     if not trakt_items:
         return [], {"matched": 0, "total": 0}
 
-    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=2000)
-    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=2000)
+    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=0)
+    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=0)
     m_by_id, m_by_ty = _index_kodi_library(movies)
     s_by_id, s_by_ty = _index_kodi_library(shows)
 
@@ -667,52 +667,85 @@ def recommend_from_prompt(
 
     q = (prompt or "").strip()
     low = q.lower()
-    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=500)
-    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=300)
+    neg_terms: list[str] = []
+    for nm in re.finditer(r"\b(?:no|without|not|exclude|except)\s+([a-z0-9-]+)", low):
+        neg_terms.append(nm.group(1))
+    pos_low = re.sub(r"\b(?:no|without|not|exclude|except)\s+[a-z0-9-]+\b", " ", low)
 
-    # Mood, weekday & synonym genre expansion
+    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=0)
+    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=0)
+
+    # Mood, weekday & synonym genre expansion (from positive terms only)
     boost_genres: set[str] = set()
-    if any(w in low for w in ("friday", "tonight", "weekend")):
+    if any(w in pos_low for w in ("friday", "tonight", "weekend")):
         boost_genres.update(("action", "sci-fi", "thriller", "comedy"))
-    elif "sunday" in low:
+    elif "sunday" in pos_low:
         boost_genres.update(("drama", "classic", "documentary"))
-    elif "saturday" in low:
+    elif "saturday" in pos_low:
         boost_genres.update(("animation", "family", "adventure", "comedy"))
 
-    raw_words = re.findall(r"[a-z0-9-]+", low)
+    raw_words = re.findall(r"[a-z0-9-]+", pos_low)
     for w in raw_words:
         if w in _MOOD_GENRES:
             boost_genres.update(_MOOD_GENRES[w])
 
-    unwatched_only = "unwatched" in low
+    unwatched_only = "unwatched" in pos_low
     max_mins = 0
     min_mins = 0
-    m_dur = re.search(r"(?:under|less than|<)\s*(\d+)\s*(?:m|min|mins|minutes)?\b", low)
+    m_dur = re.search(r"(?:under|less than|<)\s*(\d+)\s*(?:m|min|mins|minutes)?\b", pos_low)
     if m_dur:
         max_mins = int(m_dur.group(1))
-    elif "short" in low:
+    elif "short" in pos_low:
         max_mins = 100
-    m_over = re.search(r"(?:over|more than|>)\s*(\d+)\s*(?:m|min|mins|minutes)?\b", low)
+    m_over = re.search(r"(?:over|more than|>)\s*(\d+)\s*(?:m|min|mins|minutes)?\b", pos_low)
     if m_over:
         min_mins = int(m_over.group(1))
 
     decade_range: tuple[int, int] | None = None
-    dec_m = re.search(r"\b(19|20)?([0-9]0)'?s\b", low)
-    if dec_m:
+    rng_m = re.search(r"\b((?:19|20)\d{2})\s*(?:-|to)\s*((?:19|20)\d{2})\b", pos_low)
+    after_m = re.search(r"\b(?:after|since|from)\s+((?:19|20)\d{2})\b", pos_low)
+    before_m = re.search(r"\b(?:before|pre-?)\s*((?:19|20)\d{2})\b", pos_low)
+    dec_m = re.search(r"\b(19|20)?([0-9]0)'?s\b", pos_low)
+    yr_exact_m = re.search(r"\b((?:19|20)\d{2})\b", pos_low)
+    if rng_m:
+        decade_range = (int(rng_m.group(1)), int(rng_m.group(2)))
+    elif after_m:
+        decade_range = (int(after_m.group(1)), 2099)
+    elif before_m:
+        decade_range = (1900, int(before_m.group(1)))
+    elif dec_m:
         prefix = dec_m.group(1)
         tens = int(dec_m.group(2))
         y0 = (int(prefix) * 100 + tens) if prefix else ((2000 + tens) if tens <= 20 else (1900 + tens))
         decade_range = (y0, y0 + 9)
-    elif any(w in low for w in ("recent", "new", "modern")):
+    elif yr_exact_m:
+        y_ex = int(yr_exact_m.group(1))
+        decade_range = (y_ex, y_ex)
+    elif any(w in pos_low for w in ("recent", "new", "modern")):
         decade_range = (2018, 2099)
-    elif any(w in low for w in ("classic", "retro", "old")):
+    elif any(w in pos_low for w in ("classic", "retro", "old")):
         decade_range = (1900, 1995)
 
-    family_only = any(w in low for w in ("family", "kids", "cartoon"))
+    min_rating = 0.0
+    rat_m = re.search(r"(?:rated?|rating)\s*(?:over|above|>=?)?\s*(\d(?:\.\d)?)\+?|(\d(?:\.\d)?)\+", pos_low)
+    if rat_m:
+        min_rating = float(rat_m.group(1) or rat_m.group(2) or 0)
+    elif any(w in pos_low for w in ("highly rated", "top rated", "acclaimed")):
+        min_rating = 7.0
+
+    min_res = ""
+    if any(w in pos_low for w in ("4k", "uhd", "2160p")):
+        min_res = "4k"
+    elif any(w in pos_low for w in ("1080p", "full hd", "bluray")):
+        min_res = "1080p"
+    elif "720p" in pos_low:
+        min_res = "720p"
+
+    family_only = any(w in pos_low for w in ("family", "kids", "cartoon"))
     mature_disallow = {"r", "nc-17", "tv-ma"} if family_only else set()
 
-    explicit_shows = any(w in low for w in ("show", "shows", "series", "tv", "binge", "marathon", "sitcom"))
-    explicit_movies = any(w in low for w in ("movie", "movies", "film", "films"))
+    explicit_shows = any(w in pos_low for w in ("show", "shows", "series", "tv", "binge", "marathon", "sitcom"))
+    explicit_movies = any(w in pos_low for w in ("movie", "movies", "film", "films"))
     wants_shows = explicit_shows or not explicit_movies
     wants_movies = explicit_movies or not explicit_shows
 
@@ -723,7 +756,21 @@ def recommend_from_prompt(
     if wants_shows:
         pool.extend(("show", s) for s in shows)
 
-    tokens = {t for t in raw_words if len(t) >= 3 and t not in _STOPWORDS}
+    _filter_stop = _STOPWORDS | {
+        "after", "before", "since", "rated", "rating", "highly", "top", "acclaimed",
+        "4k", "uhd", "2160p", "1080p", "720p", "bluray", "full",
+        "movies", "shows", "short", "over", "under", "more", "less", "than",
+    }
+    tokens = {
+        t for t in raw_words
+        if len(t) >= 3
+        and t not in _filter_stop
+        and not t.isdigit()
+        and not re.fullmatch(r"(?:19|20)?\d0s", t)
+    }
+    has_structured_filter = bool(
+        boost_genres or decade_range or min_rating > 0 or min_res or max_mins > 0 or min_mins > 0 or unwatched_only or family_only
+    )
 
     # Free public similar-list / seed-title enrichment ("shows like X" / "similar to X")
     seed_m = _SEED_PHRASE_RE.search(q)
@@ -790,24 +837,44 @@ def recommend_from_prompt(
         yr = int(item.get("year") or 0)
         if decade_range and (yr <= 0 or not (decade_range[0] <= yr <= decade_range[1])):
             continue
+        rating_val = float(item.get("rating") or 0.0)
+        if min_rating > 0 and rating_val < min_rating:
+            continue
+        if min_res:
+            vstreams = ((item.get("streamdetails") or {}).get("video") or [])
+            vh = max((int(v.get("height") or 0) for v in vstreams if isinstance(v, dict)), default=0)
+            vw = max((int(v.get("width") or 0) for v in vstreams if isinstance(v, dict)), default=0)
+            if min_res == "4k" and vw < 3800 and vh < 2000:
+                continue
+            if min_res == "1080p" and vh < 1000 and vw < 1900:
+                continue
+            if min_res == "720p" and vh < 700 and vw < 1200:
+                continue
 
-        sc = float(item.get("rating") or 0.0) * 0.4
+        sc = rating_val * 0.4
         genres = [str(g).lower() for g in (item.get("genre") or [])]
         title_l = str(item.get("title") or "").lower()
         plot_l = str(item.get("plot") or "").lower()
-        studio_l = " ".join(str(s) for s in (item.get("studio") or [])).lower()
+        studio_list = [str(s).lower() for s in (item.get("studio") or []) if s]
+        studio_l = " ".join(studio_list)
         genre_str = " ".join(genres)
+
+        if neg_terms and any(nt in genre_str or nt in title_l or nt in studio_l for nt in neg_terms):
+            continue
 
         tok_hits = 0
         for tok in tokens:
             if tok in title_l:
                 sc += 6.0
                 tok_hits += 1
+            elif tok in studio_list:
+                sc += 6.5
+                tok_hits += 1
             elif tok in genre_str:
                 sc += 5.0
                 tok_hits += 1
             elif tok in studio_l:
-                sc += 3.0
+                sc += 3.5
                 tok_hits += 1
             elif tok in plot_l:
                 sc += 2.0
@@ -824,7 +891,7 @@ def recommend_from_prompt(
         if item.get("file") in related_paths:
             sc += 10.0
             tok_hits += 1
-        if tokens and tok_hits == 0 and not boost_genres:
+        if tokens and tok_hits == 0 and not has_structured_filter:
             continue
         if int(item.get("playcount") or 0) == 0:
             sc += 0.5
@@ -862,11 +929,18 @@ def recommend_from_prompt(
         rules.setdefault("max_duration", max_mins * 60)
     if unwatched_only:
         rules.setdefault("exclude_watched", True)
+    if min_rating > 0:
+        rules.setdefault("rating_min", min_rating)
+    if min_res:
+        rules.setdefault("min_resolution", min_res)
+    if neg_terms:
+        rules.setdefault("exclude_genres", [nt.title() for nt in neg_terms])
     if similar_lists:
         rules.setdefault("include_genres", [g.title() for g in sorted(seed_genres)[:2]]) if seed_genres else None
     return {
         "prompt": q or f"{datetime.date.today().strftime('%A')} Picks",
         "picks": picks,
+        "total_matched": len(scored),
         "total_duration_min": sum(int(p.get("duration_min") or 0) for p in picks),
         "similar_lists": similar_lists[:4],
         "suggested_channel": channel_spec,

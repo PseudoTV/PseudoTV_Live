@@ -265,6 +265,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("TCP_PORT", "int", 50001),
     ("Enable_Client", "bool", False),
     ("Enable_ZeroConf", "bool", True),
+    ("Enable_Peer_Lineup_Sync", "bool", False),
     ("Disabled_Peers", "str", ""),
     ("Remote_M3U", "str", ""),
     ("Remote_XMLTV", "str", ""),
@@ -324,6 +325,101 @@ class _ThreadingHTTPServer(ThreadingHTTPServer):
             super().process_request_thread(request, client_address)
         finally:
             self._slots.release()
+
+
+def _maybe_materialize_mixed_playlist(cfg: ChannelConfig, materialize_trakt: bool = False, db: Any = None) -> None:
+    """Materialize strict-order mixed movie/episode lineups (Trakt or AI) into a basic .m3u playlist."""
+    from .constants import FLAG_EPISODE
+    from .sources import detect_groups_from_items, write_mixed_m3u_playlist
+    from .trakt import fetch_trakt_public_list, match_trakt_items_to_kodi
+
+    matched: list[dict[str, Any]] = []
+    ai_items = (cfg.rules or {}).get("ai_items")
+    if isinstance(ai_items, list) and ai_items:
+        matched, _ = match_trakt_items_to_kodi(ai_items)
+        if not matched:
+            return
+        kinds = {("episode" if (int(it.get("flags") or 0) & FLAG_EPISODE) else "movie") for it in matched}
+        eff_ord = str((cfg.rules or {}).get("order") or "default").lower()
+        if len(kinds) > 1 or eff_ord in ("", "default"):
+            m3u_file = write_mixed_m3u_playlist(cfg.name, matched)
+            cfg.source_type = "playlist"
+            cfg.source_paths = [m3u_file]
+            cfg.rules.pop("ai_items", None)
+            cfg.rules.setdefault("order", "default")
+            if not cfg.groups or set(cfg.groups) <= {"Movies", "TV Shows", "Custom", "AI Curated"}:
+                cfg.groups = detect_groups_from_items(matched)
+        return
+
+    if materialize_trakt and cfg.source_type == "trakt" and cfg.source_paths:
+        from .mdblist import fetch_mdblist_public_list, is_mdblist_path
+
+        lp = cfg.source_paths[0]
+        raw_l = fetch_mdblist_public_list(lp, db=db) if is_mdblist_path(lp) else fetch_trakt_public_list(lp)
+        matched, _ = match_trakt_items_to_kodi(raw_l)
+        if matched:
+            if not cfg.groups or set(cfg.groups) <= {"Movies", "TV Shows", "Custom"}:
+                cfg.groups = detect_groups_from_items(matched)
+            m3u_file = write_mixed_m3u_playlist(cfg.name, matched)
+            cfg.source_type = "playlist"
+            cfg.source_paths = [m3u_file]
+
+
+def _detect_kodi_dbs() -> str:
+    """Return active Kodi Video/Music database names from advancedsettings.xml, kodi.log, or Database/."""
+    import glob
+    import re
+    import xml.etree.ElementTree as ET
+
+    out: list[str] = []
+    adv_path = translate_path("special://userdata/advancedsettings.xml")
+    configured: dict[str, tuple[str, str, str]] = {}
+    if adv_path and os.path.isfile(adv_path):
+        try:
+            root = ET.parse(adv_path).getroot()
+            for tag, label in (("videodatabase", "Video"), ("musicdatabase", "Music")):
+                el = root.find(tag)
+                if el is not None:
+                    db_type = (el.findtext("type") or "").strip().lower()
+                    db_name = (el.findtext("name") or "").strip()
+                    db_host = (el.findtext("host") or "").strip()
+                    if db_name or db_type:
+                        configured[label] = (db_type, db_name, db_host)
+        except Exception:
+            pass
+
+    log_versions: dict[str, str] = {}
+    if any(t in ("mysql", "mariadb") for t, _, _ in configured.values()):
+        log_path = translate_path("special://logpath/kodi.log")
+        if log_path and os.path.isfile(log_path):
+            try:
+                with open(log_path, "r", encoding="utf-8", errors="replace") as fh:
+                    for idx, line in enumerate(fh):
+                        if idx > 3000:
+                            break
+                        m = re.search(r"Running database version\s+(\S+)", line)
+                        if m:
+                            vname = m.group(1).strip()
+                            low = vname.lower()
+                            if "video" in low:
+                                log_versions["Video"] = vname
+                            elif "music" in low:
+                                log_versions["Music"] = vname
+            except Exception:
+                pass
+
+    db_dir = translate_path("special://userdata/Database")
+    for label, prefix in (("Video", "MyVideos"), ("Music", "MyMusic")):
+        if label in configured:
+            db_type, db_name, db_host = configured[label]
+            disp = log_versions.get(label) or db_name or prefix
+            meta = "@".join(p for p in (db_type, db_host) if p)
+            out.append(f"{label}: {disp} ({meta})" if meta else f"{label}: {disp}")
+        elif db_dir and os.path.isdir(db_dir):
+            matches = sorted(glob.glob(os.path.join(db_dir, f"{prefix}*.db")))
+            if matches:
+                out.append(f"{label}: {os.path.basename(matches[-1])}")
+    return " | ".join(out) if out else "-"
 
 
 class MemProxyServer:
@@ -564,6 +660,38 @@ class MemProxyServer:
             }
             for st, cnt in net_counts.most_common(60)
         ]
+        studio_counts: Counter[str] = Counter(net_counts)
+        try:
+            mv_st_res = KodiRPC.call(
+                "VideoLibrary.GetMovies",
+                {"properties": ["studio"], "limits": {"start": 0, "end": 500}},
+            )
+            for m in (mv_st_res.get("movies") or []) if isinstance(mv_st_res, dict) else []:
+                for st in m.get("studio") or []:
+                    if st:
+                        studio_counts[st] += 1
+        except Exception:
+            pass
+        studios = sorted([st for st, _ in studio_counts.most_common(250)], key=str.lower)
+        min_years: list[int] = []
+        for _rpc_m, _rpc_k in (("VideoLibrary.GetMovies", "movies"), ("VideoLibrary.GetTVShows", "tvshows")):
+            try:
+                _y_res = KodiRPC.call(
+                    _rpc_m,
+                    {
+                        "properties": ["year"],
+                        "filter": {"field": "year", "operator": "greaterthan", "value": "1880"},
+                        "sort": {"method": "year", "order": "ascending"},
+                        "limits": {"start": 0, "end": 5},
+                    },
+                )
+                for _row in (_y_res.get(_rpc_k) or []) if isinstance(_y_res, dict) else []:
+                    _yr = int(_row.get("year") or 0)
+                    if _yr > 1880:
+                        min_years.append(_yr)
+            except Exception:
+                pass
+        min_decade = (min(min_years) // 10) * 10 if min_years else None
         m_genres = [
             {
                 "label": g["label"],
@@ -648,6 +776,8 @@ class MemProxyServer:
         return {
             "playlists": playlists,
             "networks": networks,
+            "studios": studios,
+            "min_decade": min_decade,
             "shows": sorted(shows, key=lambda x: x["label"].lower()),
             "movie_genres": m_genres,
             "tv_genres": t_genres,
@@ -1365,6 +1495,7 @@ class MemProxyServer:
                         "port": proxy.actual_port,
                         "sse_clients": sse_cnt,
                         "kodi_build": get_info_label("System.BuildVersion") if IN_KODI else "Standalone",
+                        "kodi_dbs": _detect_kodi_dbs(),
                         "db_bytes": db_bytes,
                         "ai_logos_cached": ai_cnt,
                         "logos_cached": len(proxy.logos._byte_cache),
@@ -1387,6 +1518,7 @@ class MemProxyServer:
                             "uptime_sec": int(time.time() - proxy.started_at),
                             "store_version": proxy.store.version,
                             "multiroom_client": get_setting_bool("Enable_Client", False),
+                            "peer_lineup_sync": get_setting_bool("Enable_Peer_Lineup_Sync", False),
                             "remote_server": get_setting("Remote_Server_URL", ""),
                             "pvr_sync": pvr_sync,
                             "memory": proxy.store.memory_stats(),
@@ -1642,6 +1774,7 @@ class MemProxyServer:
                         HTTPStatus.OK,
                         {
                             "multiroom_client": get_setting_bool("Enable_Client", False),
+                            "peer_lineup_sync": get_setting_bool("Enable_Peer_Lineup_Sync", False),
                             "remote_server": get_setting("Remote_Server_URL", ""),
                             "local_profile": get_local_library_profile(),
                             "peers": peers,
@@ -1749,6 +1882,12 @@ class MemProxyServer:
                 try:
                     if path == "/api/channels/batch":
                         data = self._read_json_body()
+                        if data.get("peer_clone") and not get_setting_bool("Enable_Peer_Lineup_Sync", False):
+                            self._send_json(
+                                HTTPStatus.FORBIDDEN,
+                                {"ok": False, "error": "Peer Lineup Sync is disabled on this box (outlier mode)."},
+                            )
+                            return
                         deleted_ids = [str(x) for x in data.get("deletes", []) if x]
                         upserts_raw = data.get("upserts", [])
                         for cid in deleted_ids:
@@ -1987,34 +2126,31 @@ class MemProxyServer:
                     if path == "/api/channels":
                         data = self._read_json_body()
                         cfg = ChannelConfig.from_dict(data)
-                        if (
-                            cfg.source_type == "trakt"
-                            and data.get("materialize_m3u")
-                            and cfg.source_paths
-                        ):
-                            from .mdblist import (
-                                fetch_mdblist_public_list,
-                                is_mdblist_path,
-                            )
-                            from .sources import (
-                                detect_groups_from_items,
-                                write_mixed_m3u_playlist,
-                            )
-                            from .trakt import (
-                                fetch_trakt_public_list,
-                                match_trakt_items_to_kodi,
-                            )
+                        wants_bg = bool(data.get("background_match")) and bool(
+                            (cfg.rules or {}).get("ai_items")
+                            or (cfg.source_type == "trakt" and data.get("materialize_m3u"))
+                        )
+                        mat_trakt = bool(data.get("materialize_m3u"))
+                        if wants_bg:
+                            proxy.store.upsert_channel(cfg)
+                            proxy.publish_event("channel_updated", {"id": cfg.id})
 
-                            lp = cfg.source_paths[0]
-                            raw_l = fetch_mdblist_public_list(lp, db=proxy.db) if is_mdblist_path(lp) else fetch_trakt_public_list(lp)
-                            matched_l, _st_l = match_trakt_items_to_kodi(raw_l)
-                            if matched_l:
-                                det_groups = detect_groups_from_items(matched_l)
-                                if not cfg.groups or set(cfg.groups) <= {"Movies", "TV Shows", "Custom"}:
-                                    cfg.groups = det_groups
-                                m3u_file = write_mixed_m3u_playlist(cfg.name, matched_l)
-                                cfg.source_type = "playlist"
-                                cfg.source_paths = [m3u_file]
+                            def _bg_match_and_rebuild() -> None:
+                                try:
+                                    _maybe_materialize_mixed_playlist(cfg, materialize_trakt=mat_trakt, db=proxy.db)
+                                    proxy.store.upsert_channel(cfg)
+                                    if proxy.on_rebuild:
+                                        proxy.on_rebuild(cfg.id)
+                                    if proxy.on_flush:
+                                        proxy.on_flush()
+                                    proxy.publish_event("channel_updated", {"id": cfg.id})
+                                except Exception as exc:
+                                    log(f"Background match failed for {cfg.id}: {exc}", 1)
+
+                            threading.Thread(target=_bg_match_and_rebuild, name=f"ptvl-bgmatch-{cfg.id}", daemon=True).start()
+                            self._send_json(HTTPStatus.OK, {"ok": True, "id": cfg.id, "background_match": True})
+                            return
+                        _maybe_materialize_mixed_playlist(cfg, materialize_trakt=mat_trakt, db=proxy.db)
                         proxy.store.upsert_channel(cfg)
                         if proxy.on_rebuild:
                             proxy.on_rebuild(cfg.id)
@@ -2217,6 +2353,7 @@ class MemProxyServer:
                         if data.get("preview_only"):
                             self._send_json(HTTPStatus.OK, {"ok": True, "channel": cfg.to_dict(), "used_local_fallback": used_local_fb})
                             return
+                        _maybe_materialize_mixed_playlist(cfg)
                         proxy.store.upsert_channel(cfg, mark_dirty=True)
                         if proxy.on_rebuild:
                             proxy.on_rebuild(cid)
@@ -2294,6 +2431,49 @@ class MemProxyServer:
                         self._send_json(HTTPStatus.OK, {"ok": True, "custom_seasons": seasons})
                         return
 
+                    if path == "/api/peers/clone":
+                        from .multiroom import MultiroomSync
+
+                        if not get_setting_bool("Enable_Peer_Lineup_Sync", False):
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"ok": False, "error": "Enable 'Allow Peer Lineup Sync / Clone' in Settings → Multiroom on this box first."},
+                            )
+                            return
+                        data = self._read_json_body()
+                        target_url = str(data.get("peer_url") or "").strip().rstrip("/")
+                        channels = [c.to_dict() for c in proxy.store.list_channels()]
+                        skipped: list[dict[str, Any]] = []
+                        if target_url:
+                            peers = [{"url": target_url, "name": target_url}]
+                        elif proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
+                            raw_peers = list(proxy.multiroom.list_peers())
+                            disabled = {
+                                p.strip().rstrip("/")
+                                for p in get_setting("Disabled_Peers", "").replace(",", "|").split("|")
+                                if p.strip()
+                            }
+                            peers = []
+                            for p in raw_peers:
+                                purl = str(p.get("url") or "").rstrip("/")
+                                if purl in disabled or p.get("status", "online") == "offline":
+                                    continue
+                                if not (p.get("stats") or {}).get("peer_lineup_sync"):
+                                    skipped.append({"name": p.get("name") or purl, "url": purl, "ok": False, "skipped": True, "error": "Lineup Sync disabled (outlier)"})
+                                    continue
+                                peers.append(p)
+                        else:
+                            peers = []
+                        if not peers and not skipped:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "No online enabled LAN peers found to clone to."})
+                            return
+                        if not peers and skipped:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "No online peers have 'Allow Peer Lineup Sync / Clone' enabled yet (all are outliers).", "results": skipped})
+                            return
+                        results = MultiroomSync.clone_channels_to_peers(peers, channels) + skipped
+                        self._send_json(HTTPStatus.OK, {"ok": any(r.get("ok") for r in results), "results": results, "channels": len(channels)})
+                        return
+
                     if path == "/api/cache/sync":
                         import base64
 
@@ -2354,7 +2534,8 @@ class MemProxyServer:
                         from .trakt import recommend_from_prompt
 
                         data = self._read_json_body()
-                        res = recommend_from_prompt(str(data.get("prompt") or ""), limit=15)
+                        lim_val = max(5, min(100, int(data.get("limit") or 25)))
+                        res = recommend_from_prompt(str(data.get("prompt") or ""), limit=lim_val)
                         self._send_json(HTTPStatus.OK, {"ok": True, **res})
                         return
 

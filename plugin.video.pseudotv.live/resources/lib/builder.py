@@ -285,13 +285,17 @@ class ChannelBuilder:
             self.store.set_channel_error(cfg.id, reason, hint)
             return False
 
-        rule_cfg = cfg.rules
+        rule_cfg = dict(cfg.rules or {})
         if (
             len(cfg.source_paths) > 1
             and eff_order in ("default", "interleave")
             and path_mode != "append"
         ):
-            rule_cfg = {**cfg.rules, "_multipath_interleaved": True}
+            rule_cfg["_multipath_interleaved"] = True
+        if rule_cfg.get("seed") is None:
+            import zlib
+            seed_day = int(now // 86400)
+            rule_cfg["seed"] = zlib.crc32(f"{cfg.id}:{seed_day}".encode("utf-8"))
         filtered = apply_rules(items, rule_cfg)
         if not filtered:
             self.store.set_channel_error(

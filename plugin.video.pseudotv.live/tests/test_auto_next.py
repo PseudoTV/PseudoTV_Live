@@ -4099,6 +4099,132 @@ def test_kodi_path_substitution_smart_playlists(tmp_path, monkeypatch):
     kodi_compat._PATH_SUB_CACHE = None
 
 
+def test_recommend_from_prompt_filters_and_exclusions():
+    from resources.lib.trakt import recommend_from_prompt
+
+    movies = [
+        {"title": "Modern Sci-Fi", "year": 2020, "genre": ["Sci-Fi"], "rating": 8.2, "runtime": 6600, "streamdetails": {"video": [{"width": 3840, "height": 2160}]}, "file": "/m/scifi4k.mkv"},
+        {"title": "HD Drama", "year": 2018, "genre": ["Drama"], "rating": 7.5, "runtime": 6000, "streamdetails": {"video": [{"width": 1920, "height": 1080}]}, "file": "/m/drama1080.mkv"},
+        {"title": "Action Classic", "year": 1995, "genre": ["Action"], "rating": 7.9, "runtime": 6300, "streamdetails": {"video": [{"width": 1280, "height": 720}]}, "file": "/m/act95.mkv"},
+        {"title": "Action Horror", "year": 1994, "genre": ["Action", "Horror"], "rating": 7.1, "runtime": 5800, "streamdetails": {"video": [{"width": 1280, "height": 720}]}, "file": "/m/ah94.mkv"},
+    ]
+    res_after = recommend_from_prompt("movies after 2015", kodi_movies=movies, kodi_shows=[])
+    assert {p["title"] for p in res_after["picks"]} == {"Modern Sci-Fi", "HD Drama"}
+    assert res_after["total_matched"] == 2
+
+    res_1080 = recommend_from_prompt("1080p movies", kodi_movies=movies, kodi_shows=[])
+    assert {p["title"] for p in res_1080["picks"]} == {"Modern Sci-Fi", "HD Drama"}
+
+    res_excl = recommend_from_prompt("90s action no horror", kodi_movies=movies, kodi_shows=[])
+    assert [p["title"] for p in res_excl["picks"]] == ["Action Classic"]
+    assert res_excl["suggested_channel"]["rules"]["exclude_genres"] == ["Horror"]
+
+    res_rat = recommend_from_prompt("highly rated movies", kodi_movies=movies, kodi_shows=[])
+    assert res_rat["total_matched"] == 4
+
+
+def test_maybe_materialize_mixed_playlist_flags(tmp_path, monkeypatch):
+    from unittest.mock import patch
+    from resources.lib import kodi_compat, proxy
+    from resources.lib.constants import FLAG_EPISODE, FLAG_MOVIE
+    from resources.lib.mem_store import ChannelConfig
+
+    monkeypatch.setattr(kodi_compat, "get_addon_data_dir", lambda: str(tmp_path))
+    cfg = ChannelConfig(
+        id="ai_mix_1",
+        number=10,
+        name="Mixed Chronological",
+        groups=["AI Curated"],
+        source_type="ai",
+        source_paths=[],
+        rules={"order": "default", "ai_items": [{"type": "movie", "title": "M1"}, {"type": "episode", "title": "E1"}]},
+    )
+    matched = [
+        {"title": "M1", "path": "/m/m1.mkv", "duration": 5400, "flags": FLAG_MOVIE, "genre": "Sci-Fi"},
+        {"title": "Show", "subtitle": "E1", "path": "/tv/e1.mkv", "duration": 2700, "flags": FLAG_EPISODE, "genre": "Sci-Fi"},
+    ]
+    with patch("resources.lib.trakt.match_trakt_items_to_kodi", return_value=(matched, {})):
+        proxy._maybe_materialize_mixed_playlist(cfg)
+
+    assert cfg.source_type == "playlist"
+    assert len(cfg.source_paths) == 1
+    assert cfg.source_paths[0].endswith(".m3u")
+    assert "ai_items" not in cfg.rules
+    assert cfg.rules["order"] == "default"
+    content = open(cfg.source_paths[0], encoding="utf-8").read()
+    assert content.index("/m/m1.mkv") < content.index("/tv/e1.mkv")
+
+
+def test_peer_lineup_sync_opt_in_and_probe(tmp_path):
+    import json
+    import urllib.error
+    import urllib.request
+    from io import BytesIO
+    from unittest.mock import patch
+    from resources.lib import multiroom, proxy
+    from resources.lib.mem_store import MemStore
+
+    class _FakeResp:
+        def __init__(self, payload, status=200):
+            self._buf = BytesIO(json.dumps(payload).encode("utf-8"))
+            self.status = status
+        def read(self):
+            return self._buf.read()
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    with patch.object(urllib.request, "urlopen", return_value=_FakeResp({"uptime_sec": 60, "memory": {"channels": 5}, "peer_lineup_sync": True})):
+        st, _d, stats = multiroom.probe_peer_details({"url": "http://192.168.1.99:50001"})
+    assert st == "online"
+    assert stats["peer_lineup_sync"] is True
+
+    store = MemStore()
+    srv = proxy.MemProxyServer(store=store, host="127.0.0.1", port=0)
+    port = srv.start()
+    try:
+        body = json.dumps({"peer_clone": True, "upserts": [], "deletes": []}).encode("utf-8")
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/channels/batch", data=body, headers={"Content-Type": "application/json"}, method="POST")
+        with patch("resources.lib.proxy.get_setting_bool", return_value=False):
+            try:
+                urllib.request.urlopen(req, timeout=5)
+                assert False, "Expected 403 when Enable_Peer_Lineup_Sync is False"
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 403
+        with patch("resources.lib.proxy.get_setting_bool", return_value=True):
+            with urllib.request.urlopen(req, timeout=5) as r:
+                assert r.status == 200
+    finally:
+        srv.stop()
+
+
+def test_builder_deterministic_daily_seed():
+    import zlib
+    from unittest.mock import patch
+    from resources.lib.builder import ChannelBuilder
+    from resources.lib.mem_store import ChannelConfig, MemStore
+
+    store = MemStore()
+    cfg = ChannelConfig(id="ptv_seed_1", number=1, name="Seeded", source_type="library", source_paths=["movies"], rules={"order": "random"})
+    sample_items = [{"title": f"M{i}", "path": f"/m/{i}.mkv", "duration": 3600} for i in range(6)]
+    fixed_now = 1_700_000_000
+    expected_seed = zlib.crc32(f"{cfg.id}:{int(fixed_now // 86400)}".encode("utf-8"))
+
+    b = ChannelBuilder(store=store, db=None)
+    seen_seeds = []
+    with (
+        patch("resources.lib.builder.fetch_source_items", return_value=list(sample_items)),
+        patch("resources.lib.builder.time.time", return_value=fixed_now),
+        patch("resources.lib.builder.apply_rules", side_effect=lambda items, r: (seen_seeds.append(r.get("seed")), list(items))[1]),
+        patch("resources.lib.builder.build_schedule", return_value=[]),
+        patch("resources.lib.builder.get_setting_bool", return_value=True),
+        patch("resources.lib.builder.get_setting_int", return_value=1),
+    ):
+        b.build_channel(cfg, force_refresh=True)
+    assert seen_seeds == [expected_seed]
+
+
 
 
 

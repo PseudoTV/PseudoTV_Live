@@ -982,6 +982,11 @@
                 </setting>
             </group>
             <group id="2" label="30103">
+                <setting id="Enable_Peer_Lineup_Sync" type="boolean" label="Allow Peer Lineup Sync / Clone" help="Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this disabled remain independent outliers.">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
                 <setting id="ZeroConf_Status" type="string" label="32182" help="33182">
                     <level>0</level>
                     <default>[COLOR=red][B]Offline[/B][/COLOR]</default>

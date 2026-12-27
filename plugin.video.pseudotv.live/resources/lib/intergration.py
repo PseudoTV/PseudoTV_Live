@@ -214,27 +214,33 @@ def parse_ai_channel_json(raw_text: str, fallback_name: str = "AI Channel") -> d
 
 
 _GENRE_HINTS = {
-    "sci-fi": "Sci-Fi", "scifi": "Sci-Fi", "science fiction": "Sci-Fi",
-    "horror": "Horror", "scary": "Horror", "slasher": "Horror",
-    "comedy": "Comedy", "funny": "Comedy", "sitcom": "Comedy",
-    "action": "Action", "adventure": "Adventure",
-    "drama": "Drama", "mystery": "Mystery", "thriller": "Thriller",
+    "sci-fi": "Sci-Fi", "scifi": "Sci-Fi", "science fiction": "Sci-Fi", "space": "Sci-Fi",
+    "horror": "Horror", "scary": "Horror", "spooky": "Horror", "creepy": "Horror", "slasher": "Horror",
+    "comedy": "Comedy", "funny": "Comedy", "hilarious": "Comedy", "sitcom": "Comedy", "romcom": "Comedy",
+    "action": "Action", "superhero": "Action", "adventure": "Adventure",
+    "drama": "Drama", "mystery": "Mystery", "thriller": "Thriller", "dark": "Thriller", "gritty": "Crime",
     "animation": "Animation", "cartoon": "Animation", "cartoons": "Animation", "anime": "Animation",
-    "documentary": "Documentary", "doc": "Documentary",
-    "family": "Family", "kids": "Family",
+    "documentary": "Documentary", "doc": "Documentary", "docs": "Documentary",
+    "family": "Family", "kids": "Family", "cozy": "Family", "feel-good": "Comedy",
     "fantasy": "Fantasy", "western": "Western", "crime": "Crime",
-    "romance": "Romance", "holiday": "Holiday", "christmas": "Holiday", "halloween": "Horror",
+    "romance": "Romance", "romantic": "Romance", "holiday": "Holiday", "christmas": "Holiday", "halloween": "Horror",
 }
 
 
 _PROMPT_STOPWORDS = {
     "in", "on", "with", "and", "or", "the", "a", "an", "for", "to", "of", "from", "by", "all",
+    "about", "featuring", "based", "around", "into", "that", "this", "which", "what", "who",
+    "where", "when", "why", "how", "are", "is", "was", "were", "be", "have", "has", "do", "does",
+    "can", "could", "would", "should", "me", "my", "you", "your", "some", "any", "something",
+    "like", "similar", "more", "suggest", "recommend", "recommendations", "find", "give",
     "chronological", "chronologically", "order", "episode", "episodes", "random", "shuffle",
     "marathon", "unwatched", "recent", "new", "latest", "tv", "show", "shows", "series",
     "movie", "movies", "film", "films", "cinema", "music", "radio", "songs", "audio",
-    "after", "before", "pm", "am", "late", "night", "mature", "kids", "family", "pg",
+    "after", "before", "pm", "am", "late", "night", "tonight", "today", "weekend",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "mature", "kids", "family", "pg", "fast", "explosive", "mind-bending",
     "crt", "retro", "scanlines", "mst3k", "bumper", "rating", "commercial", "trailer",
-    "channel", "channels", "stream", "play", "watch", "only", "just", "best", "good",
+    "channel", "channels", "stream", "play", "watch", "only", "just", "best", "good", "great",
     "saga", "universe", "collection", "franchise", "everything", "stuff", "content", "top", "classic", "classics", "favorites", "favorite",
 }
 
@@ -416,13 +422,19 @@ def generate_channel_from_prompt(
     ctx = library_context if library_context else _collect_library_summary()
     sys_msg = (
         "You are a media curator for PseudoTV Live (movies, TV shows, episodes, music). "
-        "Never ask clarifying questions or output conversational prose—if the request is brief or ambiguous, "
-        "make reasonable assumptions and proceed. Given the user's request and their Kodi library context, "
-        "strictly honor any requested sort order "
-        "(e.g. stardate, chronological, release, episode, random) and all specifics in the prompt. "
-        "Return ONLY one valid JSON object in the exact backend format below, with matching media IDs "
-        "(imdb, tmdb, tvdb, trakt) listed in `items` in the EXACT order requested by the user:\n"
-        '{"name":"Short Channel Title","groups":["Category"],"source_type":"trakt"|"predefined"|"library",'
+        "STRICT OUTPUT RULES:\n"
+        "1. Output ONLY one valid JSON object (no markdown, no prose, no clarifying questions). "
+        "If the request is brief or ambiguous, make smart assumptions and proceed.\n"
+        "2. Populate `items` with ALL matching movies/shows/episodes requested by the user (do not truncate arbitrarily) in the EXACT order "
+        "requested by the user (e.g. chronological, stardate, release year, episode, ranked, or thematic). "
+        "Honor any order cue in the prompt.\n"
+        "3. For EVERY entry in `items`, include as many known external IDs as possible inside `ids` "
+        "(`imdb` with 'tt' prefix, `tmdb` numeric string, `tvdb` numeric string, `trakt` numeric string) "
+        "plus exact `title` and `year` (and `season`/`episode` for episodes) so PseudoTV can match them to Kodi.\n"
+        "4. Default `rules.order` to \"default\" so PseudoTV strictly preserves your `items` output order "
+        "(only set \"random\", \"episode\", \"year\", or \"interleave\" if the user explicitly asks to shuffle or interleave).\n"
+        "Exact JSON schema:\n"
+        '{"name":"Short Channel Title","groups":["Category"],"source_type":"ai"|"trakt"|"predefined"|"library",'
         '"source_paths":["videodb://... or trakt://... or mdblist://..."],'
         '"rules":{"order":"default"|"random"|"episode"|"year"|"interleave",'
         '"include_genres":[],"year_min":0,"year_max":0,"strict_aired_year":false,'
@@ -430,9 +442,8 @@ def generate_channel_from_prompt(
         '"include_studios":[],"exclude_studios":[],"daypart":"",'
         '"keyword_include":"","exclude_specials":true,"commercial_break":false,"media_vod":false},'
         '"items":[{"type":"movie"|"show"|"episode"|"song","title":"Title","year":1999,"season":1,"episode":1,'
-        '"ids":{"imdb":"tt...","tmdb":"","tvdb":"","trakt":""}}],'
-        '"filler_mode":""}\n'
-        "Set rules.order='default' whenever `items` or a curated list is already in the requested order."
+        '"ids":{"imdb":"tt0133093","tmdb":"603","tvdb":"","trakt":"481"}}],'
+        '"filler_mode":""}'
     )
     user_msg = (
         f"Request: {prompt_txt}\n"
@@ -445,7 +456,7 @@ def generate_channel_from_prompt(
             {"role": "user", "content": user_msg},
         ],
         "temperature": 0.2,
-        "max_tokens": 1200,
+        "max_tokens": 4096,
     }
     try:
         res = _or_request("/chat/completions", payload=payload, timeout=20.0)

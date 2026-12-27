@@ -445,6 +445,32 @@ def _kodi_confirm_channel_switch() -> bool:
     return val
 
 
+def _forward_pvr_step_action(delta: int) -> None:
+    """Return to FullscreenVideo and dispatch Up/Down (confirm mode) or ChannelUp/Down."""
+    if xbmc is None:
+        return
+    confirm = _kodi_confirm_channel_switch()
+    act_name = ("Up" if delta > 0 else "Down") if confirm else ("ChannelUp" if delta > 0 else "ChannelDown")
+
+    def _dispatch() -> None:
+        try:
+            deadline = time.monotonic() + 0.45
+            activated = False
+            while not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+                if not activated:
+                    xbmc.executebuiltin("ActivateWindow(12005)")
+                    activated = True
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.03)
+            time.sleep(0.04)
+            xbmc.executebuiltin(f"Action({act_name})")
+        except Exception:
+            pass
+
+    threading.Thread(target=_dispatch, daemon=True).start()
+
+
 def _read_screen_aspect() -> float:
     """Return current Kodi viewport aspect ratio (defaults to 16:9 when unavailable)."""
     try:
@@ -850,19 +876,7 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
                 self._on_background()
             elif self._on_close:
                 self._on_close()
-            if xbmc is not None:
-                act_name = "Up" if delta > 0 else "Down"
-
-                def _open_pvr_osd() -> None:
-                    try:
-                        if not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
-                            xbmc.executebuiltin("ActivateWindow(12005)")
-                            time.sleep(0.08)
-                        xbmc.executebuiltin(f"Action({act_name})")
-                    except Exception:
-                        pass
-
-                threading.Thread(target=_open_pvr_osd, daemon=True).start()
+            _forward_pvr_step_action(delta)
         elif self._on_step:
             threading.Thread(target=self._on_step, args=(delta,), daemon=True).start()
 
@@ -974,14 +988,14 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             self._stop_playback()
         elif aid in (11, 24):  # INFO / OSD -> scaled mini-OSD, bezel stays open
             self.toggle_mini_osd()
-        elif aid in (3, 4):  # UP / DOWN
+        elif aid in (3, 4, 5, 6):  # UP / DOWN / PAGE_UP / PAGE_DOWN
             if osd_open:
                 self._hide_mini_osd()
-            self._step_channel(1 if aid == 3 else -1)
-        elif aid in (5, 184):  # PAGE_UP / CHANNEL_UP
+            self._step_channel(1 if aid in (3, 5) else -1)
+        elif aid == 184:  # CHANNEL_UP
             if self._on_step:
                 threading.Thread(target=self._on_step, args=(1,), daemon=True).start()
-        elif aid in (6, 185):  # PAGE_DOWN / CHANNEL_DOWN
+        elif aid == 185:  # CHANNEL_DOWN
             if self._on_step:
                 threading.Thread(target=self._on_step, args=(-1,), daemon=True).start()
         elif aid in (12, 79, 229) and xbmc is not None:
@@ -1772,27 +1786,28 @@ class OverlayController:
             nxt_tex = resolve_vignette_path(vig_raw)
             if nxt_tex:
                 nxt_box = compute_overlay_transparent_box(nxt_tex)
+        set_property(PROP_ACTIVE_CHANNEL, str(nxt.get("id") or ""))
         if nxt_box is None:
-            set_property(PROP_ACTIVE_CHANNEL, str(nxt.get("id") or ""))
             self._close_crt_window()
-            try:
-                pvr_res = KodiRPC.call("PVR.GetChannels", {"channelgroupid": "alltv", "properties": ["channelnumber", "channel"]}) or {}
-                pvr_chs = pvr_res.get("channels") or []
-                nxt_num = int(float(nxt.get("number") or 0))
-                nxt_name = str(nxt.get("name") or "").strip().lower()
-                pvr_cid = None
-                for pc in pvr_chs:
-                    if nxt_num and int(pc.get("channelnumber") or 0) == nxt_num:
-                        pvr_cid = pc.get("channelid")
-                        break
-                    if nxt_name and str(pc.get("channel") or pc.get("label") or "").strip().lower() == nxt_name:
-                        pvr_cid = pc.get("channelid")
-                        break
-                if pvr_cid is not None:
-                    KodiRPC.call("Player.Open", {"item": {"channelid": int(pvr_cid)}})
-                    return
-            except Exception:
-                pass
+        try:
+            pvr_res = KodiRPC.call("PVR.GetChannels", {"channelgroupid": "alltv", "properties": ["channelnumber", "channel"]}) or {}
+            pvr_chs = pvr_res.get("channels") or []
+            nxt_num = int(float(nxt.get("number") or 0))
+            nxt_name = str(nxt.get("name") or "").strip().lower()
+            pvr_cid = None
+            for pc in pvr_chs:
+                if nxt_num and int(pc.get("channelnumber") or 0) == nxt_num:
+                    pvr_cid = pc.get("channelid")
+                    break
+                if nxt_name and str(pc.get("channel") or pc.get("label") or "").strip().lower() == nxt_name:
+                    pvr_cid = pc.get("channelid")
+                    break
+            if pvr_cid is not None:
+                KodiRPC.call("Player.Open", {"item": {"channelid": int(pvr_cid)}})
+                return
+        except Exception:
+            pass
+        if nxt_box is None:
             xbmc.executebuiltin("Action(ChannelUp)" if delta > 0 else "Action(ChannelDown)")
             return
         url = f"plugin://{ADDON_ID}/?mode=live&chid={quote(str(nxt.get('id') or ''))}&name={quote(str(nxt.get('name') or ''))}"
@@ -2985,12 +3000,16 @@ def _show_replay_overlay(
             if aid in (9, 10, 92, 110):
                 self._closed.set()
                 self.close()
-            elif aid in (3, 5, 184):  # MOVE_UP, PAGE_UP, CHANNEL_UP
+            elif aid in (3, 4, 5, 6):  # MOVE_UP, MOVE_DOWN, PAGE_UP, PAGE_DOWN
+                self._closed.set()
+                self.close()
+                _forward_pvr_step_action(1 if aid in (3, 5) else -1)
+            elif aid == 184:  # CHANNEL_UP
                 self._closed.set()
                 self.close()
                 if xbmc is not None:
                     xbmc.executebuiltin("Action(ChannelUp)")
-            elif aid in (4, 6, 185):  # MOVE_DOWN, PAGE_DOWN, CHANNEL_DOWN
+            elif aid == 185:  # CHANNEL_DOWN
                 self._closed.set()
                 self.close()
                 if xbmc is not None:
