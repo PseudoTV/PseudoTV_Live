@@ -474,16 +474,25 @@ class MemService:
                     delay = 45.0 if _is_low_ram_soc() else 15.0
                     if self._stopping or get_monitor().waitForAbort(delay) or self._stopping:
                         return
+                    if IN_KODI and xbmc is not None and (
+                        not get_setting_bool("Run_While_Playing", True) or _is_low_ram_soc()
+                    ) and (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()):
+                        self.pvr_monitor.mark_deferred_refresh()
+                        return
                     try:
                         self.builder.build_all(force_refresh=False, flush=True)
                     except Exception as exc:
                         log(f"Deferred schedule verify error: {exc}", 1)
                     if self._stopping or get_monitor().abortRequested():
                         return
-                    if _is_low_ram_soc() and IN_KODI and xbmc is not None:
-                        while xbmc.Player().isPlayingVideo():
+                    if IN_KODI and xbmc is not None and (
+                        not get_setting_bool("Run_While_Playing", True) or _is_low_ram_soc()
+                    ):
+                        while xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying():
                             if self._stopping or get_monitor().waitForAbort(5.0) or self._stopping:
                                 return
+                        if get_monitor().waitForAbort(90.0) or self._stopping:
+                            return
                     if self._stopping:
                         return
                     try:
@@ -534,6 +543,8 @@ class MemService:
         last_mem_chk = time.monotonic()
         last_gc = time.monotonic()
         last_logo_clear = time.monotonic()
+        last_playing_at = 0.0
+        post_play_cooldown = 90.0
         low_ram = _is_low_ram_soc()
         low_kb = 400_000 if low_ram else 280_000
 
@@ -543,6 +554,9 @@ class MemService:
             self.player.check_progress(self.store.get_playing_and_upnext)
             self._process_due_timers()
             now = time.monotonic()
+            is_playing = bool(IN_KODI and xbmc is not None and (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()))
+            if is_playing:
+                last_playing_at = now
             if not self._pvr_ready_notified and (now - self._last_pvr_notify_check >= 3.0):
                 self._last_pvr_notify_check = now
                 try:
@@ -555,8 +569,9 @@ class MemService:
             if not (mem_due or flush_due or topup_due):
                 continue
 
-            is_playing = bool(IN_KODI and xbmc is not None and (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()))
-            if not is_playing and self.pvr_monitor.pending_epg_refresh:
+            run_while_playing = get_setting_bool("Run_While_Playing", True)
+            idle_after_play = (not is_playing) and (last_playing_at <= 0.0 or (now - last_playing_at) >= post_play_cooldown)
+            if idle_after_play and self.pvr_monitor.pending_epg_refresh:
                 try:
                     if not get_setting_bool("Enable_Client", False):
                         self.builder.build_all(force_refresh=False, flush=True)
@@ -592,7 +607,7 @@ class MemService:
                     if flushed:
                         log(f"Periodic WAL flush: {flushed} channels", -1)
                     self.store.evict_cold_blobs()
-                    if not (low_ram and is_playing) and not get_setting_bool("Enable_Client", False):
+                    if (idle_after_play or (run_while_playing and not low_ram and not is_playing)) and not get_setting_bool("Enable_Client", False):
                         self.pvr_monitor.reconcile(
                             self.store,
                             self.proxy.pvr_telemetry,
@@ -606,16 +621,15 @@ class MemService:
 
             if topup_due and not get_setting_bool("Enable_Client", False):
                 prevent_while_playing = is_playing and is_epg_prevent_updates_while_playing()
-                if (
-                    (not (low_ram and is_playing))
-                    and (not prevent_while_playing)
-                    and (get_setting_bool("Run_While_Playing", True) or not is_playing)
-                ):
+                can_run_topup = idle_after_play or (
+                    is_playing and run_while_playing and not low_ram and not prevent_while_playing
+                )
+                if can_run_topup:
                     try:
                         self.builder.build_all(force_refresh=False, flush=True)
                     except Exception as exc:
                         log(f"Periodic schedule top-up error: {exc}", 1)
-                elif is_playing:
+                else:
                     self.pvr_monitor.mark_deferred_refresh()
                 last_topup = now
 

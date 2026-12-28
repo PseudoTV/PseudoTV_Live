@@ -250,10 +250,15 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .toast.ai { border-left-color: #bb8fce; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
   @keyframes ptvSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-  #busy { position: fixed; inset: 0; z-index: 9999; background: rgba(3, 21, 38, 0.92); backdrop-filter: blur(4px); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .2s ease-out; }
+  @keyframes ptvDots { 0%, 20% { content: ''; } 40% { content: '.'; } 60% { content: '..'; } 80%, 100% { content: '...'; } }
+  .busy-dots::after { display: inline-block; width: 1.2em; text-align: left; content: '...'; animation: ptvDots 1.2s steps(1, end) infinite; }
+  .btn-busy { position: relative; opacity: 0.82; cursor: progress !important; }
+  .btn-busy::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; vertical-align: -1px; animation: ptvSpin 0.8s linear infinite; }
+  #busy { position: fixed; inset: 0; z-index: 9999; background: rgba(3, 21, 38, 0.35); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .2s ease-out; }
   #busy.hidden { opacity: 0; pointer-events: none; }
-  #busy img { width: 72px; height: 72px; animation: ptvSpin 1.1s linear infinite; }
-  #busy p { margin-top: 14px; font-weight: 700; letter-spacing: 1.2px; color: var(--accent); font-size: 0.9rem; }
+  #busy img { width: 72px; height: 72px; animation: ptvSpin 1.1s linear infinite; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.65)); }
+  #busy p { margin-top: 14px; font-weight: 700; letter-spacing: 1.2px; color: var(--accent); font-size: 0.9rem; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85); }
+  #busy small { margin-top: 6px; color: var(--muted); font-size: 0.76rem; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); }
 
   /* Tablet layout (<= 1024px) */
   @media (max-width: 1024px) {
@@ -318,7 +323,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
 <link id="customThemeLink" rel="stylesheet" href="/custom.css" />
 </head>
 <body>
-<div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p>WORKING...</p></div>
+<div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p class="busy-dots">WORKING</p><small id="busySub">Please wait — do not navigate away</small></div>
 <div class="banner"><img src="/media/splashtext.png" alt="PseudoTV Live" onerror="retryImg(this,'',true)" /></div>
 <header>
   <h1>Channel Studio <span class="pill">Manager</span></h1>
@@ -674,18 +679,19 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           </div>
           <div class="field" style="margin-top:8px">
             <label title="Optional global overlay applied to all channels that do not specify their own Overlay Effect.">Default Overlay Effect (All Channels)</label>
-            <select id="set_Default_Overlay" onchange="toggleCustomOverlayInputs()" title="Default overlay applied across all channels unless overridden per channel.">
+            <select id="set_Default_Overlay" onchange="toggleCustomOverlayInputs();updateDefaultOverlayPreview()" title="Default overlay applied across all channels unless overridden per channel.">
               <option value="">Off</option>
             </select>
             <div id="set_Default_Overlay_CustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
-              <input id="set_Default_Overlay_Custom" placeholder="Path or URL to custom overlay (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1" />
-              <input type="file" id="set_Default_Overlay_File" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Default_Overlay_Custom')" />
+              <input id="set_Default_Overlay_Custom" oninput="updateDefaultOverlayPreview(true)" placeholder="Path or URL to custom overlay (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1" />
+              <input type="file" id="set_Default_Overlay_File" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'set_Default_Overlay_Custom', () => updateDefaultOverlayPreview(true))" />
               <button type="button" class="sec" onclick="document.getElementById('set_Default_Overlay_File').click()">Choose Image...</button>
             </div>
+            <div id="set_Default_Overlay_Preview" class="vig-preview off"><span class="vig-label">Off (Clean Video)</span></div>
           </div>
           <div class="field" style="margin-top:8px">
             <label title="Background shown behind the video window and overlay when no video is playing (including between shows).">Idle / Between-Video Background</label>
-            <select id="set_Overlay_Idle_BG" onchange="toggleCustomOverlayInputs()" title="Background shown behind the overlay when no video is playing.">
+            <select id="set_Overlay_Idle_BG" onchange="toggleCustomOverlayInputs();updateDefaultOverlayPreview(true)" title="Background shown behind the overlay when no video is playing.">
               <option value="black">Black (Default)</option>
               <option value="static">TV Static</option>
               <option value="green">Digital Green</option>
@@ -740,7 +746,7 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <div class="card">
           <h3 style="margin-top:0">Interleave &amp; Fillers <small class="hint" style="font-weight:400">(Global Defaults)</small></h3>
           <div class="grid2">
-            <div class="field"><label title="Default number of consecutive episodes/items per show or path before alternating to the next. Example: 1 = A, B, A, B; 2 = A, A, B, B.">Interleave Count</label><input id="set_Interleave_Set" type="number" min="1" max="20" /><small class="hint">Global block size per show/path (e.g. <code>1</code> = 1-by-1, <code>2</code> = 2-by-2; overridden by channel <code>interleave_count</code>).</small></div>
+            <div class="field"><label title="Default number of consecutive episodes/items per show or path before alternating to the next (0 = Off, leaves default/XSP order as-is). Example: 1 = A, B, A, B; 2 = A, A, B, B.">Interleave Count</label><input id="set_Interleave_Set" type="number" min="0" max="25" /><small class="hint">0 = Off (preserve default/XSP order); <code>1</code> = 1-by-1, <code>2</code> = 2-by-2 when interleaving.</small></div>
             <div class="field"><label title="When set above 1, automatically enables Even Shows Interleave on multi-show channels with order=default (e.g. 2 = 2 episodes per show before rotating; 0 = off).">Even Distribution</label><input id="set_Enable_Even" type="number" min="0" max="10" /><small class="hint">&gt;1 auto-enables interleave on channels with <code>order=default</code>.</small></div>
           </div>
           <div class="grid2">
@@ -2003,7 +2009,7 @@ async function testSeasonFilter() {
   const spec = STATE.seasonSpec || { movies: [], episodes: [] };
   const out = document.getElementById('seTestOut');
   out.style.display = 'block';
-  out.textContent = 'Checking your Kodi library...';
+  setInlineBusy(out, 'Checking your Kodi library');
   const res = await fetch('/api/seasonal/test', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2013,7 +2019,7 @@ async function testSeasonFilter() {
       query_spec: spec,
     }),
   }).then(r => r.json());
-  out.textContent = `Matched ${res.count || 0} library items: ` + ((res.sample || []).join(' | ') || 'none');
+  clearInlineBusy(out, `Matched ${res.count || 0} library items: ` + ((res.sample || []).join(' | ') || 'none'));
 }
 
 async function saveSeasonEntry() {
@@ -3060,10 +3066,11 @@ function nextAvailableChannelNumber() {
 let _overlayOptionsCache = null;
 let _vigShowingNight = false;
 
-async function ensureOverlayVignetteOptions(force = false) {
-  if (_overlayOptionsCache && _overlayOptionsCache.length && !force) return _overlayOptionsCache;
+async function ensureOverlayVignetteOptions(force = false, addonsStr = null) {
+  if (_overlayOptionsCache && _overlayOptionsCache.length && !force && addonsStr === null) return _overlayOptionsCache;
   try {
-    const res = await fetch(apiUrl('/api/overlay-options')).then(r => r.json());
+    const q = addonsStr !== null ? ('?addons=' + encodeURIComponent(addonsStr)) : '';
+    const res = await fetch(apiUrl('/api/overlay-options' + q)).then(r => r.json());
     _overlayOptionsCache = res.options || [];
   } catch (e) {
     _overlayOptionsCache = [];
@@ -3091,10 +3098,12 @@ function populateVignetteSelect(el, selectedVal) {
   html += '<option value="custom">Custom Image...</option>';
   el.innerHTML = html;
   const customInput = document.getElementById(el.id === 'set_Default_Overlay' ? 'set_Default_Overlay_Custom' : 'edVignetteCustom');
-  el.value = selectedVal || '';
-  if (selectedVal && el.value !== selectedVal) {
+  const rawVal = (selectedVal || '').trim();
+  const normVal = rawVal.toLowerCase() === 'off' ? '' : rawVal;
+  el.value = normVal;
+  if (normVal && el.value !== normVal) {
     el.value = 'custom';
-    if (customInput) customInput.value = selectedVal;
+    if (customInput) customInput.value = normVal;
   } else if (customInput && el.value !== 'custom') {
     customInput.value = '';
   }
@@ -3167,15 +3176,16 @@ function populateVignetteDropdown(selectedVal) {
   populateVignetteSelect(document.getElementById('edVignette'), selectedVal);
 }
 
-function toggleVignetteNight(ev) {
+function toggleVignetteNight(ev, target = 'editor') {
   if (ev) { ev.preventDefault(); ev.stopPropagation(); }
   _vigShowingNight = !_vigShowingNight;
-  updateVignettePreview(true);
+  if (target === 'default') updateDefaultOverlayPreview(true);
+  else updateVignettePreview(true);
 }
 
-function updateVignettePreview(keepNightState = false) {
-  const el = document.getElementById('edVignette');
-  const box = document.getElementById('edVignettePreview');
+function _renderOverlayPreview(selId, customId, boxId, idleMode, idleCustomPath, keepNightState = false, target = 'editor') {
+  const el = document.getElementById(selId);
+  const box = document.getElementById(boxId);
   if (!el || !box) return;
   if (!keepNightState) _vigShowingNight = false;
   const raw = el.value || '';
@@ -3187,25 +3197,19 @@ function updateVignettePreview(keepNightState = false) {
   };
   let info = builtins[v];
   if (!info && v === 'custom') {
-    const cPath = (document.getElementById('edVignetteCustom') || {}).value || '';
+    const cPath = (document.getElementById(customId) || {}).value || '';
     const cUrl = customImagePreviewUrl(cPath);
     if (cUrl) info = { preview_url: cUrl, label: 'Custom Overlay', night_url: '' };
   }
   if (!info && raw && v !== 'custom') {
     info = (_overlayOptionsCache || []).find(o => o.value === raw);
   }
-  const chIdle = (document.getElementById('edOverlayIdleBg') || {}).value || '';
-  const globalIdle = (document.getElementById('set_Overlay_Idle_BG') || {}).value || 'black';
-  const idleMode = (chIdle || globalIdle || 'black').toLowerCase();
   if (idleMode === 'static') {
     box.style.background = "#000 url('/media/backgrounds/static.gif') center/cover no-repeat";
   } else if (idleMode === 'green') {
     box.style.background = "#000 url('/media/backgrounds/digital_static.gif') center/cover no-repeat";
   } else if (idleMode === 'custom') {
-    const customIdlePath = (chIdle === 'custom'
-      ? (document.getElementById('edOverlayIdleBgCustom') || {}).value
-      : (document.getElementById('set_Overlay_Idle_BG_Custom') || {}).value) || '';
-    const customIdleUrl = customImagePreviewUrl(customIdlePath);
+    const customIdleUrl = customImagePreviewUrl(idleCustomPath || '');
     box.style.background = customIdleUrl
       ? `#000 url('${customIdleUrl.replace(/'/g, '%27')}') center/cover no-repeat`
       : '';
@@ -3221,10 +3225,26 @@ function updateVignettePreview(keepNightState = false) {
   const src = (_vigShowingNight && hasNight) ? info.night_url : info.preview_url;
   const modeSuffix = hasNight ? (_vigShowingNight ? ' — Night' : ' — Day') : '';
   const nightBtn = hasNight
-    ? `<button type="button" class="vig-night-btn" onclick="toggleVignetteNight(event)">${_vigShowingNight ? '🌞 Day' : '🌙 Night'}</button>`
+    ? `<button type="button" class="vig-night-btn" onclick="toggleVignetteNight(event,'${target}')">${_vigShowingNight ? '🌞 Day' : '🌙 Night'}</button>`
     : '';
   box.className = 'vig-preview';
   box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="retryImg(this,'',true)" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
+}
+
+function updateVignettePreview(keepNightState = false) {
+  const chIdle = (document.getElementById('edOverlayIdleBg') || {}).value || '';
+  const globalIdle = (document.getElementById('set_Overlay_Idle_BG') || {}).value || 'black';
+  const idleMode = (chIdle || globalIdle || 'black').toLowerCase();
+  const customIdlePath = (chIdle === 'custom'
+    ? (document.getElementById('edOverlayIdleBgCustom') || {}).value
+    : (document.getElementById('set_Overlay_Idle_BG_Custom') || {}).value) || '';
+  _renderOverlayPreview('edVignette', 'edVignetteCustom', 'edVignettePreview', idleMode, customIdlePath, keepNightState, 'editor');
+}
+
+function updateDefaultOverlayPreview(keepNightState = false) {
+  const globalIdle = ((document.getElementById('set_Overlay_Idle_BG') || {}).value || 'black').toLowerCase();
+  const customIdlePath = (document.getElementById('set_Overlay_Idle_BG_Custom') || {}).value || '';
+  _renderOverlayPreview('set_Default_Overlay', 'set_Default_Overlay_Custom', 'set_Default_Overlay_Preview', globalIdle, customIdlePath, keepNightState, 'default');
 }
 async function openEditor(ch = null, draftWrap = null) {
   await Promise.all([ensureLibraryCatalog(), ensureOverlayVignetteOptions()]);
@@ -3396,11 +3416,12 @@ async function updateLiveRuleStats() {
   el.style.display = 'inline-block';
   el.style.borderColor = 'var(--border)';
   el.style.color = 'var(--muted)';
-  el.textContent = 'Checking live match count...';
+  setInlineBusy(el, 'Checking live match count');
   try {
     const res = await fetch(apiUrl('/api/preview'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p)
     }).then(r => r.json());
+    clearInlineBusy(el);
     const ratings = (res.ratings || []).slice(0, 6).join(', ');
     const durSpan = (res.max_dur_m > 0) ? ` · ${res.min_dur_m || 0}-${res.max_dur_m}m` : '';
     const rBit = ratings ? ` · Ratings: ${ratings}` : '';
@@ -3758,9 +3779,10 @@ function closeAiBuilder() {
   document.getElementById('smartPicksModal')?.classList.remove('open');
 }
 
-function showAiMsg(txt, isErr = false) {
+function showAiMsg(txt, isErr = false, pending = false) {
   const el = document.getElementById('aiBuildMsg');
-  el.textContent = txt;
+  el.textContent = pending ? String(txt || '').replace(/[.]+$/, '') : txt;
+  el.classList.toggle('busy-dots', !!pending && !isErr);
   el.style.display = 'block';
   el.style.background = isErr ? 'rgba(231,76,60,0.22)' : 'rgba(39,174,96,0.22)';
   el.style.borderColor = isErr ? 'var(--red)' : 'var(--green)';
@@ -3770,13 +3792,13 @@ function showAiMsg(txt, isErr = false) {
 async function runAiChannelSearch() {
   const promptTxt = (document.getElementById('aiPromptInput').value || '').trim();
   if (!promptTxt) { showAiMsg('Enter a channel description first.', true); return; }
-  showAiMsg('Generating channel blueprint...');
+  showAiMsg('Generating channel blueprint', false, true);
   document.getElementById('aiPreviewBox').style.display = 'none';
-  const res = await fetch(apiUrl('/api/ai/channel'), {
+  const res = await withBusy('GENERATING AI CHANNEL', () => fetch(apiUrl('/api/ai/channel'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt: promptTxt, preview_only: true })
-  }).then(r => r.json());
+  }).then(r => r.json()));
   if (!res.ok || !res.channel) {
     showAiMsg(res.error || 'AI channel generation failed.', true);
     return;
@@ -3874,9 +3896,7 @@ async function approveAiChannel(blind = true) {
   if (!draft) return;
   cancelActiveMatch();
   const btn = document.getElementById('btnUnifiedMakeChannel');
-  const prevTxt = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Adding...'; }
-  try {
+  await withBtnBusy(btn, 'Adding', async () => {
     if (!blind) {
       const ok = await previewAiBuild();
       if (!ok) return;
@@ -3887,9 +3907,7 @@ async function approveAiChannel(blind = true) {
     closeAiBuilder();
     showToast(`Added "${draft.name}" — matching & building guide in background.`, 'ai');
     await loadAll();
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = prevTxt || '+ Make Channel'; }
-  }
+  }, { escalateLabel: 'ADDING CHANNEL', fallbackText: '+ Make Channel' });
 }
 
 STATE.smartPickTab = 'ai';
@@ -4045,16 +4063,12 @@ async function createChannelFromSmartPicks() {
   const body = { prompt: q, local_only: true };
   if (selected_items) body.selected_items = selected_items;
   const btn = document.getElementById('btnUnifiedMakeChannel');
-  const prevTxt = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
   let res;
-  try {
+  await withBtnBusy(btn, 'Creating', async () => {
     res = await fetch(apiUrl('/api/ai/channel'), {
       method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
     }).then(r => r.json());
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = prevTxt || '+ Make Channel'; }
-  }
+  }, { escalateLabel: 'CREATING CHANNEL', fallbackText: '+ Make Channel' });
   if (res.ok) {
     document.getElementById('smartPicksModal').classList.remove('open');
     STATE.highlightChannelId = (res.channel && res.channel.id) || '';
@@ -4278,8 +4292,9 @@ async function previewPresetLists(kind, label) {
   const box = document.getElementById('traktResults');
   const listsBox = document.getElementById('traktSearchLists');
   box.style.display = 'block';
-  box.textContent = `Fetching ${label} across Trakt & MDBList & matching library...`;
-  const res = await fetch('/api/lists/preset?kind=' + encodeURIComponent(kind)).then(r => r.json());
+  setInlineBusy(box, `Fetching ${label} across Trakt & MDBList & matching library`);
+  const res = await withBusy('SEARCHING LISTS', () => fetch('/api/lists/preset?kind=' + encodeURIComponent(kind)).then(r => r.json()));
+  clearInlineBusy(box);
   if (!res.ok) { box.textContent = res.error || 'Preset lookup failed.'; return; }
   const firstPath = res.path || ('trakt://' + kind);
   STATE.lastTrakt = { path: firstPath, name: label, matched: res.matched || 0 };
@@ -4342,9 +4357,7 @@ async function createTraktChannel() {
   const nextNum = nextAvailableChannelNumber();
   const newId = 'trakt_' + nextNum + '_' + (Date.now() % 10000);
   const btn = document.getElementById('btnUnifiedMakeChannel');
-  const prevTxt = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
-  try {
+  await withBtnBusy(btn, 'Creating', async () => {
     const res = await fetch(apiUrl('/api/channels'), {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
@@ -4369,9 +4382,7 @@ async function createTraktChannel() {
     switchTab('channels');
     showToast(`Created channel: ${nextNum}. ${t.name || 'List Channel'}${!t.matched ? ' (matching in background)' : ''}`, 'success');
     await loadAll();
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = prevTxt || '+ Make Channel'; }
-  }
+  }, { escalateLabel: 'CREATING CHANNEL', fallbackText: '+ Make Channel' });
 }
 
 async function cleanStartReset() {
@@ -4896,7 +4907,7 @@ const SETTINGS_KEYS = [
   ['Enable_PVR_RELOAD', 'bool'], ['Run_While_Playing', 'bool'], ['Clean_Recordings', 'bool'],
   ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
   ['OnNext_Mode', 'int'], ['OnNext_Position_XY', 'str'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'], ['Channel_Bug_Position_XY', 'str'],
-  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Overlay_Idle_BG', 'str'], ['Overlay_Idle_BG_Custom', 'str'], ['Overlay_Brightness', 'int'],
+  ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Default_Overlay_Custom', 'str'], ['Overlay_Idle_BG', 'str'], ['Overlay_Idle_BG_Custom', 'str'], ['Overlay_Brightness', 'int'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Verify_Aspect_Ratio', 'bool'], ['Store_Aspect_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
@@ -4978,6 +4989,14 @@ function onResourceCheckChange(key, placeholder) {
   const vals = Array.from(menu.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
   inp.value = vals.join('|');
   updateResourceBtnLabel(key, placeholder);
+  if (key === 'Resource_Overlays') {
+    const ovSel = document.getElementById('set_Default_Overlay');
+    const curOv = ovSel ? (ovSel.value === 'custom' ? (document.getElementById('set_Default_Overlay_Custom')?.value || '') : ovSel.value) : '';
+    ensureOverlayVignetteOptions(true, inp.value).then(() => {
+      populateVignetteSelect(ovSel, curOv);
+      updateDefaultOverlayPreview(true);
+    });
+  }
 }
 
 function renderResourcePicker(key, kind, placeholder) {
@@ -5037,11 +5056,12 @@ async function loadResourceAddons() {
 
 async function cloneLineupToPeers() {
   const st = document.getElementById('peerCloneStatus');
-  if (st) st.textContent = 'Cloning channel lineup to online peers...';
+  setInlineBusy(st, 'Cloning channel lineup to online peers');
   try {
-    const res = await fetch(apiUrl('/api/peers/clone'), {
+    const res = await withBusy('CLONING TO PEERS', () => fetch(apiUrl('/api/peers/clone'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
-    }).then(r => r.json());
+    }).then(r => r.json()));
+    clearInlineBusy(st);
     if (!res.ok) {
       const msg = res.error || 'Clone failed.';
       if (st) st.textContent = msg;
@@ -5135,7 +5155,6 @@ async function loadSettings() {
       ensureOverlayVignetteOptions(),
     ]);
     const vals = res.settings || {};
-    populateVignetteSelect(document.getElementById('set_Default_Overlay'), vals.Default_Overlay || '');
     for (const [k, tp] of SETTINGS_KEYS) {
       const el = document.getElementById('set_' + k);
       if (!el) continue;
@@ -5143,6 +5162,11 @@ async function loadSettings() {
       else if (tp === 'invbool') el.checked = !Boolean(vals[k]);
       else el.value = (vals[k] !== undefined && vals[k] !== null) ? String(vals[k]) : '';
     }
+    const defOvInit = (vals.Default_Overlay || '').toLowerCase() === 'custom'
+      ? (vals.Default_Overlay_Custom || '')
+      : (vals.Default_Overlay || '');
+    populateVignetteSelect(document.getElementById('set_Default_Overlay'), defOvInit);
+    updateDefaultOverlayPreview();
     const keyEl = document.getElementById('set_Open_Router_APIKEY');
     if (keyEl) {
       keyEl.value = '';
@@ -5222,13 +5246,22 @@ async function saveSettings() {
     else if (tp === 'int') payload[k] = parseInt(el.value || '0', 10);
     else payload[k] = el.value.trim();
   }
-  if (payload.Default_Overlay === 'custom') {
+  if (!payload.Default_Overlay) {
+    payload.Default_Overlay = 'off';
+    payload.Default_Overlay_Custom = '';
+  } else if (payload.Default_Overlay === 'custom') {
     const customOv = (document.getElementById('set_Default_Overlay_Custom')?.value || '').trim();
     if (customOv && !isValidKodiImagePath(customOv)) {
       showToast('Custom Default Overlay must be a valid Kodi image (.png, .jpg, .gif, .webp, .bmp, .tga, .tif).', 'error');
       return;
     }
-    payload.Default_Overlay = customOv;
+    payload.Default_Overlay = 'custom';
+    payload.Default_Overlay_Custom = customOv;
+  } else if (!['scanlines', 'vignette', 'mst3k', 'off'].includes(payload.Default_Overlay.toLowerCase())) {
+    payload.Default_Overlay_Custom = payload.Default_Overlay;
+    payload.Default_Overlay = 'custom';
+  } else {
+    payload.Default_Overlay_Custom = '';
   }
   if (payload.Overlay_Idle_BG === 'custom' && payload.Overlay_Idle_BG_Custom && !isValidKodiImagePath(payload.Overlay_Idle_BG_Custom)) {
     showToast('Custom Idle Background must be a valid Kodi image (.png, .jpg, .gif, .webp, .bmp, .tga, .tif).', 'error');
@@ -5337,14 +5370,27 @@ try {
   es.onmessage = () => scheduleLoadAll();
 } catch (e) {}
 
-function setBusy(on, label = 'WORKING...') {
+function setInlineBusy(el, text) {
+  if (!el) return;
+  el.textContent = String(text || '').replace(/[.]+$/, '');
+  el.classList.add('busy-dots');
+}
+
+function clearInlineBusy(el, text) {
+  if (!el) return;
+  el.classList.remove('busy-dots');
+  if (text !== undefined) el.textContent = text;
+}
+
+function setBusy(on, label = 'WORKING') {
   const el = document.getElementById('busy');
   if (!el) return;
   const p = el.querySelector('p');
-  if (p) p.textContent = label;
+  if (p) p.textContent = String(label || 'WORKING').replace(/[.]+$/, '');
   el.classList.toggle('hidden', !on);
 }
-async function withBusy(label, fn, delayMs = 350) {
+
+async function withBusy(label, fn, delayMs = 1800) {
   let shown = false;
   const t = setTimeout(() => { shown = true; setBusy(true, label); }, delayMs);
   try {
@@ -5352,6 +5398,25 @@ async function withBusy(label, fn, delayMs = 350) {
   } finally {
     clearTimeout(t);
     if (shown) setBusy(false);
+  }
+}
+
+async function withBtnBusy(btn, busyLabel, fn, opts = {}) {
+  const prevTxt = btn ? btn.textContent : '';
+  const prevDisabled = btn ? btn.disabled : false;
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add('btn-busy', 'busy-dots');
+    btn.textContent = String(busyLabel || 'Working').replace(/[.]+$/, '');
+  }
+  try {
+    return await withBusy(opts.escalateLabel || busyLabel || 'WORKING', fn, opts.delayMs ?? 1800);
+  } finally {
+    if (btn) {
+      btn.disabled = prevDisabled;
+      btn.classList.remove('btn-busy', 'busy-dots');
+      btn.textContent = prevTxt || opts.fallbackText || prevTxt;
+    }
   }
 }
 setTimeout(() => { const b = document.getElementById('busy'); if (b) b.classList.add('hidden'); }, 10000);

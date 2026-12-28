@@ -2761,19 +2761,21 @@ def test_crt_mini_osd_transport_buttons(tmp_path, monkeypatch):
     rects = overlay.compute_bezel_scaled_rects(box)
     ox, oy, ow, oh = rects["osd"]
     btn_rects = overlay._compute_osd_button_rects(ox, oy, ow, oh)
-    assert [r[0] for r in btn_rects] == [510, 511, 512, 513, 514]
+    assert [r[0] for r in btn_rects] == [510, 511, 512, 513, 514, 515]
     for _cid, bx, by, bw, bh in btn_rects:
-        assert bx >= ox and by >= oy + 74
+        assert bx >= ox and by >= oy + 92
         assert bx + bw <= ox + ow and by + bh <= oy + oh
 
     mgr = overlay.OverlayController()
     mgr._write_crt_bezel_xml(str(tmp_path), "overlays/crt.png", box)
     xml_path = tmp_path / "resources" / "skins" / "default" / "1080i" / "plugin.video.pseudotv.live.crtbezel.xml"
     xml = xml_path.read_text(encoding="utf-8")
-    for cid, label in ((510, "Pause"), (511, "Stop"), (512, "Ch -"), (513, "Ch +"), (514, "Mute")):
+    for cid, label in ((510, "Pause"), (511, "Stop"), (512, "Ch -"), (513, "Ch +"), (514, "Mute"), (515, "Restart")):
         assert f'<control type="button" id="{cid}">' in xml
         assert f"<label>{label}</label>" in xml
-    assert "<onleft>514</onleft><onright>511</onright>" in xml
+    assert '<control type="image" id="503">' in xml
+    assert '<control type="label" id="504">' in xml
+    assert "<onleft>515</onleft><onright>511</onright>" in xml
     assert '<texturefocus colordiffuse="FF2E86C1">colors/white.png</texturefocus>' in xml
 
     fake_xbmc = MagicMock()
@@ -2782,25 +2784,33 @@ def test_crt_mini_osd_transport_buttons(tmp_path, monkeypatch):
     monkeypatch.setattr(overlay, "get_info_bool", lambda _k: False)
 
     closed = []
+    restarted = []
     win = overlay.CRTBezelWindow(
         "plugin.video.pseudotv.live.crtbezel.xml",
         "/addon",
         box=box,
         channel_name="Retro",
         on_close=lambda: closed.append(True),
+        on_restart=lambda: restarted.append(True),
+        get_upnext=lambda: "Up Next: Cheers (1x02)",
     )
     win.close = MagicMock()
     win.setFocusId = MagicMock()
-    ctrls = {cid: MagicMock() for cid in (500, 501, 502, 510, 511, 512, 513, 514, 600, 601, 602, 603)}
+    ctrls = {cid: MagicMock() for cid in (500, 501, 502, 503, 504, 510, 511, 512, 513, 514, 515, 600, 601, 602, 603)}
     ctrls[510].getLabel.return_value = "Pause"
     ctrls[514].getLabel.return_value = "Mute"
     win.getControl = lambda cid: ctrls[cid]
 
     # OK opens mini-OSD and focuses Play/Pause (510)
     win.onAction(7)
-    for cid in (500, 501, 502, 510, 511, 512, 513, 514):
+    for cid in (500, 501, 502, 510, 511, 512, 513, 514, 515):
         ctrls[cid].setVisible.assert_called_with(True)
     win.setFocusId.assert_called_with(510)
+
+    # Coming Up Next docks above the open mini-OSD bar
+    win.show_scaled_onnext("UP NEXT", "Cheers", "8:30 PM", "/thumb.jpg", duration=5.0)
+    nx_pos = ctrls[600].setPosition.call_args[0]
+    assert nx_pos[1] < oy
 
     # Play/Pause and Mute button clicks
     win.onClick(510)
@@ -2811,10 +2821,15 @@ def test_crt_mini_osd_transport_buttons(tmp_path, monkeypatch):
     # BACK while mini-OSD is open hides mini-OSD without closing bezel window
     win.onAction(92)
     win.close.assert_not_called()
-    for cid in (500, 501, 502, 510, 511, 512, 513, 514):
+    for cid in (500, 501, 502, 503, 504, 510, 511, 512, 513, 514, 515):
         ctrls[cid].setVisible.assert_called_with(False)
 
-    # Re-open mini-OSD and click Stop (511)
+    # Re-open mini-OSD, click Restart (515), then re-open and click Stop (511)
+    win.onAction(7)
+    win.onClick(515)
+    import time as _t
+    _t.sleep(0.05)
+    assert restarted == [True]
     win.onAction(7)
     win.onClick(511)
     win.close.assert_called_once()

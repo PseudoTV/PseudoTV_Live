@@ -1561,3 +1561,103 @@ msgstr "Salvar as proporções de vídeo verificadas sem barras pretas no banco 
 msgctxt "#33513"
 msgid "Dims CRT bezels, vignettes, and overlays (30%-100%) to reduce static pixel wear on OLED/plasma displays.\n[B]Default:[/B] [B][COLOR=white]100%[/COLOR][/B]."
 msgstr "Escurece as molduras de CRT, vinhetas e sobreposições (30%-100%) para reduzir o desgaste estático de pixels em telas OLED/plasma.\n[B]Padrão:[/B] [B][COLOR=white]100%[/COLOR][/B]."
+
+msgctxt "#30515"
+msgid "CRT Scanlines"
+msgstr "Linhas de varredura CRT"
+
+msgctxt "#30514"
+msgid "Off"
+msgstr "Desligado"
+
+msgctxt "#30522"
+msgid "Local Database (Fast)"
+msgstr "Banco de dados local (Rápido)"
+
+msgctxt "#33525"
+msgid "Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this disabled remain independent outliers."
+msgstr "Ative para compartilhar e receber listas de canais clonadas com outros peers habilitados na LAN. Boxes com isso desativado permanecem independentes."
+
+msgctxt "#30529"
+msgid "Trakt Access Token"
+msgstr "Token de acesso do Trakt"
+
+msgctxt "#33518"
+msgid "Path or URL to a custom overlay image (or resource pack selection) applied to all channels when Default Overlay Effect is set to Custom Image.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "Caminho ou URL de uma imagem de sobreposição personalizada (ou seleção de pacote de recursos) aplicada a todos os canais quando o Efeito de Sobreposição Padrão estiver definido como Imagem Personalizada.\n[B]Padrão:[/B] [B][COLOR=white]Vazio[/COLOR][/B]."
+
+msgctxt "#30531"
+msgid "MDBList API Key (Optional)"
+msgstr "Chave de API do MDBList (Opcional)"
+
+msgctxt "#30517"
+msgid "MST3K Silhouette"
+msgstr "Silhueta MST3K"
+
+msgctxt "#30518"
+msgid "Custom Default Overlay Image"
+msgstr "Imagem Padrão de Sobreposição Personalizada"
+
+msgctxt "#33511"
+msgid "When using a CRT/vignette overlay, capture video frames via Kodi to detect black bars, refit the video window, and cache the true aspect ratio.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
+msgstr "Ao usar uma sobreposição CRT/vinheta, capturar quadros de vídeo pelo Kodi para detectar barras pretas, reajustar a janela de vídeo e armazenar em cache a proporção de aspecto real.\n[B]Padrão:[/B] [B][COLOR=white]ATIVADO[/COLOR][/B]."
+
+msgctxt "#30520"
+msgid "Ignore Specials (S00)"
+msgstr "Ignorar especiais (S00)"
+
+msgctxt "#30521"
+msgid "Duration Storage Target"
+msgstr "Destino de armazenamento da duração"
+
+msgctxt "#30526"
+msgid "Trakt Client ID"
+msgstr "ID do cliente Trakt"
+
+msgctxt "#30523"
+msgid "Kodi Library Metadata (Queue)"
+msgstr "Metadados da biblioteca do Kodi (Fila)"
+
+msgctxt "#30527"
+msgid "Trakt Username"
+msgstr "Nome de usuário do Trakt"
+
+msgctxt "#30530"
+msgid "Trakt Refresh Token"
+msgstr "Token de atualização do Trakt"
+
+msgctxt "#30524"
+msgid "Both"
+msgstr "Ambos"
+
+msgctxt "#30512"
+msgid "Aspect Ratio Storage Target"
+msgstr "Destino de armazenamento da proporção de aspecto"
+
+msgctxt "#33531"
+msgid "Public MDBList URLs work without a key. Enter your MDBList API key to access private/user lists."
+msgstr "URLs públicas do MDBList funcionam sem chave. Insira sua chave de API do MDBList para acessar listas privadas/do usuário."
+
+msgctxt "#30528"
+msgid "Trakt Client Secret"
+msgstr "Segredo do cliente Trakt"
+
+msgctxt "#33520"
+msgid "Exclude Season 0 specials by default across all channels."
+msgstr "Excluir especiais da temporada 0 por padrão em todos os canais."
+
+msgctxt "#30525"
+msgid "Allow Peer Lineup Sync / Clone"
+msgstr "Permitir sincronização/clonagem de listas entre peers"
+
+msgctxt "#30516"
+msgid "Screen Vignette"
+msgstr "Vinheta de tela"
+
+msgctxt "#30519"
+msgid "Browse Overlay Resource Packs"
+msgstr "Procurar pacotes de recursos de sobreposição"
+
+msgctxt "#33519"
+msgid "Choose an overlay image from your installed Resource Overlays packs (such as CRT TV bezels) for Custom Default Overlay Image."
+msgstr "Escolha uma imagem de sobreposição dos pacotes de Sobreposição de Recursos instalados (como molduras de TV CRT) para a Imagem Padrão de Sobreposição Personalizada."

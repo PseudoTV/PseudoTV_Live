@@ -256,6 +256,27 @@ def run_utility_action(action: str) -> None:
         notify("PseudoTV Live", "Clean start complete — PVR & channels reset")
     elif action in ("Move_OnNext", "Move_Channelbug"):
         _import_lib("overlaytool").run_overlay_tool(focus="onnext" if action == "Move_OnNext" else "bug")
+    elif action == "Select_Overlay":
+        ov_mod = _import_lib("overlay")
+        entries = ov_mod.list_overlay_vignettes()
+        if not entries:
+            notify("PseudoTV Live", "No overlay images found in configured Resource Overlays packs")
+            return
+        if xbmcgui is not None:
+            items = []
+            for e in entries:
+                li = xbmcgui.ListItem(label=e["label"], label2=e["value"])
+                thumb = ov_mod.resolve_vignette_path(e["value"])
+                if thumb:
+                    li.setArt({"icon": thumb, "thumb": thumb})
+                items.append(li)
+            idx = xbmcgui.Dialog().select("Browse Overlay Resource Packs", items, useDetails=True)
+            if idx >= 0:
+                chosen = entries[idx]
+                kodi_compat = _import_lib("kodi_compat")
+                kodi_compat.set_setting("Default_Overlay", "custom")
+                kodi_compat.set_setting("Default_Overlay_Custom", chosen["value"])
+                notify("Default Overlay Updated", chosen["label"])
     elif action == "Logger":
         show_qr_dialog("PseudoTV Status", f"{local_url}/api/status", "Live diagnostics JSON endpoint:")
     else:

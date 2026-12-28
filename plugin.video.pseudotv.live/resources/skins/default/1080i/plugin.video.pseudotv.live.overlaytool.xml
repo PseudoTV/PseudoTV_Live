@@ -53,7 +53,7 @@
                     <font>font32_title</font>
                     <textcolor>ffffffff</textcolor>
                     <shadowcolor>ff000000</shadowcolor>
-                    <label>Move logo into position.[CR]Enter/Select toggle focus.[CR]Press back to save.</label>
+                    <label>Move Bug / OnNext into position.[CR]Enter/Select toggles focus • R resets • Back saves.</label>
                 </control>
             </control>
         </control>

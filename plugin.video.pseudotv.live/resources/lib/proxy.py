@@ -203,7 +203,8 @@ _WEB_SETTINGS_SCHEMA = (
     ("User_Folder", "str", "special://profile/addon_data/plugin.video.pseudotv.live/cache"),
     ("Resource_Logos", "str", "resource.images.pseudotv.logos|resource.images.studios.white|resource.images.studios.coloured|resource.images.moviegenreicons.white|resource.images.moviegenreicons.transparent|resource.images.musicgenreicons.text"),
     ("Resource_Overlays", "str", "resource.images.overlays.crttv"),
-    ("Default_Overlay", "str", ""),
+    ("Default_Overlay", "str", "off"),
+    ("Default_Overlay_Custom", "str", ""),
     ("Overlay_Idle_BG", "str", "black"),
     ("Overlay_Idle_BG_Custom", "str", ""),
     ("Overlay_Brightness", "int", 100),
@@ -236,17 +237,17 @@ _WEB_SETTINGS_SCHEMA = (
     ("Disable_Trakt", "bool", False),
     ("Rollback_Watched", "bool", True),
     ("Page_Limit", "int", 50),
-    ("Duration_Type", "int", 0),
-    ("Store_Duration", "bool", False),
+    ("Duration_Type", "int", 1),
+    ("Store_Duration", "bool", True),
     ("Store_Duration_Mode", "int", 0),
-    ("Verify_Aspect_Ratio", "bool", False),
+    ("Verify_Aspect_Ratio", "bool", True),
     ("Store_Aspect_Mode", "int", 0),
     ("Youtube_Cookies", "str", "special://profile/addon_data/plugin.video.pseudotv.live/www.youtube.com_cookies.txt"),
     ("Enable_Extras", "bool", False),
     ("Ignore_Specials", "bool", True),
     ("Enable_Strms", "bool", False),
     ("Enable_3D", "bool", False),
-    ("Interleave_Set", "int", 1),
+    ("Interleave_Set", "int", 0),
     ("Enable_Even", "int", 0),
     ("Enable_Even_Force_Episode", "bool", False),
     ("Enable_Even_Force_Random", "bool", False),
@@ -1547,7 +1548,8 @@ class MemProxyServer:
                 if lower_path == "/api/overlay-options":
                     from .overlay import list_overlay_vignettes
 
-                    self._send_json(HTTPStatus.OK, {"ok": True, "options": list_overlay_vignettes()})
+                    addons_param = (qs.get("addons") or [None])[0]
+                    self._send_json(HTTPStatus.OK, {"ok": True, "options": list_overlay_vignettes(addons_param)})
                     return
 
                 if lower_path == "/api/resource-addons":
@@ -2432,7 +2434,7 @@ class MemProxyServer:
                         return
 
                     if path == "/api/peers/clone":
-                        from .multiroom import MultiroomSync
+                        from .multiroom import MultiroomSync, probe_peer_details
 
                         if not get_setting_bool("Enable_Peer_Lineup_Sync", False):
                             self._send_json(
@@ -2453,15 +2455,26 @@ class MemProxyServer:
                                 for p in get_setting("Disabled_Peers", "").replace(",", "|").split("|")
                                 if p.strip()
                             }
+                            cand_peers = [p for p in raw_peers if str(p.get("url") or "").rstrip("/") not in disabled]
+                            probe_map: dict[int, tuple[str, str, dict[str, Any] | None]] = {}
+                            if cand_peers:
+                                with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(cand_peers))) as pool:
+                                    futs = {pool.submit(probe_peer_details, p, 1.5): idx for idx, p in enumerate(cand_peers)}
+                                    for fut, idx in futs.items():
+                                        try:
+                                            probe_map[idx] = fut.result(timeout=2.0)
+                                        except Exception:
+                                            probe_map[idx] = ("offline", "Probe timed out", None)
                             peers = []
-                            for p in raw_peers:
+                            for idx, p in enumerate(cand_peers):
                                 purl = str(p.get("url") or "").rstrip("/")
-                                if purl in disabled or p.get("status", "online") == "offline":
+                                p_status, _p_det, p_stats = probe_map.get(idx, (p.get("status", "offline"), "", p.get("stats")))
+                                if p_status != "online":
                                     continue
-                                if not (p.get("stats") or {}).get("peer_lineup_sync"):
+                                if not (p_stats or {}).get("peer_lineup_sync"):
                                     skipped.append({"name": p.get("name") or purl, "url": purl, "ok": False, "skipped": True, "error": "Lineup Sync disabled (outlier)"})
                                     continue
-                                peers.append(p)
+                                peers.append({**p, "status": p_status, "stats": p_stats})
                         else:
                             peers = []
                         if not peers and not skipped:

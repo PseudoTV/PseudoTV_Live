@@ -1561,3 +1561,103 @@ msgstr "Enregistrer les ratios d'aspect vidéo vérifiés (barres noires) dans l
 msgctxt "#33513"
 msgid "Dims CRT bezels, vignettes, and overlays (30%-100%) to reduce static pixel wear on OLED/plasma displays.\n[B]Default:[/B] [B][COLOR=white]100%[/COLOR][/B]."
 msgstr "Assombrit les bords de cadres CRT, les vignettages et les incrustations (30 % à 100 %) pour réuser l'usure statique des pixels sur les écrans OLED/plasma.\n[B]Par défaut :[/B] [B][COLOR=white]100 %[/COLOR][/B]."
+
+msgctxt "#30515"
+msgid "CRT Scanlines"
+msgstr "Scanlines CRT"
+
+msgctxt "#30514"
+msgid "Off"
+msgstr "Désactivé"
+
+msgctxt "#30522"
+msgid "Local Database (Fast)"
+msgstr "Base de données locale (rapide)"
+
+msgctxt "#33525"
+msgid "Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this disabled remain independent outliers."
+msgstr "Acceptez de partager et de recevoir des grille de chaînes clonées avec d'autres pairs du réseau local activés. Les boîtes où cette option est désactivée restent indépendantes."
+
+msgctxt "#30529"
+msgid "Trakt Access Token"
+msgstr "Jeton d'accès Trakt"
+
+msgctxt "#33518"
+msgid "Path or URL to a custom overlay image (or resource pack selection) applied to all channels when Default Overlay Effect is set to Custom Image.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "Chemin ou URL d'une image de superposition personnisée (ou sélection d'un pack de ressources) appliquée à toutes les chaînes lorsque l'effet de superposition par défaut est défini sur Image personnalisée.\n[B]Défaut :[/B] [B][COLOR=white]Vide[/COLOR][/B]."
+
+msgctxt "#30531"
+msgid "MDBList API Key (Optional)"
+msgstr "Clé API MDBList (facultatif)"
+
+msgctxt "#30517"
+msgid "MST3K Silhouette"
+msgstr "Silhouette MST3K"
+
+msgctxt "#30518"
+msgid "Custom Default Overlay Image"
+msgstr "Image de superposition par défaut personnalisée"
+
+msgctxt "#33511"
+msgid "When using a CRT/vignette overlay, capture video frames via Kodi to detect black bars, refit the video window, and cache the true aspect ratio.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
+msgstr "Lors de l'utilisation d'une superposition CRT/vignettage, capture des images vidéo via Kodi pour détecter les barres noires, recadrer la fenêtre vidéo et mettre en cache le vrai rapport d'aspect.\n[B]Défaut :[/B] [B][COLOR=white]Activé[/COLOR][/B]."
+
+msgctxt "#30520"
+msgid "Ignore Specials (S00)"
+msgstr "Ignorer les spécials (S00)"
+
+msgctxt "#30521"
+msgid "Duration Storage Target"
+msgstr "Cible de stockage des durées"
+
+msgctxt "#30526"
+msgid "Trakt Client ID"
+msgstr "ID client Trakt"
+
+msgctxt "#30523"
+msgid "Kodi Library Metadata (Queue)"
+msgstr "Métadonnées de la médiathèque Kodi (file d'attente)"
+
+msgctxt "#30527"
+msgid "Trakt Username"
+msgstr "Nom d'utilisateur Trakt"
+
+msgctxt "#30530"
+msgid "Trakt Refresh Token"
+msgstr "Jeton de rafraîchissement Trakt"
+
+msgctxt "#30524"
+msgid "Both"
+msgstr "Les deux"
+
+msgctxt "#30512"
+msgid "Aspect Ratio Storage Target"
+msgstr "Cible de stockage du rapport d'aspect"
+
+msgctxt "#33531"
+msgid "Public MDBList URLs work without a key. Enter your MDBList API key to access private/user lists."
+msgstr "Les URLs MDBList publiques fonctionnent sans clé. Saisissez votre clé API MDBList pour accéder aux listes privées/utilisateur."
+
+msgctxt "#30528"
+msgid "Trakt Client Secret"
+msgstr "Secret client Trakt"
+
+msgctxt "#33520"
+msgid "Exclude Season 0 specials by default across all channels."
+msgstr "Exclure par défaut les spécials de la saison 0 sur toutes les chaînes."
+
+msgctxt "#30525"
+msgid "Allow Peer Lineup Sync / Clone"
+msgstr "Autoriser la synchronisation / le clonage des grilles entre pairs"
+
+msgctxt "#30516"
+msgid "Screen Vignette"
+msgstr "Vignettage de l'écran"
+
+msgctxt "#30519"
+msgid "Browse Overlay Resource Packs"
+msgstr "Parcourir les packs de ressources de superposition"
+
+msgctxt "#33519"
+msgid "Choose an overlay image from your installed Resource Overlays packs (such as CRT TV bezels) for Custom Default Overlay Image."
+msgstr "Choisissez une image de superposition dans vos packs de ressources de superposition installés (comme les cadres de téléviseurs CRT) pour l'image de superposition par défaut personnalisée."

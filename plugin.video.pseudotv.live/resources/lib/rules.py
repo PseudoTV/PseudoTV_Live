@@ -200,12 +200,12 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
         out = deduped
 
     order = str(rules.get("order", "default")).lower()
-    default_even = get_setting_int("Enable_Even", 0) or get_setting_int("Interleave_Set", 1) or 1
-    interleave_block = max(1, int(rules.get("interleave_count", default_even) or 1))
+    even_n = get_setting_int("Enable_Even", 0)
+    interleave_block = max(1, int(rules.get("interleave_count") or even_n or get_setting_int("Interleave_Set", 0) or 1))
     multipath_interleaved = bool(rules.get("_multipath_interleaved"))
     rng = random.Random(rules.get("seed")) if rules.get("seed") is not None else random
 
-    if order == "default" and default_even > 1 and not multipath_interleaved:
+    if order == "default" and even_n > 1 and not multipath_interleaved:
         distinct_tv = {i.get("title") for i in out if not (int(i.get("flags", 0)) & FLAG_MOVIE)}
         if len(distinct_tv) > 1:
             order = "interleave"
@@ -241,7 +241,7 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
     elif order == "duration":
         out.sort(key=lambda i: int(i.get("duration", 0)))
     elif order == "interleave":
-        if get_setting_bool("Enable_Even_Force_Random", False) and not get_setting_bool("Enable_Even_Force_Episode", True):
+        if get_setting_bool("Enable_Even_Force_Random", False) and not get_setting_bool("Enable_Even_Force_Episode", False):
             rng.shuffle(out)
         elif not multipath_interleaved:
             out.sort(key=_episode_sort_key)

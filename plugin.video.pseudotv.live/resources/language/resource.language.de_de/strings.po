@@ -1561,3 +1561,103 @@ msgstr "Speichert schwarzleistenverifizierte Video-Seitenverhältnisse in der lo
 msgctxt "#33513"
 msgid "Dims CRT bezels, vignettes, and overlays (30%-100%) to reduce static pixel wear on OLED/plasma displays.\n[B]Default:[/B] [B][COLOR=white]100%[/COLOR][/B]."
 msgstr "Dimmt CRT-Rahmen, Vignettierungen und Overlays (30%-100%), um statischen Pixelverschleiß auf OLED-/Plasma-Displays zu reduzieren.\n[B]Standard:[/B] [B][COLOR=white]100%[/COLOR][/B]."
+
+msgctxt "#30515"
+msgid "CRT Scanlines"
+msgstr "CRT-Scanlines"
+
+msgctxt "#30514"
+msgid "Off"
+msgstr "Aus"
+
+msgctxt "#30522"
+msgid "Local Database (Fast)"
+msgstr "Lokale Datenbank (Schnell)"
+
+msgctxt "#33525"
+msgid "Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this disabled remain independent outliers."
+msgstr "Opt-in, um gemeinsam mit anderen aktivierten LAN-Peers Kanallisten zu teilen und zu empfangen. Boxen, bei denen dies deaktiviert ist, bleiben unabhängige Einzelgänger."
+
+msgctxt "#30529"
+msgid "Trakt Access Token"
+msgstr "Trakt Access Token"
+
+msgctxt "#33518"
+msgid "Path or URL to a custom overlay image (or resource pack selection) applied to all channels when Default Overlay Effect is set to Custom Image.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "Pfad oder URL zu einem benutzerdefinierten Overlay-Bild (oder Auswahl eines Resource-Packs), das auf alle Kanäle angewendet wird, wenn „Standard-Overlay-Effekt“ auf „Benutzerdefiniertes Bild“ gesetzt ist.\n[B]Standard:[/B] [B][COLOR=white]Leer[/COLOR][/B]."
+
+msgctxt "#30531"
+msgid "MDBList API Key (Optional)"
+msgstr "MDBList API-Schlüssel (Optional)"
+
+msgctxt "#30517"
+msgid "MST3K Silhouette"
+msgstr "MST3K-Silhouette"
+
+msgctxt "#30518"
+msgid "Custom Default Overlay Image"
+msgstr "Benutzerdefiniertes Standard-Overlay-Bild"
+
+msgctxt "#33511"
+msgid "When using a CRT/vignette overlay, capture video frames via Kodi to detect black bars, refit the video window, and cache the true aspect ratio.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
+msgstr "Beim Verwenden eines CRT-/Vignette-Overlays Videoframes über Kodi erfassen, um schwarze Ränder zu erkennen, das Videofenster neu anzupassen und das tatsächliche Seitenverhältnis zu zwischenspeichern.\n[B]Standard:[/B] [B][COLOR=white]AN[/COLOR][/B]."
+
+msgctxt "#30520"
+msgid "Ignore Specials (S00)"
+msgstr "Specials ignorieren (S00)"
+
+msgctxt "#30521"
+msgid "Duration Storage Target"
+msgstr "Speicherziel für Dauer"
+
+msgctxt "#30526"
+msgid "Trakt Client ID"
+msgstr "Trakt Client-ID"
+
+msgctxt "#30523"
+msgid "Kodi Library Metadata (Queue)"
+msgstr "Kodi-Bibliotheks-Metadaten (Warteschlange)"
+
+msgctxt "#30527"
+msgid "Trakt Username"
+msgstr "Trakt-Benutzername"
+
+msgctxt "#30530"
+msgid "Trakt Refresh Token"
+msgstr "Trakt Refresh Token"
+
+msgctxt "#30524"
+msgid "Both"
+msgstr "Beides"
+
+msgctxt "#30512"
+msgid "Aspect Ratio Storage Target"
+msgstr "Speicherziel für Seitenverhältnis"
+
+msgctxt "#33531"
+msgid "Public MDBList URLs work without a key. Enter your MDBList API key to access private/user lists."
+msgstr "Öffentliche MDBList-URLs funktionieren ohne Schlüssel. Gib deinen MDBList-API-Schlüssel ein, um auf private/benutzerdefinierte Listen zuzugreifen."
+
+msgctxt "#30528"
+msgid "Trakt Client Secret"
+msgstr "Trakt Client Secret"
+
+msgctxt "#33520"
+msgid "Exclude Season 0 specials by default across all channels."
+msgstr "Season-0-Specials standardmäßig auf allen Kanälen ausschließen."
+
+msgctxt "#30525"
+msgid "Allow Peer Lineup Sync / Clone"
+msgstr "Peer-Listensynchronisierung / Klonen erlauben"
+
+msgctxt "#30516"
+msgid "Screen Vignette"
+msgstr "Bildschirmvignette"
+
+msgctxt "#30519"
+msgid "Browse Overlay Resource Packs"
+msgstr "Overlay-Resource-Packs durchsuchen"
+
+msgctxt "#33519"
+msgid "Choose an overlay image from your installed Resource Overlays packs (such as CRT TV bezels) for Custom Default Overlay Image."
+msgstr "Wähle ein Overlay-Bild aus deinen installierten Resource-Overlay-Packs (z. B. CRT-TV-Rahmen) für „Benutzerdefiniertes Standard-Overlay-Bild“."

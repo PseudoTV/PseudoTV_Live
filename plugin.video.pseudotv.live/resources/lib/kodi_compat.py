@@ -504,8 +504,27 @@ class BackgroundProgress:
         if self.delay_sec == 0.0:
             self._ensure_created(message)
 
+    @staticmethod
+    def _is_playing() -> bool:
+        if not IN_KODI or xbmc is None:
+            return False
+        try:
+            player = xbmc.Player()
+            return bool(player.isPlayingVideo() or player.isPlaying())
+        except Exception:
+            return False
+
+    def _hide_dialog(self) -> None:
+        if self._dlg is not None:
+            try:
+                self._dlg.close()
+            except Exception:
+                pass
+            self._dlg = None
+        self._created = False
+
     def _ensure_created(self, message: str = "") -> None:
-        if self._created or self._closed or not IN_KODI:
+        if self._created or self._closed or not IN_KODI or self._is_playing():
             return
         try:
             dlg = xbmcgui.DialogProgressBG()
@@ -517,6 +536,10 @@ class BackgroundProgress:
 
     def update(self, percent: int, heading: str | None = None, message: str = "") -> None:
         if self._closed or not IN_KODI:
+            return
+        if self._is_playing():
+            if self._dlg is not None:
+                self._hide_dialog()
             return
         if not self._created:
             if (time.monotonic() - self._t0) < self.delay_sec:

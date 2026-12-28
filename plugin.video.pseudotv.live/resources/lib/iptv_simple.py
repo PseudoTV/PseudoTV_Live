@@ -57,7 +57,7 @@ def _desired_iptv_settings(base_url: str) -> dict[str, str]:
         "m3uPathType": "1",
         "m3uUrl": f"{base_url}/{M3UFLE}",
         "m3uCache": "false",
-        "m3uRefreshMode": "1",
+        "m3uRefreshMode": "0",
         "m3uRefreshIntervalMins": "15",
         "epgPathType": "1",
         "epgUrl": f"{base_url}/{XMLTVFLE}",

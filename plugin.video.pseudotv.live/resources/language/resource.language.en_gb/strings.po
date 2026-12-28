@@ -2198,7 +2198,7 @@ msgid "Choose which discovered servers to use.\n[B]Default:[/B] [B][COLOR=white]
 msgstr ""
 
 msgctxt "#33049"
-msgid "Where runtime comes from.\n[B]Default:[/B] [B][COLOR=white]Kodi metadata[/COLOR][/B] - faster; [B]File metadata:[/B] precise but slower."
+msgid "Where runtime comes from.\n[B]Default:[/B] [B][COLOR=white]File metadata (Local DB)[/COLOR][/B] - probes media headers and caches in local DB."
 msgstr ""
 
 msgctxt "#33050"
@@ -2206,7 +2206,7 @@ msgid "Auto-Add Servers"
 msgstr ""
 
 msgctxt "#33052"
-msgid "Write file-parsed runtimes to Kodi's database.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B] - recommended: ON for accurate EPG."
+msgid "Cache file-parsed runtimes in the fast local database (or Kodi library).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
 msgstr ""
 
 msgctxt "#33053"
@@ -3235,7 +3235,7 @@ msgid "Verify Video Aspect via Capture"
 msgstr ""
 
 msgctxt "#33511"
-msgid "When using a CRT/vignette overlay, capture video frames via Kodi to detect black bars, refit the video window, and cache the true aspect ratio.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]."
+msgid "When using a CRT/vignette overlay, capture video frames via Kodi to detect black bars, refit the video window, and cache the true aspect ratio.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
 msgstr ""
 
 msgctxt "#30512"
@@ -3252,4 +3252,96 @@ msgstr ""
 
 msgctxt "#33513"
 msgid "Dims CRT bezels, vignettes, and overlays (30%-100%) to reduce static pixel wear on OLED/plasma displays.\n[B]Default:[/B] [B][COLOR=white]100%[/COLOR][/B]."
+msgstr ""
+
+msgctxt "#30514"
+msgid "Off"
+msgstr ""
+
+msgctxt "#30515"
+msgid "CRT Scanlines"
+msgstr ""
+
+msgctxt "#30516"
+msgid "Screen Vignette"
+msgstr ""
+
+msgctxt "#30517"
+msgid "MST3K Silhouette"
+msgstr ""
+
+msgctxt "#30518"
+msgid "Custom Default Overlay Image"
+msgstr ""
+
+msgctxt "#33518"
+msgid "Path or URL to a custom overlay image (or resource pack selection) applied to all channels when Default Overlay Effect is set to Custom Image.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr ""
+
+msgctxt "#30519"
+msgid "Browse Overlay Resource Packs"
+msgstr ""
+
+msgctxt "#33519"
+msgid "Choose an overlay image from your installed Resource Overlays packs (such as CRT TV bezels) for Custom Default Overlay Image."
+msgstr ""
+
+msgctxt "#30520"
+msgid "Ignore Specials (S00)"
+msgstr ""
+
+msgctxt "#33520"
+msgid "Exclude Season 0 specials by default across all channels."
+msgstr ""
+
+msgctxt "#30521"
+msgid "Duration Storage Target"
+msgstr ""
+
+msgctxt "#30522"
+msgid "Local Database (Fast)"
+msgstr ""
+
+msgctxt "#30523"
+msgid "Kodi Library Metadata (Queue)"
+msgstr ""
+
+msgctxt "#30524"
+msgid "Both"
+msgstr ""
+
+msgctxt "#30525"
+msgid "Allow Peer Lineup Sync / Clone"
+msgstr ""
+
+msgctxt "#33525"
+msgid "Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this disabled remain independent outliers."
+msgstr ""
+
+msgctxt "#30526"
+msgid "Trakt Client ID"
+msgstr ""
+
+msgctxt "#30527"
+msgid "Trakt Username"
+msgstr ""
+
+msgctxt "#30528"
+msgid "Trakt Client Secret"
+msgstr ""
+
+msgctxt "#30529"
+msgid "Trakt Access Token"
+msgstr ""
+
+msgctxt "#30530"
+msgid "Trakt Refresh Token"
+msgstr ""
+
+msgctxt "#30531"
+msgid "MDBList API Key (Optional)"
+msgstr ""
+
+msgctxt "#33531"
+msgid "Public MDBList URLs work without a key. Enter your MDBList API key to access private/user lists."
 msgstr ""

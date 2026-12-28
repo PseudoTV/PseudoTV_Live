@@ -88,7 +88,7 @@ def normalize_kodi_item(raw: dict[str, Any], default_flags: int = FLAG_NONE) -> 
         return None
 
     dur = int(raw.get("runtime") or raw.get("duration") or 0)
-    if dur <= 0 or get_setting_int("Duration_Type", 0) == 1:
+    if dur <= 0 or get_setting_int("Duration_Type", 1) == 1:
         parsed_dur = parse_media_duration(path, raw)
         if parsed_dur > 0:
             dur = parsed_dur
@@ -611,9 +611,9 @@ def fetch_source_items(
     if req_sort is None and eff_order in ("", "default", "interleave"):
         even_n = get_setting_int("Enable_Even", 0)
         if even_n > 0 or eff_order == "interleave":
-            if get_setting_bool("Enable_Even_Force_Random", False) and not get_setting_bool("Enable_Even_Force_Episode", True):
+            if get_setting_bool("Enable_Even_Force_Random", False) and not get_setting_bool("Enable_Even_Force_Episode", False):
                 req_sort = {"method": "random"}
-            elif get_setting_bool("Enable_Even_Force_Episode", True) and eff_order == "interleave":
+            elif get_setting_bool("Enable_Even_Force_Episode", False) and eff_order == "interleave":
                 req_sort = {"method": "episode", "order": "ascending"}
     multi_path = len(source_paths) > 1
     per_path_offset = st_off // max(1, len(source_paths)) if (multi_path and st_off > 0) else st_off
@@ -821,7 +821,7 @@ def fetch_source_items(
         if path_mode in ("balanced", "even"):
             min_len = min(len(seq) for seq in per_path_items)
             per_path_items = [seq[:min_len] for seq in per_path_items]
-        block = max(1, int(rules.get("interleave_count") or get_setting_int("Interleave_Set", 1) or 1))
+        block = max(1, int(rules.get("interleave_count") or get_setting_int("Interleave_Set", 0) or 1))
         repeat_short = bool(rules.get("path_repeat")) or get_setting_bool("Interleave_Repeat", False)
         items = _interleave_lists(per_path_items, block_size=block, repeat_short=repeat_short)
 

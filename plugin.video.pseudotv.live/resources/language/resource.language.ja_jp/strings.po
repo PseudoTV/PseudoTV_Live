@@ -1425,3 +1425,103 @@ msgstr "黒帯を検証した動画のアスペクト比を、ローカルデー
 msgctxt "#33513"
 msgid "Dims CRT bezels, vignettes, and overlays (30%-100%) to reduce static pixel wear on OLED/plasma displays.\n[B]Default:[/B] [B][COLOR=white]100%[/COLOR][/B]."
 msgstr "OLED/プラズマディスプレイの静的ピクセルの摩耗を軽減するため、CRTベゼル、ビネット、オーバーレイの輝度を（30%～100%）減光します。\n[B]デフォルト:[/B] [B][COLOR=white]100%[/COLOR][/B]。"
+
+msgctxt "#30515"
+msgid "CRT Scanlines"
+msgstr "CRTスキャンライン"
+
+msgctxt "#30514"
+msgid "Off"
+msgstr "オフ"
+
+msgctxt "#30522"
+msgid "Local Database (Fast)"
+msgstr "ローカルデータベース（高速）"
+
+msgctxt "#33525"
+msgid "Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this disabled remain independent outliers."
+msgstr "他の有効なLANピアとチャンネルラインアップのクローン共有・受信をオプトインします。無効にしたボックスは独立した個別設定のままです。"
+
+msgctxt "#30529"
+msgid "Trakt Access Token"
+msgstr "Traktアクセストークン"
+
+msgctxt "#33518"
+msgid "Path or URL to a custom overlay image (or resource pack selection) applied to all channels when Default Overlay Effect is set to Custom Image.\n[B]Default:[/B] [B][COLOR=white]Empty[/COLOR][/B]."
+msgstr "「デフォルトオーバーレイ効果」が「カスタム画像」に設定されている際、全チャンネルに適用するカスタムオーバーレイ画像（またはリソースパックの選択）のパスまたはURL。\n[B]デフォルト:[/B] [B][COLOR=white]空[/COLOR][/B]。"
+
+msgctxt "#30531"
+msgid "MDBList API Key (Optional)"
+msgstr "MDBList APIキー（任意）"
+
+msgctxt "#30517"
+msgid "MST3K Silhouette"
+msgstr "MST3Kシルエット"
+
+msgctxt "#30518"
+msgid "Custom Default Overlay Image"
+msgstr "カスタムデフォルトオーバーレイ画像"
+
+msgctxt "#33511"
+msgid "When using a CRT/vignette overlay, capture video frames via Kodi to detect black bars, refit the video window, and cache the true aspect ratio.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
+msgstr "CRT・ビネットオーバーレイ使用時、Kodi経由でビデオフレームをキャプチャし、黒帯を検出してビデオウィンドウを再調整し、実際のアスペクト比をキャッシュします。\n[B]デフォルト:[/B] [B][COLOR=white]オン[/COLOR][/B]。"
+
+msgctxt "#30520"
+msgid "Ignore Specials (S00)"
+msgstr "特別編（S00）を無視"
+
+msgctxt "#30521"
+msgid "Duration Storage Target"
+msgstr "再生時間の保存先"
+
+msgctxt "#30526"
+msgid "Trakt Client ID"
+msgstr "TraktクライアントID"
+
+msgctxt "#30523"
+msgid "Kodi Library Metadata (Queue)"
+msgstr "Kodiライブラリメタデータ（キュー）"
+
+msgctxt "#30527"
+msgid "Trakt Username"
+msgstr "Traktユーザー名"
+
+msgctxt "#30530"
+msgid "Trakt Refresh Token"
+msgstr "Traktリフレッシュトークン"
+
+msgctxt "#30524"
+msgid "Both"
+msgstr "両方"
+
+msgctxt "#30512"
+msgid "Aspect Ratio Storage Target"
+msgstr "アスペクト比の保存先"
+
+msgctxt "#33531"
+msgid "Public MDBList URLs work without a key. Enter your MDBList API key to access private/user lists."
+msgstr "公開MDBList URLはキーなしで利用できます。MDBList APIキーを入力すると、非公開・ユーザーのリストにアクセスできます。"
+
+msgctxt "#30528"
+msgid "Trakt Client Secret"
+msgstr "Traktクライアントシークレット"
+
+msgctxt "#33520"
+msgid "Exclude Season 0 specials by default across all channels."
+msgstr "全チャンネルでデフォルトによりシーズン0の特別編を除外します。"
+
+msgctxt "#30525"
+msgid "Allow Peer Lineup Sync / Clone"
+msgstr "ピア間ラインアップの同期・クローンを許可"
+
+msgctxt "#30516"
+msgid "Screen Vignette"
+msgstr "スクリーンビネット"
+
+msgctxt "#30519"
+msgid "Browse Overlay Resource Packs"
+msgstr "オーバーレイリソースパックを参照"
+
+msgctxt "#33519"
+msgid "Choose an overlay image from your installed Resource Overlays packs (such as CRT TV bezels) for Custom Default Overlay Image."
+msgstr "「カスタムデフォルトオーバーレイ画像」用に、インストール済みのリソースオーバーレイパック（CRTテレビのベゼルなど）からオーバーレイ画像を選択します。"

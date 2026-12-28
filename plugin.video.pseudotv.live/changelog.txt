@@ -1,4 +1,28 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9a
+- Fixed: Peer lineup clone (/api/peers/clone) now probes online peers live before checking Allow Peer Lineup Sync / Clone.
+- Improved: Web UI busy/wait UX with animated inline dots, button busy indicators, dimmed/blurred spinner backdrop, and 1.8s escalation threshold for long operations.
+- Added: Mini-OSD now shows the playing episode's thumbnail and an "Up Next" label, plus a new Restart button.
+- Fixed: Post-playback 90-second cooldown (reset if playback resumes) stops gap/channel scans from firing during rapid next-episode or channel-surf transitions.
+- Improved: Background progress dialogs are hidden and suppressed whenever media is playing so they no longer overlay playback.
+- Tweaked: Duration caching (Store Duration / Duration Type) and aspect-ratio verification now default to enabled instead of off.
+- Tweaked: IPTV Simple M3U refresh mode changed from 1 to 0.
+- Tweaked: Miscellaneous improvements and tweaks.
+v.0.9.9
+- Added: Mini-OSD EPG programme thumb, Up Next line, docked Coming Up Next banner, and Restart button for CRT/overlay channels, plus automatic CRT bezel recovery after Kodi OSD/info dialogs.
+- Improved: Default Overlay Effect selector with options, resource pack browser with image previews, live Web UI preview, and updated OverlayTool positioning preview.
+- Improved: Fast local DB parsing & caching defaults for Duration and Aspect Ratio, preserved default/XSP playlist order (Interleave/Even Distribution off by default), disabled IPTV Simple's blind 15-min EPG refresh, enforced 90s post-playback scan cooldown and Run_While_Playing gating, and suppressed BackgroundProgress during video playback.
+- Fixed: Missing Kodi settings labels in settings.xml / strings.po and OverlayTool channel bug focus visibility.
+- Fixed: Mini-OSD and On-Next banner no longer overlap; the Coming Up Next banner docks above the OSD when both are visible.
+- Tweaked: Larger mini-OSD sizing with tighter button layout for six controls, and artwork/Up Next labels hidden when unavailable.
+- Tweaked: Miscellaneous improvements and tweaks.
+- Added: Mini-OSD EPG programme thumb, Up Next line, docked Coming Up Next banner, and Restart button for CRT/overlay channels, plus automatic CRT bezel recovery after Kodi OSD/info dialogs.
+- Improved: Default Overlay Effect selector with options, resource pack browser with image previews, live Web UI preview, and updated OverlayTool positioning preview.
+- Improved: Default duration storage, aspect-ratio verification, and Duration Type detection now enabled by default for faster local DB parsing and caching; IPTV Simple blind 15-min EPG refresh disabled; 90s post-playback scan cooldown enforced with Run_While_Playing gating; BackgroundProgress suppressed during video playback.
+- Fixed: Missing Kodi settings labels in settings.xml / strings.po and OverlayTool channel bug focus visibility.
+- Fixed: Mini-OSD and On-Next banner no longer overlap; the Coming Up Next banner docks above the OSD when both are visible.
+- Tweaked: Larger mini-OSD sizing with tighter button layout for six controls, and artwork/Up Next labels hidden when unavailable.
+- Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.8d
 - Added new remote playlists: Ghibli/Anime, Mystery Cinema, and Rom-Com Classics.
 - Improved Lynch/Twin Peaks and cult-cinema playlist filters with genre matching and random ordering.

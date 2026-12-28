@@ -663,7 +663,7 @@ def compute_bezel_scaled_rects(
     bug_mx = max(10, int(round(48 * sx)))
     bug_my = max(10, int(round(40 * sy)))
     bug_rect = (ux + uw - bug_w - bug_mx, uy + uh - bug_h - bug_my, bug_w, bug_h)
-    osd_h = min(max(64, uh - 16), max(118, int(round(156 * sy))))
+    osd_h = min(max(64, uh - 16), max(136, int(round(172 * sy))))
     osd_pad = max(12, int(round(28 * sx)))
     osd_rect = (ux + osd_pad, uy + uh - osd_h - max(10, int(round(24 * sy))), max(120, uw - osd_pad * 2), osd_h)
     gap_to_bug = max(12, int(round(24 * sx)))
@@ -679,18 +679,18 @@ def compute_bezel_scaled_rects(
 
 
 def _compute_osd_button_rects(ox: int, oy: int, ow: int, oh: int) -> list[tuple[int, int, int, int, int]]:
-    """Return 5 mini-OSD button rects (cid, x, y, w, h) for Pause/Play, Stop, Ch -, Ch +, Mute."""
+    """Return 6 mini-OSD button rects (cid, x, y, w, h) for Pause/Play, Stop, Ch -, Ch +, Mute, Restart."""
     pad_x = 14
     gap = 8
     bottom_pad = 8
-    min_btn_y = oy + 74
-    btn_h = max(28, min(38, int(round(oh * 0.28))))
+    min_btn_y = oy + 92
+    btn_h = max(26, min(36, int(round(oh * 0.25))))
     btn_y = max(min_btn_y, oy + oh - btn_h - bottom_pad)
     if btn_y + btn_h > oy + oh - 4:
         btn_h = max(24, (oy + oh - 4) - btn_y)
-    avail_w = max(100, ow - pad_x * 2 - gap * 4)
-    btn_w = max(48, min(130, avail_w // 5))
-    cids = (510, 511, 512, 513, 514)
+    avail_w = max(120, ow - pad_x * 2 - gap * 5)
+    btn_w = max(44, min(124, avail_w // 6))
+    cids = (510, 511, 512, 513, 514, 515)
     out: list[tuple[int, int, int, int, int]] = []
     cur_x = ox + pad_x
     for cid in cids:
@@ -802,7 +802,7 @@ class TransitionBackgroundDialog(_BaseDialog):  # type: ignore[misc]
 class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
     """Custom WindowXML hosting a resized videowindow and scaled in-bezel overlays."""
 
-    _OSD_CIDS = (500, 501, 502, 510, 511, 512, 513, 514)
+    _OSD_CIDS = (500, 501, 502, 503, 504, 510, 511, 512, 513, 514, 515)
 
     def __init__(
         self,
@@ -816,6 +816,8 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         on_step: Callable[[int], None] | None = None,
         on_close: Callable[[], None] | None = None,
         on_background: Callable[[], None] | None = None,
+        on_restart: Callable[[], None] | None = None,
+        get_upnext: Callable[[], str] | None = None,
     ) -> None:
         self.tex_path = tex_path
         self.box = box
@@ -823,8 +825,11 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         self._on_step = on_step
         self._on_close = on_close
         self._on_background = on_background
+        self._on_restart = on_restart
+        self._get_upnext = get_upnext
         self._osd_until = 0.0
         self._onnext_until = 0.0
+        self._upnext_text = ""
         self._closing = False
         if IN_KODI and xbmcgui is not None:
             try:
@@ -852,8 +857,31 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         self._osd_until = 0.0
         for cid in self._OSD_CIDS:
             self._set_ctrl_visible(cid, False)
+        if self._onnext_until > time.monotonic():
+            self._position_onnext(above_osd=False)
         try:
             self.setFocusId(999)
+        except Exception:
+            pass
+
+    def _position_onnext(self, above_osd: bool) -> None:
+        try:
+            rects = compute_bezel_scaled_rects(self.box)
+            nx, ny, nw, nh = rects["onnext"]
+            if above_osd:
+                _ox, oy, _ow, _oh = rects["osd"]
+                ny = max(12, oy - nh - 8)
+            next_tw = max(44, int(nh * 1.25))
+            next_tx = nx + next_tw + 16
+            next_lw = max(100, nw - next_tw - 24)
+            self.getControl(600).setPosition(nx, ny)
+            self.getControl(601).setPosition(nx + 8, ny + 8)
+            c602 = self.getControl(602)
+            c602.setPosition(next_tx, ny + 10)
+            c602.setWidth(next_lw)
+            c603 = self.getControl(603)
+            c603.setPosition(next_tx, ny + 42)
+            c603.setWidth(next_lw)
         except Exception:
             pass
 
@@ -886,9 +914,27 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             return
         title = get_info_label("VideoPlayer.Title") or self.channel_name or "Live TV"
         sub = f"{self.channel_name}  •  {get_info_label('VideoPlayer.Time')}/{get_info_label('VideoPlayer.Duration')}".strip(" •/")
+        thumb = (
+            get_info_label("VideoPlayer.Art(thumb)")
+            or get_info_label("Player.Art(thumb)")
+            or get_info_label("VideoPlayer.Art(landscape)")
+            or get_info_label("VideoPlayer.Cover")
+        )
+        raw_next = (
+            self._upnext_text
+            or get_info_label("VideoPlayer.NextTitle")
+            or get_property("onnext.title")
+            or ""
+        ).strip()
+        if raw_next and not raw_next.lower().startswith(("up next", "watching now", "now on")):
+            upnext_txt = f"Up Next: {raw_next}"
+        else:
+            upnext_txt = raw_next
         try:
             self.getControl(501).setLabel(title)
             self.getControl(502).setLabel(sub)
+            self.getControl(503).setImage(thumb or "")
+            self.getControl(504).setLabel(upnext_txt)
         except Exception:
             pass
         try:
@@ -900,14 +946,36 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         except Exception:
             pass
         for cid in self._OSD_CIDS:
-            self._set_ctrl_visible(cid, True)
+            if cid == 503:
+                self._set_ctrl_visible(cid, bool(thumb))
+            elif cid == 504:
+                self._set_ctrl_visible(cid, bool(upnext_txt))
+            else:
+                self._set_ctrl_visible(cid, True)
+        if not upnext_txt and self._get_upnext:
+            def _load_upnext() -> None:
+                try:
+                    lbl = self._get_upnext() if self._get_upnext else ""
+                    if lbl and not self._closing and self._osd_until > time.monotonic():
+                        self._upnext_text = lbl
+                        self.getControl(504).setLabel(lbl)
+                        self._set_ctrl_visible(504, True)
+                except Exception:
+                    pass
+
+            threading.Thread(target=_load_upnext, daemon=True).start()
         try:
             self.setFocusId(510)
         except Exception:
             pass
         self._osd_until = time.monotonic() + duration
+        if self._onnext_until > time.monotonic():
+            self._position_onnext(above_osd=True)
 
     def show_scaled_onnext(self, kicker: str, title: str, sub: str, thumb: str, duration: float = 8.0) -> None:
+        if (kicker or "").strip().upper() != "WATCHING NOW":
+            self._upnext_text = f"Up Next: {title} ({sub})" if sub else f"Up Next: {title}"
+        self._position_onnext(above_osd=(self._osd_until > time.monotonic()))
         try:
             self.getControl(601).setImage(thumb)
             self.getControl(602).setLabel(f"{kicker}  •  {title}" if kicker else title)
@@ -939,6 +1007,10 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             except Exception:
                 pass
             self._osd_until = time.monotonic() + 8.0
+        elif controlId == 515:  # Restart programme from 0:00
+            self._hide_mini_osd()
+            if self._on_restart:
+                threading.Thread(target=self._on_restart, daemon=True).start()
         elif controlId == 511:  # Stop
             self._stop_playback()
         elif controlId == 512:  # Ch -
@@ -957,6 +1029,10 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             except Exception:
                 pass
             self._osd_until = time.monotonic() + 8.0
+        elif controlId == 515:  # Restart programme from 0:00
+            self._hide_mini_osd()
+            if self._on_restart:
+                threading.Thread(target=self._on_restart, daemon=True).start()
 
     def onAction(self, action: Any) -> None:
         if getattr(self, "_closing", False):
@@ -1186,6 +1262,8 @@ class OverlayController:
                 vig_raw = str(rules.get("vignette", "") or "").strip()
                 if not vig_raw and not rules.get("mst3k"):
                     vig_raw = get_setting("Default_Overlay", "").strip()
+                    if vig_raw.lower() == "custom":
+                        vig_raw = get_setting("Default_Overlay_Custom", "").strip()
                 vig_mode = vig_raw.lower()
                 tex_path = ""
                 if vig_mode in ("scanlines", "vignette", "crt"):
@@ -1371,7 +1449,7 @@ class OverlayController:
             idle_tex = f"<texture>{xml_escape(tex_val)}</texture>"
         ov_diffuse = _overlay_brightness_diffuse()
         ov_diffuse_xml = f"\t\t\t<colordiffuse>{ov_diffuse}</colordiffuse>\n" if ov_diffuse else ""
-        osd_btn_labels = {510: "Pause", 511: "Stop", 512: "Ch -", 513: "Ch +", 514: "Mute"}
+        osd_btn_labels = {510: "Pause", 511: "Stop", 512: "Ch -", 513: "Ch +", 514: "Mute", 515: "Restart"}
         osd_btn_rects = _compute_osd_button_rects(ox, oy, ow, oh)
         osd_btn_cids = [r[0] for r in osd_btn_rects]
         osd_btns_xml = ""
@@ -1444,12 +1522,20 @@ class OverlayController:
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t</control>\n"
             '\t\t<control type="label" id="501">\n'
-            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 8}</posy><width>{max(80, ow - 32)}</width><height>32</height>\n"
+            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 8}</posy><width>{max(80, ow - 156)}</width><height>32</height>\n"
             "\t\t\t<font>font13</font><textcolor>FFFFFFFF</textcolor>\n"
             "\t\t</control>\n"
             '\t\t<control type="label" id="502">\n'
-            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 42}</posy><width>{max(80, ow - 32)}</width><height>26</height>\n"
+            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 42}</posy><width>{max(80, ow - 156)}</width><height>26</height>\n"
             "\t\t\t<font>font12</font><textcolor>FF5DADE2</textcolor>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="image" id="503">\n'
+            f"\t\t\t<posx>{ox + ow - 130}</posx><posy>{oy + 8}</posy><width>114</width><height>72</height>\n"
+            "\t\t\t<aspectratio align=\"right\" aligny=\"center\">keep</aspectratio>\n"
+            "\t\t</control>\n"
+            '\t\t<control type="label" id="504">\n'
+            f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 66}</posy><width>{max(80, ow - 156)}</width><height>22</height>\n"
+            "\t\t\t<font>font10</font><textcolor>FF9BB8D3</textcolor><scroll>true</scroll>\n"
             "\t\t</control>\n"
             f"{osd_btns_xml}"
             '\t\t<control type="image" id="600">\n'
@@ -1502,7 +1588,7 @@ class OverlayController:
         addon_root = get_addon_path().rstrip("/\\")
         resolved_idle = (idle_bg or get_setting("Overlay_Idle_BG", "black") or "black").strip().lower()
         resolved_custom = (idle_bg_custom or get_setting("Overlay_Idle_BG_Custom", "") or "").strip()
-        verify_enabled = get_setting_bool("Verify_Aspect_Ratio", False)
+        verify_enabled = get_setting_bool("Verify_Aspect_Ratio", True)
         meta_ar = _read_video_aspect()
         cached_ar = (
             get_cached_aspect(file_path, overlay_path=tex_path, meta_aspect=meta_ar)
@@ -1557,10 +1643,17 @@ class OverlayController:
                         c500.setHeight(oh)
                         c501 = self._crt_win.getControl(501)
                         c501.setPosition(ox + 16, oy + 10)
-                        c501.setWidth(max(80, ow - 32))
+                        c501.setWidth(max(80, ow - 156))
                         c502 = self._crt_win.getControl(502)
                         c502.setPosition(ox + 16, oy + 46)
-                        c502.setWidth(max(80, ow - 32))
+                        c502.setWidth(max(80, ow - 156))
+                        c503 = self._crt_win.getControl(503)
+                        c503.setPosition(ox + ow - 130, oy + 8)
+                        c503.setWidth(114)
+                        c503.setHeight(72)
+                        c504 = self._crt_win.getControl(504)
+                        c504.setPosition(ox + 16, oy + 66)
+                        c504.setWidth(max(80, ow - 156))
                         for cid, bx_i, by_i, bw_i, bh_i in _compute_osd_button_rects(ox, oy, ow, oh):
                             btn = self._crt_win.getControl(cid)
                             btn.setPosition(bx_i, by_i)
@@ -1642,6 +1735,8 @@ class OverlayController:
                 on_step=self._step_channel,
                 on_close=self._on_crt_window_closed,
                 on_background=self._on_crt_window_backgrounded,
+                on_restart=self._restart_playback,
+                get_upnext=self._fetch_upnext_label,
             )
             win.show()
             if xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
@@ -1744,6 +1839,45 @@ class OverlayController:
         self._crt_bg_restore = restore
         self._crt_bg_cooldown_until = time.monotonic() + 1.5
 
+    def _fetch_upnext_label(self) -> str:
+        chid = get_property(PROP_ACTIVE_CHANNEL)
+        if not chid:
+            return ""
+        try:
+            import json
+            from urllib.request import urlopen
+
+            with urlopen(f"{self._proxy_base()}/api/upnext?chid={quote(chid)}", timeout=1.5) as resp:
+                nxt = (json.loads(resp.read().decode("utf-8")) or {}).get("next") or {}
+            if nxt:
+                ntitle, ep_tag, _sub = format_programme_display(nxt)
+                if ntitle:
+                    return f"Up Next: {ntitle} ({ep_tag})" if ep_tag else f"Up Next: {ntitle}"
+        except Exception:
+            pass
+        return ""
+
+    def _restart_playback(self) -> None:
+        if not (IN_KODI and xbmc is not None):
+            return
+        try:
+            player = xbmc.Player()
+            if not player.isPlayingVideo():
+                return
+            cur_file = player.getPlayingFile() or self._crt_file_path
+            chid = get_property(PROP_ACTIVE_CHANNEL)
+            title = get_info_label("VideoPlayer.Title") or (self._crt_win.channel_name if self._crt_win else "")
+            if chid and cur_file:
+                vod_url = (
+                    f"plugin://{ADDON_ID}/?mode=vod&chid={quote(chid)}"
+                    f"&vid={quote(cur_file)}&title={quote(title)}"
+                )
+                player.play(vod_url)
+            else:
+                player.seekTime(0.0)
+        except Exception:
+            pass
+
     def _close_crt_window(self) -> None:
         if self._crt_win is not None:
             try:
@@ -1781,6 +1915,8 @@ class OverlayController:
             vig_raw = str(rules.get("vignette", "") or "").strip()
             if not vig_raw and not rules.get("mst3k"):
                 vig_raw = get_setting("Default_Overlay", "").strip()
+                if vig_raw.lower() == "custom":
+                    vig_raw = get_setting("Default_Overlay_Custom", "").strip()
         nxt_box = None
         if vig_raw and vig_raw.lower() not in ("off", "mst3k", "scanlines", "vignette", "crt"):
             nxt_tex = resolve_vignette_path(vig_raw)
@@ -1968,6 +2104,19 @@ class OverlayController:
         """Called periodically by service loop to auto-hide expired OnNext banner and cycle MST3K."""
         with self._lock:
             now_m = time.monotonic()
+            if (
+                self._crt_win is not None
+                and IN_KODI
+                and xbmc is not None
+                and xbmc.Player().isPlayingVideo()
+                and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)")
+            ):
+                # Kodi deactivated CRTBezelWindow externally (e.g. mouse click / VideoOSD).
+                self._crt_win = None
+                if getattr(self, "_crt_bg_restore", None) is None:
+                    last_args = getattr(self, "_crt_last_open_args", None)
+                    if last_args is not None:
+                        self._crt_bg_restore = last_args
             bg_spec = getattr(self, "_crt_bg_restore", None)
             if (
                 bg_spec is not None
@@ -1982,6 +2131,7 @@ class OverlayController:
                     elif (
                         xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)")
                         and not xbmc.getCondVisibility("Window.IsVisible(videoosd)")
+                        and not xbmc.getCondVisibility("Window.IsVisible(fullscreeninfo)")
                         and not xbmc.getCondVisibility("Window.IsVisible(seekbar)")
                         and not xbmc.getCondVisibility("Window.IsVisible(pvrosdchannels)")
                         and not xbmc.getCondVisibility("Window.IsVisible(pvrosdguide)")

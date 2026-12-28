@@ -271,7 +271,7 @@ class ChannelBuilder:
                     rules=cfg.rules,
                     store=self.store,
                 )
-                if items and get_setting_int("Duration_Type", 0) == 1 and get_setting_bool("Store_Duration", False) and get_setting_int("Store_Duration_Mode", 0) in (0, 2):
+                if items and get_setting_int("Duration_Type", 1) == 1 and get_setting_bool("Store_Duration", True) and get_setting_int("Store_Duration_Mode", 0) in (0, 2):
                     for it in items:
                         if it.get("path") and int(it.get("duration", 0)) > 0:
                             self.db.save_cached_duration(it["path"], int(it["duration"]))
@@ -364,9 +364,24 @@ class ChannelBuilder:
                 import xbmc  # type: ignore
 
                 player = xbmc.Player()
-                while player.isPlayingVideo() and not mon.abortRequested():
+                waited_play = False
+                while (player.isPlayingVideo() or player.isPlaying()) and not mon.abortRequested():
+                    if not waited_play:
+                        prog._hide_dialog()
+                    waited_play = True
                     if mon.waitForAbort(1.0):
                         return True
+                if waited_play and not mon.abortRequested():
+                    # Post-playback cooldown so rapid next-episode/channel-surf transitions don't trigger mid-gap scans.
+                    cooldown_until = time.monotonic() + 90.0
+                    while time.monotonic() < cooldown_until and not mon.abortRequested():
+                        if player.isPlayingVideo() or player.isPlaying():
+                            while (player.isPlayingVideo() or player.isPlaying()) and not mon.abortRequested():
+                                if mon.waitForAbort(1.0):
+                                    return True
+                            cooldown_until = time.monotonic() + 90.0
+                        if mon.waitForAbort(2.0):
+                            return True
             except Exception:
                 pass
             return mon.abortRequested()

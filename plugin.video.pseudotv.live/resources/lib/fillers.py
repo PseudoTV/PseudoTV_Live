@@ -461,7 +461,7 @@ class FillerPool:
                     low_tr = tr.lower()
                     parsed_dur = (
                         parse_media_duration(tr)
-                        if ("youtube" in low_tr or "youtu.be" in low_tr or get_setting_int("Duration_Type", 0) == 1)
+                        if ("youtube" in low_tr or "youtu.be" in low_tr or get_setting_int("Duration_Type", 1) == 1)
                         else 0
                     )
                     trailers.append(
