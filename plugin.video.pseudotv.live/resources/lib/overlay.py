@@ -87,8 +87,40 @@ _OVERLAY_BOX_CACHE: dict[str, tuple[float, float, float, float] | None] = {}
 _OVERLAY_VISIBLE_COND = "[Player.Playing + !Window.IsVisible(fullscreeninfo) + !Window.IsVisible(videoosd) + !Window.IsVisible(seekbar)]"
 _OVERLAY_FADE_ANIMS = [
     ("Visible", "effect=fade start=0 end=100 time=400 tween=sine reversible=false"),
-    ("Hidden", "effect=fade start=100 end=0 time=400 reversible=false"),
+    ("Hidden", "effect=fade start=100 end=0 time=350 tween=sine reversible=false"),
 ]
+_MINI_OSD_ANIMS_XML = (
+    '\t\t\t<animation effect="fade" start="0" end="100" time="220" tween="sine" reversible="false">Visible</animation>\n'
+    '\t\t\t<animation effect="slide" start="0,12" end="0,0" time="220" tween="cubic" reversible="false">Visible</animation>\n'
+    '\t\t\t<animation effect="fade" start="100" end="0" time="180" tween="sine" reversible="false">Hidden</animation>\n'
+)
+_ONNEXT_ANIMS_XML = (
+    '\t\t\t<animation effect="slide" start="-24,0" end="0,0" time="260" tween="cubic" reversible="false">Visible</animation>\n'
+    '\t\t\t<animation effect="fade" start="0" end="100" time="240" tween="sine" reversible="false">Visible</animation>\n'
+    '\t\t\t<animation effect="fade" start="100" end="0" time="220" tween="sine" reversible="false">Hidden</animation>\n'
+)
+
+
+def _channel_bug_anims(cid: int, fade_peak: int, fade_low: int) -> list[tuple[str, str]]:
+    """Smooth zero-flash Channel Bug fade-in, pulse breathing, and fade-out."""
+    return [
+        ("Visible", f"effect=fade start=0 end={fade_peak} time=1400 tween=sine reversible=false"),
+        ("Conditional", f"effect=fade start={fade_peak} end={fade_low} time=2800 delay=1800 tween=sine pulse=true condition=Control.IsVisible({cid}) reversible=false"),
+        ("Hidden", f"effect=fade start={fade_peak} end=0 time=400 tween=sine reversible=false"),
+    ]
+
+
+def _attach_animated_ctrl(win: Any, ctrl: Any, visible_cond: str, anims: list[tuple[str, str]]) -> None:
+    """Attach a dynamic control with animations/visibility bound before showing (prevents 1-frame flash)."""
+    if hasattr(ctrl, "setVisible"):
+        ctrl.setVisible(False)
+    win.addControl(ctrl)
+    if hasattr(ctrl, "setVisibleCondition"):
+        ctrl.setVisibleCondition(visible_cond)
+    if hasattr(ctrl, "setAnimations"):
+        ctrl.setAnimations(anims)
+    if hasattr(ctrl, "setVisible"):
+        ctrl.setVisible(True)
 _BURN_IN_SHIFT_SEC = 45.0
 _BURN_IN_OFFSETS = ((0, 0), (8, 4), (16, 0), (8, -6), (0, -12), (-8, -6), (-16, 0), (-8, 4))
 
@@ -830,6 +862,7 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         self._osd_until = 0.0
         self._onnext_until = 0.0
         self._upnext_text = ""
+        self._has_bug = False
         self._closing = False
         if IN_KODI and xbmcgui is not None:
             try:
@@ -857,6 +890,8 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
         self._osd_until = 0.0
         for cid in self._OSD_CIDS:
             self._set_ctrl_visible(cid, False)
+        if getattr(self, "_has_bug", False):
+            self._set_ctrl_visible(400, True)
         if self._onnext_until > time.monotonic():
             self._position_onnext(above_osd=False)
         try:
@@ -871,17 +906,25 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
             if above_osd:
                 _ox, oy, _ow, _oh = rects["osd"]
                 ny = max(12, oy - nh - 8)
-            next_tw = max(44, int(nh * 1.25))
+            next_tw = min(max(44, int(nh * 1.25)), max(44, nw // 3))
             next_tx = nx + next_tw + 16
             next_lw = max(100, nw - next_tw - 24)
+            row1_h = min(28, max(20, nh // 3))
+            row2_y = ny + row1_h + 10
+            row2_h = min(24, max(18, nh - row1_h - 14))
             self.getControl(600).setPosition(nx, ny)
-            self.getControl(601).setPosition(nx + 8, ny + 8)
+            c601 = self.getControl(601)
+            c601.setPosition(nx + 8, ny + 8)
+            c601.setWidth(next_tw)
+            c601.setHeight(max(34, nh - 16))
             c602 = self.getControl(602)
-            c602.setPosition(next_tx, ny + 10)
+            c602.setPosition(next_tx, ny + 8)
             c602.setWidth(next_lw)
+            c602.setHeight(row1_h)
             c603 = self.getControl(603)
-            c603.setPosition(next_tx, ny + 42)
+            c603.setPosition(next_tx, row2_y)
             c603.setWidth(next_lw)
+            c603.setHeight(row2_h)
         except Exception:
             pass
 
@@ -952,6 +995,7 @@ class CRTBezelWindow(_BaseWindow):  # type: ignore[misc]
                 self._set_ctrl_visible(cid, bool(upnext_txt))
             else:
                 self._set_ctrl_visible(cid, True)
+        self._set_ctrl_visible(400, False)
         if not upnext_txt and self._get_upnext:
             def _load_upnext() -> None:
                 try:
@@ -1294,13 +1338,11 @@ class OverlayController:
                     self._close_crt_window()
                     self._restore_overlay_view_box()
                     v_ctrl = xbmcgui.ControlImage(-16, -16, win_w + 32, win_h + 32, tex_path, aspectRatio=0)
-                    win.addControl(v_ctrl)
-                    self._record_cid("overlay_vig_cids", v_ctrl)
                     ov_diff = _overlay_brightness_diffuse()
                     if ov_diff and hasattr(v_ctrl, "setColorDiffuse"):
                         v_ctrl.setColorDiffuse(ov_diff)
-                    v_ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
-                    v_ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
+                    _attach_animated_ctrl(win, v_ctrl, _OVERLAY_VISIBLE_COND, _OVERLAY_FADE_ANIMS)
+                    self._record_cid("overlay_vig_cids", v_ctrl)
                     self._vignette_ctrl = v_ctrl
                 if not tex_path:
                     self._close_crt_window()
@@ -1314,13 +1356,11 @@ class OverlayController:
                 if rules.get("mst3k") or vig_mode == "mst3k":
                     mst_path = f"{get_addon_path()}/resources/skins/default/media/overlays/MST3K_1.gif"
                     m_ctrl = xbmcgui.ControlImage(-16, -16, win_w + 32, win_h + 32, mst_path, aspectRatio=0)
-                    win.addControl(m_ctrl)
-                    self._record_cid("overlay_vig_cids", m_ctrl)
                     ov_diff = _overlay_brightness_diffuse()
                     if ov_diff and hasattr(m_ctrl, "setColorDiffuse"):
                         m_ctrl.setColorDiffuse(ov_diff)
-                    m_ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
-                    m_ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
+                    _attach_animated_ctrl(win, m_ctrl, _OVERLAY_VISIBLE_COND, _OVERLAY_FADE_ANIMS)
+                    self._record_cid("overlay_vig_cids", m_ctrl)
                     self._mst3k_ctrl = m_ctrl
                     self._mst3k_idx = 0
                     self._mst3k_next_flip = time.monotonic() + 29.5
@@ -1353,21 +1393,20 @@ class OverlayController:
                     aspectRatio=2,
                     colorDiffuse=diffuse,
                 )
-                win.addControl(ctrl)
-                self._record_cid("overlay_bug_cids", ctrl)
-                cid = ctrl.getId()
                 trans_pct = max(50, min(90, get_setting_int("ChannelBug_Transparency", 60)))
                 fade_peak = max(20, min(55, 100 - trans_pct))
                 fade_low = max(12, fade_peak - 15)
-                ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
-                ctrl.setAnimations(
-                    [
-                        ("Conditional", f"effect=fade start=0 end={fade_peak} time=1800 delay=250 tween=sine condition=Control.IsVisible({cid}) reversible=false"),
-                        ("Conditional", f"effect=fade start={fade_peak} end={fade_low} time=1000 delay=3500 condition=Control.IsVisible({cid}) reversible=false"),
-                        ("Visible", f"effect=fade start={fade_low} end={fade_peak} time=2400 delay=5500 tween=sine loop=true condition=Control.IsVisible({cid}) reversible=false"),
-                        ("Hidden", "effect=fade start=100 end=0 time=400 reversible=false"),
-                    ]
-                )
+                if hasattr(ctrl, "setVisible"):
+                    ctrl.setVisible(False)
+                win.addControl(ctrl)
+                self._record_cid("overlay_bug_cids", ctrl)
+                cid = ctrl.getId()
+                if hasattr(ctrl, "setVisibleCondition"):
+                    ctrl.setVisibleCondition(_OVERLAY_VISIBLE_COND)
+                if hasattr(ctrl, "setAnimations"):
+                    ctrl.setAnimations(_channel_bug_anims(cid, fade_peak, fade_low))
+                if hasattr(ctrl, "setVisible"):
+                    ctrl.setVisible(True)
                 self._bug_base_pos = (bx, by)
                 self._bug_ctrl = ctrl
                 log(f"Channel bug attached on Window(12005): {channel_name} -> {img}", -1)
@@ -1439,9 +1478,12 @@ class OverlayController:
         trans_pct = max(50, min(90, get_setting_int("ChannelBug_Transparency", 60)))
         fade_peak = max(20, min(55, 100 - trans_pct))
         fade_low = max(12, fade_peak - 15)
-        next_tw = max(44, int(nh * 1.25))
+        next_tw = min(max(44, int(nh * 1.25)), max(44, nw // 3))
         next_tx = nx + next_tw + 16
         next_lw = max(100, nw - next_tw - 24)
+        next_r1_h = min(28, max(20, nh // 3))
+        next_r2_y = ny + next_r1_h + 10
+        next_r2_h = min(24, max(18, nh - next_r1_h - 14))
         tex_val, diffuse_val = self._resolve_idle_bg_spec(idle_bg, idle_bg_custom)
         if diffuse_val:
             idle_tex = f'<texture colordiffuse="{diffuse_val}">{xml_escape(tex_val)}</texture>'
@@ -1466,6 +1508,7 @@ class OverlayController:
                 "\t\t\t<texturenofocus colordiffuse=\"552A3B4C\">colors/white.png</texturenofocus>\n"
                 "\t\t\t<font>font10</font><textcolor>FFD0DCE8</textcolor><focusedcolor>FFFFFFFF</focusedcolor>\n"
                 "\t\t\t<align>center</align><aligny>center</aligny>\n"
+                f"{_MINI_OSD_ANIMS_XML}"
                 "\t\t</control>\n"
             )
         xml_path = os.path.join(addon_root, "resources", "skins", "default", "1080i", "plugin.video.pseudotv.live.crtbezel.xml")
@@ -1504,6 +1547,7 @@ class OverlayController:
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t\t<fadetime>350</fadetime>\n"
             '\t\t\t<animation effect="fade" start="0" end="100" time="350" tween="sine" reversible="false">WindowOpen</animation>\n'
+            '\t\t\t<animation effect="fade" start="100" end="0" time="250" tween="sine" reversible="false">WindowClose</animation>\n'
             "\t\t</control>\n"
             '\t\t<control type="image" id="400">\n'
             f"\t\t\t<posx>{bx}</posx><posy>{by}</posy><width>{bw}</width><height>{bh}</height>\n"
@@ -1511,31 +1555,35 @@ class OverlayController:
             f"\t\t\t<texture>{xml_escape(bug_img)}</texture>\n"
             "\t\t\t<aspectratio>keep</aspectratio>\n"
             f"\t\t\t<visible>{bug_vis}</visible>\n"
-            f'\t\t\t<animation effect="fade" start="0" end="{fade_peak}" time="1800" delay="250" tween="sine" condition="Control.IsVisible(400)" reversible="false">Conditional</animation>\n'
-            f'\t\t\t<animation effect="fade" start="{fade_peak}" end="{fade_low}" time="1000" delay="3500" condition="Control.IsVisible(400)" reversible="false">Conditional</animation>\n'
-            f'\t\t\t<animation effect="fade" start="{fade_low}" end="{fade_peak}" time="2400" delay="5500" tween="sine" loop="true" condition="Control.IsVisible(400)" reversible="false">Visible</animation>\n'
-            '\t\t\t<animation effect="fade" start="100" end="0" time="400" reversible="false">Hidden</animation>\n'
+            f'\t\t\t<animation effect="fade" start="0" end="{fade_peak}" time="1400" tween="sine" reversible="false">Visible</animation>\n'
+            f'\t\t\t<animation effect="fade" start="{fade_peak}" end="{fade_low}" time="2800" delay="1800" tween="sine" pulse="true" condition="Control.IsVisible(400)" reversible="false">Conditional</animation>\n'
+            f'\t\t\t<animation effect="fade" start="{fade_peak}" end="0" time="400" tween="sine" reversible="false">Hidden</animation>\n'
             "\t\t</control>\n"
             '\t\t<control type="image" id="500">\n'
             f"\t\t\t<posx>{ox}</posx><posy>{oy}</posy><width>{ow}</width><height>{oh}</height>\n"
             '\t\t\t<texture colordiffuse="E00B1420">colors/white.png</texture>\n'
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
+            f"{_MINI_OSD_ANIMS_XML}"
             "\t\t</control>\n"
             '\t\t<control type="label" id="501">\n'
             f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 8}</posy><width>{max(80, ow - 156)}</width><height>32</height>\n"
             "\t\t\t<font>font13</font><textcolor>FFFFFFFF</textcolor>\n"
+            f"{_MINI_OSD_ANIMS_XML}"
             "\t\t</control>\n"
             '\t\t<control type="label" id="502">\n'
             f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 42}</posy><width>{max(80, ow - 156)}</width><height>26</height>\n"
             "\t\t\t<font>font12</font><textcolor>FF5DADE2</textcolor>\n"
+            f"{_MINI_OSD_ANIMS_XML}"
             "\t\t</control>\n"
             '\t\t<control type="image" id="503">\n'
             f"\t\t\t<posx>{ox + ow - 130}</posx><posy>{oy + 8}</posy><width>114</width><height>72</height>\n"
             "\t\t\t<aspectratio align=\"right\" aligny=\"center\">keep</aspectratio>\n"
+            f"{_MINI_OSD_ANIMS_XML}"
             "\t\t</control>\n"
             '\t\t<control type="label" id="504">\n'
             f"\t\t\t<posx>{ox + 16}</posx><posy>{oy + 66}</posy><width>{max(80, ow - 156)}</width><height>22</height>\n"
             "\t\t\t<font>font10</font><textcolor>FF9BB8D3</textcolor><scroll>true</scroll>\n"
+            f"{_MINI_OSD_ANIMS_XML}"
             "\t\t</control>\n"
             f"{osd_btns_xml}"
             '\t\t<control type="image" id="600">\n'
@@ -1543,18 +1591,22 @@ class OverlayController:
             '\t\t\t<texture colordiffuse="CC0B1420">overlays/vignette.png</texture>\n'
             "\t\t\t<aspectratio>stretch</aspectratio>\n"
             "\t\t\t<visible>false</visible>\n"
+            f"{_ONNEXT_ANIMS_XML}"
             "\t\t</control>\n"
             '\t\t<control type="image" id="601">\n'
             f"\t\t\t<posx>{nx + 8}</posx><posy>{ny + 8}</posy><width>{next_tw}</width><height>{max(34, nh - 16)}</height>\n"
             "\t\t\t<aspectratio>keep</aspectratio>\n"
+            f"{_ONNEXT_ANIMS_XML}"
             "\t\t</control>\n"
             '\t\t<control type="label" id="602">\n'
-            f"\t\t\t<posx>{next_tx}</posx><posy>{ny + 10}</posy><width>{next_lw}</width><height>30</height>\n"
+            f"\t\t\t<posx>{next_tx}</posx><posy>{ny + 8}</posy><width>{next_lw}</width><height>{next_r1_h}</height>\n"
             "\t\t\t<font>font10</font><textcolor>FFFFFFFF</textcolor><scroll>true</scroll>\n"
+            f"{_ONNEXT_ANIMS_XML}"
             "\t\t</control>\n"
             '\t\t<control type="label" id="603">\n'
-            f"\t\t\t<posx>{next_tx}</posx><posy>{ny + 42}</posy><width>{next_lw}</width><height>26</height>\n"
+            f"\t\t\t<posx>{next_tx}</posx><posy>{next_r2_y}</posy><width>{next_lw}</width><height>{next_r2_h}</height>\n"
             "\t\t\t<font>font10</font><textcolor>FFB0C4D8</textcolor><scroll>true</scroll>\n"
+            f"{_ONNEXT_ANIMS_XML}"
             "\t\t</control>\n"
             "\t</controls>\n"
             "</window>\n"
@@ -1667,6 +1719,7 @@ class OverlayController:
                 c400.setHeight(bh)
                 c400.setImage(bug_img)
                 c400.setVisible(bool(bug_img))
+                self._crt_win._has_bug = bool(bug_img)
                 self._crt_win.channel_name = channel_name
                 self._crt_tex_path = tex_path
                 self._crt_box = box
@@ -1738,6 +1791,7 @@ class OverlayController:
                 on_restart=self._restart_playback,
                 get_upnext=self._fetch_upnext_label,
             )
+            win._has_bug = bool(bug_img)
             win.show()
             if xbmc is not None and xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
                 xbmc.executebuiltin("Action(Fullscreen)")
@@ -2043,10 +2097,16 @@ class OverlayController:
                     get_setting("Channel_Bug_Position_XY", ""),
                     (max(0, win_w - bug_w - margin_x), max(0, win_h - bug_h - margin_y)),
                 )
-                bug_x, _bug_y = _scale_pos(raw_bx, raw_by, bug_w, bug_h, win_w, win_h)
+                bug_x, bug_y = _scale_pos(raw_bx, raw_by, bug_w, bug_h, win_w, win_h)
                 gap_to_bug = max(16, int(round(28 * sx)))
-                max_right = (bug_x - gap_to_bug) if bug_x > (text_x + 160) else (win_w - pad_r)
+                bug_vert_overlap = (bug_y < ny + thumb_h) and ((bug_y + bug_h) > ny)
+                max_right = (bug_x - gap_to_bug) if (bug_vert_overlap and bug_x > (text_x + 160)) else (win_w - pad_r)
                 text_w = max(160, max_right - text_x)
+                if bug_vert_overlap and bug_x <= (text_x + 160) and (bug_x + bug_w) > nx and self._bug_ctrl is not None:
+                    try:
+                        self._bug_ctrl.setVisible(False)
+                    except Exception:
+                        pass
                 art = {**(meta.get("art") or {}), **(next_prog.get("art") or {})}
                 thumb = (
                     str(next_prog.get("icon") or "").strip()
@@ -2073,10 +2133,8 @@ class OverlayController:
                 s_ctrl = xbmcgui.ControlLabel(text_x, row3_y, text_w, row3_h, sub_line, font="font12", textColor="0xFFB0C4D8")
 
                 for ctrl in (t_ctrl, k_ctrl, l_ctrl, s_ctrl):
-                    win.addControl(ctrl)
+                    _attach_animated_ctrl(win, ctrl, cond, anims)
                     self._record_cid("overlay_next_cids", ctrl)
-                    ctrl.setVisibleCondition(cond)
-                    ctrl.setAnimations(anims)
 
                 self._next_bg_ctrl = None
                 self._next_accent_ctrl = None
@@ -2217,6 +2275,11 @@ class OverlayController:
                     self._remove_ctrl(win, c)
                     setattr(self, attr, None)
             self._purge_prop_cids(win, "overlay_next_cids")
+        if self._bug_ctrl is not None:
+            try:
+                self._bug_ctrl.setVisible(True)
+            except Exception:
+                pass
         clear_property("onnext.title")
 
     def _show_transition_backdrop(
@@ -2319,10 +2382,8 @@ class OverlayController:
                 win_w = win.getWidth() or 1920
                 win_h = win.getHeight() or 1080
                 ctrl = xbmcgui.ControlImage(0, 0, win_w, win_h, imgs[0], aspectRatio=0)
-                win.addControl(ctrl)
+                _attach_animated_ctrl(win, ctrl, "[Player.HasAudio + Window.IsVisible(visualisation) + !Window.IsVisible(musicosd)]", _OVERLAY_FADE_ANIMS)
                 self._record_cid("overlay_radio_cids", ctrl)
-                ctrl.setVisibleCondition("[Player.HasAudio + Window.IsVisible(visualisation) + !Window.IsVisible(musicosd)]")
-                ctrl.setAnimations(_OVERLAY_FADE_ANIMS)
                 self._radio_art_ctrl = ctrl
                 self._radio_art_list = imgs
                 self._radio_art_idx = 0
@@ -3116,7 +3177,13 @@ def _show_replay_overlay(
                 textColor="FFE0E6ED",
                 focusedColor="FFFFFFFF",
             )
+            replay_anims = [
+                ("WindowOpen", "effect=slide start=0,14 end=0,0 time=220 tween=cubic reversible=false"),
+                ("WindowOpen", "effect=fade start=0 end=100 time=200 tween=sine reversible=false"),
+                ("WindowClose", "effect=fade start=100 end=0 time=180 tween=sine reversible=false"),
+            ]
             self.addControl(self.btn_restart)
+            self.btn_restart.setAnimations(replay_anims)
             timer_x = nx + pad + btn_w + max(10, int(round(14 * sc)))
             self.lbl_timer = xbmcgui.ControlLabel(
                 timer_x,
@@ -3128,12 +3195,16 @@ def _show_replay_overlay(
                 textColor="FFB0C4D8",
             )
             self.addControl(self.lbl_timer)
+            self.lbl_timer.setAnimations(replay_anims)
             self._bar_w = box_w
             self._bar_h = bar_h
             if os.path.isfile(bg_tex):
-                self.addControl(xbmcgui.ControlImage(nx, ny + box_h - bar_h, box_w, bar_h, bg_tex, colorDiffuse="265DADE2"))
+                bar_bg = xbmcgui.ControlImage(nx, ny + box_h - bar_h, box_w, bar_h, bg_tex, colorDiffuse="265DADE2")
+                self.addControl(bar_bg)
+                bar_bg.setAnimations(replay_anims)
                 self._bar_ctrl = xbmcgui.ControlImage(nx, ny + box_h - bar_h, box_w, bar_h, bg_tex, colorDiffuse="CC5DADE2")
                 self.addControl(self._bar_ctrl)
+                self._bar_ctrl.setAnimations(replay_anims)
             self.setFocus(self.btn_restart)
 
         def onControl(self, control: Any) -> None:

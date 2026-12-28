@@ -236,6 +236,10 @@ class OverlayTool(_BaseDialog):
             card_w = min(self._win_w, self._thumb_w + self._gap + 180)
             self.next_x, self.next_y = _clamp_xy(self.next_x + dx, self.next_y + dy, card_w, self._thumb_h, self._win_w, self._win_h)
             text_x = self.next_x + self._thumb_w + self._gap
+            gap_to_bug = max(16, int(round(28 * sx)))
+            bug_vert_overlap = (self.bug_y < self.next_y + self._thumb_h) and ((self.bug_y + self._bug_h) > self.next_y)
+            max_right = (self.bug_x - gap_to_bug) if (bug_vert_overlap and self.bug_x > (text_x + 160)) else (self._win_w - max(12, int(round(24 * sx))))
+            text_w = max(160, max_right - text_x)
             rep_y = max(16, self.next_y - self._replay_box_h - 2)
             btn_y = rep_y + max(4, (self._replay_box_h - self._replay_bar_h - self._btn_h) // 2)
             pad_x = max(10, int(round(14 * sx)))
@@ -243,10 +247,13 @@ class OverlayTool(_BaseDialog):
                 self._next_art.setPosition(self.next_x, self.next_y)
             if self._next_kicker is not None:
                 self._next_kicker.setPosition(text_x, self.next_y + max(4, int(round(8 * sy))))
+                self._next_kicker.setWidth(text_w)
             if self._next_title is not None:
                 self._next_title.setPosition(text_x, self.next_y + max(20, int(round(40 * sy))))
+                self._next_title.setWidth(text_w)
             if self._next_sub is not None:
                 self._next_sub.setPosition(text_x, self.next_y + max(44, int(round(84 * sy))))
+                self._next_sub.setWidth(text_w)
             if self._replay_btn is not None:
                 self._replay_btn.setPosition(self.next_x + pad_x, btn_y)
             if self._replay_lbl is not None:

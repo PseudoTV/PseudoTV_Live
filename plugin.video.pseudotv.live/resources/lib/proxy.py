@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import errno
 import gzip
 import hashlib
@@ -1719,8 +1720,6 @@ class MemProxyServer:
                     return
 
                 if lower_path == "/api/peers":
-                    import concurrent.futures
-
                     from .multiroom import (
                         get_local_library_profile,
                         is_peer_share_verified,
@@ -1899,12 +1898,21 @@ class MemProxyServer:
                             cfg = ChannelConfig.from_dict(item)
                             proxy.store.upsert_channel(cfg)
                             updated_ids.append(cfg.id)
-                        if proxy.on_rebuild:
-                            for cid in updated_ids:
-                                proxy.on_rebuild(cid)
                         if proxy.on_flush:
                             proxy.on_flush()
-                        if proxy.on_pvr_reload and (deleted_ids or updated_ids):
+                        if proxy.on_rebuild and updated_ids:
+                            is_bulk = bool(data.get("peer_clone")) or len(updated_ids) > 3
+                            cids_copy = list(updated_ids)
+
+                            def _bg_rebuild() -> None:
+                                if is_bulk:
+                                    proxy.on_rebuild(None)
+                                else:
+                                    for cid in cids_copy:
+                                        proxy.on_rebuild(cid)
+
+                            threading.Thread(target=_bg_rebuild, name="ptvl-batch-rebuild", daemon=True).start()
+                        elif proxy.on_pvr_reload and deleted_ids:
                             threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
                         proxy.publish_event("batch_updated", {"updated": len(updated_ids), "deleted": len(deleted_ids)})
                         self._send_json(

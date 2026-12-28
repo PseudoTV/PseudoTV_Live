@@ -29,10 +29,10 @@
                 <aspectratio scalediffuse="true" align="center" aligny="center">scale</aspectratio>
             </control>
             <control type="grouplist" id="40002">
-                <left>278</left>
-                <top>178</top>
+                <left>40</left>
+                <top>24</top>
                 <width>1000</width>
-                <height>128</height>
+                <height>96</height>
                 <itemgap>10</itemgap>
                 <orientation>horizontal</orientation>
                 <visible>true</visible>

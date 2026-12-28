@@ -1,4 +1,13 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9b
+- Fixed: Missing concurrent.futures import in peer clone probing and asynchronous bulk rebuild in /api/channels/batch so 30+ channel peer clones never time out.
+- Improved: Zero-flash Channel Bug animation (pulse breathing + pre-bound visibility), smoothed all Kodi overlay/script UI transitions, and added overlap guards across CRT Mini-OSD, OnNext, Channel Bug, and OverlayTool.
+- Added: Restart button in the CRT Mini-OSD player controls alongside Pause/Play, Stop, Ch -, Ch +, and Mute.
+- Fixed: Background progress dialog now stays hidden during active video playback instead of overlaying content.
+- Tweaked: Enabled duration parsing, duration storage, and aspect ratio verification by default.
+- Fixed: Added a 90-second post-playback cooldown to prevent mid-gap scans during rapid next-episode or channel-surf transitions.
+- Tweaked: Changed IPTV Simple M3U refresh mode from automatic interval refresh to manual.
+- Improved: OnNext notification repositions above the Mini-OSD when both are visible; refined overlay fade timings.
 v.0.9.9a
 - Fixed: Peer lineup clone (/api/peers/clone) now probes online peers live before checking Allow Peer Lineup Sync / Clone.
 - Improved: Web UI busy/wait UX with animated inline dots, button busy indicators, dimmed/blurred spinner backdrop, and 1.8s escalation threshold for long operations.
