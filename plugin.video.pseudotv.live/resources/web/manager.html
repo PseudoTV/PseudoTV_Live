@@ -3809,16 +3809,16 @@ function renderPreviewBox(res) {
     const sub = it.subtitle ? ` — <span style="color:var(--muted)">${escHtml(it.subtitle)}</span>` : '';
     const se = it.se ? ` <span class="badge">${escHtml(it.se)}</span>` : '';
     const prePh = (fp && fp.pre_types && fp.pre_types.length && fp.pre_chance > 0)
-      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(93,173,226,0.45)">&#8627; <i>Pre-Roll Placeholder:</i> ${escHtml(fp.pre_types.join(', '))} (${fp.pre_chance}% generic fallback)</div>`
+      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(93,173,226,0.45)">&#8627; <b>Pre-Roll:</b> ${escHtml(fp.pre_types.join(', '))} (${fp.pre_chance}% generic)</div>`
       : '';
     const midPh = (fp && fp.midroll_enabled && it.duration_min >= (fp.midroll_min || 45))
-      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(245,176,65,0.5)">&#8627; <i>Mid-Roll Placeholder:</i> Commercials (EDL break, &ge;${fp.midroll_min}m)</div>`
+      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(245,176,65,0.5)">&#8627; <b>Mid-Roll:</b> commercial, trailer, bumper (EDL &ge;${fp.midroll_min}m)</div>`
       : '';
     const postReasons = [];
     if (fp && fp.post_types && fp.post_types.length && (fp.post_chance > 0 || fp.post_count > 0)) postReasons.push(`${fp.post_types.join(', ')} (up to ${fp.post_count || 1} · ${fp.post_chance}% generic)`);
-    if (fp && fp.grid_align_min > 0) postReasons.push(`${fp.grid_align_min}m grid gap fill`);
+    if (fp && fp.grid_align_min > 0) postReasons.push(`${fp.grid_align_min}m grid`);
     const postPh = postReasons.length
-      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0 4px;border-left:2px dashed rgba(46,204,113,0.45)">&#8627; <i>Post-Roll Placeholder:</i> ${escHtml(postReasons.join(' · '))}</div>`
+      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0 4px;border-left:2px dashed rgba(46,204,113,0.45)">&#8627; <b>Post-Roll:</b> ${escHtml(postReasons.join(' · '))}</div>`
       : '';
     return `${prePh}<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${startIdx + idx + 1}.</b> ${escHtml(it.title)}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${escHtml(metaBits)}</div></div>${midPh}${postPh}`;
   }).join('');
