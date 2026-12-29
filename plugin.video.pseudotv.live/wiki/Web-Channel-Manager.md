@@ -19,7 +19,7 @@ Requirements:
 
 ## Page layout
 
-1. **Header** — title, live stats strip (channels, guide size, cache, build state) and a storage-advisory banner when the cache folder needs attention.
+1. **Header** — title, **Quick Tour** button (opens the first-time Welcome Guide & interactive UI walkthrough), **Rebuild Guide** button, live stats strip (channels, guide size, cache, build state), and a storage-advisory banner when the cache folder needs attention.
 2. **Tab bar** — nine tabs: **Channels**, **Live EPG Guide**, **DVR & Timers**, **Settings**, **Seasonal Calendar**, **Multiroom Proxy**, **Backup & RAM**, **Wiki & Help**, **About**.
 3. **Instance tabs** — one button per PseudoTV instance ("This Box" plus discovered LAN peers), each with a **status dot**: 🟢 green = online, ⚪ grey = offline (previously seen), 🔴 red = error/unreachable. Clicking a tab switches every data call to that instance's host.
 4. **Content area** — one panel per tab.
@@ -35,7 +35,7 @@ Switching tabs or instances while the channel form has unsaved edits prompts for
 | **Live EPG Guide** | Scrollable EPG grid with group filter, channel/show search, a moving "now" line, and a programme detail modal with **Watch on Kodi** (plays via catch-up VOD from the start), **Auto-Tune Timer**, **Schedule Recording**, **Save to DVR** and **Edit Channel**. |
 | **DVR & Timers** | DVR recordings table (PseudoTV's own recordings, served as M3U VOD entries) and scheduled watch/record timers. |
 | **Settings** | Six sub-tabs — **General**, **Playback & Overlays**, **Fillers & Media**, **Multiroom**, **AI & Integrations**, **Diagnostics** — mirroring the Kodi settings dialog. See [Settings](Settings). |
-| **Seasonal Calendar** | Month grid of holidays/seasons; click a day to edit (date key `MM-DD` or `YYYY-MM-DD`, theme name, search keyword, genres, tagline, logo, media query rules with sort). **+ Add Custom Season** creates your own recurring dates. |
+| **Seasonal Calendar** | Month grid of holidays/seasons; click a day to edit (date key `MM-DD` or `YYYY-MM-DD`, theme name, search keyword, genres, tagline, logo, Kodi metadata rules including Actor/Director/Studio/Tag/Genre). Includes **Export Pack** / **Import Pack** (`.json`), **+ Add Custom Season**, and automatic multiroom sync. |
 | **Multiroom Proxy** | Peer list with status dots, online/offline detail, share verification (central DB / shared paths), and actions to view a peer's channels as if local. |
 | **Backup & RAM** | Download/import **Channels JSON**, **Full System Dump** (channels + custom seasons + duration cache), **Clean Start (Reset Channels & PVR)**, host/environment details, and a store/cache RAM breakdown bar. |
 | **Wiki & Help** | This documentation, searchable, plus quick links to the Kodi forum support thread, GitHub wiki and repo. |

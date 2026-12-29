@@ -92,6 +92,14 @@ Filler pools index subfolders, filenames, and metadata in O(1) lookup tables:
 - **Per-Channel Selection**:
   - In **Channels → Edit → Fillers**, use the multi-select dropdown (`Bumpers (Pre-Roll)`, `Ratings & Codecs (Pre-Roll)`, `Commercials (Post / Mid-Roll)`, `Trailers (Post / Mid-Roll)`), or leave it at **Global Default**.
 
+## Custom Shared Filler Lists (Import & Export)
+
+In **Backup & System → Settings → Fillers & Media → Custom Shared Filler Lists**, you can curate custom filler clips per category (`Bumpers`, `Ratings`, `Commercials`, `Trailers`, `Pre-Roll`, `Post-Roll`) and share them across rooms or with other users:
+
+- **Playable Kodi Paths Only:** Only Kodi-playable non-local sources are accepted (`special://`, `http://`, `https://`, `plugin://`, `smb://`, `nfs://`, `upnp://`, `ftp://`, `rtsp://`, etc.). Local device paths (such as `C:\...` or `/storage/...`) are rejected so shared lists work on every Kodi box.
+- **Export / Import Packs:** Use **Export Category** or **Export All** to save a `.json` pack, and **Import Pack** to merge shared lists into your library.
+- **Automatic Multiroom Sync:** Curated filler lists automatically sync across your LAN Kodi boxes (including offline catch-up when a box boots) and update the live filler pool immediately.
+
 ## See also
 
 - [Rules](Rules) → Player rules (`commercial_break`, `commercial_break_min`)

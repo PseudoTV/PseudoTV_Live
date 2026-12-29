@@ -842,6 +842,35 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
               <input type="hidden" id="set_Resource_Trailers" />
             </div>
           </details>
+          <div class="card" style="margin-top:14px;background:rgba(0,0,0,0.2)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <h4 style="margin:0;color:var(--accent)">Custom Shared Filler Lists (Playable Kodi Paths &amp; URLs)</h4>
+              <div class="toolbar" style="margin:0;gap:6px">
+                <button type="button" class="sec" onclick="exportCustomFillers(false)" title="Export the selected filler category as a shareable .json list">Export Category</button>
+                <button type="button" class="sec" onclick="exportCustomFillers(true)" title="Export all custom filler categories as a single .json pack">Export All</button>
+                <label class="sec" style="display:inline-flex;align-items:center;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.82rem" title="Import a .json filler list or pack (only special:// and non-local URLs are accepted)">
+                  Import Pack<input type="file" accept=".json,application/json" style="display:none" onchange="importCustomFillers(this)" />
+                </label>
+              </div>
+            </div>
+            <p style="margin:0 0 8px;color:var(--muted);font-size:0.78rem">Curate &amp; share filler clips per category. Only Kodi-playable non-local paths (<code>special://</code>, <code>https://</code>, <code>plugin://</code>, <code>smb://</code>, <code>nfs://</code>) are allowed.</p>
+            <div class="toolbar" style="gap:6px;margin-bottom:8px">
+              <select id="cfCat" onchange="renderCustomFillersList()" title="Select filler category to curate">
+                <option value="bumper">Bumpers</option>
+                <option value="rating">Ratings</option>
+                <option value="commercial">Commercials</option>
+                <option value="trailer">Trailers</option>
+                <option value="preroll">Pre-Roll</option>
+                <option value="postroll">Post-Roll</option>
+              </select>
+              <input id="cfTitle" placeholder="Title (e.g. Retro Bumper)" style="min-width:140px;flex:1" />
+              <input id="cfPath" placeholder="https://... or special://... or smb://..." style="min-width:210px;flex:2" />
+              <input id="cfDur" type="number" min="1" value="30" style="width:72px" title="Duration in seconds" />
+              <input id="cfTags" placeholder="Tags (comma-sep)" style="min-width:110px;flex:1" />
+              <button type="button" class="blue" onclick="addCustomFillerItem()">+ Add</button>
+            </div>
+            <div id="cfList" style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -5549,8 +5578,114 @@ async function loadMultiroomPeersSettings() {
   }
 }
 
+let _customFillersCache = {};
+async function loadCustomFillers() {
+  try {
+    const res = await fetch('/api/fillers/custom').then(r => r.json());
+    _customFillersCache = res.custom_fillers || {};
+    renderCustomFillersList();
+  } catch (e) {}
+}
+
+function renderCustomFillersList() {
+  const box = document.getElementById('cfList');
+  const cat = document.getElementById('cfCat')?.value || 'bumper';
+  if (!box) return;
+  const items = _customFillersCache[cat] || [];
+  if (!items.length) {
+    box.innerHTML = '<div style="color:var(--muted);font-size:0.8rem;padding:4px">No custom items in this category yet.</div>';
+    return;
+  }
+  box.innerHTML = items.map((it, idx) =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;background:rgba(255,255,255,0.04);border-radius:6px;font-size:0.8rem">` +
+    `<div style="min-width:0;overflow:hidden"><b style="color:#fff">${escHtml(it.title || 'Filler')}</b> <span style="color:var(--muted)">(${it.duration || 30}s${(it.tags && it.tags.length) ? ' · ' + escHtml(it.tags.join(', ')) : ''})</span><br><code style="font-size:0.74rem;color:var(--accent);word-break:break-all">${escHtml(it.path)}</code></div>` +
+    `<button type="button" class="danger" style="padding:3px 8px;font-size:0.75rem" onclick="removeCustomFillerItem('${cat}', ${idx})">Remove</button></div>`
+  ).join('');
+}
+
+async function _saveCustomFillerCategory(cat, items) {
+  const res = await fetch('/api/fillers/custom', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category: cat, items })
+  }).then(r => r.json());
+  if (res.custom_fillers) _customFillersCache = res.custom_fillers;
+  renderCustomFillersList();
+  if (res.rejected && res.rejected.length) {
+    showToast(`Skipped ${res.rejected.length} local/non-Kodi path(s). Use special://, http(s)://, plugin://, smb://, or nfs://.`, 'warn');
+  }
+  return res;
+}
+
+async function addCustomFillerItem() {
+  const cat = document.getElementById('cfCat')?.value || 'bumper';
+  const title = (document.getElementById('cfTitle')?.value || '').trim();
+  const path = (document.getElementById('cfPath')?.value || '').trim();
+  const duration = parseInt(document.getElementById('cfDur')?.value || '30', 10) || 30;
+  const tags = (document.getElementById('cfTags')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!path) { showToast('Enter a playable Kodi path or URL.', 'warn'); return; }
+  const next = [...(_customFillersCache[cat] || []), { title, path, duration, tags }];
+  const res = await _saveCustomFillerCategory(cat, next);
+  if (!res.rejected || !res.rejected.length) {
+    document.getElementById('cfTitle').value = '';
+    document.getElementById('cfPath').value = '';
+    document.getElementById('cfTags').value = '';
+    showToast(`Added custom filler to ${cat}.`, 'success');
+  }
+}
+
+async function removeCustomFillerItem(cat, idx) {
+  const next = (_customFillersCache[cat] || []).filter((_, i) => i !== idx);
+  await _saveCustomFillerCategory(cat, next);
+}
+
+async function exportCustomFillers(allCats) {
+  const cat = document.getElementById('cfCat')?.value || 'bumper';
+  const payload = allCats
+    ? { custom_fillers: _customFillersCache }
+    : { category: cat, items: _customFillersCache[cat] || [] };
+  const total = allCats
+    ? Object.values(_customFillersCache).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0)
+    : (payload.items || []).length;
+  if (!total) { showToast('No custom fillers to export.', 'warn'); return; }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = allCats ? 'pseudotv_fillers_pack.json' : `pseudotv_fillers_${cat}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  showToast(`Exported ${total} filler(s).`, 'success');
+}
+
+async function importCustomFillers(input) {
+  const f = input?.files?.[0];
+  if (!f) return;
+  try {
+    const raw = JSON.parse(await f.text());
+    const cat = document.getElementById('cfCat')?.value || 'bumper';
+    const body = (raw && Array.isArray(raw.items))
+      ? { category: raw.category || cat, items: raw.items, merge: true }
+      : { custom_fillers: (raw && raw.custom_fillers) ? raw.custom_fillers : raw, merge: true };
+    const res = await fetch('/api/fillers/custom', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(r => r.json());
+    if (res.custom_fillers) _customFillersCache = res.custom_fillers;
+    renderCustomFillersList();
+    if (res.rejected && res.rejected.length) {
+      showToast(`Imported with ${res.rejected.length} rejected local/invalid path(s).`, 'warn');
+    } else {
+      showToast('Filler pack imported!', 'success');
+    }
+  } catch (e) {
+    showToast('Invalid filler pack JSON: ' + e.message, 'error');
+  } finally {
+    if (input) input.value = '';
+  }
+}
+
 async function loadSettings() {
   setSettingsDirty(false);
+  loadCustomFillers();
   try {
     const [res] = await Promise.all([
       fetch(apiUrl('/api/settings')).then(r => r.json()),

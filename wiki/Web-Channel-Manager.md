@@ -1,24 +1,25 @@
-# Channel Studio (Web)
+# Channel Studio
 
-Channel Studio is PseudoTV Live's full editor in a browser. It is served by the add-on's own HTTP server, so any phone, tablet or PC on your LAN can manage any enabled instance — no Kodi window needed. (It used to live at `remotes/manager.html`; the current build serves the single-page app at `/` — any path ending in `.html` answers with the app.)
+Channel Studio is PseudoTV Live's full editor in a browser. Any phone, tablet, or PC on your local network can manage your channels, guide, DVR, and settings — no Kodi window needed.
 
-## Opening it
+> **Note:** The legacy in-Kodi Channel Manager window has been retired; all channel creation, editing, rules, EPG, DVR, and multi-room management live in **Channel Studio**.
+
+## Opening Channel Studio (Browser or Kodi)
 
 | Entry point | Where | Notes |
 |---|---|---|
-| **Channel Manager** (action button) | Settings → Channels | Shows a QR dialog headed **Channel Studio** with `http://<host>:<port>/manager.html`. Scan it with your phone or open the URL in a browser. |
-| **Channel Studio** (context menu) | Context menu on a folder/list item | Visible when Autotune is off; opens the studio (optionally focused on that channel). |
-| **Edit Channel** (context menu) | Context menu on a PseudoTV guide entry | Opens the studio focused on that channel. |
-| Direct URL | Browser | `http://<kodi-host>:50001/` (default port from **TCP Port**, `50001`). |
+| Direct URL (fastest) | Any browser on your LAN | Open `http://<kodi-ip>:50001/` (or `http://localhost:50001/` on the same machine). |
+| **Launch Channel Studio** | Kodi → PseudoTV Settings → Channels | Shows a scannable QR code with your LAN URL for a phone or tablet. |
+| **Add to PseudoTV Live** | Kodi context menu on a library folder | Visible when Autotune is off; adds the folder directly to the next free channel slot. |
+| **Channel Studio / Edit Channel** | Kodi context menu on a folder or guide entry | Opens the QR launcher for Channel Studio. |
 
 Requirements:
-
-- The HTTP server must be running (it starts with the PseudoTV service; **Server Status** in Settings → Multi-room shows it).
-- Your device must be on the same LAN. The QR dialog shows the LAN URL automatically.
+- Kodi must be running with the PseudoTV Live service active (**Server Status** in Settings → Multi-room shows when it is ready).
+- Your phone, tablet, or PC must be on the same local network.
 
 ## Page layout
 
-1. **Header** — title, live stats strip (channels, guide size, cache, build state) and a storage-advisory banner when the cache folder needs attention.
+1. **Header** — title, **Quick Tour** button (opens the first-time Welcome Guide & interactive UI walkthrough), **Rebuild Guide** button, live stats strip (channels, guide size, cache, build state), and a storage-advisory banner when the cache folder needs attention.
 2. **Tab bar** — nine tabs: **Channels**, **Live EPG Guide**, **DVR & Timers**, **Settings**, **Seasonal Calendar**, **Multiroom Proxy**, **Backup & RAM**, **Wiki & Help**, **About**.
 3. **Instance tabs** — one button per PseudoTV instance ("This Box" plus discovered LAN peers), each with a **status dot**: 🟢 green = online, ⚪ grey = offline (previously seen), 🔴 red = error/unreachable. Clicking a tab switches every data call to that instance's host.
 4. **Content area** — one panel per tab.
@@ -34,7 +35,7 @@ Switching tabs or instances while the channel form has unsaved edits prompts for
 | **Live EPG Guide** | Scrollable EPG grid with group filter, channel/show search, a moving "now" line, and a programme detail modal with **Watch on Kodi** (plays via catch-up VOD from the start), **Auto-Tune Timer**, **Schedule Recording**, **Save to DVR** and **Edit Channel**. |
 | **DVR & Timers** | DVR recordings table (PseudoTV's own recordings, served as M3U VOD entries) and scheduled watch/record timers. |
 | **Settings** | Six sub-tabs — **General**, **Playback & Overlays**, **Fillers & Media**, **Multiroom**, **AI & Integrations**, **Diagnostics** — mirroring the Kodi settings dialog. See [Settings](Settings). |
-| **Seasonal Calendar** | Month grid of holidays/seasons; click a day to edit (date key `MM-DD` or `YYYY-MM-DD`, theme name, search keyword, genres, tagline, logo, media query rules with sort). **+ Add Custom Season** creates your own recurring dates. |
+| **Seasonal Calendar** | Month grid of holidays/seasons; click a day to edit (date key `MM-DD` or `YYYY-MM-DD`, theme name, search keyword, genres, tagline, logo, Kodi metadata rules including Actor/Director/Studio/Tag/Genre). Includes **Export Pack** / **Import Pack** (`.json`), **+ Add Custom Season**, and automatic multiroom sync. |
 | **Multiroom Proxy** | Peer list with status dots, online/offline detail, share verification (central DB / shared paths), and actions to view a peer's channels as if local. |
 | **Backup & RAM** | Download/import **Channels JSON**, **Full System Dump** (channels + custom seasons + duration cache), **Clean Start (Reset Channels & PVR)**, host/environment details, and a store/cache RAM breakdown bar. |
 | **Wiki & Help** | This documentation, searchable, plus quick links to the Kodi forum support thread, GitHub wiki and repo. |
@@ -71,8 +72,8 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 ## Multi-room behaviour
 
 - Data calls go to the **selected instance's host**, so one browser can manage every instance from the same tab bar.
-- **Peer Lineup Clone & Independent Sync (`Multiroom Proxy` tab):** Each participating box opts in via **Settings → Multiroom → Allow Peer Lineup Sync / Clone** (`Enable_Peer_Lineup_Sync`); boxes with it disabled remain independent outliers with their own local lineup. Click **Clone My Lineup → All Online Peers** (`POST /api/peers/clone`) to push your full channel list, numbers, sources, and rules to all opted-in online LAN peers. Combined with deterministic daily schedule seeding (`builder.py`) and shared Kodi MySQL + network sources, every opted-in box builds and serves the exact same channels and timeline independently in RAM — no static SMB M3U/XMLTV files and no always-on primary required.
-- The Multiroom tab probes each peer's `/api/status` for the green/grey/red dots; viewing a peer's channels re-marks the tab if the request fails.
+- **Peer Lineup Clone & Independent Sync (`Multiroom Proxy` tab):** Each participating box opts in via **Settings → Multiroom → Allow Peer Lineup Sync / Clone**; boxes with it disabled remain independent outliers with their own local lineup. Click **Clone My Lineup → All Online Peers** to push your full channel list, numbers, sources, and rules to all opted-in online LAN peers. Combined with a shared Kodi MySQL library and network sources, every opted-in box builds and serves the exact same channels and timeline independently without needing an always-on primary box.
+- The Multiroom tab checks each peer's live status for the green/grey/red dots; viewing a peer's channels updates the tab if that box goes offline.
 - Peers must run a central Kodi MySQL library **or** shared network sources (verified in the peer list as "share verified") for channel media to resolve on every box. See [Home](Home) → Multi-room note.
 
 ## Floating widgets
@@ -94,7 +95,7 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 
 - **Channel Health Badges**: Flags enabled channels with errors or empty guides (`need attention` pill in the Channels toolbar).
 - **Bulk Channel Actions**: Select multiple channels via row checkboxes to **Enable**, **Disable**, **Apply Preset**, **Rebuild**, or **Delete Selected** in one batch.
-- **Clone & Server-Saved Rule Presets**: Duplicate any channel with **Clone**, and use **Copy Preset / Paste Preset** in the Channel Editor (persisted server-side in SQLite via `/api/presets` with `localStorage` fallback).
+- **Clone & Saved Rule Presets**: Duplicate any channel with **Clone**, and save/apply reusable rule presets in the Channel Editor.
 - **Decade Quick-Presets & Strict Air Date**: One-click `60s`–`20s` pills next to `Year From`/`Year To` plus **Strict Episode Air Date**.
 - **Prime Radio Genres + Raw Toggle**: Music genres roll up into ~22 prime radio categories by default, with a **Show all raw genres** toggle when browsing.
 - **AI 3-Channel Pack Builder**: Generate a complementary 3-channel pack from one prompt (**Build 3-Ch Pack** in the AI Channel Builder).
@@ -102,7 +103,7 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 
 ## See also
 
-- [Channel Studio (from Kodi)](Channel-Manager) — the QR launcher and context-menu entry points
+- [Getting Started](Getting-Started) — Kodi sources, MySQL centralized DB & setup
 - [Rules](Rules) — every per-channel rule and its options
-- [Settings](Settings) — the settings edited on the Settings tab
+- [Settings](Settings) — global settings reference
 - [Fillers](Fillers) — pre-roll/post-roll/mid-roll configuration

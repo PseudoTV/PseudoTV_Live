@@ -1324,6 +1324,47 @@ def test_holiday_sqlite_index_and_lineup_crdt_merge(tmp_path):
     db.close()
 
 
+def test_custom_filler_lists_kodi_playable_only(tmp_path):
+    from resources.lib import fillers
+    from resources.lib.db import MemDatabase
+
+    assert fillers.is_playable_kodi_filler_path("special://home/addons/res/bumper.mp4") is True
+    assert fillers.is_playable_kodi_filler_path("https://example.com/ad.mp4") is True
+    assert fillers.is_playable_kodi_filler_path("plugin://plugin.video.youtube/play/?video_id=123") is True
+    assert fillers.is_playable_kodi_filler_path("smb://nas/fillers/spot.mkv") is True
+    assert fillers.is_playable_kodi_filler_path(r"C:\Videos\local_bumper.mp4") is False
+    assert fillers.is_playable_kodi_filler_path("/storage/emulated/0/bump.mp4") is False
+    assert fillers.is_playable_kodi_filler_path("file:///tmp/local.mp4") is False
+
+    db = MemDatabase(str(tmp_path / "fillers_custom.db"))
+    saved, rejected = fillers.save_custom_fillers(
+        db,
+        {
+            "bumpers": [
+                {"title": "Retro", "path": "https://cdn.example.com/retro.mp4", "duration": 15, "tags": ["retro"]},
+                {"title": "Bad Local", "path": r"C:\local.mp4", "duration": 10},
+            ],
+            "trailers": ["special://profile/trailers/t1.mkv"],
+        },
+    )
+    assert len(saved["bumper"]) == 1
+    assert len(saved["trailer"]) == 1
+    assert rejected == [r"C:\local.mp4"]
+
+    pool = fillers.FillerPool(db=db)
+    loaded = pool.load_custom_fillers()
+    assert loaded == 2
+    assert pool.counts()["bumper"] == 1
+    assert pool.counts()["trailer"] == 1
+
+    # Removing a custom filler prunes it from live RAM pool immediately on reload
+    fillers.save_custom_fillers(db, [], category="bumper")
+    pool.load_custom_fillers()
+    assert pool.counts()["bumper"] == 0
+    assert pool.counts()["trailer"] == 1
+    db.close()
+
+
 
 
 

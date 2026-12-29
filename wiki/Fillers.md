@@ -40,39 +40,39 @@ PseudoTV keeps a **FillerPool** of candidate clips collected from:
 
 | Setting | Default | Notes |
 |---|---|---|
-| `Enable_Fillers` (Global) | ON | Master switch for all fillers. |
-| `Enable_Preroll` | Auto (`-1`) | `-1` Auto, `0` Disabled. Enabled only when `Enable_Fillers` is ON. |
-| `Random_Pre_Chance` | 25 % | Chance a random clip is used when nothing matches. |
-| `Resource_Bumpers` | PseudoTV + Kodi bumpers | Addon multiselect. |
-| `Resource_Ratings` | MPAA classic | Addon multiselect. |
-| `Enable_Postroll` | Disabled (`0`) | `-1` Auto, `0` Disabled, `1`–`3` = one/two/three inserts per gap. |
-| `Random_Post_Chance` | 25 % | Random fallback chance. |
-| `Resource_Adverts` / `Resource_Trailers` | (none) | Addon multiselects — add packs for variety. |
-| `Include_Trailers_KODI` / `Include_Extras_KODI` | ON | Library trailers/extras as post-roll. |
-| `Build_Filler_Folders` (Options) | OFF | Writes per-channel filler folders under the cache folder — only if you want to inspect/edit the picked clips. |
-| `Enable_Midroll` | OFF | EDL mid-roll breaks (below). |
+| **Enable Fillers** (Global) | ON | Master switch for all fillers. |
+| **Pre-Roll** | Auto | `Auto` or `Disabled`. Enabled only when **Enable Fillers** is ON. |
+| **Random Pre-Roll Chance** | 25 % | Chance a random clip is used when nothing matches. |
+| **Bumper Resource Packs** | PseudoTV + Kodi bumpers | Choose one or more bumper packs. |
+| **Rating Resource Packs** | MPAA classic | Choose one or more rating packs. |
+| **Post-Roll** | Disabled | `Auto`, `Disabled`, or `1`–`3` inserts per gap. |
+| **Random Post-Roll Chance** | 25 % | Random fallback chance. |
+| **Advert / Trailer Resource Packs** | (none) | Add packs for extra variety. |
+| **Include Kodi Trailers / Extras** | ON | Library trailers and extras as post-roll. |
+| **Build Filler Folders** (Options) | OFF | Writes per-channel filler folders under the cache folder — only if you want to inspect or edit picked clips. |
+| **Insert EDL Mid-Roll Breaks** | OFF | Schedules commercial breaks from `.edl` files (below). |
 
 ## EDL mid-rolls and skip-intro
 
 If your files have **EDL sidecar** files (`.edl`) with commercial marks:
 
-- **Insert EDL Mid-Roll Breaks** (`Enable_Midroll`) schedules a break at each mark during playback. **Mid-Roll Min Duration** (default 45 min) skips mid-rolls on shorter programmes.
-- Per-channel override: `commercial_break: true`, `commercial_break_min: <minutes>` (see [Rules](Rules)).
-- EDL intro marks power **auto skip-intro** — see [Playback & Auto-Next](Playback-and-Next-Show).
+- **Insert EDL Mid-Roll Breaks** schedules a break at each mark during playback. **Mid-Roll Min Duration** (default 45 min) skips mid-rolls on shorter programmes.
+- Per-channel override: **Commercial Breaks (EDL)** and **Min Duration (mins)** in Channel Studio (see [Rules](Rules)).
+- EDL intro marks power **Auto-Skip Intro** — see [Playback & Auto-Next](Playback-and-Next-Show).
 
 No EDL files? Mid-rolls simply never trigger; pre/post-roll still work from the pool.
 
 ## Per-channel control
 
-- A channel can force `commercial_break` on/off regardless of the global mid-roll toggle.
-- Fillers are inserted at build time between programmes, so they follow the channel's schedule (including `active_hours` gaps).
+- A channel can force **Commercial Breaks (EDL)** on or off regardless of the global mid-roll toggle.
+- Fillers are inserted at build time between programmes, so they follow the channel's schedule (including active hours gaps).
 
 ## Tips
 
 - **Start small:** Pre-Roll Auto + Post-Roll Disabled, then add post-rolls once the pool has clips.
-- **Broadcast feel:** Rating card → programme → bumper → advert → next programme is the classic chain; enable both pre and post with `Enable_Postroll = 1`.
-- **Ads-free?** Leave `Enable_Fillers` ON but both pre/post Disabled and `Enable_Midroll` OFF — or just flip the master switch off.
-- **Too many trailers:** disable **Include Kodi Trailers** or reduce `Random_Post_Chance`.
+- **Broadcast feel:** Rating card → programme → bumper → advert → next programme is the classic chain; enable both pre and post with **Post-Roll = 1**.
+- **Ads-free?** Leave **Enable Fillers** ON with Pre-Roll/Post-Roll Disabled and **Insert EDL Mid-Roll Breaks** OFF — or flip the master switch off.
+- **Too many trailers:** Disable **Include Kodi Trailers** or reduce **Random Post-Roll Chance**.
 
 ## See also
 
@@ -86,11 +86,19 @@ Filler pools index subfolders, filenames, and metadata in O(1) lookup tables:
   - **Ratings & Codecs** match **MPAA** (`G`, `PG`, `PG-13`, `R`, `NC-17`, `NR`), **TV V-Chip** (`TV-Y`, `TV-Y7`, `TV-G`, `TV-PG`, `TV-14`, `TV-MA`), **audio codecs** (`Atmos`, `TrueHD`, `DTS-HD`, `DTS`, `EAC3`/`DD+`, `AC3`/`DD`, `AAC`, `FLAC`, `MP3`), **video codecs** (`HEVC`/`H265`, `H264`/`AVC`, `AV1`), and **resolution** (`4K`, `1080p`, `720p`, `SD`). Exact rating matches are checked before cross-mapping aliases (`TV-14` ↔ `PG-13`).
 - **Post-Roll & Mid-Roll (`Commercials` + `Trailers`)**:
   - **Commercials** match against `channel_name`, `groups`, `studio`, `network`, `genre`, and codecs.
-  - **Trailers** score Kodi library & resource trailers by channel name, `genre`, `studio`/`network`, `mpaa`, `resolution`, and release year proximity.
+  - **Trailers** score Kodi library & resource trailers by `channel name`, `genre`, `studio`/`network`, `mpaa`, `resolution`, and release year proximity.
 - **Root Directories (General-Use Fallback)**:
-  - Files placed directly in the **root** of a filler folder or resource `resources/` directory are treated as **general-use** fillers. If a channel has no matching subfolder (e.g. no `HBO/` bumper), PseudoTV picks randomly from the general-use root pool (when `Random_Pre_Chance` / `Random_Post_Chance` triggers) so channel-specific subfolder clips never leak onto unrelated channels.
+  - Files placed directly in the **root** of a filler folder or resource `resources/` directory are treated as **general-use** fillers. If a channel has no matching subfolder (e.g. no `HBO/` bumper), PseudoTV picks randomly from the general-use root pool (when **Random Pre-Roll Chance** / **Random Post-Roll Chance** triggers) so channel-specific subfolder clips never leak onto unrelated channels.
 - **Per-Channel Selection**:
   - In **Channels → Edit → Fillers**, use the multi-select dropdown (`Bumpers (Pre-Roll)`, `Ratings & Codecs (Pre-Roll)`, `Commercials (Post / Mid-Roll)`, `Trailers (Post / Mid-Roll)`), or leave it at **Global Default**.
+
+## Custom Shared Filler Lists (Import & Export)
+
+In **Backup & System → Settings → Fillers & Media → Custom Shared Filler Lists**, you can curate custom filler clips per category (`Bumpers`, `Ratings`, `Commercials`, `Trailers`, `Pre-Roll`, `Post-Roll`) and share them across rooms or with other users:
+
+- **Playable Kodi Paths Only:** Only Kodi-playable non-local sources are accepted (`special://`, `http://`, `https://`, `plugin://`, `smb://`, `nfs://`, `upnp://`, `ftp://`, `rtsp://`, etc.). Local device paths (such as `C:\...` or `/storage/...`) are rejected so shared lists work on every Kodi box.
+- **Export / Import Packs:** Use **Export Category** or **Export All** to save a `.json` pack, and **Import Pack** to merge shared lists into your library.
+- **Automatic Multiroom Sync:** Curated filler lists automatically sync across your LAN Kodi boxes (including offline catch-up when a box boots) and update the live filler pool immediately.
 
 ## See also
 

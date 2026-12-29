@@ -202,6 +202,156 @@ def _res_label(streamdetails: dict[str, Any] | None) -> str:
     return "SD" if (w > 0 or h > 0) else ""
 
 
+_PLAYABLE_KODI_SCHEMES = (
+    "special://",
+    "http://",
+    "https://",
+    "plugin://",
+    "smb://",
+    "nfs://",
+    "upnp://",
+    "ftp://",
+    "ftps://",
+    "sftp://",
+    "webdav://",
+    "dav://",
+    "davs://",
+    "rtsp://",
+    "rtmp://",
+    "udp://",
+    "rtp://",
+    "pvr://",
+    "videodb://",
+    "musicdb://",
+)
+
+FILLER_CATEGORIES = (
+    FILLER_BUMPER,
+    FILLER_RATING,
+    FILLER_COMMERCIAL,
+    FILLER_TRAILER,
+    FILLER_PREROLL,
+    FILLER_POSTROLL,
+)
+
+
+_CAT_ALIASES = {
+    "bumpers": FILLER_BUMPER,
+    "ratings": FILLER_RATING,
+    "commercials": FILLER_COMMERCIAL,
+    "adverts": FILLER_COMMERCIAL,
+    "advert": FILLER_COMMERCIAL,
+    "trailers": FILLER_TRAILER,
+}
+
+
+def _norm_filler_cat(cat: str) -> str:
+    c = str(cat or "").strip().lower()
+    return _CAT_ALIASES.get(c, c)
+
+
+def is_playable_kodi_filler_path(path: str) -> bool:
+    """True only for Kodi-playable special:// or non-local network/plugin URLs."""
+    p = str(path or "").strip()
+    if not p:
+        return False
+    return p.lower().startswith(_PLAYABLE_KODI_SCHEMES)
+
+
+def normalize_custom_filler_item(raw: Any, category: str = FILLER_BUMPER) -> dict[str, Any] | None:
+    """Validate and normalize a curated filler entry (dict or URL string)."""
+    if isinstance(raw, str):
+        path = raw.strip()
+        data: dict[str, Any] = {"path": path}
+    elif isinstance(raw, dict):
+        data = raw
+        path = str(data.get("path") or data.get("url") or "").strip()
+    else:
+        return None
+    if not is_playable_kodi_filler_path(path):
+        return None
+    default_dur = 120 if category == FILLER_TRAILER else 30
+    try:
+        dur = max(1, int(data.get("duration") or default_dur))
+    except (TypeError, ValueError):
+        dur = default_dur
+    tail = path.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+    title = str(data.get("title") or "").strip() or os.path.splitext(tail)[0] or path[:48]
+    tags = [str(t).strip().lower() for t in (data.get("tags") or []) if str(t).strip()]
+    genres = [str(g).strip() for g in (data.get("genres") or []) if str(g).strip()]
+    studios = [str(s).strip() for s in (data.get("studios") or []) if str(s).strip()]
+    return {
+        "title": title,
+        "path": path,
+        "duration": dur,
+        "tags": tags,
+        "genres": genres,
+        "studios": studios,
+        "mpaa": str(data.get("mpaa") or "").strip(),
+    }
+
+
+def get_custom_fillers(db: Any, category: str = "") -> dict[str, list[dict[str, Any]]]:
+    """Return persisted curated filler lists keyed by category."""
+    raw = db.get_kv("custom_fillers", {}) if (db is not None and hasattr(db, "get_kv")) else {}
+    out: dict[str, list[dict[str, Any]]] = {c: [] for c in FILLER_CATEGORIES}
+    if isinstance(raw, dict):
+        for raw_cat, raw_list in raw.items():
+            cat = _norm_filler_cat(str(raw_cat))
+            if cat not in out or not isinstance(raw_list, list):
+                continue
+            for item in raw_list:
+                norm = normalize_custom_filler_item(item, cat)
+                if norm:
+                    out[cat].append(norm)
+    nc = _norm_filler_cat(category)
+    if nc and nc in out:
+        return {nc: out[nc]}
+    return out
+
+
+def save_custom_fillers(
+    db: Any,
+    payload: Any,
+    category: str = "",
+    merge: bool = False,
+) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
+    """Validate (special:// & non-local URLs only) and persist custom filler lists."""
+    current = get_custom_fillers(db)
+    rejected: list[str] = []
+
+    def _ingest(raw_cat: str, raw_list: list[Any]) -> None:
+        cat = _norm_filler_cat(raw_cat)
+        if cat not in FILLER_CATEGORIES:
+            return
+        base = list(current[cat]) if merge else []
+        seen = {x["path"] for x in base}
+        for raw in raw_list:
+            norm = normalize_custom_filler_item(raw, cat)
+            if norm is None:
+                bad_p = raw.get("path") or raw.get("url") if isinstance(raw, dict) else str(raw)
+                if bad_p:
+                    rejected.append(str(bad_p))
+                continue
+            if norm["path"] not in seen:
+                seen.add(norm["path"])
+                base.append(norm)
+        current[cat] = base
+
+    nc = _norm_filler_cat(category)
+    if nc and nc in FILLER_CATEGORIES and isinstance(payload, list):
+        _ingest(nc, payload)
+    elif isinstance(payload, dict):
+        src = payload.get("custom_fillers") if isinstance(payload.get("custom_fillers"), dict) else payload
+        for raw_cat, raw_list in src.items():
+            if isinstance(raw_list, list):
+                _ingest(str(raw_cat), raw_list)
+
+    if db is not None and hasattr(db, "set_kv"):
+        db.set_kv("custom_fillers", current)
+    return current, rejected
+
+
 class FillerPool:
     """In-memory pool of filler items keyed by filler type, plus MPAA & trailer metadata lookup."""
 
@@ -218,6 +368,7 @@ class FillerPool:
         self._ratings_by_code: dict[str, list[dict[str, Any]]] = {}
         self._tag_index: dict[str, dict[str, list[dict[str, Any]]]] = {k: {} for k in self._pools}
         self._root_pools: dict[str, list[dict[str, Any]]] = {k: [] for k in self._pools}
+        self._custom_paths: dict[str, set[str]] = {k: set() for k in self._pools}
 
     def set_db(self, db: Any) -> None:
         self._db = db
@@ -230,6 +381,8 @@ class FillerPool:
             tmap.clear()
         for rb in self._root_pools.values():
             rb.clear()
+        for cp in self._custom_paths.values():
+            cp.clear()
 
     def add_items(self, filler_type: str, items: list[dict[str, Any]], persist: bool = True) -> None:
         bucket = self._pools.setdefault(filler_type, [])
@@ -382,6 +535,28 @@ class FillerPool:
     def has_any(self) -> bool:
         return any(bool(v) for v in self._pools.values())
 
+    def load_custom_fillers(self) -> int:
+        """Load curated user custom_fillers from MemDatabase into the live pool, pruning removed paths."""
+        if self._db is None:
+            return 0
+        total = 0
+        for ftype, items in get_custom_fillers(self._db).items():
+            new_paths = {x["path"] for x in items}
+            stale = self._custom_paths.get(ftype, set()) - new_paths
+            if stale:
+                self._pools[ftype] = [x for x in self._pools.get(ftype, []) if x.get("path") not in stale]
+                self._root_pools[ftype] = [x for x in self._root_pools.get(ftype, []) if x.get("path") not in stale]
+                for tk, tlist in self._tag_index.get(ftype, {}).items():
+                    self._tag_index[ftype][tk] = [x for x in tlist if x.get("path") not in stale]
+                if ftype == FILLER_RATING:
+                    for rk, rlist in self._ratings_by_code.items():
+                        self._ratings_by_code[rk] = [x for x in rlist if x.get("path") not in stale]
+            self._custom_paths[ftype] = new_paths
+            if items:
+                self.add_items(ftype, items, persist=False)
+                total += len(items)
+        return total
+
     def populate_from_kodi(self) -> dict[str, int]:
         """Discover fillers from DB trailer catalog, user folders, resource addons, and Kodi movies."""
         if self._db is not None:
@@ -424,6 +599,9 @@ class FillerPool:
             found = _scan_filler_dir(fdir, 30 if ftype != FILLER_TRAILER else 120)
             if found:
                 self.add_items(ftype, found)
+
+        # 1B. Curated shared custom filler lists (special:// & non-local URLs)
+        self.load_custom_fillers()
 
         if not IN_KODI:
             return self.counts()

@@ -214,6 +214,16 @@ def set_seasonal_updated_at(db: Any, ts: int | None = None) -> int:
     return _set_kv_ts(db, "seasonal_updated_at", ts)
 
 
+def get_fillers_updated_at(db: Any) -> int:
+    """Return local custom fillers revision timestamp (epoch seconds) from MemDatabase."""
+    return _get_kv_ts(db, "fillers_updated_at")
+
+
+def set_fillers_updated_at(db: Any, ts: int | None = None) -> int:
+    """Persist custom fillers revision timestamp in MemDatabase and return it."""
+    return _set_kv_ts(db, "fillers_updated_at", ts)
+
+
 def get_channel_sync_meta(db: Any) -> dict[str, dict[str, int]]:
     """Return per-channel updated_at and deletion tombstone maps from MemDatabase."""
     if db is None or not hasattr(db, "get_kv"):
@@ -343,6 +353,7 @@ def probe_peer_details(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[
                     "peer_lineup_sync": bool(data.get("peer_lineup_sync")),
                     "lineup_updated_at": int(data.get("lineup_updated_at") or 0),
                     "seasonal_updated_at": int(data.get("seasonal_updated_at") or 0),
+                    "fillers_updated_at": int(data.get("fillers_updated_at") or 0),
                     "hostname": str(sys_i.get("hostname") or ""),
                     "friendly_name": str(sys_i.get("friendly_name") or ""),
                 }
@@ -398,6 +409,9 @@ class MultiroomSync:
         self._lineup_pull_seen: dict[str, int] = {}
         self._seasonal_pull_seen: dict[str, int] = {}
         self._seasonal_push_seen: dict[str, int] = {}
+        self._fillers_pull_seen: dict[str, int] = {}
+        self._fillers_push_seen: dict[str, int] = {}
+        self.filler_pool: Any = None
         self.peers: dict[str, dict[str, Any]] = {}
         self._known_peer_names: dict[str, str] = {}
         self._peer_states: dict[str, str] = {}
@@ -572,6 +586,7 @@ class MultiroomSync:
                         "peer_lineup_sync": get_setting_bool("Enable_Peer_Lineup_Sync", False),
                         "lineup_updated_at": get_lineup_updated_at(self.db),
                         "seasonal_updated_at": get_seasonal_updated_at(self.db),
+                        "fillers_updated_at": get_fillers_updated_at(self.db),
                     }
                 ).encode("utf-8")
                 try:
@@ -603,6 +618,7 @@ class MultiroomSync:
                         "peer_lineup_sync": bool(info.get("peer_lineup_sync")),
                         "lineup_updated_at": int(info.get("lineup_updated_at") or 0),
                         "seasonal_updated_at": int(info.get("seasonal_updated_at") or 0),
+                        "fillers_updated_at": int(info.get("fillers_updated_at") or 0),
                         "last_seen": int(now),
                     }
                     self.peers[peer_url] = peer_rec
@@ -649,6 +665,30 @@ class MultiroomSync:
                             [peer_rec],
                             self.db.get_custom_seasons(),
                             updated_at=local_s_rev,
+                        )
+                    f_rev = int(peer_rec.get("fillers_updated_at") or 0)
+                    local_f_rev = get_fillers_updated_at(self.db)
+                    if self.db is not None and f_rev > local_f_rev and f_rev > self._fillers_pull_seen.get(peer_url, 0):
+                        self._fillers_pull_seen[peer_url] = f_rev
+                        threading.Thread(
+                            target=MultiroomSync.sync_fillers_from_peer,
+                            args=(peer_url, self.db, self.filler_pool),
+                            name="ptvl-fillers-pull",
+                            daemon=True,
+                        ).start()
+                    elif (
+                        self.db is not None
+                        and local_f_rev > f_rev
+                        and local_f_rev > self._fillers_push_seen.get(peer_url, 0)
+                        and hasattr(self.db, "get_kv")
+                    ):
+                        self._fillers_push_seen[peer_url] = local_f_rev
+                        from .fillers import get_custom_fillers
+
+                        MultiroomSync.push_fillers_to_peers(
+                            [peer_rec],
+                            get_custom_fillers(self.db),
+                            updated_at=local_f_rev,
                         )
             except (TimeoutError, ValueError, KeyError, OSError):
                 pass
@@ -833,6 +873,96 @@ class MultiroomSync:
                 db.get_custom_seasons(),
                 updated_at=local_ts,
             )
+        return synced
+
+    @staticmethod
+    def sync_fillers_from_peer(peer_url: str, db: Any, filler_pool: Any = None) -> int:
+        """Pull custom_fillers from a peer (last-writer-wins) and reload live FillerPool."""
+        if db is None or not peer_url:
+            return 0
+        try:
+            from .fillers import save_custom_fillers
+
+            url = f"{peer_url.rstrip('/')}/api/fillers/custom"
+            with urllib.request.urlopen(url, timeout=4) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            peer_ts = int(data.get("fillers_updated_at") or 0)
+            local_ts = get_fillers_updated_at(db)
+            if peer_ts > 0 and local_ts > peer_ts:
+                return 0
+            cf = data.get("custom_fillers")
+            if isinstance(cf, dict):
+                saved, _rej = save_custom_fillers(db, cf, merge=False)
+                if peer_ts > 0:
+                    set_fillers_updated_at(db, peer_ts)
+                if filler_pool is not None and hasattr(filler_pool, "load_custom_fillers"):
+                    filler_pool.load_custom_fillers()
+                return sum(len(v) for v in saved.values())
+        except Exception as exc:
+            log(f"Fillers peer sync failed ({peer_url}): {exc}", -1)
+        return 0
+
+    @staticmethod
+    def push_fillers_to_peers(
+        peers: list[dict[str, Any]],
+        custom_fillers: dict[str, Any],
+        updated_at: int = 0,
+    ) -> None:
+        """Best-effort async push of custom_fillers to enabled LAN peers."""
+        if not peers:
+            return
+        body = json.dumps(
+            {
+                "custom_fillers": custom_fillers,
+                "fillers_updated_at": int(updated_at or 0),
+            }
+        ).encode("utf-8")
+
+        def _push() -> None:
+            for p in peers:
+                purl = str(p.get("url") or "").rstrip("/")
+                if not purl:
+                    continue
+                try:
+                    req = urllib.request.Request(
+                        f"{purl}/api/fillers/sync",
+                        data=body,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    urllib.request.urlopen(req, timeout=3).close()
+                except Exception:
+                    pass
+
+        threading.Thread(target=_push, name="ptvl-fillers-sync", daemon=True).start()
+
+    @staticmethod
+    def catchup_fillers_from_peers(peers: list[dict[str, Any]], db: Any, filler_pool: Any = None) -> int:
+        """On startup/discovery, pull newer custom_fillers or push pending local edits to behind peers."""
+        if db is None or not peers:
+            return 0
+        from .fillers import get_custom_fillers
+
+        local_ts = get_fillers_updated_at(db)
+        best_url = ""
+        best_ts = local_ts
+        behind_peers: list[dict[str, Any]] = []
+        for p in peers:
+            st, _det, stats = probe_peer_details(p, timeout_sec=1.2)
+            if st != "online" or not stats:
+                continue
+            pts = int(stats.get("fillers_updated_at") or 0)
+            if pts > best_ts:
+                best_ts = pts
+                best_url = str(p.get("url") or "").rstrip("/")
+            elif local_ts > pts:
+                behind_peers.append(p)
+        synced = 0
+        if best_url and best_ts > local_ts:
+            synced = MultiroomSync.sync_fillers_from_peer(best_url, db, filler_pool=filler_pool)
+            local_ts = get_fillers_updated_at(db)
+        if behind_peers and local_ts > 0:
+            MultiroomSync.push_fillers_to_peers(behind_peers, get_custom_fillers(db), updated_at=local_ts)
         return synced
 
     @staticmethod

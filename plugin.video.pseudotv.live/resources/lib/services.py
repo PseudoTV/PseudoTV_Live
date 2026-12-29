@@ -139,6 +139,7 @@ class MemService:
                 or DEFAULT_PROXY_PORT
             )
         self.multiroom = MultiroomSync(proxy_port=port, db=self.db, on_lineup_pull=self._on_peer_lineup_pull)
+        self.multiroom.filler_pool = self.fillers
         self.pvr_monitor = PVRSyncMonitor()
         self.proxy = MemProxyServer(
             self.store,
@@ -151,6 +152,7 @@ class MemService:
             on_reset=self._handle_clean_start,
             multiroom=self.multiroom,
             db=self.db,
+            filler_pool=self.fillers,
         )
         self.proxy.pvr_monitor = self.pvr_monitor
         self._pvr_ready_notified = False
@@ -263,6 +265,11 @@ class MemService:
             from .multiroom import MultiroomSync
 
             MultiroomSync.sync_seasonal_from_peer(peer_url, self.db)
+            return
+        if ev.get("type") == "fillers_updated":
+            from .multiroom import MultiroomSync
+
+            MultiroomSync.sync_fillers_from_peer(peer_url, self.db, filler_pool=self.fillers)
             return
         if ev.get("type") in ("cache_updated", "guide_rebuilt"):
             from .multiroom import MultiroomSync
@@ -536,6 +543,7 @@ class MemService:
                     peers = self.multiroom.list_peers()
                     MultiroomSync.push_media_caches_to_peers(peers, self.db)
                     MultiroomSync.catchup_seasonal_from_peers(peers, self.db)
+                    MultiroomSync.catchup_fillers_from_peers(peers, self.db, filler_pool=self.fillers)
                     MultiroomSync.catchup_lineup_from_peers(
                         peers,
                         self.store,

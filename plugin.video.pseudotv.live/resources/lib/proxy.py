@@ -570,6 +570,7 @@ class MemProxyServer:
         on_reset: Callable[[], Any] | None = None,
         multiroom: Any = None,
         db: Any = None,
+        filler_pool: Any = None,
     ) -> None:
         self.store = store
         self.host = host
@@ -581,6 +582,7 @@ class MemProxyServer:
         self.on_reset = on_reset
         self.multiroom = multiroom
         self.db = db
+        self.filler_pool = filler_pool
         self.pvr_monitor = None
         self.pvr_telemetry: dict[str, Any] = {
             "m3u_last_fetch": 0,
@@ -1760,7 +1762,7 @@ class MemProxyServer:
                         "file_export": get_setting_bool("Enable_File_Export", False),
                         "cache_disabled": get_setting_bool("Disable_Cache", False),
                     }
-                    from .multiroom import get_lineup_updated_at, get_seasonal_updated_at
+                    from .multiroom import get_fillers_updated_at, get_lineup_updated_at, get_seasonal_updated_at
 
                     self._send_json(
                         HTTPStatus.OK,
@@ -1772,6 +1774,7 @@ class MemProxyServer:
                             "peer_lineup_sync": get_setting_bool("Enable_Peer_Lineup_Sync", False),
                             "lineup_updated_at": get_lineup_updated_at(proxy.db),
                             "seasonal_updated_at": get_seasonal_updated_at(proxy.db),
+                            "fillers_updated_at": get_fillers_updated_at(proxy.db),
                             "remote_server": get_setting("Remote_Server_URL", ""),
                             "pvr_sync": pvr_sync,
                             "memory": proxy.store.memory_stats(),
@@ -1971,6 +1974,21 @@ class MemProxyServer:
                             "custom_seasons": get_custom_seasons(proxy.db),
                             "raw_custom_seasons": get_raw_custom_seasons(proxy.db),
                             "seasonal_updated_at": get_seasonal_updated_at(proxy.db),
+                        },
+                    )
+                    return
+
+                if lower_path == "/api/fillers/custom":
+                    from .fillers import FILLER_CATEGORIES, get_custom_fillers
+                    from .multiroom import get_fillers_updated_at
+
+                    cat = qs.get("category", [""])[0].strip().lower()
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "custom_fillers": get_custom_fillers(proxy.db, category=cat),
+                            "categories": list(FILLER_CATEGORIES),
+                            "fillers_updated_at": get_fillers_updated_at(proxy.db),
                         },
                     )
                     return
@@ -2774,6 +2792,44 @@ class MemProxyServer:
                             MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), get_raw_custom_seasons(proxy.db), updated_at=s_ts)
                         proxy.publish_event("seasonal_updated", {"date_key": dkey, "seasonal_updated_at": s_ts})
                         self._send_json(HTTPStatus.OK, {"ok": True, "custom_seasons": seasons, "seasonal_updated_at": s_ts})
+                        return
+
+                    if path == "/api/fillers/custom":
+                        from .fillers import save_custom_fillers
+                        from .multiroom import MultiroomSync, set_fillers_updated_at
+
+                        data = self._read_json_body()
+                        cat = str(data.get("category") or "").strip().lower()
+                        merge_mode = bool(data.get("merge"))
+                        items_or_map = data.get("items") if (cat and isinstance(data.get("items"), list)) else data
+                        saved, rejected = save_custom_fillers(proxy.db, items_or_map, category=cat, merge=merge_mode)
+                        f_ts = set_fillers_updated_at(proxy.db)
+                        if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "load_custom_fillers"):
+                            proxy.filler_pool.load_custom_fillers()
+                        if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
+                            MultiroomSync.push_fillers_to_peers(proxy.multiroom.list_peers(), saved, updated_at=f_ts)
+                        proxy.publish_event("fillers_updated", {"category": cat or "all", "rejected": len(rejected), "fillers_updated_at": f_ts})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "custom_fillers": saved, "rejected": rejected, "fillers_updated_at": f_ts})
+                        return
+
+                    if path == "/api/fillers/sync":
+                        from .fillers import save_custom_fillers
+                        from .multiroom import get_fillers_updated_at, set_fillers_updated_at
+
+                        data = self._read_json_body()
+                        incoming = data.get("custom_fillers")
+                        in_ts = int(data.get("fillers_updated_at") or 0)
+                        local_ts = get_fillers_updated_at(proxy.db)
+                        if in_ts > 0 and local_ts > in_ts:
+                            self._send_json(HTTPStatus.OK, {"ok": True, "ignored": "stale", "fillers_updated_at": local_ts})
+                            return
+                        if proxy.db is not None and isinstance(incoming, dict):
+                            save_custom_fillers(proxy.db, incoming, merge=False)
+                            set_fillers_updated_at(proxy.db, in_ts if in_ts > 0 else None)
+                            if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "load_custom_fillers"):
+                                proxy.filler_pool.load_custom_fillers()
+                        proxy.publish_event("fillers_updated", {"synced": True, "fillers_updated_at": get_fillers_updated_at(proxy.db)})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "fillers_updated_at": get_fillers_updated_at(proxy.db)})
                         return
 
                     if path == "/api/peers/clone":
