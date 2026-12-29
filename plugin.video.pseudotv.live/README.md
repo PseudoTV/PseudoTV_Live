@@ -32,17 +32,13 @@ live streams. Users are required to supply media through their own Kodi library.
 - Compact, zlib-quantized metadata storage keeps guide memory small.
 
 ### Channel Studio (web UI)
-- Single-page editor at `http://<host>:50001/` — nine tabs: **Channels**,
-  **Live EPG Guide**, **DVR & Timers**, **Settings**, **Seasonal Calendar**,
-  **Multiroom Proxy**, **Backup & RAM**, **Wiki & Help**, **About**.
-- Open it from Kodi with the **Channel Manager** button (QR code) or the context
-  menu; scan from your phone or open on any LAN browser.
-- Instance tabs with live status dots (🟢 online / ⚪ offline / 🔴 error) for
-  this box and every discovered peer.
-- **Delete All** / **Clean Start** for a fast reset, full backup export/import,
-  and a live RAM/cache breakdown.
-- Built-in searchable **wiki** and official links in the **About** tab.
-- Active tab, settings sub-tab and wiki page are restored after a refresh.
+- Single-page editor at `http://<host>:50001/` (lazy-loaded & gzip'd) — seven tabs: **Channels**, **Live EPG Guide**, **DVR & Timers**, **Seasonal Calendar**, **Multiroom Proxy**, **Backup & System** (with Settings sub-tabs), and **Help & About**.
+- Includes a first-time **Welcome Guide & interactive Quick Tour**, drag-and-drop channel reordering, and a **Live Match Preview** (with optional **Show Fillers** toggle).
+- Open it from Kodi with the **Channel Manager** button (QR code) or the context menu; scan from your phone or open on any LAN browser.
+- Instance tabs with live status dots (🟢 online / ⚪ offline / 🔴 error) for this box and every discovered peer.
+- **Delete All** / **Clean Start** for a fast reset, full backup export/import (including `custom_seasons` and `custom_fillers`), and a live RAM/cache breakdown.
+- Built-in searchable **wiki** and official links in **Help & About**.
+- Active tab, settings sub-tab, and wiki page are restored after a refresh.
 
 ### Linear TV from your own library
 - Movies, TV shows, music, playlists and smart playlists (XSP) become always-on
@@ -59,14 +55,12 @@ live streams. Users are required to supply media through their own Kodi library.
 - **Auto-Next**: when a show ends, the next scheduled programme starts
   automatically (PseudoTV callback + Kodi native EPG-tag chaining), with an
   **OnNext** preview overlay (text/artwork/OSD/UpNext modes).
-- **EDL support**: auto skip-intro and mid-roll breaks (global or per-channel).
+- **EDL support**: EDL mid-roll breaks (global or 3-state per-channel override), plus EDL auto skip-intro restricted to VOD/Catchup/DVR/Playlist playback so linear TV stays aligned with EPG start times.
 - Radio channels play through Kodi's music-playlist path.
 
-### Channel rules
-- Named per-channel rules (no legacy numbered rule IDs) for content filters,
-  ordering/interleave, scheduling windows (`active_hours`, `days_of_week`,
-  grid alignment), PIN locks, overlays, fillers and guide presentation — edited
-  directly in Channel Studio. See the wiki [Rules](https://github.com/PseudoTV/PseudoTV_Live/wiki/Rules) page.
+### Channel rules & Seasonal Calendar
+- Named per-channel rules (no legacy numbered rule IDs) for content filters, ordering/interleave, scheduling windows (`active_hours`, `days_of_week`), PIN locks, overlays, fillers (including `None` / 3-state `Global Default / Force On / Off` overrides), and guide presentation — edited directly in Channel Studio. See the wiki [Rules](https://github.com/PseudoTV/PseudoTV_Live/wiki/Rules) page.
+- **Seasonal Calendar**: Tiered Kodi-filter-first matching (`actor`, `director`, `studio`, `tag` with holiday-only genre fallbacks), SQLite-indexed `holidays.json`, and shareable `.json` **Seasonal Packs**.
 
 ### Media pipeline
 - Missing runtimes are parsed from file headers or yt-dlp, **fingerprint-cached**
@@ -79,8 +73,8 @@ live streams. Users are required to supply media through their own Kodi library.
   pair with the right era and channel.
 
 ### Fillers
-- MPAA rating cards, bumpers, adverts and trailers woven between programmes,
-  with a FillerPool report and era/genre-matched trailer pairing.
+- `Pre-Roll → Bumpers → Ratings & Codecs` before content (1 entry each), dedicated Kodi version bumper pool (Mid/Post-Roll only, gated by `Post-Roll %`), root-fallback-only `Chance %` (quarter-step dropdowns), static `Post-Roll Count` (matches first, then generics), and Auto Post-Roll TV network rounding.
+- **Custom Shared Filler Lists** (collapsible in Settings → Fillers & Media): curate, export, and import `.json` packs using any Kodi VFS/network protocol (`special://`, `upnp://`, `plugin://`, `smb://`, `nfs://`, `http(s)://`, etc.).
 
 ### Trakt & AI (optional)
 - **Trakt device-code auth**: scan the QR / click once on your phone — no
@@ -89,12 +83,10 @@ live streams. Users are required to supply media through their own Kodi library.
 - **OpenRouter AI** channel builder and artwork fallback (bring-your-own-key).
 
 ### Multi-room (multi-instance)
-- LAN discovery (ZeroConf/Bonjour) with peer **status dots** and **share
-  verification** (central MySQL Kodi library or shared network paths required).
-- Peer M3U/XMLTV/genres are appended under friendly-name groups so peers show
-  up in your EPG; artwork/logo/duration caches sync between online instances.
-- Requirement: each instance needs a **unique Instance Name** and universal
-  media paths — duplicates are ignored.
+- LAN discovery (ZeroConf/Bonjour) with peer **status dots** and **share verification** (central MySQL Kodi library or shared network paths required).
+- **Peer Lineup Clone & Automatic CRDT Sync**: Opt-in boxes automatically sync channel lineups, seasonal calendar overrides, custom shared filler lists, and playback bookmarks (`play_ledger`) with startup/beacon catch-up, **Outlier** room support, and duplicate PVR channel suppression.
+- Outlier peer M3U/XMLTV/genres merge under friendly-name groups; artwork/logo/duration caches exchange between online instances.
+- Requirement: each instance needs a **unique Instance Name** and universal media paths — duplicates are ignored.
 
 ### Overlays & extras
 - Channel bug (with transparency/position controls), OnNext overlay, info-on-
