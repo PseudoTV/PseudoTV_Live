@@ -11,13 +11,13 @@ PseudoTV Live transforms your Kodi Library and Sources (Plugins, UPnP, etc...) i
 
 This version of the project is a ground-up rework around an in-memory core and the browser-based **Channel Studio**:
 
-- **In-memory guide engine** — channels, EPG and caches live in RAM (SQLite-backed), served gzip'd with ETags; builds are incremental and pause under memory pressure.
-- **Channel Studio** — a single-page web editor at `http://<host>:50001/` with tabs for channels, live EPG, DVR/timers, settings, seasons, multiroom, backups, a built-in wiki and project links; open it from Kodi via QR code. Instance tabs show live 🟢/⚪/🔴 status dots.
-- **EPG catch-up VOD** — selecting any past *or future* programme in the guide plays it from the beginning as a PVR broadcast, with the OSD showing that programme's own metadata.
-- **Auto-Next** — the next scheduled show starts automatically when the current one ends, with an OnNext preview overlay, EDL skip-intro and EDL mid-roll breaks.
+- **In-memory guide engine** — channels, EPG, SQLite-indexed seasonal specs, and caches live in RAM (SQLite-backed), served gzip'd with ETags; builds are incremental and pause under memory pressure.
+- **Channel Studio** — a single-page web editor at `http://<host>:50001/` (with a first-time Welcome Guide & interactive Quick Tour) featuring tabs for Channels, Live EPG Guide, DVR & Timers, Seasonal Calendar, Multiroom Proxy, Backup & System (with Settings), and Help & About; open it from Kodi via QR code. Instance tabs show live 🟢/⚪/🔴 status dots.
+- **Library Picker, Dynamic XSP & Smart Picks** — build channels from TV Networks, Movie Studios, Decades, Smart Playlists, Library Folders, Add-ons, Dynamic XSP rules, Trakt/MDBList lists, or OpenRouter AI, with real-time **Live Match Preview** and 3-state per-channel rule overrides.
+- **EPG catch-up VOD & Auto-Next** — selecting any past *or future* programme in the guide plays it from the start as a PVR broadcast; Auto-Next chains scheduled programmes with OnNext overlays, EDL mid-roll breaks, and EDL skip-intro (VOD/Catchup/DVR/Playlist playback so linear TV stays synced to EPG).
+- **Fillers & Seasonal Calendar** — `Pre-Roll → Bumpers → Ratings & Codecs` before content, Kodi version bumpers (Mid/Post-Roll), root-fallback-only `Chance %`, static `Post-Roll Count` / Auto Post-Roll TV rounding, and shareable `.json` packs for **Custom Shared Filler Lists** and **Seasonal Calendar** events (using native Kodi `actor`/`director`/`studio`/`tag` filters).
 - **Durations that stick** — missing runtimes are parsed (file headers / yt-dlp), fingerprint-cached, and optionally written back to your Kodi library.
-- **Trakt without typing** — device-code authorization by QR; Smart Picks browses public and your own Trakt lists.
-- **Multi-room** — LAN discovery, peer status dots, share verification (central DB / shared paths) and cache exchange between instances.
+- **Multi-room** — LAN discovery, peer status dots, share verification (central DB / shared paths), and automatic **Peer Lineup & CRDT Sync** for channels, seasonal overrides, custom fillers, and playback bookmarks (`play_ledger`) without duplicating PVR channels.
 
 ## What it isn't!
 
