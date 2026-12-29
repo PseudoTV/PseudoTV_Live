@@ -2430,6 +2430,8 @@ class MemProxyServer:
                             for it in items
                             if int(it.get("duration") or 0) > 0
                         ]
+                        from .fillers import describe_filler_plan
+
                         self._send_json(
                             HTTPStatus.OK,
                             {
@@ -2448,6 +2450,7 @@ class MemProxyServer:
                                 "max_dur_m": max(durs_m) if durs_m else 0,
                                 "sample": sample,
                                 "items": rich_items,
+                                "filler_plan": describe_filler_plan(str(data.get("filler_mode") or ""), rules),
                             },
                         )
                         return

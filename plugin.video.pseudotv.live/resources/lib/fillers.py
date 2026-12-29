@@ -209,21 +209,41 @@ _PLAYABLE_KODI_SCHEMES = (
     "plugin://",
     "smb://",
     "nfs://",
+    "nfs4://",
     "upnp://",
     "ftp://",
     "ftps://",
     "sftp://",
+    "ssh://",
     "webdav://",
     "dav://",
     "davs://",
+    "afp://",
+    "zeroconf://",
+    "multipath://",
+    "stacks://",
+    "library://",
+    "videodb://",
+    "musicdb://",
+    "pvr://",
     "rtsp://",
     "rtmp://",
     "udp://",
     "rtp://",
-    "pvr://",
-    "videodb://",
-    "musicdb://",
+    "rss://",
+    "shout://",
+    "mms://",
+    "mmsh://",
+    "zip://",
+    "rar://",
+    "iso9660://",
+    "bluray://",
+    "dvd://",
+    "cdda://",
+    "androidapp://",
 )
+
+FILLER_KODI_BUMPER = "kodi_bumper"
 
 FILLER_CATEGORIES = (
     FILLER_BUMPER,
@@ -364,6 +384,7 @@ class FillerPool:
             FILLER_RATING: [],
             FILLER_PREROLL: [],
             FILLER_POSTROLL: [],
+            FILLER_KODI_BUMPER: [],
         }
         self._ratings_by_code: dict[str, list[dict[str, Any]]] = {}
         self._tag_index: dict[str, dict[str, list[dict[str, Any]]]] = {k: {} for k in self._pools}
@@ -444,8 +465,11 @@ class FillerPool:
         groups: list[str] | tuple[str, ...] = (),
         resolution: str = "",
         year: int = 0,
+        root_chance: int = 100,
+        root_only: bool = False,
     ) -> dict[str, Any] | None:
         chooser = rng.choice if rng else random.choice
+        roller = rng.randint if rng else random.randint
         all_codecs: list[str] = []
         for c_raw in [codec, *(codecs or ()), resolution]:
             cn = _norm_tag(c_raw)
@@ -453,7 +477,7 @@ class FillerPool:
                 continue
             all_codecs.append(cn)
             all_codecs.extend(_CODEC_ALIASES.get(cn, ()))
-        if filler_type == FILLER_RATING:
+        if filler_type == FILLER_RATING and not root_only:
             if mpaa:
                 norm_m = mpaa.lower().replace("rated ", "").replace("us:", "").strip()
                 hit = self._lookup_tag(FILLER_RATING, [norm_m], chooser)
@@ -471,9 +495,17 @@ class FillerPool:
         bucket = self._pools.get(filler_type)
         if not bucket:
             return None
-        if filler_type in (FILLER_BUMPER, FILLER_COMMERCIAL, FILLER_PREROLL, FILLER_POSTROLL):
-            genre_parts = [g.strip() for g in str(genre or "").replace("/", ",").split(",") if g.strip()]
+        if filler_type == FILLER_KODI_BUMPER:
+            if root_chance <= 0 or (root_chance < 100 and roller(1, 100) > root_chance):
+                return None
             kodi_ver = _get_kodi_major_build()
+            hit = self._lookup_tag(FILLER_KODI_BUMPER, [kodi_ver, f"kodi {kodi_ver}"], chooser)
+            if hit:
+                return hit
+            root_k = self._root_pools.get(FILLER_KODI_BUMPER)
+            return dict(chooser(root_k)) if root_k else dict(chooser(bucket))
+        if not root_only and filler_type in (FILLER_BUMPER, FILLER_COMMERCIAL, FILLER_PREROLL, FILLER_POSTROLL):
+            genre_parts = [g.strip() for g in str(genre or "").replace("/", ",").split(",") if g.strip()]
             keys = [
                 channel_name,
                 *(groups or ()),
@@ -481,13 +513,11 @@ class FillerPool:
                 network,
                 *genre_parts,
                 *all_codecs,
-                kodi_ver,
-                f"kodi {kodi_ver}",
             ]
             hit = self._lookup_tag(filler_type, keys, chooser)
             if hit:
                 return hit
-        if filler_type == FILLER_TRAILER and (genre or studio or network or mpaa or resolution or year or channel_name):
+        if not root_only and filler_type == FILLER_TRAILER and (genre or studio or network or mpaa or resolution or year or channel_name):
             g_low = genre.strip().lower()
             s_low = (studio or network).strip().lower()
             c_low = channel_name.strip().lower()
@@ -524,6 +554,8 @@ class FillerPool:
                 top_sc = max(s for s, _ in scored)
                 top = [c for s, c in scored if s == top_sc]
                 return dict(chooser(top))
+        if root_chance <= 0 or (root_chance < 100 and roller(1, 100) > root_chance):
+            return None
         root_bucket = self._root_pools.get(filler_type)
         if root_bucket:
             return dict(chooser(root_bucket))
@@ -618,7 +650,8 @@ class FillerPool:
                 res_dir = translate_path(f"special://home/addons/{aid}/resources")
                 found = _scan_filler_dir(res_dir, default_dur)
                 if found:
-                    self.add_items(ftype, found)
+                    target_type = FILLER_KODI_BUMPER if (ftype == FILLER_BUMPER and aid == "resource.videos.bumpers.kodi") else ftype
+                    self.add_items(target_type, found)
 
         # 3. Kodi library movie trailers (full catalog with genre, studio, network, mpaa, resolution)
         if get_setting_bool("Include_Trailers_KODI", False):
@@ -667,8 +700,10 @@ class FillerPool:
 
 
 def resolve_effective_filler_mode(channel_filler_mode: str) -> str:
-    """Combine per-channel filler_mode with global settings.xml filler toggles."""
+    """Combine per-channel filler_mode with global settings.xml filler toggles ('none'/'off' disables)."""
     if channel_filler_mode:
+        if channel_filler_mode.strip().lower() in ("none", "off", "disabled"):
+            return ""
         return channel_filler_mode
     if not get_setting_bool("Enable_Fillers", False):
         return ""
@@ -687,6 +722,7 @@ def _split_edl_midrolls(
     min_secs: int,
     channel_name: str = "",
     groups: list[str] | tuple[str, ...] = (),
+    post_chance: int = 100,
 ) -> list[dict[str, Any]]:
     """Split a long non-music programme at EDL commercial markers (action=3) with mid-roll fillers."""
     dur = int(prog.get("duration") or 0)
@@ -715,7 +751,9 @@ def _split_edl_midrolls(
         seg["duration"] = seg_dur
         segments.append(seg)
         if idx < len(bounds) - 2:
-            for kind in (FILLER_COMMERCIAL, FILLER_BUMPER, FILLER_TRAILER):
+            mid_kinds = [FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_BUMPER, FILLER_KODI_BUMPER]
+            rng.shuffle(mid_kinds)
+            for kind in mid_kinds:
                 filler = pool.pick(
                     kind,
                     rng,
@@ -727,11 +765,44 @@ def _split_edl_midrolls(
                     groups=groups,
                     resolution=p_res,
                     year=p_year,
+                    root_chance=post_chance,
                 )
                 if filler:
                     segments.append(filler)
                     break
     return segments or [prog]
+
+
+def describe_filler_plan(channel_filler_mode: str = "", rules: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return effective filler types, chances, and triggers for Channel Studio preview (no disk scan)."""
+    r = rules or {}
+    eff = resolve_effective_filler_mode(channel_filler_mode)
+    modes = {m.strip().lower() for m in eff.split(",") if m.strip()}
+    pre_types = [t for t in ("bumper", "rating", "preroll") if t in modes]
+    post_types = [t for t in ("commercial", "trailer", "postroll") if t in modes]
+    raw_pre = r.get("pre_chance")
+    raw_post = r.get("post_chance")
+    pre_chance = max(0, min(100, int(raw_pre))) if raw_pre not in (None, "") else (get_setting_int("Random_Pre_Chance", 100) or 100)
+    post_chance = max(0, min(100, int(raw_post))) if raw_post not in (None, "") else (get_setting_int("Random_Post_Chance", 100) or 100)
+    if not get_setting_bool("Enable_Fillers", False) and not channel_filler_mode:
+        pre_types, post_types = [], []
+    mid_on = bool(r.get("commercial_break")) if r.get("commercial_break") is not None else get_setting_bool("Enable_Midroll", False)
+    mid_min = max(5, int(r.get("commercial_break_min") or get_setting_int("Midroll_Min_Minutes", 45) or 45))
+    raw_pc = r.get("post_count")
+    post_count = max(0, min(10, int(raw_pc))) if raw_pc not in (None, "") else max(0, min(10, get_setting_int("Enable_Postroll", 0)))
+    if post_count == 0 and post_types:
+        post_count = 1
+    return {
+        "effective_mode": eff,
+        "pre_types": pre_types,
+        "post_types": post_types,
+        "pre_chance": pre_chance,
+        "post_chance": post_chance,
+        "post_count": post_count,
+        "midroll_enabled": bool(mid_on),
+        "midroll_min": mid_min,
+        "grid_align_min": max(0, int(r.get("grid_align_min") or 0)),
+    }
 
 
 def inject_fillers(
@@ -746,14 +817,20 @@ def inject_fillers(
     """Interleave configured fillers (including EDL mid-rolls, MPAA/codec/channel matching & chance %) between programmes."""
     effective_mode = resolve_effective_filler_mode(filler_mode)
     rules = rules or {}
-    midroll_on = bool(rules.get("commercial_break")) or get_setting_bool("Enable_Midroll", False)
+    midroll_on = bool(rules["commercial_break"]) if rules.get("commercial_break") is not None else get_setting_bool("Enable_Midroll", False)
     if not programmes or pool is None or (not effective_mode and not midroll_on) or not pool.has_any():
         return programmes
 
     rng = random.Random(seed) if seed is not None else random.Random()
     modes = {m.strip().lower() for m in effective_mode.split(",") if m.strip()}
-    pre_chance = get_setting_int("Random_Pre_Chance", 100) or 100
-    post_chance = get_setting_int("Random_Post_Chance", 100) or 100
+    raw_pre = rules.get("pre_chance")
+    raw_post = rules.get("post_chance")
+    pre_chance = max(0, min(100, int(raw_pre))) if raw_pre not in (None, "") else (get_setting_int("Random_Pre_Chance", 100) or 100)
+    post_chance = max(0, min(100, int(raw_post))) if raw_post not in (None, "") else (get_setting_int("Random_Post_Chance", 100) or 100)
+    raw_pc = rules.get("post_count")
+    post_count = max(0, min(10, int(raw_pc))) if raw_pc not in (None, "") else max(0, min(10, get_setting_int("Enable_Postroll", 0)))
+    if post_count == 0 and any(k in modes for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL, FILLER_BUMPER)):
+        post_count = 1
     mid_min_secs = max(5, int(rules.get("commercial_break_min") or get_setting_int("Midroll_Min_Minutes", 45) or 45)) * 60
     out: list[dict[str, Any]] = []
 
@@ -765,7 +842,7 @@ def inject_fillers(
         p_codecs = [str(p_meta.get("audio_codec") or ""), str(p_meta.get("video_codec") or "")]
         p_res = str(p_meta.get("resolution") or "")
         p_year = int(p_meta.get("year") or 0)
-        if modes and rng.randint(1, 100) <= pre_chance:
+        if modes:
             for pre in (FILLER_PREROLL, FILLER_BUMPER, FILLER_RATING):
                 if pre in modes:
                     item = pool.pick(
@@ -778,18 +855,31 @@ def inject_fillers(
                         channel_name=channel_name,
                         groups=groups,
                         resolution=p_res,
+                        root_chance=pre_chance,
                     )
                     if item:
                         out.append(item)
 
         if midroll_on:
-            out.extend(_split_edl_midrolls(prog, pool, rng, mid_min_secs, channel_name=channel_name, groups=groups))
+            out.extend(_split_edl_midrolls(prog, pool, rng, mid_min_secs, channel_name=channel_name, groups=groups, post_chance=post_chance))
         else:
             out.append(prog)
 
-        if modes and rng.randint(1, 100) <= post_chance:
-            for post in (FILLER_TRAILER, FILLER_COMMERCIAL, FILLER_POSTROLL):
-                if post in modes:
+        if modes and post_count > 0:
+            post_kinds = [
+                k for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL)
+                if k in modes
+            ]
+            if FILLER_BUMPER in modes and pool.counts().get(FILLER_KODI_BUMPER, 0) > 0:
+                post_kinds.append(FILLER_KODI_BUMPER)
+            if post_kinds:
+                slot_posts: list[dict[str, Any]] = []
+                seen_post_paths: set[str] = set()
+                # Pass 1: channel/content matches first (0% generic root)
+                rng.shuffle(post_kinds)
+                for post in post_kinds:
+                    if len(slot_posts) >= post_count:
+                        break
                     item = pool.pick(
                         post,
                         rng,
@@ -801,9 +891,34 @@ def inject_fillers(
                         groups=groups,
                         resolution=p_res,
                         year=p_year,
+                        root_chance=0,
                     )
-                    if item:
-                        out.append(item)
+                    if item and item.get("path") not in seen_post_paths:
+                        seen_post_paths.add(str(item.get("path") or ""))
+                        slot_posts.append(item)
+                # Pass 2: fill remaining count with generic/root fallbacks gated by post_chance
+                attempts = 0
+                while len(slot_posts) < post_count and attempts < post_count * 2:
+                    attempts += 1
+                    post = rng.choice(post_kinds)
+                    item = pool.pick(
+                        post,
+                        rng,
+                        mpaa=mpaa,
+                        genre=p_genre,
+                        studio=p_studio,
+                        codecs=p_codecs,
+                        channel_name=channel_name,
+                        groups=groups,
+                        resolution=p_res,
+                        year=p_year,
+                        root_chance=post_chance,
+                        root_only=True,
+                    )
+                    if item and item.get("path") not in seen_post_paths:
+                        seen_post_paths.add(str(item.get("path") or ""))
+                        slot_posts.append(item)
+                out.extend(slot_posts)
 
     return out
 
@@ -817,6 +932,7 @@ def pack_gap_fillers(
     seed: int | None = None,
     channel_name: str = "",
     groups: list[str] | tuple[str, ...] = (),
+    root_chance: int = 100,
 ) -> list[dict[str, Any]]:
     """Pack real-duration post-roll fillers (commercials/trailers/bumpers) into a grid gap."""
     if pool is None or gap_sec < 15 or not pool.has_any():
@@ -825,12 +941,12 @@ def pack_gap_fillers(
     enabled = {m.strip().lower() for m in effective_mode.split(",") if m.strip()}
     counts = pool.counts()
     candidate_kinds = [
-        k for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL, FILLER_BUMPER)
-        if counts.get(k, 0) > 0 and (not enabled or k in enabled)
+        k for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL, FILLER_BUMPER, FILLER_KODI_BUMPER)
+        if counts.get(k, 0) > 0 and (not enabled or k in enabled or (k == FILLER_KODI_BUMPER and FILLER_BUMPER in enabled))
     ]
     if not candidate_kinds:
         candidate_kinds = [
-            k for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL, FILLER_BUMPER)
+            k for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL, FILLER_BUMPER, FILLER_KODI_BUMPER)
             if counts.get(k, 0) > 0
         ]
     if not candidate_kinds:
@@ -861,6 +977,7 @@ def pack_gap_fillers(
             groups=groups,
             resolution=p_res,
             year=p_year,
+            root_chance=root_chance,
         )
         if not item:
             misses += 1

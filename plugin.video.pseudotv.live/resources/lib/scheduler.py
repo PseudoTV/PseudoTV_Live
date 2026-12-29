@@ -93,7 +93,16 @@ def build_schedule(
     end_ts = end_ts_override if end_ts_override is not None else (cursor + max(1, days) * 86400)
     grid_sec = max(0, int(grid_align_min)) * 60
 
-    cycle = inject_fillers(lineup, filler_pool, filler_mode=filler_mode, rules=rules, channel_name=channel_name, groups=groups)
+    seed_val = (rules or {}).get("seed")
+    cycle = inject_fillers(
+        lineup,
+        filler_pool,
+        filler_mode=filler_mode,
+        seed=seed_val,
+        rules=rules,
+        channel_name=channel_name,
+        groups=groups,
+    )
     if not cycle:
         return []
 
@@ -173,11 +182,29 @@ def build_schedule(
         )
         cursor += dur
 
-        # Optional TV grid alignment (pack real-duration fillers into gap before padding)
-        if grid_sec > 0 and (cursor % grid_sec) != 0 and cursor < end_ts and not (int(item.get("flags", 0)) & FLAG_FILLER):
-            rem = min(grid_sec - (cursor % grid_sec), end_ts - cursor)
+        # TV network grid alignment (fixed grid_align_min, or auto post-roll rounding for real-TV start times)
+        eff_grid_sec = grid_sec
+        if eff_grid_sec <= 0 and filler_pool is not None and dur >= 600:
+            # Auto post-roll rounding: <=15m->15m, <=30m->30m, >30m->60m when post-roll fillers are active
+            from .fillers import describe_filler_plan
+            fplan = describe_filler_plan(filler_mode, rules)
+            if fplan.get("post_types"):
+                eff_grid_sec = 900 if dur <= 900 else (1800 if dur <= 1800 else 3600)
+        if eff_grid_sec > 0 and (cursor % eff_grid_sec) != 0 and cursor < end_ts and not (int(item.get("flags", 0)) & FLAG_FILLER):
+            rem = min(eff_grid_sec - (cursor % eff_grid_sec), end_ts - cursor)
             if rem > 0:
-                gap_fillers = pack_gap_fillers(filler_pool, rem, filler_mode=filler_mode, prog=schedule[-1], channel_name=channel_name, groups=groups)
+                from .fillers import describe_filler_plan
+                post_ch = describe_filler_plan(filler_mode, rules).get("post_chance", 100)
+                gap_fillers = pack_gap_fillers(
+                    filler_pool,
+                    rem,
+                    filler_mode=filler_mode,
+                    prog=schedule[-1],
+                    seed=seed_val,
+                    channel_name=channel_name,
+                    groups=groups,
+                    root_chance=post_ch,
+                )
                 for gf in gap_fillers:
                     gdur = max(1, int(gf.get("duration") or 30))
                     schedule.append(

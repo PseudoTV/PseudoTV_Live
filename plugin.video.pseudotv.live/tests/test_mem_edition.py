@@ -1456,6 +1456,49 @@ def test_http_routes_gzip_fillers_backup_and_ledger(tmp_path):
         db.close()
 
 
+def test_kodi_bumper_special_pool_version_and_post_chance(monkeypatch):
+    import random
+    from resources.lib import fillers
+
+    monkeypatch.setattr(fillers, "_get_kodi_major_build", lambda: "21")
+    pool = fillers.FillerPool()
+    pool.add_items(
+        fillers.FILLER_KODI_BUMPER,
+        [
+            {"title": "Kodi 21 Spot", "path": "special://kodi/21/spot.mp4", "tags": ["21"], "duration": 10},
+            {"title": "Kodi 20 Spot", "path": "special://kodi/20/spot.mp4", "tags": ["20"], "duration": 10},
+            {"title": "HBO Tag", "path": "special://kodi/hbo/spot.mp4", "tags": ["hbo"], "duration": 10},
+        ],
+    )
+    rng = random.Random(42)
+    # 0% chance -> never picked
+    assert pool.pick(fillers.FILLER_KODI_BUMPER, rng, channel_name="HBO", root_chance=0) is None
+    # 100% chance -> matches only Kodi version (ignores channel_name="HBO")
+    picked = pool.pick(fillers.FILLER_KODI_BUMPER, rng, channel_name="HBO", root_chance=100)
+    assert picked is not None and picked["path"] == "special://kodi/21/spot.mp4"
+    # Pre-roll never picks FILLER_KODI_BUMPER; post-roll does when bumper is enabled
+    progs = [{"title": "Show", "path": "smb://nas/s.mkv", "duration": 1800, "meta": {}}]
+    res_pre = fillers.inject_fillers(progs, pool, filler_mode="bumper", rules={"pre_chance": 100, "post_chance": 0}, seed=1)
+    assert len(res_pre) == 1  # skipped in pre-roll & 0% in post-roll
+    res_post = fillers.inject_fillers(progs, pool, filler_mode="bumper", rules={"pre_chance": 100, "post_chance": 100}, seed=1)
+    assert len(res_post) == 2 and res_post[1]["path"] == "special://kodi/21/spot.mp4"
+
+    # Static post_count picks matched items first, then fills remainder with generics
+    pool2 = fillers.FillerPool()
+    pool2.add_items(
+        fillers.FILLER_COMMERCIAL,
+        [
+            {"title": "SciFi Ad", "path": "https://ads/scifi.mp4", "tags": ["sci-fi"], "duration": 30},
+            {"title": "Root Ad", "path": "https://ads/root.mp4", "tags": [], "is_root": True, "duration": 30},
+        ],
+    )
+    progs2 = [{"title": "Trek", "path": "smb://nas/trek.mkv", "duration": 1800, "genre": "Sci-Fi", "meta": {}}]
+    res_cnt = fillers.inject_fillers(progs2, pool2, filler_mode="commercial", rules={"post_count": 2, "post_chance": 100}, seed=7)
+    assert len(res_cnt) == 3
+    assert res_cnt[1]["path"] == "https://ads/scifi.mp4"
+    assert res_cnt[2]["path"] == "https://ads/root.mp4"
+
+
 
 
 

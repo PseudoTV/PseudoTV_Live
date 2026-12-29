@@ -2544,7 +2544,8 @@ class MemPlayer(_BasePlayer):
         self._orig_playcount = None
         if not file_path or not IN_KODI:
             return
-        if not (self._active_rules.get("rollback_watched") or get_setting_bool("Rollback_Watched", False)):
+        rb = self._active_rules.get("rollback_watched")
+        if not (bool(rb) if rb is not None else get_setting_bool("Rollback_Watched", False)):
             return
         fname = os.path.basename(file_path.replace("\\", "/")) or file_path[-40:]
         for media_type, method, list_key, id_key in (
@@ -3016,7 +3017,7 @@ class MemPlayer(_BasePlayer):
         if (
             self._last_file
             and self._intro_skipped_file != self._last_file
-            and (self._active_rules.get("skip_intro") or get_setting_bool("Enable_Skip_Intro", False))
+            and (bool(self._active_rules.get("skip_intro")) if self._active_rules.get("skip_intro") is not None else get_setting_bool("Enable_Skip_Intro", False))
         ):
             max_win = int(self._active_rules.get("skip_intro_max") or 300)
             target = get_edl_intro_skip_target(self._last_file, pos, max_window=max_win)

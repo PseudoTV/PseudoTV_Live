@@ -111,11 +111,11 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | **Enable Pre-Roll** (`Enable_Preroll`) | select | `-1` (-1 = Auto, 0 = Disabled) | Play ratings and bumpers before programs. Default: OFF. (XML default is actually -1 = Auto, not 0 = Disabled.) |
-| **Random Pre-Roll Chance** (`Random_Pre_Chance`) | slider | `25` (range 0–100, step 1) | Chance a random video is used when none matches. Default: 25%. |
+| **Random Pre-Roll Chance** (`Random_Pre_Chance`) | slider | `25` (range 0–100, step 1) | % chance a generic root-folder Pre-Roll filler is used when no channel/content filler matches. Default: 25%. |
 | **Bumper Resources** (`Resource_Bumpers`) | addon multiselect | `resource.videos.bumpers.pseudotv\|resource.videos.bumpers.kodi` | Addons that provide bumper videos. Default: PseudoTV + Kodi bumpers. |
 | **Rating Resources** (`Resource_Ratings`) | addon multiselect | `resource.videos.ratings.mpaa.classic` | Addons providing rating card videos. Default: MPAA classic. |
 | **Enable Post-Roll** (`Enable_Postroll`) | select | `0` (-1 = Auto, 0 = Disabled, 1 = One Insert, 2 = Two Inserts, 3 = Three Inserts) | Play adverts and trailers after programs. Default: OFF. |
-| **Random Post-Roll Chance** (`Random_Post_Chance`) | slider | `25` (range 0–100, step 1) | Chance a random video is used when none matches. Default: 25%. |
+| **Random Post-Roll Chance** (`Random_Post_Chance`) | slider | `25` (range 0–100, step 1) | % chance a generic root-folder Post-Roll or Kodi version bumper is used when no channel/content filler matches. Default: 25%. |
 | **Advert Resources** (`Resource_Adverts`) | addon multiselect | (empty) | Addons providing advert videos. Default: None. |
 | **Trailer Resources** (`Resource_Trailers`) | addon multiselect | (empty) | Addons providing trailer videos. Default: None. |
 | **Include Kodi Trailers** (`Include_Trailers_KODI`) | bool | `true` | Use trailers from your Kodi library. Default: ON. |

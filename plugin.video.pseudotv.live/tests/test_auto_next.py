@@ -1057,8 +1057,12 @@ def test_filler_pool_matches_channel_genre_studio_rating_and_codec(tmp_path):
     (kodi22_dir / "kodi_22.mp4").write_bytes(b"")
     (dts_dir / "dts_sound.mp4").write_bytes(b"")
 
+    from resources.lib.fillers import FILLER_KODI_BUMPER
+
     pool = FillerPool()
-    pool.add_items(FILLER_BUMPER, _scan_filler_dir(str(tmp_path), 15), persist=False)
+    scanned = _scan_filler_dir(str(tmp_path), 15)
+    pool.add_items(FILLER_BUMPER, scanned, persist=False)
+    pool.add_items(FILLER_KODI_BUMPER, scanned, persist=False)
     pool.add_items(
         FILLER_RATING,
         [
@@ -1071,7 +1075,8 @@ def test_filler_pool_matches_channel_genre_studio_rating_and_codec(tmp_path):
     )
     assert pool.pick(FILLER_BUMPER, channel_name="HBO")["path"].endswith("hbo_ident.mp4")
     assert pool.pick(FILLER_BUMPER, genre="Comedy")["path"].endswith("laugh_break.mp4")
-    assert pool.pick(FILLER_BUMPER, channel_name="Unmatched Channel")["path"].endswith("kodi_22.mp4")
+    assert pool.pick(FILLER_BUMPER, channel_name="Unmatched Channel")["path"].endswith("root_bumper.mp4")
+    assert pool.pick(FILLER_KODI_BUMPER, channel_name="Unmatched Channel")["path"].endswith("kodi_22.mp4")
     root_only_pool = FillerPool()
     root_only_pool.add_items(
         FILLER_BUMPER,

@@ -1181,13 +1181,19 @@
             <input type="hidden" id="edFillers" value="" />
             <button type="button" class="ms-btn" id="edFillersBtn" onclick="toggleFillersMenu(event)" title="Select one or more filler types (leave empty to use Global Settings)"><span id="edFillersLbl">Global Default</span><span>&#9662;</span></button>
             <div class="ms-menu" id="edFillersMenu" onclick="event.stopPropagation()">
-              <label title="Played before programmes (Pre-Roll)."><input type="checkbox" value="bumper" onchange="onFillerCheckChange()" /> Bumpers (Pre-Roll)</label>
-              <label title="MPAA/TV rating &amp; audio/video codec cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange()" /> Ratings &amp; Codecs (Pre-Roll)</label>
-              <label title="Played after programmes, in grid gaps, and at EDL mid-rolls (Post / Mid-Roll)."><input type="checkbox" value="commercial" onchange="onFillerCheckChange()" /> Commercials (Post / Mid-Roll)</label>
-              <label title="Movie/show trailers played after programmes and in grid gaps (Post / Mid-Roll)."><input type="checkbox" value="trailer" onchange="onFillerCheckChange()" /> Trailers (Post / Mid-Roll)</label>
+              <label title="Explicitly disable all fillers on this channel even when global Fillers are enabled."><input type="checkbox" value="none" onchange="onFillerCheckChange(this)" /> None (Disable Fillers)</label>
+              <label title="Custom Pre-Roll clips played before programmes."><input type="checkbox" value="preroll" onchange="onFillerCheckChange(this)" /> Pre-Roll</label>
+              <label title="Played before programmes (Pre-Roll)."><input type="checkbox" value="bumper" onchange="onFillerCheckChange(this)" /> Bumpers (Pre-Roll)</label>
+              <label title="MPAA/TV rating &amp; audio/video codec cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange(this)" /> Ratings &amp; Codecs (Pre-Roll)</label>
+              <label title="Played after programmes, in grid gaps, and at EDL mid-rolls (Post / Mid-Roll)."><input type="checkbox" value="commercial" onchange="onFillerCheckChange(this)" /> Commercials (Post / Mid-Roll)</label>
+              <label title="Movie/show trailers played after programmes and in grid gaps (Post / Mid-Roll)."><input type="checkbox" value="trailer" onchange="onFillerCheckChange(this)" /> Trailers (Post / Mid-Roll)</label>
+              <label title="Custom Post-Roll clips played after programmes."><input type="checkbox" value="postroll" onchange="onFillerCheckChange(this)" /> Post-Roll</label>
             </div>
           </div>
         </div>
+        <div class="field"><label title="% chance a generic root-folder Pre-Roll filler is used when no channel-specific filler matches (blank = Global Default).">Pre-Roll % (Root Fallback)</label><input id="edPreChance" type="number" min="0" max="100" placeholder="Global" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="% chance a generic root-folder Post-Roll filler is used when no channel-specific filler matches (blank = Global Default).">Post-Roll % (Root Fallback)</label><input id="edPostChance" type="number" min="0" max="100" placeholder="Global" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Target number of Post-Roll fillers after each show (blank = Global Enable_Postroll, 1–5 = static count; matches first, then generics).">Post-Roll Count</label><input id="edPostCount" type="number" min="0" max="10" placeholder="Global" oninput="scheduleRulePreview()" /></div>
         <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = no extra spacing).">Repeat Spacing</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div id="edBlockWrap" class="field" style="display:none">
@@ -1378,6 +1384,10 @@
             <div class="ms-menu" id="edExcStudiosMenu" onclick="event.stopPropagation()"></div>
           </div>
         </div>
+        <div class="field"><label title="Restores Kodi's original watched status after PseudoTV finishes playing an item on this channel.">Rollback Watched</label><select id="edRollback"><option value="">Global Default</option><option value="true">Force On</option><option value="false">Off (Disable)</option></select></div>
+        <div class="field"><label title="Briefly displays the program info / OnNext banner when tuning into this channel.">Info on Tune</label><select id="edInfoTune"><option value="">Global Default</option><option value="true">Force On</option><option value="false">Off (Disable)</option></select></div>
+        <div class="field"><label title="Uses EDL markers (if present) to automatically skip show intros on this channel.">Skip Intro (EDL)</label><select id="edSkipIntro"><option value="">Global Default</option><option value="true">Force On</option><option value="false">Off (Disable)</option></select></div>
+        <div class="field"><label title="Inserts mid-roll filler breaks at EDL commercial/scene markers when available.">EDL Mid-Rolls</label><select id="edCommercialBreak" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="true">Force On</option><option value="false">Off (Disable)</option></select></div>
       </div>
       <div class="toolbar" style="margin-top:8px;gap:6px 14px;font-size:0.81rem">
         <label title="Include Specials (S00) on this channel, overriding global Ignore Specials."><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Include Specials (S00)</label>
@@ -1390,10 +1400,6 @@
         <label title="Hides the corner channel bug logo on this channel even when global Channel Bug is enabled."><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
         <label title="Automatically turns on subtitles whenever this channel starts playing."><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
         <label title="Prevents PseudoTV playback on this channel from scrobbling to Trakt."><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
-        <label title="Restores Kodi's original watched status after PseudoTV finishes playing an item on this channel."><input type="checkbox" id="edRollback" /> Rollback Watched</label>
-        <label title="Briefly displays the program info / OnNext banner when tuning into this channel."><input type="checkbox" id="edInfoTune" /> Info on Tune</label>
-        <label title="Uses EDL markers (if present) to automatically skip show intros on this channel."><input type="checkbox" id="edSkipIntro" /> Skip Intro (EDL)</label>
-        <label title="Inserts mid-roll filler breaks at EDL commercial/scene markers when available."><input type="checkbox" id="edCommercialBreak" /> EDL Mid-Rolls</label>
         <label title="Keeps this channel in your studio list but hides it from the M3U/XMLTV guide sent to Kodi PVR."><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
         <label title="Omit this channel from Live TV / EPG and publish its lineup into Kodi PVR → Recordings as an on-demand folder."><input type="checkbox" id="edMediaVod" /> Publish as VOD / Recordings</label>
         <label title="Keep this channel in XMLTV/editor but omit it from the M3U playlist."><input type="checkbox" id="edExcludeM3u" /> Exclude from M3U</label>
@@ -3653,6 +3659,9 @@ async function openEditor(ch = null, draftWrap = null) {
   document.getElementById('edOrder').value = r.order || 'default';
   document.getElementById('edGrid').value = String(r.grid_align_min || 0);
   setFillersValue(applySrc ? (applySrc.filler_mode || '') : '');
+  document.getElementById('edPreChance').value = (r.pre_chance !== undefined && r.pre_chance !== null && r.pre_chance !== '') ? String(r.pre_chance) : '';
+  document.getElementById('edPostChance').value = (r.post_chance !== undefined && r.post_chance !== null && r.post_chance !== '') ? String(r.post_chance) : '';
+  document.getElementById('edPostCount').value = (r.post_count !== undefined && r.post_count !== null && r.post_count !== '') ? String(r.post_count) : '';
   document.getElementById('edPin').value = r.pin_lock || '';
   document.getElementById('edEnabled').checked = ch ? ch.enabled !== false : true;
   document.getElementById('edCatchup').checked = ch ? ch.catchup !== false : true;
@@ -3673,10 +3682,10 @@ async function openEditor(ch = null, draftWrap = null) {
   document.getElementById('edMinDays').value = String(r.min_days || 0);
   document.getElementById('edForceSubs').checked = !!r.force_subtitles;
   document.getElementById('edNoTrakt').checked = !!r.disable_trakt;
-  document.getElementById('edRollback').checked = !!r.rollback_watched;
-  document.getElementById('edInfoTune').checked = !!r.info_on_change;
-  document.getElementById('edSkipIntro').checked = !!r.skip_intro;
-  document.getElementById('edCommercialBreak').checked = !!r.commercial_break;
+  document.getElementById('edRollback').value = (r.rollback_watched === true) ? 'true' : (r.rollback_watched === false ? 'false' : '');
+  document.getElementById('edInfoTune').value = (r.info_on_change === true) ? 'true' : (r.info_on_change === false ? 'false' : '');
+  document.getElementById('edSkipIntro').value = (r.skip_intro === true) ? 'true' : (r.skip_intro === false ? 'false' : '');
+  document.getElementById('edCommercialBreak').value = (r.commercial_break === true) ? 'true' : (r.commercial_break === false ? 'false' : '');
   document.getElementById('edHideCh').checked = !!r.hide_channel;
   document.getElementById('edMediaVod').checked = !!r.media_vod;
   setTagField('kwExc', r.keyword_exclude || '');
@@ -3792,13 +3801,29 @@ function renderPreviewBox(res) {
     box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched on this page — check source paths or relax rules.</small></div>`;
     return;
   }
+  const fp = res.filler_plan || null;
+  const fNote = (fp && (fp.pre_types?.length || fp.post_types?.length || fp.grid_align_min > 0))
+    ? `<div style="margin-top:4px;font-size:0.75rem;color:var(--muted)">Fillers: Pre [${(fp.pre_types || []).join(', ') || 'off'} · ${fp.pre_chance}%] · Post [${(fp.post_types || []).join(', ') || 'off'} · ${fp.post_chance}%]${fp.grid_align_min > 0 ? ` · Grid ${fp.grid_align_min}m` : ''}</div>`
+    : '';
   const rows = items.map((it, idx) => {
     const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
     const sub = it.subtitle ? ` — <span style="color:var(--muted)">${escHtml(it.subtitle)}</span>` : '';
     const se = it.se ? ` <span class="badge">${escHtml(it.se)}</span>` : '';
-    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${startIdx + idx + 1}.</b> ${escHtml(it.title)}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${escHtml(metaBits)}</div></div>`;
+    const prePh = (fp && fp.pre_types && fp.pre_types.length && fp.pre_chance > 0)
+      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(93,173,226,0.45)">&#8627; <i>Pre-Roll Placeholder:</i> ${escHtml(fp.pre_types.join(', '))} (${fp.pre_chance}% chance before show)</div>`
+      : '';
+    const midPh = (fp && fp.midroll_enabled && it.duration_min >= (fp.midroll_min || 45))
+      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(245,176,65,0.5)">&#8627; <i>Mid-Roll Placeholder:</i> Commercials (EDL break, &ge;${fp.midroll_min}m)</div>`
+      : '';
+    const postReasons = [];
+    if (fp && fp.post_types && fp.post_types.length && (fp.post_chance > 0 || fp.post_count > 0)) postReasons.push(`${fp.post_types.join(', ')} (up to ${fp.post_count || 1} · ${fp.post_chance}% generic)`);
+    if (fp && fp.grid_align_min > 0) postReasons.push(`${fp.grid_align_min}m grid gap fill`);
+    const postPh = postReasons.length
+      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0 4px;border-left:2px dashed rgba(46,204,113,0.45)">&#8627; <i>Post-Roll Placeholder:</i> ${escHtml(postReasons.join(' · '))}</div>`
+      : '';
+    return `${prePh}<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${startIdx + idx + 1}.</b> ${escHtml(it.title)}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${escHtml(metaBits)}</div></div>${midPh}${postPh}`;
   }).join('');
-  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div><div style="max-height:210px;overflow-y:auto">${rows}</div>`;
+  box.innerHTML = `<div style="margin-bottom:6px">${summary}${fNote}</div><div style="max-height:210px;overflow-y:auto">${rows}</div>`;
 }
 
 function scheduleRulePreview() {
@@ -3896,14 +3921,21 @@ function collectEditorPayload() {
   if (kw) rules.keyword_include = kw;
   const sp = parseInt(document.getElementById('edSpacing').value || '0', 10);
   if (sp > 0) rules.programme_spacing = sp;
+  const preCh = document.getElementById('edPreChance')?.value?.trim();
+  if (preCh !== undefined && preCh !== '') rules.pre_chance = Math.max(0, Math.min(100, parseInt(preCh, 10) || 0));
+  const postCh = document.getElementById('edPostChance')?.value?.trim();
+  if (postCh !== undefined && postCh !== '') rules.post_chance = Math.max(0, Math.min(100, parseInt(postCh, 10) || 0));
+  const postCnt = document.getElementById('edPostCount')?.value?.trim();
+  if (postCnt !== undefined && postCnt !== '') rules.post_count = Math.max(0, Math.min(10, parseInt(postCnt, 10) || 0));
   const md = parseInt(document.getElementById('edMinDays').value || '0', 10);
   if (md > 0) rules.min_days = md;
   if (document.getElementById('edForceSubs').checked) rules.force_subtitles = true;
   if (document.getElementById('edNoTrakt').checked) rules.disable_trakt = true;
-  if (document.getElementById('edRollback').checked) rules.rollback_watched = true;
-  if (document.getElementById('edInfoTune').checked) rules.info_on_change = true;
-  if (document.getElementById('edSkipIntro').checked) rules.skip_intro = true;
-  if (document.getElementById('edCommercialBreak').checked) rules.commercial_break = true;
+  for (const [elId, ruleKey] of [['edRollback', 'rollback_watched'], ['edInfoTune', 'info_on_change'], ['edSkipIntro', 'skip_intro'], ['edCommercialBreak', 'commercial_break']]) {
+    const v = document.getElementById(elId)?.value;
+    if (v === 'true') rules[ruleKey] = true;
+    else if (v === 'false') rules[ruleKey] = false;
+  }
   if (document.getElementById('edHideCh').checked) rules.hide_channel = true;
   if (document.getElementById('edMediaVod').checked) rules.media_vod = true;
   const blk = parseInt(document.getElementById('edBlockCount')?.value || '0', 10);
@@ -4061,10 +4093,19 @@ function setStudiosValue(which, rawOrArr) { setMsFieldValue(which, rawOrArr); }
 function toggleFillersMenu(ev) {
   toggleMsMenu('edFillersMenu', ev);
 }
-function onFillerCheckChange() {
-  const vals = Array.from(document.querySelectorAll('#edFillersMenu input[type=checkbox]:checked')).map(c => c.value);
+function onFillerCheckChange(changedEl = null) {
+  const boxes = Array.from(document.querySelectorAll('#edFillersMenu input[type=checkbox]'));
+  if (changedEl && changedEl.value === 'none' && changedEl.checked) {
+    boxes.forEach(c => { if (c.value !== 'none') c.checked = false; });
+  } else if (changedEl && changedEl.value !== 'none' && changedEl.checked) {
+    boxes.forEach(c => { if (c.value === 'none') c.checked = false; });
+  }
+  const vals = boxes.filter(c => c.checked).map(c => c.value);
   document.getElementById('edFillers').value = vals.join(',');
-  document.getElementById('edFillersLbl').textContent = vals.length ? vals.join(', ') : 'Global Default';
+  document.getElementById('edFillersLbl').textContent = vals.includes('none')
+    ? 'None (Disabled)'
+    : (vals.length ? vals.join(', ') : 'Global Default');
+  scheduleRulePreview();
 }
 function setFillersValue(csv) {
   const wanted = new Set(String(csv || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));

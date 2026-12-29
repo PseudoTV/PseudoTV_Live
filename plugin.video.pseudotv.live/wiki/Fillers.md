@@ -81,22 +81,26 @@ No EDL files? Mid-rolls simply never trigger; pre/post-roll still work from the 
 
 Filler pools index subfolders, filenames, and metadata in O(1) lookup tables:
 
-- **Pre-Roll (`Bumpers` + `Ratings & Codecs`)**:
-  - **Bumpers** match against `channel_name`, channel `groups`, `studio`, `network`, `genre`, and the running **Kodi major build version** (e.g. `21`, `22` for `resource.videos.bumpers.kodi`).
+- **Pre-Roll (`Pre-Roll` + `Bumpers` + `Ratings & Codecs`)**:
+  - Always plays **before** content, capped at **1 entry per enabled type** in order: `Pre-Roll → Bumpers → Ratings & Codecs`.
+  - **Bumpers** match against `channel_name`, channel `groups`, `studio`, `network`, `genre`, and codecs (never Kodi version).
   - **Ratings & Codecs** match **MPAA** (`G`, `PG`, `PG-13`, `R`, `NC-17`, `NR`), **TV V-Chip** (`TV-Y`, `TV-Y7`, `TV-G`, `TV-PG`, `TV-14`, `TV-MA`), **audio codecs** (`Atmos`, `TrueHD`, `DTS-HD`, `DTS`, `EAC3`/`DD+`, `AC3`/`DD`, `AAC`, `FLAC`, `MP3`), **video codecs** (`HEVC`/`H265`, `H264`/`AVC`, `AV1`), and **resolution** (`4K`, `1080p`, `720p`, `SD`). Exact rating matches are checked before cross-mapping aliases (`TV-14` ↔ `PG-13`).
-- **Post-Roll & Mid-Roll (`Commercials` + `Trailers`)**:
-  - **Commercials** match against `channel_name`, `groups`, `studio`, `network`, `genre`, and codecs.
-  - **Trailers** score Kodi library & resource trailers by `channel name`, `genre`, `studio`/`network`, `mpaa`, `resolution`, and release year proximity.
-- **Root Directories (General-Use Fallback)**:
-  - Files placed directly in the **root** of a filler folder or resource `resources/` directory are treated as **general-use** fillers. If a channel has no matching subfolder (e.g. no `HBO/` bumper), PseudoTV picks randomly from the general-use root pool (when **Random Pre-Roll Chance** / **Random Post-Roll Chance** triggers) so channel-specific subfolder clips never leak onto unrelated channels.
-- **Per-Channel Selection**:
-  - In **Channels → Edit → Fillers**, use the multi-select dropdown (`Bumpers (Pre-Roll)`, `Ratings & Codecs (Pre-Roll)`, `Commercials (Post / Mid-Roll)`, `Trailers (Post / Mid-Roll)`), or leave it at **Global Default**.
+- **Kodi Bumpers (`resource.videos.bumpers.kodi`, Special Pool)**:
+  - Treated as a special bumper: **never** matches channel tags or content media — only matches the **running Kodi major version** (or its generic Kodi root).
+  - Only runs in **Mid-Roll** and **Post-Roll** (never Pre-Roll), gated by a single **Post-Roll %** roll (at most 1 per slot).
+- **Post-Roll & Mid-Roll (`Commercials`, `Trailers`, `Post-Roll`, `Bumpers`)**:
+  - **Mid-Roll** plays `Commercials`, `Trailers`, `Bumpers`, and `Kodi Bumpers` in any order that fits at EDL breaks.
+  - **Post-Roll** plays `Commercials`, `Trailers`, `Post-Roll`, and `Kodi Bumpers` after content in any order that fits. When a static **Post-Roll Count** is set, PseudoTV picks **channel/content matches first** (100%) and fills any remaining slots with generic root fallbacks (gated by **Post-Roll %**). With **Auto Post-Roll** / **TV Grid Align**, shows round up to the nearest TV network slot (15m / 30m / 60m — e.g. a 45-minute show rounds to 60 minutes top-of-the-hour).
+- **Root Directories & Chance % (Generic Fallback Only)**:
+  - Files placed directly in the **root** of a filler folder or resource `resources/` directory are treated as **generic** fillers. Channel-specific and content-matched fillers always play at 100%; **Pre-Roll %** and **Post-Roll %** only throttle how often generic root fallbacks are used when nothing specific matched.
+- **Per-Channel Selection & Overrides**:
+  - In **Channels → Edit → Fillers**, choose specific types (`None (Disable Fillers)`, `Pre-Roll`, `Bumpers`, `Ratings & Codecs`, `Commercials`, `Trailers`, `Post-Roll`) or leave at **Global Default**, and optionally override **Pre-Roll %**, **Post-Roll %**, **Post-Roll Count**, and **EDL Mid-Rolls** (`Global Default / Force On / Off`). Live Match Preview displays filler placeholders showing where each filler type will be inserted.
 
 ## Custom Shared Filler Lists (Import & Export)
 
 In **Backup & System → Settings → Fillers & Media → Custom Shared Filler Lists**, you can curate custom filler clips per category (`Bumpers`, `Ratings`, `Commercials`, `Trailers`, `Pre-Roll`, `Post-Roll`) and share them across rooms or with other users:
 
-- **Playable Kodi Paths Only:** Only Kodi-playable non-local sources are accepted (`special://`, `http://`, `https://`, `plugin://`, `smb://`, `nfs://`, `upnp://`, `ftp://`, `rtsp://`, etc.). Local device paths (such as `C:\...` or `/storage/...`) are rejected so shared lists work on every Kodi box.
+- **Playable Kodi Paths Only:** All Kodi VFS and network/special protocols are accepted (`special://`, `upnp://`, `plugin://`, `multipath://`, `smb://`, `nfs://`, `webdav://`, `ftp://`, `http(s)://`, `library://`, `videodb://`, `musicdb://`, `pvr://`, `rtsp://`, etc.). Local OS paths (such as `C:\...` or `/storage/...`) are rejected so shared lists work on every Kodi box.
 - **Export / Import Packs:** Use **Export Category** or **Export All** to save a `.json` pack, and **Import Pack** to merge shared lists into your library.
 - **Automatic Multiroom Sync:** Curated filler lists automatically sync across your LAN Kodi boxes (including offline catch-up when a box boots) and update the live filler pool immediately.
 
