@@ -79,6 +79,7 @@ from .predefined import (
     make_decade_xsp,
     make_movie_genre_xsp,
     make_music_genre_xsp,
+    make_movie_studio_xsp,
     make_network_xsp,
     make_show_xsp,
     make_tv_genre_xsp,
@@ -804,6 +805,7 @@ class MemProxyServer:
             for st, cnt in net_counts.most_common(60)
         ]
         studio_counts: Counter[str] = Counter(net_counts)
+        mv_studio_counts: Counter[str] = Counter()
         try:
             mv_st_res = KodiRPC.call(
                 "VideoLibrary.GetMovies",
@@ -813,8 +815,20 @@ class MemProxyServer:
                 for st in m.get("studio") or []:
                     if st:
                         studio_counts[st] += 1
+                        mv_studio_counts[st] += 1
         except Exception:
             pass
+        movie_studios = [
+            {
+                "label": f"{st} ({cnt})",
+                "name": st,
+                "path": make_movie_studio_xsp(st)[0],
+                "source_type": "predefined",
+                "groups": ["Movie Studios", "Movies"],
+                "order": "random",
+            }
+            for st, cnt in mv_studio_counts.most_common(80)
+        ]
         studios = sorted([st for st, _ in studio_counts.most_common(250)], key=str.lower)
         min_years: list[int] = []
         max_years: list[int] = []
@@ -1004,6 +1018,7 @@ class MemProxyServer:
         res = {
             "playlists": playlists,
             "networks": networks,
+            "movie_studios": movie_studios,
             "studios": studios,
             "decades": decades,
             "min_decade": min_decade,
