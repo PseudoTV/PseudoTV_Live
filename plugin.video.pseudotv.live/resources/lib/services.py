@@ -124,7 +124,7 @@ class MemService:
         self._autonext_timer: threading.Timer | None = None
         self.player = MemPlayer(
             overlay=self.overlay,
-            on_bookmark=self.db.save_bookmark,
+            on_bookmark=self._on_bookmark,
             resolve_channel=self._resolve_channel_meta,
             on_playback_ended=self._handle_playback_ended,
             on_dead_paths=self.db.mark_dead_paths,
@@ -246,6 +246,18 @@ class MemService:
         if get_setting_bool("Enable_PVR_RELOAD", True):
             reload_iptv_simple()
         notify("PseudoTV Live", f"Guide rebuilt ({len(self.store.channels)} channels)")
+
+    def _on_bookmark(self, channel_id: str, media_path: str, position_sec: int) -> None:
+        self.db.save_bookmark(channel_id, media_path, position_sec)
+        if get_setting_bool("Enable_Peer_Lineup_Sync", False) and get_setting_bool("Enable_ZeroConf", True):
+            from .multiroom import MultiroomSync, set_ledger_updated_at
+
+            l_ts = set_ledger_updated_at(self.db)
+            MultiroomSync.push_ledger_to_peers(
+                self.multiroom.list_peers(),
+                {channel_id: {"media_path": media_path, "position_sec": max(0, int(position_sec)), "updated_at": l_ts}},
+                updated_at=l_ts,
+            )
 
     def _on_peer_lineup_pull(self, peer_url: str) -> None:
         from .multiroom import MultiroomSync
@@ -544,6 +556,7 @@ class MemService:
                     MultiroomSync.push_media_caches_to_peers(peers, self.db)
                     MultiroomSync.catchup_seasonal_from_peers(peers, self.db)
                     MultiroomSync.catchup_fillers_from_peers(peers, self.db, filler_pool=self.fillers)
+                    MultiroomSync.catchup_ledger_from_peers(peers, self.db)
                     MultiroomSync.catchup_lineup_from_peers(
                         peers,
                         self.store,

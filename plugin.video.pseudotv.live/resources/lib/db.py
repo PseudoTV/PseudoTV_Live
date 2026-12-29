@@ -462,6 +462,44 @@ class MemDatabase:
             "updated_at": int(row["updated_at"]),
         }
 
+    def dump_bookmarks(self) -> dict[str, dict[str, Any]]:
+        """Return all play_ledger bookmarks keyed by channel_id."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT channel_id, media_path, position_sec, updated_at FROM play_ledger"
+            ).fetchall()
+        return {
+            str(r["channel_id"]): {
+                "media_path": str(r["media_path"]),
+                "position_sec": int(r["position_sec"]),
+                "updated_at": int(r["updated_at"]),
+            }
+            for r in rows
+        }
+
+    def merge_bookmarks(self, incoming: dict[str, dict[str, Any]]) -> int:
+        """Merge remote play_ledger bookmarks per channel_id, keeping whichever is newer."""
+        if not isinstance(incoming, dict) or not incoming:
+            return 0
+        local = self.dump_bookmarks()
+        rows: list[tuple[str, str, int, int]] = []
+        for cid, rec in incoming.items():
+            if not isinstance(rec, dict) or not cid:
+                continue
+            r_ts = int(rec.get("updated_at") or 0)
+            l_ts = int((local.get(str(cid)) or {}).get("updated_at") or 0)
+            if r_ts > l_ts and rec.get("media_path"):
+                rows.append((str(cid), str(rec["media_path"]), max(0, int(rec.get("position_sec") or 0)), r_ts))
+        if not rows:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO play_ledger(channel_id, media_path, position_sec, updated_at) VALUES (?, ?, ?, ?)",
+                rows,
+            )
+            self._conn.commit()
+        return len(rows)
+
     # --- Library query cache ---
 
     def save_library_cache(self, source_key: str, items: list[dict[str, Any]]) -> str:

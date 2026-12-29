@@ -77,7 +77,9 @@ def import_channels(store: MemStore, src_path: str) -> int:
 
 
 def build_full_backup_payload(store: MemStore, db: Any = None) -> dict[str, Any]:
-    """Build full system backup payload (channels, recordings, timers, custom_seasons, duration_cache)."""
+    """Build full system backup payload (channels, recordings, timers, custom_seasons, custom_fillers, duration_cache)."""
+    from .fillers import get_custom_fillers
+
     payload: dict[str, Any] = {
         "version": ADDON_VERSION,
         "backup_type": "full",
@@ -86,6 +88,7 @@ def build_full_backup_payload(store: MemStore, db: Any = None) -> dict[str, Any]
         "recordings": store.list_recordings(),
         "timers": store.list_timers(),
         "custom_seasons": db.get_custom_seasons() if db is not None else {},
+        "custom_fillers": get_custom_fillers(db) if db is not None else {},
         "duration_cache": db.dump_durations() if db is not None else {},
         "trailer_catalog": db.list_trailers() if db is not None else [],
     }
@@ -93,7 +96,9 @@ def build_full_backup_payload(store: MemStore, db: Any = None) -> dict[str, Any]
 
 
 def restore_full_backup_payload(store: MemStore, payload: dict[str, Any], db: Any = None) -> dict[str, int]:
-    """Restore channels, recordings, timers, custom_seasons, and duration_cache from full backup."""
+    """Restore channels, recordings, timers, custom_seasons, custom_fillers, and duration_cache from full backup."""
+    from .fillers import save_custom_fillers
+
     ch_cnt = 0
     for item in payload.get("channels", []):
         store.upsert_channel(ChannelConfig.from_dict(item), mark_dirty=True)
@@ -110,13 +115,17 @@ def restore_full_backup_payload(store: MemStore, payload: dict[str, Any], db: An
         merged.update(payload["custom_seasons"])
         db.save_custom_seasons(merged)
         seasons_cnt = len(payload["custom_seasons"])
+    fill_cnt = 0
+    if db is not None and isinstance(payload.get("custom_fillers"), dict):
+        saved_f, _rej = save_custom_fillers(db, payload["custom_fillers"], merge=True)
+        fill_cnt = sum(len(v) for v in saved_f.values())
     dur_cnt = 0
     if db is not None and isinstance(payload.get("duration_cache"), dict):
         dur_cnt = db.restore_durations(payload["duration_cache"])
     tr_cnt = 0
     if db is not None and isinstance(payload.get("trailer_catalog"), list):
         tr_cnt = db.save_trailers(payload["trailer_catalog"])
-    return {"channels": ch_cnt, "custom_seasons": seasons_cnt, "durations": dur_cnt, "trailers": tr_cnt}
+    return {"channels": ch_cnt, "custom_seasons": seasons_cnt, "custom_fillers": fill_cnt, "durations": dur_cnt, "trailers": tr_cnt}
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -84,7 +84,7 @@ from .predefined import (
     make_tv_genre_xsp,
     rollup_music_genres,
 )
-from .proxy_ui import _WEB_MANAGER_HTML
+from .proxy_ui import get_web_manager_html
 
 _MAX_JSON_BODY_BYTES = 20 * 1024 * 1024
 _ALLOWED_IMG_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tga", ".tif", ".tiff")
@@ -1128,7 +1128,7 @@ class MemProxyServer:
                     gz_b = getattr(proxy, "_ui_gz", None)
                     etag_s = getattr(proxy, "_ui_etag", None)
                     if raw_b is None or gz_b is None or etag_s is None:
-                        raw_b = _WEB_MANAGER_HTML.encode("utf-8")
+                        raw_b = get_web_manager_html().encode("utf-8")
                         gz_b = gzip.compress(raw_b, compresslevel=6)
                         etag_s = f'"{hashlib.md5(raw_b).hexdigest()[:12]}"'
                         proxy._ui_bytes = raw_b
@@ -1762,7 +1762,7 @@ class MemProxyServer:
                         "file_export": get_setting_bool("Enable_File_Export", False),
                         "cache_disabled": get_setting_bool("Disable_Cache", False),
                     }
-                    from .multiroom import get_fillers_updated_at, get_lineup_updated_at, get_seasonal_updated_at
+                    from .multiroom import get_fillers_updated_at, get_ledger_updated_at, get_lineup_updated_at, get_seasonal_updated_at
 
                     self._send_json(
                         HTTPStatus.OK,
@@ -1775,6 +1775,7 @@ class MemProxyServer:
                             "lineup_updated_at": get_lineup_updated_at(proxy.db),
                             "seasonal_updated_at": get_seasonal_updated_at(proxy.db),
                             "fillers_updated_at": get_fillers_updated_at(proxy.db),
+                            "ledger_updated_at": get_ledger_updated_at(proxy.db),
                             "remote_server": get_setting("Remote_Server_URL", ""),
                             "pvr_sync": pvr_sync,
                             "memory": proxy.store.memory_stats(),
@@ -2185,6 +2186,13 @@ class MemProxyServer:
 
                 if lower_path == "/api/export/full":
                     self._send_json(HTTPStatus.OK, build_full_backup_payload(proxy.store, proxy.db))
+                    return
+
+                if lower_path == "/api/ledger":
+                    from .multiroom import get_ledger_updated_at
+
+                    bm = proxy.db.dump_bookmarks() if (proxy.db is not None and hasattr(proxy.db, "dump_bookmarks")) else {}
+                    self._send_json(HTTPStatus.OK, {"bookmarks": bm, "ledger_updated_at": get_ledger_updated_at(proxy.db)})
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route", "path": path})
@@ -2771,6 +2779,8 @@ class MemProxyServer:
                     if path == "/api/import/full":
                         data = self._read_json_body()
                         res = restore_full_backup_payload(proxy.store, data, proxy.db)
+                        if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "load_custom_fillers"):
+                            proxy.filler_pool.load_custom_fillers()
                         if proxy.on_flush:
                             proxy.on_flush()
                         proxy.publish_event("imported", res)
@@ -2830,6 +2840,20 @@ class MemProxyServer:
                                 proxy.filler_pool.load_custom_fillers()
                         proxy.publish_event("fillers_updated", {"synced": True, "fillers_updated_at": get_fillers_updated_at(proxy.db)})
                         self._send_json(HTTPStatus.OK, {"ok": True, "fillers_updated_at": get_fillers_updated_at(proxy.db)})
+                        return
+
+                    if path == "/api/ledger/sync":
+                        from .multiroom import get_ledger_updated_at, set_ledger_updated_at
+
+                        data = self._read_json_body()
+                        bm = data.get("bookmarks")
+                        in_ts = int(data.get("ledger_updated_at") or 0)
+                        merged = 0
+                        if proxy.db is not None and isinstance(bm, dict) and hasattr(proxy.db, "merge_bookmarks"):
+                            merged = proxy.db.merge_bookmarks(bm)
+                            if in_ts > get_ledger_updated_at(proxy.db):
+                                set_ledger_updated_at(proxy.db, in_ts)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "merged": merged, "ledger_updated_at": get_ledger_updated_at(proxy.db)})
                         return
 
                     if path == "/api/peers/clone":
@@ -3244,3 +3268,9 @@ class MemProxyServer:
                     pass
             self._thread = None
             log("HTTP Proxy stopped")
+
+
+def __getattr__(name: str) -> Any:
+    if name == "_WEB_MANAGER_HTML":
+        return get_web_manager_html()
+    raise AttributeError(name)

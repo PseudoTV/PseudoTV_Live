@@ -1365,6 +1365,97 @@ def test_custom_filler_lists_kodi_playable_only(tmp_path):
     db.close()
 
 
+def test_http_routes_gzip_fillers_backup_and_ledger(tmp_path):
+    import gzip
+    import json
+    import urllib.error
+    import urllib.request
+
+    from resources.lib import fillers
+    from resources.lib.db import MemDatabase
+    from resources.lib.mem_store import MemStore
+    from resources.lib.proxy import MemProxyServer
+
+    db = MemDatabase(str(tmp_path / "http_int.db"))
+    store = MemStore()
+    pool = fillers.FillerPool(db=db)
+    srv = MemProxyServer(store, host="127.0.0.1", port=0, db=db, filler_pool=pool)
+    port = srv.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        # 1. Gzip + ETag 304 on /manager
+        req = urllib.request.Request(f"{base}/manager", headers={"Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            assert resp.headers.get("Content-Encoding") == "gzip"
+            etag = resp.headers.get("ETag")
+            assert etag
+            body = gzip.decompress(resp.read()).decode("utf-8")
+            assert "Channel Studio" in body
+        req_304 = urllib.request.Request(f"{base}/manager", headers={"If-None-Match": etag})
+        try:
+            urllib.request.urlopen(req_304, timeout=5)
+            assert False, "Expected 304 Not Modified"
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 304
+
+        # 2. /api/fillers/custom + live FillerPool + local path rejection
+        p_req = urllib.request.Request(
+            f"{base}/api/fillers/custom",
+            data=json.dumps({
+                "category": "bumper",
+                "items": [
+                    {"title": "NetBumper", "path": "https://cdn.example.com/b.mp4", "duration": 12},
+                    {"title": "LocalBad", "path": "/storage/emulated/0/b.mp4", "duration": 10},
+                ],
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(p_req, timeout=5) as r2:
+            res2 = json.loads(r2.read().decode("utf-8"))
+        assert res2["ok"] is True
+        assert res2["rejected"] == ["/storage/emulated/0/b.mp4"]
+        assert pool.counts()["bumper"] == 1
+
+        # 3. /api/export/full includes custom_fillers
+        with urllib.request.urlopen(f"{base}/api/export/full", timeout=5) as r3:
+            full_bak = json.loads(r3.read().decode("utf-8"))
+        assert len(full_bak["custom_fillers"]["bumper"]) == 1
+
+        # 4. /api/fillers/sync updates pool
+        s_req = urllib.request.Request(
+            f"{base}/api/fillers/sync",
+            data=json.dumps({
+                "custom_fillers": {"trailer": ["special://profile/trailers/t2.mkv"]},
+                "fillers_updated_at": int(res2["fillers_updated_at"]) + 10,
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(s_req, timeout=5) as r4:
+            assert json.loads(r4.read().decode("utf-8"))["ok"] is True
+        assert pool.counts()["trailer"] == 1
+
+        # 5. /api/ledger/sync + /api/ledger
+        l_req = urllib.request.Request(
+            f"{base}/api/ledger/sync",
+            data=json.dumps({
+                "bookmarks": {"ch1": {"media_path": "smb://nas/show/s01e03.mkv", "position_sec": 420, "updated_at": 9999}},
+                "ledger_updated_at": 9999,
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(l_req, timeout=5) as r5:
+            assert json.loads(r5.read().decode("utf-8"))["merged"] == 1
+        with urllib.request.urlopen(f"{base}/api/ledger", timeout=5) as r6:
+            ldg = json.loads(r6.read().decode("utf-8"))
+        assert ldg["bookmarks"]["ch1"]["position_sec"] == 420
+    finally:
+        srv.stop()
+        db.close()
+
+
 
 
 

@@ -224,6 +224,16 @@ def set_fillers_updated_at(db: Any, ts: int | None = None) -> int:
     return _set_kv_ts(db, "fillers_updated_at", ts)
 
 
+def get_ledger_updated_at(db: Any) -> int:
+    """Return local play_ledger revision timestamp (epoch seconds) from MemDatabase."""
+    return _get_kv_ts(db, "ledger_updated_at")
+
+
+def set_ledger_updated_at(db: Any, ts: int | None = None) -> int:
+    """Persist play_ledger revision timestamp in MemDatabase and return it."""
+    return _set_kv_ts(db, "ledger_updated_at", ts)
+
+
 def get_channel_sync_meta(db: Any) -> dict[str, dict[str, int]]:
     """Return per-channel updated_at and deletion tombstone maps from MemDatabase."""
     if db is None or not hasattr(db, "get_kv"):
@@ -354,6 +364,7 @@ def probe_peer_details(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[
                     "lineup_updated_at": int(data.get("lineup_updated_at") or 0),
                     "seasonal_updated_at": int(data.get("seasonal_updated_at") or 0),
                     "fillers_updated_at": int(data.get("fillers_updated_at") or 0),
+                    "ledger_updated_at": int(data.get("ledger_updated_at") or 0),
                     "hostname": str(sys_i.get("hostname") or ""),
                     "friendly_name": str(sys_i.get("friendly_name") or ""),
                 }
@@ -411,6 +422,8 @@ class MultiroomSync:
         self._seasonal_push_seen: dict[str, int] = {}
         self._fillers_pull_seen: dict[str, int] = {}
         self._fillers_push_seen: dict[str, int] = {}
+        self._ledger_pull_seen: dict[str, int] = {}
+        self._ledger_push_seen: dict[str, int] = {}
         self.filler_pool: Any = None
         self.peers: dict[str, dict[str, Any]] = {}
         self._known_peer_names: dict[str, str] = {}
@@ -587,6 +600,7 @@ class MultiroomSync:
                         "lineup_updated_at": get_lineup_updated_at(self.db),
                         "seasonal_updated_at": get_seasonal_updated_at(self.db),
                         "fillers_updated_at": get_fillers_updated_at(self.db),
+                        "ledger_updated_at": get_ledger_updated_at(self.db),
                     }
                 ).encode("utf-8")
                 try:
@@ -619,6 +633,7 @@ class MultiroomSync:
                         "lineup_updated_at": int(info.get("lineup_updated_at") or 0),
                         "seasonal_updated_at": int(info.get("seasonal_updated_at") or 0),
                         "fillers_updated_at": int(info.get("fillers_updated_at") or 0),
+                        "ledger_updated_at": int(info.get("ledger_updated_at") or 0),
                         "last_seen": int(now),
                     }
                     self.peers[peer_url] = peer_rec
@@ -689,6 +704,36 @@ class MultiroomSync:
                             [peer_rec],
                             get_custom_fillers(self.db),
                             updated_at=local_f_rev,
+                        )
+                    l_rev = int(peer_rec.get("ledger_updated_at") or 0)
+                    local_l_rev = get_ledger_updated_at(self.db)
+                    if (
+                        self.db is not None
+                        and peer_rec.get("peer_lineup_sync")
+                        and get_setting_bool("Enable_Peer_Lineup_Sync", False)
+                        and l_rev > local_l_rev
+                        and l_rev > self._ledger_pull_seen.get(peer_url, 0)
+                    ):
+                        self._ledger_pull_seen[peer_url] = l_rev
+                        threading.Thread(
+                            target=MultiroomSync.sync_ledger_from_peer,
+                            args=(peer_url, self.db),
+                            name="ptvl-ledger-pull",
+                            daemon=True,
+                        ).start()
+                    elif (
+                        self.db is not None
+                        and peer_rec.get("peer_lineup_sync")
+                        and get_setting_bool("Enable_Peer_Lineup_Sync", False)
+                        and local_l_rev > l_rev
+                        and local_l_rev > self._ledger_push_seen.get(peer_url, 0)
+                        and hasattr(self.db, "dump_bookmarks")
+                    ):
+                        self._ledger_push_seen[peer_url] = local_l_rev
+                        MultiroomSync.push_ledger_to_peers(
+                            [peer_rec],
+                            self.db.dump_bookmarks(),
+                            updated_at=local_l_rev,
                         )
             except (TimeoutError, ValueError, KeyError, OSError):
                 pass
@@ -963,6 +1008,80 @@ class MultiroomSync:
             local_ts = get_fillers_updated_at(db)
         if behind_peers and local_ts > 0:
             MultiroomSync.push_fillers_to_peers(behind_peers, get_custom_fillers(db), updated_at=local_ts)
+        return synced
+
+    @staticmethod
+    def sync_ledger_from_peer(peer_url: str, db: Any) -> int:
+        """Pull play_ledger bookmarks from an opted-in peer and merge newest per channel_id."""
+        if db is None or not peer_url or not hasattr(db, "merge_bookmarks"):
+            return 0
+        try:
+            with urllib.request.urlopen(f"{peer_url.rstrip('/')}/api/ledger", timeout=4) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            peer_ts = int(data.get("ledger_updated_at") or 0)
+            bm = data.get("bookmarks")
+            merged = db.merge_bookmarks(bm) if isinstance(bm, dict) else 0
+            if peer_ts > get_ledger_updated_at(db):
+                set_ledger_updated_at(db, peer_ts)
+            return merged
+        except Exception as exc:
+            log(f"Ledger peer sync failed ({peer_url}): {exc}", -1)
+        return 0
+
+    @staticmethod
+    def push_ledger_to_peers(
+        peers: list[dict[str, Any]],
+        bookmarks: dict[str, Any],
+        updated_at: int = 0,
+    ) -> None:
+        """Best-effort async push of play_ledger bookmarks to opted-in LAN peers."""
+        if not peers or not bookmarks or not get_setting_bool("Enable_Peer_Lineup_Sync", False):
+            return
+        body = json.dumps({"bookmarks": bookmarks, "ledger_updated_at": int(updated_at or 0)}).encode("utf-8")
+
+        def _push() -> None:
+            for p in peers:
+                purl = str(p.get("url") or "").rstrip("/")
+                if not purl:
+                    continue
+                try:
+                    req = urllib.request.Request(
+                        f"{purl}/api/ledger/sync",
+                        data=body,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    urllib.request.urlopen(req, timeout=3).close()
+                except Exception:
+                    pass
+
+        threading.Thread(target=_push, name="ptvl-ledger-sync", daemon=True).start()
+
+    @staticmethod
+    def catchup_ledger_from_peers(peers: list[dict[str, Any]], db: Any) -> int:
+        """On startup, merge newer play_ledger bookmarks from online opted-in peers."""
+        if db is None or not peers or not get_setting_bool("Enable_Peer_Lineup_Sync", False):
+            return 0
+        local_ts = get_ledger_updated_at(db)
+        best_url = ""
+        best_ts = local_ts
+        behind_peers: list[dict[str, Any]] = []
+        for p in peers:
+            st, _det, stats = probe_peer_details(p, timeout_sec=1.2)
+            if st != "online" or not stats or not stats.get("peer_lineup_sync"):
+                continue
+            pts = int(stats.get("ledger_updated_at") or 0)
+            if pts > best_ts:
+                best_ts = pts
+                best_url = str(p.get("url") or "").rstrip("/")
+            elif local_ts > pts:
+                behind_peers.append(p)
+        synced = 0
+        if best_url and best_ts > local_ts:
+            synced = MultiroomSync.sync_ledger_from_peer(best_url, db)
+            local_ts = get_ledger_updated_at(db)
+        if behind_peers and local_ts > 0 and hasattr(db, "dump_bookmarks"):
+            MultiroomSync.push_ledger_to_peers(behind_peers, db.dump_bookmarks(), updated_at=local_ts)
         return synced
 
     @staticmethod
