@@ -3778,21 +3778,29 @@ function toggleOrderBlockField(rulesObj = null) {
 
 let _LIVE_PREVIEW_REQ = 0;
 
+function togglePreviewFillers(show) {
+  STATE.previewShowFillers = !!show;
+  if (STATE.lastPreviewRes) renderPreviewBox(STATE.lastPreviewRes);
+}
+
 function renderPreviewBox(res) {
   const box = document.getElementById('previewBox');
   if (!box) return;
+  STATE.lastPreviewRes = res;
   box.style.display = 'block';
   const items = res.items || [];
   const curPage = Number(res.page || 0);
   const pageLim = Number(res.page_limit || 25);
   const startIdx = Number(res.offset || 0);
-  const nav = `<span style="display:inline-flex;gap:6px;align-items:center"><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${curPage <= 0 ? 'disabled' : ''} onclick="previewEditor(${curPage - 1})">&#9664; Prev</button><span style="color:var(--muted);font-size:0.76rem">Page ${curPage + 1} (${pageLim}/pg)</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${res.has_next ? '' : 'disabled'} onclick="previewEditor(${curPage + 1})">Next &#9654;</button></span>`;
+  const showFillers = !!STATE.previewShowFillers;
+  const fillerChk = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:0.75rem;color:var(--muted);cursor:pointer;margin-right:6px"><input type="checkbox" ${showFillers ? 'checked ' : ''}onchange="togglePreviewFillers(this.checked)" /> Show Fillers</label>`;
+  const nav = `<span style="display:inline-flex;gap:6px;align-items:center">${fillerChk}<button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${curPage <= 0 ? 'disabled' : ''} onclick="previewEditor(${curPage - 1})">&#9664; Prev</button><span style="color:var(--muted);font-size:0.76rem">Page ${curPage + 1} (${pageLim}/pg)</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${res.has_next ? '' : 'disabled'} onclick="previewEditor(${curPage + 1})">Next &#9654;</button></span>`;
   const summary = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><b>Expected Lineup: ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)</span>${nav}</div>`;
   if (!items.length) {
     box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched on this page — check source paths or relax rules.</small></div>`;
     return;
   }
-  const fp = res.filler_plan || null;
+  const fp = showFillers ? (res.filler_plan || null) : null;
   const fNote = (fp && (fp.pre_types?.length || fp.post_types?.length || fp.grid_align_min > 0))
     ? `<div style="margin-top:4px;font-size:0.75rem;color:var(--muted)">Fillers: Pre [${(fp.pre_types || []).join(', ') || 'off'} · ${fp.pre_chance}%] · Post [${(fp.post_types || []).join(', ') || 'off'} · ${fp.post_chance}%]${fp.grid_align_min > 0 ? ` · Grid ${fp.grid_align_min}m` : ''}</div>`
     : '';
@@ -3801,7 +3809,7 @@ function renderPreviewBox(res) {
     const sub = it.subtitle ? ` — <span style="color:var(--muted)">${escHtml(it.subtitle)}</span>` : '';
     const se = it.se ? ` <span class="badge">${escHtml(it.se)}</span>` : '';
     const prePh = (fp && fp.pre_types && fp.pre_types.length && fp.pre_chance > 0)
-      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(93,173,226,0.45)">&#8627; <i>Pre-Roll Placeholder:</i> ${escHtml(fp.pre_types.join(', '))} (${fp.pre_chance}% chance before show)</div>`
+      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(93,173,226,0.45)">&#8627; <i>Pre-Roll Placeholder:</i> ${escHtml(fp.pre_types.join(', '))} (${fp.pre_chance}% generic fallback)</div>`
       : '';
     const midPh = (fp && fp.midroll_enabled && it.duration_min >= (fp.midroll_min || 45))
       ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(245,176,65,0.5)">&#8627; <i>Mid-Roll Placeholder:</i> Commercials (EDL break, &ge;${fp.midroll_min}m)</div>`
