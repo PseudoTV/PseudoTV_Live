@@ -840,18 +840,18 @@
               <input type="hidden" id="set_Resource_Trailers" />
             </div>
           </details>
-          <div class="card" style="margin-top:14px;background:rgba(0,0,0,0.2)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-              <h4 style="margin:0;color:var(--accent)">Custom Shared Filler Lists (Playable Kodi Paths &amp; URLs)</h4>
+          <details class="card" style="margin-top:14px;background:rgba(0,0,0,0.2)">
+            <summary style="cursor:pointer;font-weight:700;color:var(--accent)">Custom Shared Filler Lists (Playable Kodi Paths &amp; URLs)</summary>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 8px">
+              <p style="margin:0;color:var(--muted);font-size:0.78rem;flex:1;min-width:220px">Curate &amp; share filler clips per category. All Kodi VFS/network protocols (<code>special://</code>, <code>upnp://</code>, <code>plugin://</code>, <code>smb://</code>, <code>nfs://</code>, <code>https://</code>) are allowed.</p>
               <div class="toolbar" style="margin:0;gap:6px">
                 <button type="button" class="sec" onclick="exportCustomFillers(false)" title="Export the selected filler category as a shareable .json list">Export Category</button>
                 <button type="button" class="sec" onclick="exportCustomFillers(true)" title="Export all custom filler categories as a single .json pack">Export All</button>
-                <label class="sec" style="display:inline-flex;align-items:center;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.82rem" title="Import a .json filler list or pack (only special:// and non-local URLs are accepted)">
+                <label class="sec" style="display:inline-flex;align-items:center;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.82rem" title="Import a .json filler list or pack (only Kodi VFS and non-local URLs are accepted)">
                   Import Pack<input type="file" accept=".json,application/json" style="display:none" onchange="importCustomFillers(this)" />
                 </label>
               </div>
             </div>
-            <p style="margin:0 0 8px;color:var(--muted);font-size:0.78rem">Curate &amp; share filler clips per category. Only Kodi-playable non-local paths (<code>special://</code>, <code>https://</code>, <code>plugin://</code>, <code>smb://</code>, <code>nfs://</code>) are allowed.</p>
             <div class="toolbar" style="gap:6px;margin-bottom:8px">
               <select id="cfCat" onchange="renderCustomFillersList()" title="Select filler category to curate">
                 <option value="bumper">Bumpers</option>
@@ -868,7 +868,7 @@
               <button type="button" class="blue" onclick="addCustomFillerItem()">+ Add</button>
             </div>
             <div id="cfList" style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
-          </div>
+          </details>
         </div>
       </div>
     </div>
