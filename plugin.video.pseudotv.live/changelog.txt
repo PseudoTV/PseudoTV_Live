@@ -1,4 +1,10 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9e
+- Added: Automatic Multiroom CRDT sync for channel lineups, seasonal calendar overrides, custom shared filler lists, and playback bookmarks (`play_ledger`) with startup/beacon catch-up and duplicate PVR channel suppression.
+- Added: First-time Welcome Guide & tab-ordered Interactive UI Tour in Channel Studio, plus Shareable Seasonal Preset Packs and Custom Shared Filler Lists (all Kodi VFS/network protocols, collapsible by default).
+- Improved: Tiered Kodi-filter-first Seasonal Calendar matching (native `actor`, `director`, `studio`, `tag` filters with holiday-only genre fallbacks) and SQLite-indexed `holidays.json`.
+- Improved: Filler pipeline with dedicated Kodi version bumper pool (Mid/Post-Roll only, `Post-Roll %` gated), root-fallback-only `Chance %`, static `Post-Roll Count` (matches first, then generics), Auto Post-Roll TV network rounding, per-channel `None` / 3-state Off overrides, and live preview placeholders (removed redundant TV Grid Padding UI).
+- Improved: Lazy-loaded `resources/web/manager.html` with gzip + ETag caching and startup-prewarmed library facets.
 v.0.9.9d
 - Fixed: Android sleep/TV-off hang by running deferred EPG/top-up builds in a guarded background thread, skipping builds/reconciles during screensaver/DPMS, and closing overlay/replay windows on sleep.
 - Improved: Web UI Wiki now indexes Multiroom & Sync and uses user-friendly UI setting labels across all wiki pages.
@@ -23,6 +29,10 @@ v.0.9.9d
 - Improved: Web UI Wiki now indexes Multiroom & Sync and uses user-friendly UI setting labels across all wiki pages.
 - Tweaked: duration storage and aspect-ratio verification are now enabled by default.
 - Tweaked: IPTV Simple M3U refresh mode changed to reduce automatic playlist reloads.
+- Tweaked: Miscellaneous improvements and tweaks.
+- Fixed: Explicit channel rules now disable midrolls and override global filler chances/count instead of being silently ignored.
+- Improved: Recognized many more Kodi path protocols (nfs4, ssh, afp, zip/rar, ISO/Blu-ray/DVD, androidapp, stacks, library/PVR, rss/mms, etc.) so fillers on those paths are no longer skipped.
+- Tweaked: Post-roll fillers de-duplicate paths and prefer channel/content matches before generic root fallbacks, with clamped per-channel pre/post chance and count overrides.
 - Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.9c
 - Improved: 3-tier transparent seasonal logo pipeline (full-library clearlogo matching for TV/movie/character themes, character-trait Twemoji fallbacks, and Twemoji icons for birthdays and international holidays).
