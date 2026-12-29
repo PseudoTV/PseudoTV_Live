@@ -1499,6 +1499,40 @@ def test_kodi_bumper_special_pool_version_and_post_chance(monkeypatch):
     assert res_cnt[2]["path"] == "https://ads/root.mp4"
 
 
+def test_skip_intro_blocked_on_linear_tv_allowed_on_vod_and_playlist(monkeypatch):
+    from resources.lib import overlay
+
+    seeks: list[float] = []
+    mp = overlay.MemPlayer(resolve_channel=None)
+    mp._last_chid = "ch1"
+    mp._last_file = "smb://nas/show/s01e01.mkv"
+    mp._active_rules = {"skip_intro": True, "skip_intro_max": 300}
+    mp._ctx_started_at = 0.0
+    monkeypatch.setattr(overlay, "IN_KODI", True)
+    monkeypatch.setattr(overlay, "get_property", lambda k: "ch1" if k == overlay.PROP_ACTIVE_CHANNEL else "")
+    monkeypatch.setattr(overlay, "get_edl_intro_skip_target", lambda path, pos, max_window=300: 90.0)
+    monkeypatch.setattr(mp, "seekTime", lambda t: seeks.append(float(t)), raising=False)
+    monkeypatch.setattr(mp, "isPlayingVideo", lambda: True, raising=False)
+    monkeypatch.setattr(mp, "getTime", lambda: 10.0, raising=False)
+    monkeypatch.setattr(mp, "getTotalTime", lambda: 1800.0, raising=False)
+
+    # Linear TV ('live'): Skip Intro must NOT shift EPG timeline
+    mp._ctx = {"live_mode": "live"}
+    mp.check_progress(get_upnext_fn=lambda c, max_next=8: (None, []))
+    assert seeks == []
+
+    # VOD / Playlist: Skip Intro executes normally
+    mp._intro_skipped_file = ""
+    mp._ctx = {"live_mode": "vod"}
+    mp.check_progress(get_upnext_fn=lambda c, max_next=8: (None, []))
+    assert seeks == [90.0]
+
+    mp._intro_skipped_file = ""
+    mp._ctx = {"live_mode": "playlist"}
+    mp.check_progress(get_upnext_fn=lambda c, max_next=8: (None, []))
+    assert seeks == [90.0, 90.0]
+
+
 
 
 

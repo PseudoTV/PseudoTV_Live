@@ -14,8 +14,9 @@ How PseudoTV Live plays content, what happens when a programme ends, and how to 
 
 **Playback Method** (Settings → Global) picks the default for live tunes:
 
-- `0` **PVR Callback** (default, recommended) — plays through Kodi's PVR pipeline; keeps Live TV identity, overlays and native EPG auto-next intact.
-- `1` **Playlist** — queues a playlist instead; useful if your skin/player handles playlists better, but you lose some PVR behaviours.
+- `0` **Playlist (Default)** — plays through Kodi's PVR callback with live seek; keeps Live TV identity, overlays, and native auto-next intact.
+- `1` **PVR / Live (Continuous Playlist)** — queues a continuous channel playlist instead.
+- `2` **VOD** — launches the currently scheduled programme from `00:00` as an on-demand stream.
 
 ## Auto-Next (next show starts automatically)
 
@@ -28,7 +29,7 @@ Rules and safeguards:
 
 - Auto-next only fires on **natural** programme end. Manual stop, seeking past the end deliberately, or backing out cancels it.
 - EPG-tag playback and DVR/VOD items are never advanced by the PseudoTV callback (Kodi owns those).
-- The **OnNext** overlay (Settings → Global → **Show OnNext**) previews what's coming: `0 Disabled`, `1 Text`, `2 Artwork` (default), `3 OSD`, `4 UpNext` (requires the Up Next addon). Position is adjustable (**OnNext Position** mover).
+- The **OnNext** overlay (Settings → Global → **Show OnNext**) previews what's coming (skipping filler bumpers/commercials so it displays the next real programme's `getthumb` artwork): `0 Disabled`, `1 Text`, `2 Artwork` (default), `3 OSD`, `4 UpNext` (requires the Up Next addon). Position is adjustable (**OnNext Position** mover).
 - Per-channel: `show_onnext: false` disables the prompt for one channel (see [Rules](Rules)).
 
 > **Kodi setting to check:** Settings → Player → "Play next programme automatically" (`pvrplayback.autoplaynextprogramme`) should be ON for native EPG chaining.
@@ -36,15 +37,13 @@ Rules and safeguards:
 ## Playback behaviours worth knowing
 
 - **Catch-up from start** — every non-live EPG selection plays from `00:00`, even while a live channel is running; the previous stream is stopped first so the player is clean.
-- **Seek tolerance/threshold** (Settings → Global) — `Seek_Tolerance` (default 60 s) absorbs small live-timing differences; `Seek_Threshold` (default 98 %) skips content near the end past that percentage instead of deep-seeking (100 disables).
+- **Seek Tolerance / Threshold** (Settings → Global) — **Seek Tolerance** (default 60 s) absorbs small live-timing differences; **Seek Threshold** (default 98 %) skips content near the end past that percentage instead of deep-seeking (100 disables).
 - **Rollback Watched** (default ON) — after PseudoTV playback, playcount and resume point are restored so your library isn't dirtied by channel surfing.
-- **Replay Prompt** (`Replay_Percentage`, default 55 %) — offers to restart a programme once you've passed this much of it.
-- **Skip Intro (EDL)** — if the file (or its `.edl` sidecar) marks an intro, PseudoTV auto-skips it when **Enable Auto-Skip Intro** is on (global) or `skip_intro` is set on the channel. `skip_intro_max` (default 300 s) bounds the search window.
-- **EDL mid-rolls** — **Insert EDL Mid-Roll Breaks** (global, default OFF) or the per-channel `commercial_break` rule uses existing EDL marks to schedule mid-programme breaks; `Midroll_Min_Minutes` (default 45) sets the shortest programme that gets them.
-- **PIN channels** — a channel with `pin_lock` prompts for the PIN on tune (see [Rules](Rules)); channels without PINs skip the extra check via `has.PinLocks` alongside `<reuselanguageinvoker>true</reuselanguageinvoker>` for fast channel changes.
-- **Local Provider TV Guide & Friendly Branding** — clicking the PseudoTV Live addon icon opens Kodi's TV Guide scoped to your local provider/group (`ReplaceWindow(TVGuide,...)`), and local M3U/providers use your box's friendly name with the color transparent PseudoTV logo (`provider-logo.png`).
-- **Continuous EPG Extension & Two-Tier Playback Gate** — schedule extensions resume from `max_stop` (next item in lineup, exact second, no Episode 1 reset/overlap). During active playback, PseudoTV **never** toggles `pvr.iptvsimple` enabled/disabled (deferring structural reloads until playback stops with a 2-hour-cooldown toast), while Kodi's `epg.preventupdateswhileplayingtv` gates non-disruptive `useEpgGenreText` light reloads and top-ups.
-- **Trakt** — scrobbling follows the global **Disable Trakt Scrobbling** toggle and the per-channel `disable_trakt` rule. Trakt device authorization is configured in Settings → AI & Integrations (scan the QR, approve, done — no typing).
+- **Replay Prompt** (**Replay Prompt Percentage**, default `55 %`) — displays a non-blocking corner **Restart** overlay with a live countdown (**Overlay Display Duration**) to continue live if you tune in past this completion percentage.
+- **Skip Intro (EDL)** — if the file (or its `.edl` sidecar) marks an intro, PseudoTV auto-skips it during **VOD, Catchup, DVR, or Playlist** playback when **Auto-Skip Intro** is on globally or enabled on the channel (intentionally skipped on live linear TV so playback stays aligned with EPG start times).
+- **EDL mid-rolls** — **Insert EDL Mid-Roll Breaks** (default OFF) or the per-channel **Commercial Breaks** rule uses existing EDL marks to schedule mid-programme breaks; **Mid-Roll Min Duration** (default 45 min) sets the shortest programme that gets them.
+- **PIN channels** — a channel with a **PIN Lock** prompts for the PIN on tune (see [Rules](Rules)).
+- **Trakt** — scrobbling follows the global **Disable Trakt Scrobbling** toggle and the per-channel **Disable Trakt** rule. Trakt device authorization is configured in Settings → AI & Integrations (scan the QR, approve, done — no typing).
 
 ## Troubleshooting
 

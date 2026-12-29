@@ -3014,8 +3014,11 @@ class MemPlayer(_BasePlayer):
 
         if total <= 60:
             return
+        live_mode = str((getattr(self, "_ctx", None) or {}).get("live_mode") or "")
+        allow_timeline_shift = live_mode in ("vod", "dvr", "playlist") or bool(self._active_rules.get("media_vod"))
         if (
-            self._last_file
+            allow_timeline_shift
+            and self._last_file
             and self._intro_skipped_file != self._last_file
             and (bool(self._active_rules.get("skip_intro")) if self._active_rules.get("skip_intro") is not None else get_setting_bool("Enable_Skip_Intro", False))
         ):
