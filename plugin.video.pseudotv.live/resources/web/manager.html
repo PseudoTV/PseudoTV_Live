@@ -1182,10 +1182,41 @@
             </div>
           </div>
         </div>
-        <div class="field"><label title="% chance a generic root-folder Pre-Roll filler is used when no channel-specific filler matches (blank = Global Default).">Pre-Roll % (Root Fallback)</label><input id="edPreChance" type="number" min="0" max="100" placeholder="Global" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="% chance a generic root-folder Post-Roll filler is used when no channel-specific filler matches (blank = Global Default).">Post-Roll % (Root Fallback)</label><input id="edPostChance" type="number" min="0" max="100" placeholder="Global" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="Target number of Post-Roll fillers after each show (blank = Global Enable_Postroll, 1–5 = static count; matches first, then generics).">Post-Roll Count</label><input id="edPostCount" type="number" min="0" max="10" placeholder="Global" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = no extra spacing).">Repeat Spacing</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field">
+          <label title="How often generic root-folder Pre-Roll fillers play when no channel-specific filler matches (0% = Disabled / Off).">Pre-Roll % (Root Fallback)</label>
+          <select id="edPreChance" onchange="scheduleRulePreview()" title="Chance generic root-folder Pre-Roll fillers play when no channel-specific filler matches (0% = Disabled / Off).">
+            <option value="">Global Default</option>
+            <option value="0">0% (Disabled / Off)</option>
+            <option value="25">25%</option>
+            <option value="50">50%</option>
+            <option value="75">75%</option>
+            <option value="100">100% (Always)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label title="How often generic root-folder Post-Roll fillers or Kodi version bumpers play when no channel-specific filler matches (0% = Disabled / Off).">Post-Roll % (Root Fallback)</label>
+          <select id="edPostChance" onchange="scheduleRulePreview()" title="Chance generic root-folder Post-Roll fillers or Kodi bumpers play when no channel-specific filler matches (0% = Disabled / Off).">
+            <option value="">Global Default</option>
+            <option value="0">0% (Disabled / Off)</option>
+            <option value="25">25%</option>
+            <option value="50">50%</option>
+            <option value="75">75%</option>
+            <option value="100">100% (Always)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label title="Target number of Post-Roll fillers after each show (Global Default, 0 = Auto / Grid rounding only, or 1–5 static count; matches first, then generics).">Post-Roll Count</label>
+          <select id="edPostCount" onchange="scheduleRulePreview()" title="Target number of Post-Roll fillers after each show.">
+            <option value="">Global Default</option>
+            <option value="0">0 (Auto / Grid Only)</option>
+            <option value="1">1 Filler</option>
+            <option value="2">2 Fillers</option>
+            <option value="3">3 Fillers</option>
+            <option value="4">4 Fillers</option>
+            <option value="5">5 Fillers</option>
+          </select>
+        </div>
+        <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = Off).">Repeat Spacing (Slots)</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div id="edBlockWrap" class="field" style="display:none">
         <label id="edBlockLabel" title="Number of consecutive episodes or items played per show/source before rotating to the next. Example: 2 = 2 from Show A, then 2 from Show B.">Block Size</label>
@@ -1195,8 +1226,8 @@
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px">
         <div class="field"><label title="Only include items released in or after this year (e.g. 1990).">Year From</label><input id="edYearMin" type="number" min="0" max="2099" placeholder="1990" oninput="scheduleRulePreview()" /></div>
         <div class="field"><label title="Only include items released in or before this year (e.g. 1999).">Year To</label><input id="edYearMax" type="number" min="0" max="2099" placeholder="1999" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="Excludes movies or episodes shorter than this many minutes (0 = no minimum).">Min. Duration</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="Excludes movies or episodes longer than this many minutes (0 = no maximum).">Max. Duration</label><input id="edMaxDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes movies or episodes shorter than this many minutes (0 = Off / no minimum).">Min. Duration (min)</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes movies or episodes longer than this many minutes (0 = Off / no maximum).">Max. Duration (min)</label><input id="edMaxDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
         <div class="field">
           <label title="Excludes items with a Kodi/IMDb review score below this threshold (0–10; Any = no minimum).">Min Score (&#9733;)</label>
           <select id="edRatingMin" onchange="scheduleRulePreview()" title="Excludes items with a Kodi/IMDb review score below this threshold.">
@@ -1356,9 +1387,9 @@
         <div class="field"><label title="Require at least this video resolution (e.g. 1080p excludes SD and 720p).">Min Resolution</label><select id="edMinRes" onchange="scheduleRulePreview()"><option value="">Any</option><option value="sd">SD</option><option value="720p">720p</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
         <div class="field"><label title="Cap video resolution at or below this tier (e.g. 1080p excludes 4K streams for older TVs).">Max Resolution</label><select id="edMaxRes" onchange="scheduleRulePreview()"><option value="">Any</option><option value="sd">SD</option><option value="720p">720p</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
         <div class="field"><label title="Prioritize family-friendly items during daytime or mature items at night.">Daypart Mode</label><select id="edDaypart" onchange="scheduleRulePreview()"><option value="">Off</option><option value="day_family">Family Daytime (6am–8pm)</option><option value="night_mature">Mature Late Night (9pm–5am)</option></select></div>
-        <div class="field"><label title="Caps the maximum number of items scheduled on this channel per build (0 = unlimited).">Max Items Cap</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="Overrides the global Min Guide Days setting for this channel (0 = use global default).">Min Guide Days</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
-        <div class="field"><label title="Max seconds from start of an episode to search for EDL intro skip markers (0 = default 300s).">Skip Intro Max (s)</label><input id="edSkipIntroMax" type="number" min="0" max="900" value="0" /></div>
+        <div class="field"><label title="Caps the maximum number of items scheduled on this channel per build (0 = Unlimited).">Max Items Cap</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Overrides the global Min Guide Days setting for this channel (0 = Global Default).">Min Guide Days (days)</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
+        <div class="field"><label title="Max seconds from the start of an episode to search for EDL intro skip markers (0 = 300s default).">Skip Intro Window (sec)</label><input id="edSkipIntroMax" type="number" min="0" max="900" value="0" /></div>
         <div class="field">
           <label title="Studios or networks to include (leave empty for any).">Include Studios</label>
           <div class="ms-drop" id="edIncStudiosDrop">
@@ -3650,9 +3681,10 @@ async function openEditor(ch = null, draftWrap = null) {
   document.getElementById('edLogo').value = r.logo_override || (applySrc ? (applySrc.logo || '') : '');
   document.getElementById('edOrder').value = r.order || 'default';
   setFillersValue(applySrc ? (applySrc.filler_mode || '') : '');
-  document.getElementById('edPreChance').value = (r.pre_chance !== undefined && r.pre_chance !== null && r.pre_chance !== '') ? String(r.pre_chance) : '';
-  document.getElementById('edPostChance').value = (r.post_chance !== undefined && r.post_chance !== null && r.post_chance !== '') ? String(r.post_chance) : '';
-  document.getElementById('edPostCount').value = (r.post_count !== undefined && r.post_count !== null && r.post_count !== '') ? String(r.post_count) : '';
+  const _snapQuarter = v => (v !== undefined && v !== null && v !== '') ? String(Math.min(100, Math.max(0, Math.round(Number(v) / 25) * 25))) : '';
+  document.getElementById('edPreChance').value = _snapQuarter(r.pre_chance);
+  document.getElementById('edPostChance').value = _snapQuarter(r.post_chance);
+  document.getElementById('edPostCount').value = (r.post_count !== undefined && r.post_count !== null && r.post_count !== '') ? String(Math.min(5, Math.max(0, parseInt(r.post_count, 10) || 0))) : '';
   document.getElementById('edPin').value = r.pin_lock || '';
   document.getElementById('edEnabled').checked = ch ? ch.enabled !== false : true;
   document.getElementById('edCatchup').checked = ch ? ch.catchup !== false : true;
