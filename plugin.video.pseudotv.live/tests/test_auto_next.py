@@ -3480,11 +3480,12 @@ def test_proxy_library_clean_and_ui_audit_controls(tmp_path, monkeypatch):
     for token in (
         "diagDeadPathsOut",
         "diagDeadPathsCount",
-        "setDecadePreset",
-        "edLogoOverride",
+        "Decades",
+        "Media Sources (Folders)",
+        "edLogo",
         "edGuideLabel",
         "edSkipIntroMax",
-        "edRenumber",
+        "edNum",
         "edExcludeM3u",
         "edExcludeXmltv",
     ):
@@ -3950,6 +3951,12 @@ def test_seasonal_twemoji_default_and_specific_clearlogo_match(monkeypatch):
     # Specific title with clearlogo upgrades from emoji to /api/thumb clearlogo
     got = seasonal._match_hq_library_logo(["Friday the 13th", "Slasher"], "Friday the 13th Slasher Marathon")
     assert got.startswith("/api/thumb?url=") and "f13_logo.png" in got
+    # Birthdays and international holidays stay on transparent Twemoji
+    assert seasonal._match_hq_library_logo(["Batman"], "Tom Hanks's Birthday!") == ""
+    assert seasonal._match_hq_library_logo(["Bastille"], "Bastille Day") == ""
+    assert "1f382.png" in seasonal._sanitize_seasonal_logo("", "Tom Hanks's Birthday!", [])
+    # Character themes fall back to trait-matched Twemoji when no clearlogo matches
+    assert "1f987.png" in seasonal._sanitize_seasonal_logo("", "Batman Day", [])
     seasonal._HQ_LOGO_CACHE.clear()
 
 

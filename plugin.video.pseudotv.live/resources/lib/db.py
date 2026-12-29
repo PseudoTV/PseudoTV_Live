@@ -166,6 +166,10 @@ class MemDatabase:
                     path TEXT PRIMARY KEY,
                     flagged_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS holiday_specs (
+                    keyword TEXT PRIMARY KEY,
+                    spec_json TEXT NOT NULL
+                );
                 """
             )
             try:
@@ -898,3 +902,44 @@ class MemDatabase:
             self._conn.commit()
             self._dead_paths_cache = {}
             return max(0, int(cur.rowcount or 0))
+
+    def get_holiday_spec(self, keyword: str, json_path: str) -> dict[str, Any] | None:
+        """Return a single holiday spec from SQLite, re-indexing only when holidays.json changes."""
+        if not keyword or not json_path or not os.path.isfile(json_path):
+            return None
+        try:
+            st = os.stat(json_path)
+            sig = f"{st.st_size}:{int(st.st_mtime)}"
+        except OSError:
+            return None
+        with self._lock:
+            row = self._conn.execute("SELECT value FROM meta WHERE key = 'holidays_sig'").fetchone()
+            cur_sig = row["value"].decode("utf-8", errors="ignore") if row and isinstance(row["value"], bytes) else (row["value"] if row else "")
+            if cur_sig != sig:
+                try:
+                    with open(json_path, encoding="utf-8", errors="replace") as fh:
+                        data = json.load(fh)
+                    if isinstance(data, dict):
+                        self._conn.execute("DELETE FROM holiday_specs")
+                        self._conn.executemany(
+                            "INSERT OR REPLACE INTO holiday_specs(keyword, spec_json) VALUES (?, ?)",
+                            [(str(k), json.dumps(v)) for k, v in data.items() if isinstance(v, dict)],
+                        )
+                        self._conn.execute(
+                            "INSERT OR REPLACE INTO meta(key, value) VALUES ('holidays_sig', ?)",
+                            (sig.encode("utf-8"),),
+                        )
+                        self._conn.commit()
+                except Exception:
+                    return None
+            hit = self._conn.execute(
+                "SELECT spec_json FROM holiday_specs WHERE keyword = ?",
+                (str(keyword),),
+            ).fetchone()
+            if hit:
+                try:
+                    obj = json.loads(hit["spec_json"])
+                    return dict(obj) if isinstance(obj, dict) else None
+                except Exception:
+                    return None
+        return None

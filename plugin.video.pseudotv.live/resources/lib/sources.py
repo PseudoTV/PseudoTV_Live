@@ -581,6 +581,41 @@ def _interleave_lists(
     return out
 
 
+_FILTER_RULE_KEYS = (
+    "only_unwatched",
+    "only_watched",
+    "keyword_include",
+    "keyword_exclude",
+    "min_duration",
+    "max_duration",
+    "year_min",
+    "year_max",
+    "rating_min",
+    "rating_max",
+    "include_genres",
+    "exclude_genres",
+    "min_resolution",
+    "max_resolution",
+    "include_studios",
+    "exclude_studios",
+    "daypart",
+)
+
+
+def compute_smart_fetch_limit(page_limit: int, rules: dict[str, Any] | None = None) -> int:
+    """Scale raw fetch pool size so sort modes and content filters have enough items without over-fetching."""
+    base = max(1, int(page_limit or DEFAULT_PAGE_LIMIT))
+    r = rules or {}
+    eff_ord = str(r.get("order") or "default").lower()
+    has_filters = any(r.get(k) for k in _FILTER_RULE_KEYS)
+    low_ram = _is_low_ram_soc()
+    if eff_ord in ("series_marathon", "interleave"):
+        return max(base, 200 if low_ram else 400)
+    if has_filters or eff_ord in ("random", "recent_first", "year", "duration", "unwatched_first"):
+        return max(base, 150 if low_ram else 250)
+    return base
+
+
 def fetch_source_items(
     source_type: str,
     source_paths: list[str],
@@ -813,7 +848,7 @@ def fetch_source_items(
 
     path_mode = str(rules.get("path_mode") or "").lower()
     if not path_mode:
-        path_mode = "interleave" if eff_order in ("", "default", "interleave", "random") else "append"
+        path_mode = "interleave" if eff_order in ("", "default", "interleave", "random", "series_marathon") else "append"
 
     if path_mode in ("append", "sequential"):
         items = [it for seq in per_path_items for it in seq]
@@ -821,7 +856,18 @@ def fetch_source_items(
         if path_mode in ("balanced", "even"):
             min_len = min(len(seq) for seq in per_path_items)
             per_path_items = [seq[:min_len] for seq in per_path_items]
-        block = max(1, int(rules.get("interleave_count") or get_setting_int("Interleave_Set", 0) or 1))
+        if eff_order == "series_marathon":
+            block = max(2, int(rules.get("marathon_count") or 4))
+        else:
+            block = max(
+                1,
+                int(
+                    rules.get("interleave_count")
+                    or get_setting_int("Enable_Even", 0)
+                    or get_setting_int("Interleave_Set", 0)
+                    or 1
+                ),
+            )
         repeat_short = bool(rules.get("path_repeat")) or get_setting_bool("Interleave_Repeat", False)
         items = _interleave_lists(per_path_items, block_size=block, repeat_short=repeat_short)
 

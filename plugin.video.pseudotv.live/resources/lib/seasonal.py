@@ -39,6 +39,7 @@ import datetime
 import json
 import os
 import re
+import time
 from typing import Any
 from urllib.parse import quote, urlparse
 
@@ -49,7 +50,7 @@ from .constants import (
     FLAG_SEASONAL,
     SRC_SEASONAL,
 )
-from .kodi_compat import get_addon_path, get_setting_bool, log
+from .kodi_compat import IN_KODI, get_addon_path, get_setting_bool, log
 from .kodi_rpc import KodiRPC
 from .mem_store import ChannelConfig
 from .rules import apply_rules
@@ -105,21 +106,59 @@ def _sanitize_seasonal_logo(logo: str, name: str = "", genres: list[str] | None 
         if host in _TRUSTED_LOGO_HOSTS:
             return raw
     text = f"{name} {' '.join(genres or [])}".lower()
-    if any(k in text for k in ("halloween", "horror", "ghost", "vampire", "zombie", "slasher", "friday the 13th", "paranormal")):
+    if "birthday" in text:
+        return _tw("1f382")
+    if any(k in text for k in ("halloween", "horror", "slasher", "friday the 13th", "scream")):
         return _tw("1f383")
-    if any(k in text for k in ("christmas", "holiday", "santa", "hanukkah", "yuletide")):
+    if any(k in text for k in ("christmas", "holiday", "santa", "yuletide")):
         return _tw("1f384")
+    if any(k in text for k in ("hanukkah", "menorah")):
+        return _tw("1f54e")
+    if "diwali" in text:
+        return _tw("1fa94")
+    if "lunar" in text:
+        return _tw("1f3ee")
+    if any(k in text for k in ("patrick", "shamrock", "irish")):
+        return _tw("2618")
+    if "oktoberfest" in text:
+        return _tw("1f37a")
+    if "canada" in text:
+        return _tw("1f341")
     if any(k in text for k in ("valentine", "romance", "love")):
         return _tw("2764")
-    if any(k in text for k in ("sci-fi", "science fiction", "star wars", "star trek", "alien", "space", "cyberpunk")):
+    if any(k in text for k in ("batman", "bat-family", "gotham")):
+        return _tw("1f987")
+    if any(k in text for k in ("dracula", "vampire", "nosferatu", "twilight")):
+        return _tw("1f9db")
+    if any(k in text for k in ("zombie", "undead", "walking dead")):
+        return _tw("1f9df")
+    if any(k in text for k in ("ghost", "paranormal", "haunted", "ghostbusters")):
+        return _tw("1f47b")
+    if any(k in text for k in ("wizard", "harry potter", "magic", "witch", "sorcerer")):
+        return _tw("1f9d9")
+    if any(k in text for k in ("robot", "terminator", "cyberpunk", "mecha", "transformers")):
+        return _tw("1f916")
+    if any(k in text for k in ("alien", "ufo", "extraterrestrial", "predator")):
+        return _tw("1f47d")
+    if any(k in text for k in ("pirate", "buccaneer", "caribbean")):
+        return _tw("1f3f4-200d-2620-fe0f")
+    if any(k in text for k in ("godzilla", "kaiju", "dinosaur", "jurassic")):
+        return _tw("1f996")
+    if any(k in text for k in ("superhero", "superman", "spider-man", "spiderman", "marvel", "avengers", "justice league")):
+        return _tw("1f9b8")
+    if any(k in text for k in ("western", "cowboy", "frontier")):
+        return _tw("1f920")
+    if any(k in text for k in ("ninja", "samurai", "martial arts", "kung fu", "karate")):
+        return _tw("1f977")
+    if any(k in text for k in ("sci-fi", "science fiction", "star wars", "star trek", "space", "galaxy")):
         return _tw("1f680")
     if any(k in text for k in ("anime", "ghibli", "cartoon", "animation", "family")):
         return _tw("1f4fa")
-    if any(k in text for k in ("mystery", "detective", "noir", "crime", "spy", "bond")):
+    if any(k in text for k in ("mystery", "detective", "sherlock", "noir", "crime", "spy", "bond", "007")):
         return _tw("1f50d")
-    if any(k in text for k in ("action", "superhero", "batman", "marvel")):
+    if "action" in text:
         return _tw("1f4a5")
-    if any(k in text for k in ("lunar", "diwali", "bastille", "canada", "international", "world", "british", "victoria", "oktoberfest", "anzac")):
+    if any(k in text for k in ("bastille", "international", "world", "british", "victoria", "anzac", "cinco de mayo", "earth")):
         return _tw("1f30d")
     return _tw("1f3ac")
 
@@ -431,12 +470,17 @@ def _load_daily_season_entry(
 
 
 def _load_holiday_query_spec(keyword: str) -> dict[str, Any] | None:
-    """Read ONLY the single keyword entry from remotes/holidays.json and free the rest immediately."""
+    """Read ONLY the single keyword entry (SQLite-indexed by holidays.json mtime, with JSON fallback)."""
     if not keyword:
         return None
     h_path = os.path.join(get_addon_path(), "remotes", "holidays.json")
     if not os.path.isfile(h_path):
         return None
+    if _SEASONAL_DB is not None and hasattr(_SEASONAL_DB, "get_holiday_spec"):
+        try:
+            return _SEASONAL_DB.get_holiday_spec(keyword, h_path)
+        except Exception:
+            pass
     try:
         with open(h_path, encoding="utf-8", errors="replace") as fh:
             data = json.load(fh)
@@ -476,41 +520,80 @@ def set_seasonal_db(db: Any) -> None:
     _SEASONAL_DB = db
 
 
-def get_custom_seasons(db: Any = None) -> dict[str, dict[str, Any]]:
+def get_raw_custom_seasons(db: Any = None) -> dict[str, dict[str, Any]]:
+    """Return raw custom_seasons map including _deleted tombstones for peer sync."""
     target_db = db or _SEASONAL_DB
     if target_db is not None:
         try:
-            return target_db.get_custom_seasons()
+            raw = target_db.get_custom_seasons()
+            return dict(raw) if isinstance(raw, dict) else {}
         except Exception:
             pass
     return {}
 
 
+def get_custom_seasons(db: Any = None) -> dict[str, dict[str, Any]]:
+    """Return active (non-deleted) custom seasonal entries."""
+    return {
+        k: v
+        for k, v in get_raw_custom_seasons(db).items()
+        if isinstance(v, dict) and not v.get("_deleted")
+    }
+
+
+def merge_custom_seasons(
+    local_raw: dict[str, Any],
+    incoming_raw: dict[str, Any],
+    fallback_ts: int = 0,
+) -> tuple[dict[str, dict[str, Any]], bool]:
+    """Per-date_key CRDT merge: newer _updated_at wins per date; preserves non-conflicting edits and tombstones."""
+    merged: dict[str, dict[str, Any]] = {
+        k: dict(v) for k, v in (local_raw or {}).items() if isinstance(v, dict)
+    }
+    changed = False
+    for k, r_val in (incoming_raw or {}).items():
+        if not isinstance(r_val, dict):
+            continue
+        r_ts = int(r_val.get("_updated_at") or fallback_ts or 0)
+        l_val = merged.get(k)
+        l_ts = int((l_val or {}).get("_updated_at") or 0)
+        if l_val is None or r_ts > l_ts:
+            nxt = dict(r_val)
+            if r_ts > 0 and "_updated_at" not in nxt:
+                nxt["_updated_at"] = r_ts
+            merged[k] = nxt
+            changed = True
+    return merged, changed
+
+
 def upsert_custom_season(date_key: str, entry: dict[str, Any], db: Any = None) -> dict[str, dict[str, Any]]:
     target_db = db or _SEASONAL_DB
-    seasons = get_custom_seasons(target_db)
-    seasons[date_key] = {
+    raw = get_raw_custom_seasons(target_db)
+    prev_ts = int((raw.get(date_key) or {}).get("_updated_at") or 0)
+    raw[date_key] = {
         "name": str(entry.get("name") or "Custom Theme").strip(),
         "tagline": str(entry.get("tagline") or "").strip(),
         "keyword": str(entry.get("keyword") or "").strip(),
         "logo": str(entry.get("logo") or "").strip(),
         "genres": [str(g).strip() for g in (entry.get("genres") or []) if str(g).strip()] or ["Seasonal"],
         "keywords": [str(k).strip() for k in (entry.get("keywords") or []) if str(k).strip()],
+        "_updated_at": max(int(time.time()), prev_ts + 1),
     }
     if isinstance(entry.get("query_spec"), dict):
-        seasons[date_key]["query_spec"] = entry["query_spec"]
+        raw[date_key]["query_spec"] = entry["query_spec"]
     if target_db is not None:
-        target_db.save_custom_seasons(seasons)
-    return seasons
+        target_db.save_custom_seasons(raw)
+    return get_custom_seasons(target_db)
 
 
 def delete_custom_season(date_key: str, db: Any = None) -> dict[str, dict[str, Any]]:
     target_db = db or _SEASONAL_DB
-    seasons = get_custom_seasons(target_db)
-    seasons.pop(date_key, None)
+    raw = get_raw_custom_seasons(target_db)
+    prev_ts = int((raw.get(date_key) or {}).get("_updated_at") or 0)
+    raw[date_key] = {"_deleted": True, "_updated_at": max(int(time.time()), prev_ts + 1)}
     if target_db is not None:
-        target_db.save_custom_seasons(seasons)
-    return seasons
+        target_db.save_custom_seasons(raw)
+    return get_custom_seasons(target_db)
 
 
 def resolve_theme_for_date(
@@ -518,6 +601,7 @@ def resolve_theme_for_date(
     nearest_fallback: bool | None = None,
     seasons_data: dict[str, Any] | None = None,
     custom_map: dict[str, dict[str, Any]] | None = None,
+    library_rows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Return full theme descriptor {date, name, tagline, keyword, logo, genres, keywords} for date d."""
     target = d or datetime.date.today()
@@ -551,9 +635,6 @@ def resolve_theme_for_date(
     movable = check_movable_holiday(target)
     if movable:
         logo = _sanitize_seasonal_logo(movable.get("logo", ""), movable["name"], movable["genres"])
-        hq = _match_hq_library_logo(movable.get("keywords", []), movable["name"])
-        if hq:
-            logo = hq
         return {
             "date": target.isoformat(),
             "name": movable["name"],
@@ -573,14 +654,16 @@ def resolve_theme_for_date(
     if daily and daily.get("name"):
         fallback_genres = (major or WEEKDAY_THEMES[target.weekday()])["genres"]
         fallback_kws = (major or {}).get("keywords", [])
+        daily_kws = [
+            str(daily.get("keyword") or "").strip(),
+            *[str(x).strip() for x in (daily.get("keywords") or []) if str(x).strip()],
+            *fallback_kws,
+        ]
         logo = _sanitize_seasonal_logo(
             daily.get("logo") or (major or WEEKDAY_THEMES[target.weekday()]).get("logo", ""),
             daily["name"],
             fallback_genres,
         )
-        hq = _match_hq_library_logo(fallback_kws, daily["name"])
-        if hq:
-            logo = hq
         return {
             "date": target.isoformat(),
             "name": daily["name"],
@@ -626,6 +709,46 @@ def resolve_theme_for_date(
 
 
 _HQ_LOGO_CACHE: dict[str, str] = {}
+_LIB_LOGO_CACHE: tuple[float, list[dict[str, Any]]] | None = None
+
+
+def _get_library_logo_rows() -> list[dict[str, Any]]:
+    """Fetch and cache (10 min) lightweight title+art rows that have a clearlogo/clearart/logo."""
+    global _LIB_LOGO_CACHE
+    now_m = time.monotonic()
+    if IN_KODI and _LIB_LOGO_CACHE is not None and (now_m - _LIB_LOGO_CACHE[0]) < 600.0:
+        return _LIB_LOGO_CACHE[1]
+    raw_rows: list[dict[str, Any]] = []
+    if IN_KODI:
+        for rpc_m, rpc_k in (("VideoLibrary.GetTVShows", "tvshows"), ("VideoLibrary.GetMovies", "movies")):
+            try:
+                res = KodiRPC.call(rpc_m, {"properties": ["title", "art"]})
+                if isinstance(res, dict) and res.get(rpc_k):
+                    raw_rows.extend(res[rpc_k])
+            except Exception:
+                pass
+    if not raw_rows:
+        try:
+            raw_rows = KodiRPC.get_tvshows(limit=0) + KodiRPC.get_movies(limit=0)
+        except Exception:
+            raw_rows = []
+    filtered: list[dict[str, Any]] = []
+    for r in raw_rows:
+        art = r.get("art") or {}
+        if art.get("clearlogo") or art.get("clearart") or art.get("logo"):
+            filtered.append(
+                {
+                    "title": r.get("title") or "",
+                    "art": {
+                        "clearlogo": art.get("clearlogo") or "",
+                        "clearart": art.get("clearart") or "",
+                        "logo": art.get("logo") or "",
+                    },
+                }
+            )
+    if IN_KODI and filtered:
+        _LIB_LOGO_CACHE = (now_m, filtered)
+    return filtered
 
 _GENERIC_LOGO_TERMS: frozenset[str] = frozenset(
     {
@@ -650,9 +773,19 @@ _BOILERPLATE_TAIL_RE = re.compile(
     re.IGNORECASE,
 )
 
+_NON_MEDIA_HOLIDAY_RE = re.compile(
+    r"\b(?:birthday|bastille|diwali|lunar\s+new\s+year|hanukkah|canada\s+day|victoria\s+day|"
+    r"anzac|oktoberfest|cinco\s+de\s+mayo|boxing\s+day|earth\s+day|flag\s+day|memorial\s+day|"
+    r"veterans?\s+day|labor\s+day|thanksgiving|st\.?\s*patrick|new\s+year|mother'?s\s+day|"
+    r"father'?s\s+day|international\b|world\s+\w+\s+day)\b",
+    re.IGNORECASE,
+)
+
 
 def _extract_specific_logo_subjects(theme_name: str, keywords: list[str] | None = None) -> list[str]:
-    """Return specific title/franchise subjects eligible for clearlogo matching (empty = stay on emoji)."""
+    """Return specific title/franchise/character subjects eligible for clearlogo matching (empty = stay on emoji)."""
+    if _NON_MEDIA_HOLIDAY_RE.search(str(theme_name or "")):
+        return []
     raw_cands: list[str] = []
     for part in re.split(r"[—–\-&:|/]", str(theme_name or "")):
         cleaned = _BOILERPLATE_TAIL_RE.sub("", part.strip()).strip(" !?.")
@@ -667,7 +800,7 @@ def _extract_specific_logo_subjects(theme_name: str, keywords: list[str] | None 
     seen: set[str] = set()
     for cand in raw_cands:
         low = cand.lower()
-        if len(low) < 5 or low in seen or low in _GENERIC_LOGO_TERMS:
+        if len(low) < 3 or low in seen or low in _GENERIC_LOGO_TERMS:
             continue
         words = [w for w in re.split(r"\W+", low) if w]
         if not words or all(w in _GENERIC_LOGO_TERMS for w in words):
@@ -677,45 +810,127 @@ def _extract_specific_logo_subjects(theme_name: str, keywords: list[str] | None 
     return out
 
 
-def _match_hq_library_logo(keywords: list[str], theme_name: str) -> str:
-    """Return /api/thumb clearlogo/logo ONLY when a specific theme subject matches a Kodi library title."""
+def _match_hq_library_logo(
+    keywords: list[str],
+    theme_name: str,
+    library_rows: list[dict[str, Any]] | None = None,
+) -> str:
+    """Return best-fitting /api/thumb clearlogo/logo for TV, movie, or character themes; empty falls back to Twemoji."""
     subjects = _extract_specific_logo_subjects(theme_name, keywords)
     if not subjects:
         return ""
     ck = "|".join(subjects[:4])
     if ck in _HQ_LOGO_CACHE:
         return _HQ_LOGO_CACHE[ck]
+    best_score = 0
+    best_hq = ""
     try:
-        for row in KodiRPC.get_tvshows(limit=80) + KodiRPC.get_movies(limit=80):
+        rows = library_rows if library_rows is not None else _get_library_logo_rows()
+        for row in rows:
             title = str(row.get("title") or "").strip().lower()
             if not title:
                 continue
-            matched = False
-            for subj in subjects:
-                if title == subj or title.startswith(subj + " ") or title.startswith(subj + ":"):
-                    matched = True
-                    break
-                if len(subj) >= 8 and " " in subj and re.search(rf"(?<!\w){re.escape(subj)}(?!\w)", title):
-                    matched = True
-                    break
-            if not matched:
-                continue
             art = row.get("art") or {}
-            hq = art.get("clearlogo") or art.get("logo") or ""
-            if hq:
-                res = f"/api/thumb?url={quote(str(hq), safe='')}"
-                if len(_HQ_LOGO_CACHE) > 64:
-                    _HQ_LOGO_CACHE.clear()
-                _HQ_LOGO_CACHE[ck] = res
-                return res
+            hq = art.get("clearlogo") or art.get("clearart") or art.get("logo") or ""
+            if not hq:
+                continue
+            score = 0
+            for subj in subjects:
+                if title == subj:
+                    score = max(score, 100)
+                elif title.startswith(subj + ":") or title.startswith(subj + " (") or title.startswith(subj + " "):
+                    score = max(score, 85)
+                elif len(subj) >= 4 and re.search(rf"(?<!\w){re.escape(subj)}(?!\w)", title):
+                    score = max(score, 65)
+            if score <= 0:
+                continue
+            if art.get("clearlogo"):
+                score += 10
+            if score > best_score:
+                best_score = score
+                best_hq = str(hq)
+                if best_score >= 110:
+                    break
+        if best_hq:
+            res = f"/api/thumb?url={quote(best_hq, safe='')}"
+            if len(_HQ_LOGO_CACHE) > 512:
+                _HQ_LOGO_CACHE.clear()
+            _HQ_LOGO_CACHE[ck] = res
+            return res
     except Exception:
         pass
     _HQ_LOGO_CACHE[ck] = ""
     return ""
 
 
+_HOLIDAY_THEME_RE = re.compile(
+    r"\b(?:holiday|christmas|xmas|halloween|thanksgiving|easter|valentine|st\.?\s*patrick|"
+    r"patrick'?s|new\s*year|independence|july\s*4|4th\s*of\s*july|hanukkah|chanukah|"
+    r"kwanzaa|diwali|lunar\s*new\s*year|memorial\s*day|labor\s*day|veterans?\s*day|"
+    r"mother'?s\s*day|father'?s\s*day|april\s*fools|cinco\s*de\s*mayo|canada\s*day|"
+    r"boxing\s*day|bastille|oktoberfest|earth\s*day|flag\s*day|arbor\s*day|groundhog|"
+    r"mardi\s*gras|president'?s\s*day|mlk|juneteenth|remembrance|anzac|victoria\s*day)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_holiday_theme(theme: dict[str, Any]) -> bool:
+    """True only for holiday-type themes eligible for broad genre fallback."""
+    if theme.get("is_holiday") or theme.get("kind") == "holiday":
+        return True
+    hay = f"{theme.get('name', '')} {theme.get('keyword', '')}"
+    return bool(_HOLIDAY_THEME_RE.search(hay))
+
+
+_NON_PERSON_BIRTHDAYS = frozenset(
+    {
+        "sherlock holmes",
+        "superman",
+        "harry potter",
+        "james bond",
+        "dr. seuss",
+        "douglas adams",
+        "william shakespeare",
+        "ray bradbury",
+        "agatha christie",
+        "john williams",
+    }
+)
+
+
+def _extract_person_names(theme: dict[str, Any]) -> list[str]:
+    """Extract person name(s) from birthday/celebrity theme names (supports 'A / B's Birthday!')."""
+    name = str(theme.get("name") or "").strip()
+    if "birthday" not in name.lower():
+        return []
+    cleaned = re.sub(r"(?:'s|’s)?\s*birthday[!?.]*$", "", name, flags=re.IGNORECASE).strip(" !?.-")
+    out: list[str] = []
+    for part in re.split(r"\s*/\s*", cleaned):
+        p = part.strip(" !?.-")
+        if len(p) >= 4 and p.lower() not in _NON_PERSON_BIRTHDAYS:
+            out.append(p)
+    return out
+
+
+def build_default_spec_for_theme(theme_name: str, keyword: str = "") -> dict[str, Any] | None:
+    """Return dynamic Kodi actor/director spec for person/birthday themes so UI & queries stay accurate."""
+    persons = _extract_person_names({"name": theme_name, "keyword": keyword})
+    if not persons:
+        return None
+    flt = {
+        "or": [
+            {"field": "actor", "operator": "contains", "value": persons},
+            {"field": "director", "operator": "contains", "value": persons},
+        ]
+    }
+    return {
+        "movies": [{"sort": {"method": "year", "order": "ascending"}, "filter": flt}],
+        "episodes": [{"sort": {"method": "random", "order": "ascending"}, "filter": flt}],
+    }
+
+
 def fetch_seasonal_items_for_theme(theme: dict[str, Any], limit: int = 120) -> list[dict[str, Any]]:
-    """3-Tier Never-Empty Kodi library matcher for a resolved seasonal theme."""
+    """Tiered Kodi-filter-first matcher: accurate dynamic filters -> lazy content lookup -> holiday-only genre fallback."""
     items: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
 
@@ -726,11 +941,7 @@ def fetch_seasonal_items_for_theme(theme: dict[str, Any], limit: int = 120) -> l
                 seen_paths.add(norm["path"])
                 items.append(norm)
 
-    # Tier 1A: Custom query_spec or exact holidays.json filter queries for theme["keyword"]
-    spec = theme.get("query_spec") if isinstance(theme.get("query_spec"), dict) else None
-    if not spec:
-        spec = _load_holiday_query_spec(theme.get("keyword", ""))
-    if spec:
+    def _run_spec(spec: dict[str, Any]) -> None:
         for ep_q in spec.get("episodes", [])[:3]:
             raw_eps = KodiRPC.get_episodes(
                 limit=limit // 2,
@@ -746,8 +957,43 @@ def fetch_seasonal_items_for_theme(theme: dict[str, Any], limit: int = 120) -> l
             )
             _collect(raw_mvs, FLAG_MOVIE)
 
-    # Tier 1B: Keyword title/plot/tvshow search if movable/major keywords exist and pool is small
+    # Tier 1A: User-authored custom query_spec rules
+    custom_spec = theme.get("query_spec") if isinstance(theme.get("query_spec"), dict) else None
+    if custom_spec:
+        _run_spec(custom_spec)
+
+    # Tier 1B: Dynamic Kodi metadata filters (actor, director, studio, tag)
     min_pool = max(12, min(limit, limit // 5))
+    persons = _extract_person_names(theme)
+    actors = [str(a).strip() for a in (theme.get("actors") or []) if str(a).strip()]
+    directors = [str(d).strip() for d in (theme.get("directors") or []) if str(d).strip()]
+    studios = [str(s).strip() for s in (theme.get("studios") or []) if str(s).strip()]
+    tags = [str(t).strip() for t in (theme.get("tags") or []) if str(t).strip()]
+    for person in persons:
+        if person not in actors:
+            actors.append(person)
+        if person not in directors:
+            directors.append(person)
+    dyn_or: list[dict[str, Any]] = []
+    if actors:
+        dyn_or.append({"field": "actor", "operator": "contains", "value": actors})
+    if directors:
+        dyn_or.append({"field": "director", "operator": "contains", "value": directors})
+    if studios:
+        dyn_or.append({"field": "studio", "operator": "contains", "value": studios})
+    if tags:
+        dyn_or.append({"field": "tag", "operator": "contains", "value": tags})
+    if dyn_or and len(items) < min_pool:
+        dyn_filter: dict[str, Any] = dyn_or[0] if len(dyn_or) == 1 else {"or": dyn_or}
+        _collect(KodiRPC.get_movies(limit=limit // 2, kodi_filter=dyn_filter), FLAG_MOVIE)
+        _collect(KodiRPC.get_episodes(limit=limit // 2, kodi_filter=dyn_filter), FLAG_EPISODE)
+
+    # Tier 2: Lazier direct content lookups (holidays.json / title+plot keywords) ONLY if Tier 1 came up short
+    if len(items) < min_pool and not custom_spec:
+        hl_spec = _load_holiday_query_spec(theme.get("keyword", ""))
+        if hl_spec:
+            _run_spec(hl_spec)
+
     if len(items) < min_pool and theme.get("keywords"):
         kw_list = list(theme["keywords"])
         mv_filter = {
@@ -766,8 +1012,8 @@ def fetch_seasonal_items_for_theme(theme: dict[str, Any], limit: int = 120) -> l
         _collect(KodiRPC.get_movies(limit=limit // 2, kodi_filter=mv_filter), FLAG_MOVIE)
         _collect(KodiRPC.get_episodes(limit=limit // 2, kodi_filter=ep_filter), FLAG_EPISODE)
 
-    # Tier 2 & 3: Cascade to theme genres so the Seasonal channel is richly populated and NEVER empty
-    if len(items) < min_pool and theme.get("genres"):
+    # Tier 3: Genre fallback ONLY for holiday themes (non-holidays stay accurate rather than padded)
+    if len(items) < min_pool and theme.get("genres") and _is_holiday_theme(theme):
         g_list = list(theme["genres"])
         gfilter = {"field": "genre", "operator": "contains", "value": g_list}
         _collect(KodiRPC.get_movies(limit=limit, kodi_filter=gfilter), FLAG_MOVIE)
@@ -881,7 +1127,11 @@ def get_month_calendar(year: int, month: int) -> dict[str, Any]:
     days_out: list[dict[str, Any]] = []
     for wk in weeks:
         for dt in wk:
-            theme = resolve_theme_for_date(dt, seasons_data=seasons_data, custom_map=custom_map)
+            theme = resolve_theme_for_date(
+                dt,
+                seasons_data=seasons_data,
+                custom_map=custom_map,
+            )
             theme["in_month"] = dt.month == month
             theme["day"] = dt.day
             theme["mmdd"] = f"{dt.month:02d}-{dt.day:02d}"

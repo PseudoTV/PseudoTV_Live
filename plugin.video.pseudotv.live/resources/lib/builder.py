@@ -55,7 +55,7 @@ from .kodi_compat import (
 from .mem_store import ChannelConfig, MemStore, _is_low_ram_soc
 from .rules import apply_rules
 from .scheduler import build_schedule
-from .sources import fetch_source_items
+from .sources import compute_smart_fetch_limit, fetch_source_items
 
 _RADIO_BLOCK_SEC = 10800  # 3-hour EPG blocks for radio channels
 _IS_ANDROID = os.path.exists("/system/build.prop") or "android" in platform.platform().lower()
@@ -136,12 +136,12 @@ class ChannelBuilder:
         store: MemStore,
         db: MemDatabase,
         filler_pool: FillerPool | None = None,
-        max_workers: int = 4,
+        max_workers: int = 2,
     ) -> None:
         self.store = store
         self.db = db
         self.filler_pool = filler_pool
-        self.max_workers = 1 if _IS_ANDROID else max(1, max_workers)
+        self.max_workers = 1 if (_IS_ANDROID or _is_low_ram_soc()) else max(1, max_workers)
 
     def build_channel(
         self,
@@ -246,9 +246,10 @@ class ChannelBuilder:
         path_mode = str((cfg.rules or {}).get("path_mode") or "").lower()
         il_cnt = int((cfg.rules or {}).get("interleave_count") or 0)
         p_rep = int(bool((cfg.rules or {}).get("path_repeat")))
+        fetch_limit = compute_smart_fetch_limit(page_limit, cfg.rules)
         source_key = (
             f"{cfg.source_type}:{'|'.join(cfg.source_paths)}|"
-            f"order={eff_order}|pm={path_mode}|il={il_cnt}|rep={p_rep}|lim={page_limit}"
+            f"order={eff_order}|pm={path_mode}|il={il_cnt}|rep={p_rep}|lim={fetch_limit}"
         )
         items: list[dict[str, Any]] | None = None
         use_cache = (
@@ -264,7 +265,7 @@ class ChannelBuilder:
                 items = fetch_source_items(
                     cfg.source_type,
                     cfg.source_paths,
-                    limit=page_limit,
+                    limit=fetch_limit,
                     channel_id=cfg.id,
                     db=self.db,
                     order=str(cfg.rules.get("order") or ""),
@@ -386,12 +387,25 @@ class ChannelBuilder:
                 pass
             return mon.abortRequested()
 
+        effective_workers = 1 if (self.max_workers == 1 or yield_on_play) else self.max_workers
+
+        def _is_playing() -> bool:
+            if not IN_KODI:
+                return False
+            try:
+                import xbmc  # type: ignore
+
+                p = xbmc.Player()
+                return bool(p.isPlayingVideo() or p.isPlaying())
+            except Exception:
+                return False
+
         with BackgroundProgress(
             "PseudoTV Live",
             "Building channel guide...",
             delay_sec=0.0 if force_refresh else 0.5,
         ) as prog:
-            if self.max_workers == 1:
+            if effective_workers == 1:
                 for ch in channels:
                     if _wait_if_playing():
                         break
@@ -415,10 +429,11 @@ class ChannelBuilder:
                         self.db.flush(self.store)
                         self.store.evict_cold_blobs(max_ram_bytes=2 * 1024 * 1024, evict_lineups_after_sec=30)
                         gc.collect(1)
-                    if (_IS_ANDROID or _is_low_ram_soc()) and mon.waitForAbort(0.08):
+                    yield_sec = 0.08 if (_IS_ANDROID or _is_low_ram_soc()) else (0.04 if _is_playing() else 0.0)
+                    if yield_sec > 0.0 and mon.waitForAbort(yield_sec):
                         break
             else:
-                with ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="ptvl-build") as ex:
+                with ThreadPoolExecutor(max_workers=effective_workers, thread_name_prefix="ptvl-build") as ex:
                     futures = {
                         ex.submit(self.build_channel, ch, force_refresh, days): ch for ch in channels
                     }

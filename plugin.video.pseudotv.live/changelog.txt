@@ -1,4 +1,38 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9d
+- Fixed: Android sleep/TV-off hang by running deferred EPG/top-up builds in a guarded background thread, skipping builds/reconciles during screensaver/DPMS, and closing overlay/replay windows on sleep.
+- Improved: Web UI Wiki now indexes Multiroom & Sync and uses user-friendly UI setting labels across all wiki pages.
+- Added: Restart button to the in-video mini-OSD, alongside Pause/Play, Stop, Ch-, Ch+ and Mute.
+- Fixed: background progress dialog no longer appears over playing video; it hides as soon as playback starts.
+- Fixed: builds/scans now wait for playback to fully stop plus a 90-second cooldown, so rapid next-episode or channel-surf transitions don't trigger mid-gap EPG/top-up scans.
+- Tweaked: duration storage and aspect-ratio verification are now enabled by default.
+- Improved: smoother overlay presentation — Channel Bug fades in and pulses gently, mini-OSD and On Next slide/fade in without a first-frame flash, and the mini-OSD is taller to fit all six buttons.
+- Tweaked: IPTV Simple M3U refresh mode changed to reduce automatic playlist reloads.
+- Tweaked: Miscellaneous improvements and tweaks.
+- Added: Restart button to the in-video mini-OSD, alongside Pause/Play, Stop, Ch-, Ch+ and Mute.
+- Fixed: builds/scans now wait for playback to fully stop plus a 90-second cooldown, so rapid next-episode or channel-surf transitions don't trigger mid-gap EPG/top-up scans.
+- Fixed: background progress dialog no longer appears over playing video; it hides as soon as playback starts.
+- Improved: smoother overlay presentation — Channel Bug fades in and pulses gently, mini-OSD and On Next slide/fade in without a first-frame flash, and the mini-OSD is taller to fit all six buttons.
+- Tweaked: duration storage and aspect-ratio verification are now enabled by default.
+- Tweaked: IPTV Simple M3U refresh mode changed to reduce automatic playlist reloads.
+- Tweaked: Miscellaneous improvements and tweaks.
+- Fixed: builds/scans now wait for playback to fully stop plus a 90-second cooldown, so rapid next-episode or channel-surf transitions don't trigger mid-gap EPG/top-up scans.
+- Fixed: background progress dialog no longer appears over playing video; it hides as soon as playback starts.
+- Added: Restart button to the in-video mini-OSD, alongside Pause/Play, Stop, Ch-, Ch+ and Mute.
+- Improved: smoother overlay presentation — Channel Bug fades in and pulses gently, mini-OSD and On Next slide/fade in without a first-frame flash, and the mini-OSD is taller to fit all six buttons.
+- Improved: Web UI Wiki now indexes Multiroom & Sync and uses user-friendly UI setting labels across all wiki pages.
+- Tweaked: duration storage and aspect-ratio verification are now enabled by default.
+- Tweaked: IPTV Simple M3U refresh mode changed to reduce automatic playlist reloads.
+- Tweaked: Miscellaneous improvements and tweaks.
+v.0.9.9c
+- Improved: 3-tier transparent seasonal logo pipeline (full-library clearlogo matching for TV/movie/character themes, character-trait Twemoji fallbacks, and Twemoji icons for birthdays and international holidays).
+- Added: Mini-OSD now includes a Restart button, with a taller layout to fit the sixth control.
+- Improved: Smoother Channel Bug, On Next, and mini-OSD fade/slide animations with no first-frame flash when shown.
+- Fixed: Background progress dialog no longer displays over playing video and now also detects audio-only playback.
+- Optimized: Added a 90-second post-playback cooldown so rapid next-episode or channel-surf transitions don't trigger mid-gap scans.
+- Tweaked: IPTV Simple M3U refresh mode changed from timed interval refresh to Kodi's default refresh behavior.
+- Tweaked: Duration parsing/storage and aspect-ratio verification are now enabled by default for new setups.
+- Tweaked: Miscellaneous improvements and tweaks.
 v.0.9.9b
 - Fixed: Missing concurrent.futures import in peer clone probing and asynchronous bulk rebuild in /api/channels/batch so 30+ channel peer clones never time out.
 - Improved: Zero-flash Channel Bug animation (pulse breathing + pre-bound visibility), smoothed all Kodi overlay/script UI transitions, and added overlap guards across CRT Mini-OSD, OnNext, Channel Bug, and OverlayTool.

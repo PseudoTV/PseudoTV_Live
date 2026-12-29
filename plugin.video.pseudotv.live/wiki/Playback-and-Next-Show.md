@@ -37,13 +37,13 @@ Rules and safeguards:
 ## Playback behaviours worth knowing
 
 - **Catch-up from start** — every non-live EPG selection plays from `00:00`, even while a live channel is running; the previous stream is stopped first so the player is clean.
-- **Seek tolerance/threshold** (Settings → Global) — `Seek_Tolerance` (default 60 s) absorbs small live-timing differences; `Seek_Threshold` (default 98 %) skips content near the end past that percentage instead of deep-seeking (100 disables).
+- **Seek Tolerance / Threshold** (Settings → Global) — **Seek Tolerance** (default 60 s) absorbs small live-timing differences; **Seek Threshold** (default 98 %) skips content near the end past that percentage instead of deep-seeking (100 disables).
 - **Rollback Watched** (default ON) — after PseudoTV playback, playcount and resume point are restored so your library isn't dirtied by channel surfing.
-- **Replay Prompt** (`Replay_Percentage`, default `85 %`) — displays a non-blocking corner **Restart** overlay with a live countdown (`OSD_Timer`) to continue live if you tune in past this completion percentage.
-- **Skip Intro (EDL)** — if the file (or its `.edl` sidecar) marks an intro, PseudoTV auto-skips it when **Enable Auto-Skip Intro** is on (global) or `skip_intro` is set on the channel. `skip_intro_max` (default 300 s) bounds the search window.
-- **EDL mid-rolls** — **Insert EDL Mid-Roll Breaks** (global, default OFF) or the per-channel `commercial_break` rule uses existing EDL marks to schedule mid-programme breaks; `Midroll_Min_Minutes` (default 45) sets the shortest programme that gets them.
-- **PIN channels** — a channel with `pin_lock` prompts for the PIN on tune (see [Rules](Rules)).
-- **Trakt** — scrobbling follows the global **Disable Trakt Scrobbling** toggle and the per-channel `disable_trakt` rule. Trakt device authorization is configured in Settings → AI & Integrations (scan the QR, approve, done — no typing).
+- **Replay Prompt** (**Replay Prompt Percentage**, default `55 %`) — displays a non-blocking corner **Restart** overlay with a live countdown (**Overlay Display Duration**) to continue live if you tune in past this completion percentage.
+- **Skip Intro (EDL)** — if the file (or its `.edl` sidecar) marks an intro, PseudoTV auto-skips it when **Auto-Skip Intro** is on globally or enabled on the channel.
+- **EDL mid-rolls** — **Insert EDL Mid-Roll Breaks** (default OFF) or the per-channel **Commercial Breaks** rule uses existing EDL marks to schedule mid-programme breaks; **Mid-Roll Min Duration** (default 45 min) sets the shortest programme that gets them.
+- **PIN channels** — a channel with a **PIN Lock** prompts for the PIN on tune (see [Rules](Rules)).
+- **Trakt** — scrobbling follows the global **Disable Trakt Scrobbling** toggle and the per-channel **Disable Trakt** rule. Trakt device authorization is configured in Settings → AI & Integrations (scan the QR, approve, done — no typing).
 
 ## Troubleshooting
 

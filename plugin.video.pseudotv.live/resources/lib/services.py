@@ -138,7 +138,7 @@ class MemService:
                 or get_setting_int("Proxy_Port", 0)
                 or DEFAULT_PROXY_PORT
             )
-        self.multiroom = MultiroomSync(proxy_port=port, db=self.db)
+        self.multiroom = MultiroomSync(proxy_port=port, db=self.db, on_lineup_pull=self._on_peer_lineup_pull)
         self.pvr_monitor = PVRSyncMonitor()
         self.proxy = MemProxyServer(
             self.store,
@@ -157,6 +157,8 @@ class MemService:
         self._last_pvr_notify_check = 0.0
         self._stopping = False
         self._bg_threads: list[threading.Thread] = []
+        self._bg_build_lock = threading.Lock()
+        self._bg_build_running = False
 
     def _maybe_notify_pvr_ready(self) -> bool:
         """Toast channel count only once Kodi PVR has actually loaded the channels."""
@@ -242,6 +244,19 @@ class MemService:
         if get_setting_bool("Enable_PVR_RELOAD", True):
             reload_iptv_simple()
         notify("PseudoTV Live", f"Guide rebuilt ({len(self.store.channels)} channels)")
+
+    def _on_peer_lineup_pull(self, peer_url: str) -> None:
+        from .multiroom import MultiroomSync
+
+        MultiroomSync.pull_channels_from_peer(
+            peer_url,
+            self.store,
+            db=self.db,
+            on_rebuild=self._handle_rebuild,
+            on_flush=lambda: self.db.flush(self.store),
+            on_pvr_reload=reload_iptv_simple,
+            publish_event=self.proxy.publish_event if self.proxy is not None else None,
+        )
 
     def _on_multiroom_event(self, peer_url: str, ev: dict[str, Any]) -> None:
         if ev.get("type") == "seasonal_updated":
@@ -516,9 +531,28 @@ class MemService:
 
             if IN_KODI and get_setting_bool("Enable_ZeroConf", True):
                 self.multiroom.start_beacon()
+
+                def _startup_peer_sync() -> None:
+                    peers = self.multiroom.list_peers()
+                    MultiroomSync.push_media_caches_to_peers(peers, self.db)
+                    MultiroomSync.catchup_seasonal_from_peers(peers, self.db)
+                    MultiroomSync.catchup_lineup_from_peers(
+                        peers,
+                        self.store,
+                        db=self.db,
+                        on_rebuild=self._handle_rebuild,
+                        on_flush=lambda: self.db.flush(self.store),
+                        on_pvr_reload=reload_iptv_simple,
+                        publish_event=self.proxy.publish_event if self.proxy is not None else None,
+                    )
+                    if IN_KODI and self.proxy is not None:
+                        try:
+                            self.proxy._build_library_catalog()
+                        except Exception:
+                            pass
+
                 t_ps = threading.Thread(
-                    target=MultiroomSync.push_media_caches_to_peers,
-                    args=(self.multiroom.list_peers(), self.db),
+                    target=_startup_peer_sync,
                     name="ptvl-peer-sync",
                     daemon=True,
                 )
@@ -544,9 +578,34 @@ class MemService:
         last_gc = time.monotonic()
         last_logo_clear = time.monotonic()
         last_playing_at = 0.0
+        last_sleep_prompt_at = 0.0
         post_play_cooldown = 90.0
         low_ram = _is_low_ram_soc()
         low_kb = 400_000 if low_ram else 280_000
+        idle_timer_secs = {1: 3 * 3600, 2: 6 * 3600, 3: 12 * 3600, 4: 24 * 3600}
+
+        def _launch_bg_build(kind: str, clear_pending: bool = False) -> None:
+            with self._bg_build_lock:
+                if self._bg_build_running or self._stopping:
+                    return
+                self._bg_build_running = True
+
+            def _run() -> None:
+                try:
+                    if not self._stopping and not monitor.abortRequested():
+                        self.builder.build_all(force_refresh=False, flush=True)
+                    if clear_pending:
+                        self.pvr_monitor.flush_pending_refresh()
+                        self._pvr_mapper.clear()
+                except Exception as exc:
+                    log(f"{kind} error: {exc}", 1)
+                finally:
+                    with self._bg_build_lock:
+                        self._bg_build_running = False
+
+            t = threading.Thread(target=_run, name=f"ptvl-{kind}", daemon=True)
+            self._bg_threads.append(t)
+            t.start()
 
         while not monitor.abortRequested():
             if monitor.waitForAbort(2.0):
@@ -554,9 +613,33 @@ class MemService:
             self.player.check_progress(self.store.get_playing_and_upnext)
             self._process_due_timers()
             now = time.monotonic()
+            asleep = bool(
+                IN_KODI
+                and xbmc is not None
+                and xbmc.getCondVisibility("System.ScreenSaverActive | System.DPMSActive")
+            )
+            if asleep and self.player and self.player.overlay:
+                try:
+                    self.player.overlay.hide()
+                except Exception:
+                    pass
             is_playing = bool(IN_KODI and xbmc is not None and (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()))
             if is_playing:
                 last_playing_at = now
+                idle_limit = idle_timer_secs.get(get_setting_int("Idle_Timer", 0), 0)
+                if (
+                    idle_limit > 0
+                    and bool(getattr(self.player, "_ctx", None))
+                    and (now - last_sleep_prompt_at) >= 60.0
+                ):
+                    try:
+                        if xbmc.getGlobalIdleTime() >= idle_limit:
+                            last_sleep_prompt_at = now
+                            if self._prompt_idle_sleep(monitor) and (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()):
+                                log(f"Idle sleep timer triggered after {idle_limit}s; stopping playback")
+                                xbmc.Player().stop()
+                    except Exception as exc:
+                        log(f"Idle sleep check error: {exc}", 1)
             if not self._pvr_ready_notified and (now - self._last_pvr_notify_check >= 3.0):
                 self._last_pvr_notify_check = now
                 try:
@@ -571,14 +654,12 @@ class MemService:
 
             run_while_playing = get_setting_bool("Run_While_Playing", True)
             idle_after_play = (not is_playing) and (last_playing_at <= 0.0 or (now - last_playing_at) >= post_play_cooldown)
-            if idle_after_play and self.pvr_monitor.pending_epg_refresh:
-                try:
-                    if not get_setting_bool("Enable_Client", False):
-                        self.builder.build_all(force_refresh=False, flush=True)
-                except Exception as exc:
-                    log(f"Deferred schedule top-up error: {exc}", 1)
-                self.pvr_monitor.flush_pending_refresh()
-                self._pvr_mapper.clear()
+            if not asleep and idle_after_play and self.pvr_monitor.pending_epg_refresh:
+                if not get_setting_bool("Enable_Client", False):
+                    _launch_bg_build("deferred-refresh", clear_pending=True)
+                else:
+                    self.pvr_monitor.flush_pending_refresh()
+                    self._pvr_mapper.clear()
             if mem_due and (not (low_ram and is_playing) or now - last_mem_chk >= 15.0):
                 last_mem_chk = now
                 avail_kb = _read_mem_available_kb()
@@ -607,7 +688,7 @@ class MemService:
                     if flushed:
                         log(f"Periodic WAL flush: {flushed} channels", -1)
                     self.store.evict_cold_blobs()
-                    if (idle_after_play or (run_while_playing and not low_ram and not is_playing)) and not get_setting_bool("Enable_Client", False):
+                    if not asleep and (idle_after_play or (run_while_playing and not low_ram and not is_playing)) and not get_setting_bool("Enable_Client", False):
                         self.pvr_monitor.reconcile(
                             self.store,
                             self.proxy.pvr_telemetry,
@@ -621,19 +702,50 @@ class MemService:
 
             if topup_due and not get_setting_bool("Enable_Client", False):
                 prevent_while_playing = is_playing and is_epg_prevent_updates_while_playing()
-                can_run_topup = idle_after_play or (
-                    is_playing and run_while_playing and not low_ram and not prevent_while_playing
+                can_run_topup = (not asleep) and (
+                    idle_after_play or (is_playing and run_while_playing and not low_ram and not prevent_while_playing)
                 )
                 if can_run_topup:
-                    try:
-                        self.builder.build_all(force_refresh=False, flush=True)
-                    except Exception as exc:
-                        log(f"Periodic schedule top-up error: {exc}", 1)
+                    _launch_bg_build("topup", clear_pending=False)
                 else:
                     self.pvr_monitor.mark_deferred_refresh()
                 last_topup = now
 
         self.stop()
+
+    def _prompt_idle_sleep(self, monitor: Any) -> bool:
+        """Show a 15-second 'Are You Still Watching?' countdown; returns True if not cancelled."""
+        if not IN_KODI or xbmc is None:
+            return False
+        try:
+            import xbmcaddon  # type: ignore
+            import xbmcgui  # type: ignore
+
+            addon = xbmcaddon.Addon(ADDON_ID)
+            title = addon.getLocalizedString(30078) or "Idle Timer"
+            hdr = addon.getLocalizedString(32039) or "Are You Still Watching?"
+            tpl = addon.getLocalizedString(32040) or "Stopping Playback in [B]{seconds}[/B] seconds. [B]Cancel[/B] to continue watching."
+            dia = xbmcgui.DialogProgress()
+            dia.create(title, hdr)
+            try:
+                for sec in range(15):
+                    if monitor.abortRequested() or self._stopping or dia.iscanceled():
+                        return False
+                    if not (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()):
+                        return False
+                    pct = int(((sec + 1) * 100) / 15)
+                    dia.update(pct, f"{hdr}\n{tpl.format(seconds=15 - sec)}")
+                    if monitor.waitForAbort(1.0):
+                        return False
+                return not dia.iscanceled()
+            finally:
+                try:
+                    dia.close()
+                except Exception:
+                    pass
+        except Exception as exc:
+            log(f"Idle sleep prompt error: {exc}", 1)
+            return False
 
     def stop(self) -> None:
         self._stopping = True

@@ -138,7 +138,13 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   .modal h2 { margin: 0 0 14px; font-size: 1.1rem; color: var(--accent); }
   #editorModal .modal { max-width: 980px; max-height: 94vh; padding: 16px 20px; }
   #editorModal h2 { margin: 0 0 10px; }
-  #editorModal .field { margin-bottom: 7px; gap: 3px; }
+  #editorModal .field { margin-bottom: 6px; gap: 3px; }
+  .ed-sec { background: rgba(0,14,28,0.34); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .ed-sec-hd { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent); font-weight: 700; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
+  .ed-sub-hd { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); font-weight: 700; margin: 10px 0 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+  #editorModal .tag-list { min-height: 0; padding: 4px 6px; }
+  #editorModal input, #editorModal select { padding: 6px 9px; font-size: 0.84rem; }
+  #editorModal .toolbar { margin-bottom: 0; }
   .modal label[title], #sys-sub-settings label[title] { cursor: help; }
   .modal label[title]::after, #sys-sub-settings label[title]::after { content: " \\24D8"; font-size: 0.78em; opacity: 0.55; }
   .lib-tree { max-height: 210px; overflow-y: auto; background: rgba(0,0,0,0.26); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
@@ -319,15 +325,32 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     button { min-height: 42px; }
     .path-tag .tag-txt { max-width: 180px; }
   }
+  .welcome-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px; margin: 12px 0; }
+  .welcome-step { background: rgba(0,14,28,0.45); border: 1px solid rgba(93,173,226,0.32); border-radius: 8px; padding: 11px 12px; }
+  .welcome-step .ws-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #001829; font-weight: 800; font-size: 0.78rem; margin-right: 6px; }
+  .welcome-step h4 { margin: 0 0 6px; font-size: 0.9rem; color: #fff; display: flex; align-items: center; }
+  .welcome-step p { margin: 0; font-size: 0.81rem; color: var(--muted); line-height: 1.42; }
+  .welcome-tips { background: rgba(93,173,226,0.1); border: 1px solid rgba(93,173,226,0.3); border-radius: 8px; padding: 10px 12px; margin: 10px 0 14px; font-size: 0.82rem; line-height: 1.48; color: rgba(255,255,255,0.9); }
+  .welcome-tips ul { margin: 5px 0 0 18px; padding: 0; }
+  .welcome-tips li { margin-bottom: 4px; }
+  .tour-highlight { position: relative; z-index: 94 !important; outline: 2px solid var(--accent) !important; box-shadow: 0 0 0 5px rgba(93,173,226,0.35), 0 8px 24px rgba(0,0,0,0.6) !important; border-radius: 6px; }
+  .tour-tip { position: fixed; z-index: 95; width: min(340px, calc(100vw - 24px)); background: linear-gradient(180deg, #003b66 0%, #00203a 100%); border: 1px solid var(--accent); border-radius: 10px; padding: 13px 15px; box-shadow: 0 18px 44px rgba(0,0,0,0.75); display: none; }
+  .tour-tip.open { display: block; }
+  .tour-tip-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .tour-tip-hd b { color: var(--accent); font-size: 0.92rem; }
+  .tour-tip-step { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+  .tour-tip-body { font-size: 0.83rem; line-height: 1.45; color: var(--text); margin-bottom: 11px; }
+  .tour-tip-ft { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 </style>
 <link id="customThemeLink" rel="stylesheet" href="/custom.css" />
 </head>
 <body>
-<div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p class="busy-dots">WORKING</p><small id="busySub">Please wait — do not navigate away</small></div>
+<div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p class="busy-dots">WORKING</p><small id="busySub">Working in the background...</small></div>
 <div class="banner"><img src="/media/splashtext.png" alt="PseudoTV Live" onerror="retryImg(this,'',true)" /></div>
 <header>
   <h1>Channel Studio <span class="pill">Manager</span></h1>
   <div class="toolbar" style="margin:0">
+    <button type="button" class="sec" onclick="openWelcomeModal()" title="Open the first-time Welcome Guide and interactive UI tour">Quick Tour</button>
     <button id="rebuildAllBtn" class="sec" onclick="rebuildAll()" title="Re-scan sources and rebuild M3U/XMLTV guide schedules for all enabled channels">Rebuild Guide</button>
   </div>
 </header>
@@ -419,25 +442,23 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <!-- MULTIROOM TAB -->
   <section id="pane-multiroom" class="pane">
     <div class="card" style="margin-bottom:16px">
-      <h3 style="margin-top:0">Direct Proxy URLs (IPTV Simple &amp; Multiroom Clients)</h3>
-      <p style="color:var(--muted);font-size:0.86rem">Point any LAN Kodi / IPTV Simple client directly at these URLs to stream M3U, XMLTV, and Genre Colors straight from this server's RAM:</p>
-      <div class="field"><label>M3U Playlist URL</label><div class="codebox" id="urlM3u"></div></div>
-      <div class="field"><label>XMLTV EPG URL</label><div class="codebox" id="urlXml"></div></div>
-      <div class="field"><label>DVB Genres XML URL</label><div class="codebox" id="urlGen"></div></div>
-    </div>
-    <div class="card" style="margin-bottom:16px">
-      <h3 style="margin-top:0">Peer Lineup Clone &amp; Independent Sync</h3>
-      <p style="color:var(--muted);font-size:0.86rem;line-height:1.45;margin-top:0">
-        <strong>What this does:</strong> Copies your exact channel list, numbers, sources, rules, and deterministic daily schedule seed to every online enabled Kodi peer on your LAN — <strong>without</strong> writing slow static M3U/XMLTV files to SMB.<br>
-        <strong>Why use it:</strong> If all your Kodi boxes share the same MySQL/MariaDB library and network sources (<code>smb://</code>/<code>nfs://</code>), each box runs its own fast in-memory proxy independently. You can shut down the basement box, walk into the bedroom or living room, and pick right back up on the same channels and timeline with zero always-on primary dependency.
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+        <h3 style="margin:0">Peer Lineup Clone &amp; Automatic Sync</h3>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.86rem;font-weight:600">
+          <input type="checkbox" id="mrPeerLineupSyncChk" onchange="togglePeerLineupSync(this.checked)" />
+          <span>Allow Peer Lineup Sync / Clone</span>
+        </label>
+      </div>
+      <p style="color:var(--muted);font-size:0.84rem;line-height:1.45;margin-top:0">
+        When enabled on multiple boxes sharing the same MySQL/MariaDB library, channel edits automatically sync across online peers and catch up on startup — without duplicating channels in Kodi PVR. Boxes with this disabled remain independent <strong>Outliers</strong>.
       </p>
       <div class="toolbar">
-        <button class="blue" type="button" onclick="cloneLineupToPeers()" title="Push your complete channel lineup and rules to all online enabled LAN peers so every box runs independently with the exact same channels and order">Clone My Lineup &rarr; All Online Peers</button>
+        <button class="blue" type="button" onclick="cloneLineupToPeers()" title="Push your complete channel lineup and rules to all online opted-in LAN peers">Clone My Lineup &rarr; All Online Peers</button>
         <span id="peerCloneStatus" style="font-size:0.82rem;color:var(--muted)"></span>
       </div>
     </div>
-    <div class="card">
-      <h3 style="margin-top:0">Link This Box as a Multiroom Client</h3>
+    <div class="card" style="margin-bottom:16px">
+      <h3 style="margin-top:0">LAN Peers &amp; Multiroom Client Mode</h3>
       <div class="toolbar">
         <input id="peerUrlInput" placeholder="http://192.168.0.51:50001" style="min-width:260px" title="Base URL of the primary PseudoTV Live box on your LAN (e.g. http://192.168.0.51:50001)" />
         <button class="blue" onclick="linkPeer()" title="Follow the primary server's M3U/XMLTV and live SSE guide updates">Link Direct to Remote Server</button>
@@ -445,6 +466,13 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       </div>
       <div id="peerList"></div>
     </div>
+    <details class="card">
+      <summary style="cursor:pointer;font-weight:700;font-size:0.95rem">Direct Proxy URLs (IPTV Simple &amp; Multiroom Clients)</summary>
+      <p style="color:var(--muted);font-size:0.84rem;margin-top:10px">Point any LAN Kodi / IPTV Simple client directly at these URLs to stream M3U, XMLTV, and Genre Colors straight from this server's RAM:</p>
+      <div class="field"><label>M3U Playlist URL</label><div class="codebox" id="urlM3u"></div></div>
+      <div class="field"><label>XMLTV EPG URL</label><div class="codebox" id="urlXml"></div></div>
+      <div class="field"><label>DVB Genres XML URL</label><div class="codebox" id="urlGen"></div></div>
+    </details>
   </section>
 
   <!-- SEASONAL CALENDAR TAB -->
@@ -455,7 +483,13 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
         <b id="seasonMonthLabel" style="font-size:1.05rem;min-width:150px;text-align:center;color:var(--accent)"></b>
         <button class="sec" onclick="stepSeasonMonth(1)" title="Next month">Next ▶</button>
       </div>
-      <button class="blue" onclick="openSeasonEditor()" title="Create a custom holiday or themed seasonal channel date">+ Add Custom Season</button>
+      <div class="toolbar" style="margin:0;gap:6px">
+        <button class="sec" type="button" onclick="exportSeasonalPack()" title="Download your custom seasonal events as a shareable .json pack">Export Pack</button>
+        <label class="sec" style="display:inline-flex;align-items:center;padding:6px 11px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.84rem" title="Import a .json seasonal preset pack and sync to LAN peers">
+          Import Pack<input type="file" accept=".json,application/json" style="display:none" onchange="importSeasonalPack(this)" />
+        </label>
+        <button class="blue" onclick="openSeasonEditor()" title="Create a custom holiday or themed seasonal channel date">+ Add Custom Season</button>
+      </div>
     </div>
     <div id="seasonMonthGrid" class="cal-grid" style="margin-bottom:14px"></div>
     <div id="seasonEditBox" class="card" style="display:none">
@@ -490,10 +524,13 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           <select id="sfField" title="Kodi metadata field to match against">
             <option value="title">Title</option>
             <option value="tvshow">TV Show</option>
+            <option value="actor">Actor / Cast</option>
+            <option value="director">Director</option>
             <option value="plot">Plot / Description</option>
             <option value="genre">Genre</option>
             <option value="studio">Studio / Network</option>
             <option value="tag">Tag</option>
+            <option value="country">Country</option>
             <option value="year">Year</option>
           </select>
           <select id="sfOp" title="Comparison operator for the filter rule">
@@ -622,7 +659,10 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
       <div class="grid2">
         <div class="card">
           <h3 style="margin-top:0">Playback &amp; Seek</h3>
-          <div class="field"><label title="How Kodi launches tuned channels: PVR / Live keeps PVR OSD + live seek; Playlist queues a continuous channel playlist; VOD plays the current programme from 0:00.">Playback Method</label><select id="set_Playback_Method"><option value="0">PVR / Live (Default)</option><option value="1">Playlist (Continuous)</option><option value="2">VOD (From 0:00)</option></select><small class="hint">PVR / Live (live seek, default), Playlist (continuous queue), or VOD (from 0:00).</small></div>
+          <div class="grid2">
+            <div class="field"><label title="How Kodi launches tuned channels: PVR / Live keeps PVR OSD + live seek; Playlist queues a continuous channel playlist; VOD plays the current programme from 0:00.">Playback Method</label><select id="set_Playback_Method"><option value="0">PVR / Live (Default)</option><option value="1">Playlist (Continuous)</option><option value="2">VOD (From 0:00)</option></select><small class="hint">PVR / Live (live seek, default), Playlist (continuous queue), or VOD (from 0:00).</small></div>
+            <div class="field"><label title="Auto-stop PseudoTV playback after Kodi has been idle (no remote/input) for this long, with a 15-second 'Are You Still Watching?' prompt.">Idle Timer (Sleep)</label><select id="set_Idle_Timer"><option value="0">Off</option><option value="1">3 Hours</option><option value="2">6 Hours</option><option value="3">12 Hours</option><option value="4">24 Hours</option></select><small class="hint">Shows a 15s prompt before stopping unattended playback (0 = Off).</small></div>
+          </div>
           <div class="grid2">
             <div class="field"><label title="Minimum live offset (seconds) before PseudoTV seeks into a programme instead of starting at 0:00 (e.g. 30 = if <30s into a show, start from the beginning).">Seek Tolerance (s)</label><input id="set_Seek_Tolerance" type="number" min="0" max="600" /><small class="hint">Minimum offset before seeking into a live slot.</small></div>
             <div class="field"><label title="If a live programme is already past this % complete, tune directly to the next programme instead (e.g. 85 = skip credits if >=85% done).">Seek Threshold (%)</label><input id="set_Seek_Threshold" type="number" min="50" max="100" /><small class="hint">Skip to next show if live slot is past this %.</small></div>
@@ -1034,215 +1074,221 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
   <div class="modal">
     <h2 id="edTitle">Edit Channel</h2>
     <input type="hidden" id="edType" value="library" />
-    <div class="grid2">
-      <div class="field"><label title="Channel number in your EPG guide (1–999). Must be unique so channels don't collide.">Channel #</label><input id="edNum" type="number" step="1" min="1" max="999" title="Channel number in your EPG guide (1–999)." /></div>
-      <div class="field"><label title="Display name shown in Kodi's Live TV guide, channel bug, and OSD.">Channel Name</label><input id="edName" title="Display name shown in Kodi's Live TV guide and OSD." /></div>
-    </div>
-    <div class="field">
-      <label title="Selected library sources, smart filters, playlists, or plugins for this channel. Pick paths using Library Picker or Smart Picks — source type is detected automatically.">Source Paths (click × to remove)</label>
-      <div id="edPathTags" class="tag-list"></div>
-      <div id="edSourceWarn" class="epg-det-msg" style="margin-top:6px;background:rgba(245,176,65,0.18);border-color:#f5b041;color:#fdebd0"></div>
-      <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap;align-items:center">
-        <button type="button" class="blue" onclick="toggleQuickLibPicker()" title="Browse your Kodi shows, genres, studios, networks, and smart playlists">+ Library Picker</button>
-        <button type="button" class="sec" onclick="openSmartPicks()" title="Browse Smart Picks, Trakt &amp; MDBList lists">+ Smart Picks</button>
-        <span id="edAutoTypeBadge" class="badge" style="margin-left:auto" title="Automatically detected from your selected source paths">Auto: Library</span>
-      </div>
-    </div>
-    <div id="quickLibWrap" class="field" style="display:none">
-      <label>Quick Library Source Picker (click group to expand/collapse)</label>
-      <input id="edQuickFilter" placeholder="Filter shows, networks, genres, XSP..." oninput="renderQuickLibTree(this.value)" style="margin-bottom:6px" />
-      <div id="edQuickLibTree" class="lib-tree"><span style="color:var(--muted);font-size:0.8rem">Loading library...</span></div>
-    </div>
-    <div class="field">
-      <label title="EPG category tabs in Kodi PVR (e.g. Movies, Comedy, Sci-Fi). Pick a group or type any custom group and press Enter or + Add.">Groups</label>
-      <input type="hidden" id="edGroups" value="" />
-      <div id="edGroupTags" class="tag-list"></div>
-      <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
-        <input id="edGroupInput" list="edGroupOpts" placeholder="Pick or type a custom group..." onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('groups');}" style="flex:1;min-width:190px" title="Type a custom group name or choose an existing group, then press Enter or + Add" />
-        <datalist id="edGroupOpts"></datalist>
-        <button type="button" class="sec" onclick="addTagField('groups')" title="Add group">+ Add</button>
-      </div>
-    </div>
-    <div class="grid2">
-      <div class="field"><label title="Direct image URL or local path for the channel logo. Leave blank to auto-match from resource packs or library artwork.">Custom Logo URL (blank = auto-match)</label><input id="edLogo" title="Direct image URL or local path for the channel logo (blank = auto-match)." /></div>
-      <div class="field">
-        <label title="Universal schedule sort applied across all source types &amp; paths: Random, Episode Order, Even Shows Interleave, Series Marathon, Unwatched First, Recent First, Year, or Duration.">Playback Order</label>
-        <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()" title="Universal sort order applied across all channel sources and paths.">
-          <option value="default">Default</option>
-          <option value="random">Random</option>
-          <option value="interleave">Even Shows Interleave</option>
-          <option value="episode">Episode Order</option>
-          <option value="series_marathon">Series Marathon</option>
-          <option value="unwatched_first">Unwatched First</option>
-          <option value="recent_first">Recent First</option>
-          <option value="year">Release Year</option>
-          <option value="duration">Runtime (Duration)</option>
-        </select>
-      </div>
-    </div>
-    <div id="edBlockWrap" class="field" style="display:none">
-      <label id="edBlockLabel" title="Number of consecutive episodes or items played per show/source before rotating to the next. Example: 2 = 2 from Show A, then 2 from Show B.">Block Size</label>
-      <input id="edBlockCount" type="number" min="1" max="20" value="2" oninput="scheduleRulePreview()" />
-      <small class="hint">Example: <code>2</code> plays 2 items per show/source before switching; <code>4</code> plays 4 in a row.</small>
-    </div>
-    <div class="grid4">
-      <div class="field">
-        <label title="Rounds program end times up to the next 15, 30, or 60-minute TV clock boundary and fills remaining time with bumpers/trailers/adverts.">TV Grid Padding</label>
-        <select id="edGrid" onchange="scheduleRulePreview()" title="Rounds program end times up to 15/30/60-min TV clock boundaries.">
-          <option value="0">Off</option>
-          <option value="15">15 Minutes</option>
-          <option value="30">30 Minutes</option>
-          <option value="60">60 Minutes</option>
-        </select>
-      </div>
-      <div class="field">
-        <label title="Per-channel filler types inserted between shows or into TV Grid Padding gaps (bumper, rating, commercial, trailer).">Fillers</label>
-        <div class="ms-drop" id="edFillersDrop">
-          <input type="hidden" id="edFillers" value="" />
-          <button type="button" class="ms-btn" id="edFillersBtn" onclick="toggleFillersMenu(event)" title="Select one or more filler types (leave empty to use Global Settings)"><span id="edFillersLbl">Global Default</span><span>&#9662;</span></button>
-          <div class="ms-menu" id="edFillersMenu" onclick="event.stopPropagation()">
-            <label title="Played before programmes (Pre-Roll)."><input type="checkbox" value="bumper" onchange="onFillerCheckChange()" /> Bumpers (Pre-Roll)</label>
-            <label title="MPAA/TV rating &amp; audio/video codec cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange()" /> Ratings &amp; Codecs (Pre-Roll)</label>
-            <label title="Played after programmes, in grid gaps, and at EDL mid-rolls (Post / Mid-Roll)."><input type="checkbox" value="commercial" onchange="onFillerCheckChange()" /> Commercials (Post / Mid-Roll)</label>
-            <label title="Movie/show trailers played after programmes and in grid gaps (Post / Mid-Roll)."><input type="checkbox" value="trailer" onchange="onFillerCheckChange()" /> Trailers (Post / Mid-Roll)</label>
+    <div class="ed-sec">
+      <div class="ed-sec-hd"><span>Channel Identity &amp; Sources</span><span id="edAutoTypeBadge" class="badge" title="Automatically detected from your selected source paths">Auto: Library</span></div>
+      <div style="display:grid;grid-template-columns:86px 1.2fr 1.5fr;gap:8px;align-items:start">
+        <div class="field"><label title="Channel number in your EPG guide (1–999, supports decimals like 12.5). Must be unique so channels don't collide.">Ch #</label><input id="edNum" type="number" step="any" min="1" max="999" title="Channel number in your EPG guide (1–999, supports decimals like 12.5)." /></div>
+        <div class="field"><label title="Display name shown in Kodi's Live TV guide, channel bug, and OSD.">Channel Name</label><input id="edName" title="Display name shown in Kodi's Live TV guide and OSD." /></div>
+        <div class="field">
+          <label title="EPG category tabs in Kodi PVR (e.g. Movies, Comedy, Sci-Fi). Pick a group or type any custom group and press Enter or + Add.">Groups</label>
+          <input type="hidden" id="edGroups" value="" />
+          <div style="display:flex;gap:5px">
+            <input id="edGroupInput" list="edGroupOpts" placeholder="Pick or type group..." onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('groups');}" style="flex:1;min-width:110px" title="Type a custom group name or choose an existing group, then press Enter or + Add" />
+            <datalist id="edGroupOpts"></datalist>
+            <button type="button" class="sec" style="padding:5px 10px" onclick="addTagField('groups')" title="Add group">+ Add</button>
           </div>
+          <div id="edGroupTags" class="tag-list" style="margin-top:4px"></div>
         </div>
       </div>
-      <div class="field"><label title="Requires a PIN code before tuning to this channel in Kodi.">PIN Lock (4 digits)</label><input id="edPin" maxlength="8" title="Optional PIN required before tuning this channel." /></div>
-      <div class="field">
-        <label title="Filters out any movie or episode rated higher than this MPAA/TV rating.">Max Content Rating</label>
-        <select id="edRatingMax" onchange="scheduleRulePreview()" title="Excludes items rated higher than this rating.">
-          <option value="">Any</option>
-          <option value="G">G / TV-G</option>
-          <option value="PG">PG / TV-PG</option>
-          <option value="PG-13">PG-13</option>
-          <option value="TV-14">TV-14</option>
-          <option value="R">R / TV-MA</option>
-        </select>
+      <div class="field" style="margin-top:2px;margin-bottom:0">
+        <label title="Selected library sources, smart filters, playlists, or plugins for this channel. Pick paths using Library Picker or Smart Picks — source type is detected automatically.">Source Paths (click × to remove)</label>
+        <div id="edPathTags" class="tag-list"></div>
+        <div id="edSourceWarn" class="epg-det-msg" style="margin-top:6px;background:rgba(245,176,65,0.18);border-color:#f5b041;color:#fdebd0"></div>
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="blue" onclick="toggleQuickLibPicker()" title="Browse your Kodi shows, genres, studios, networks, decades, folders, and smart playlists">+ Library Picker</button>
+          <button type="button" class="sec" onclick="toggleXspBuilder()" title="Build a dynamic Kodi Smart Filter (XSP) using live Kodi library values">+ Dynamic XSP</button>
+          <button type="button" class="sec" onclick="openSmartPicks()" title="Browse Smart Picks, Trakt &amp; MDBList lists">+ Smart Picks</button>
+        </div>
+      </div>
+      <div id="xspBuilderWrap" style="display:none;margin:8px 0 0;padding:10px;border:1px solid var(--border);border-radius:8px;background:rgba(0,0,0,0.28)">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px">
+          <div style="flex:1;min-width:110px"><label style="font-size:0.74rem">Media Type</label><select id="xspType" onchange="onXspTypeChange()"><option value="movies">Movies</option><option value="tvshows">TV Shows</option><option value="episodes">Episodes</option><option value="songs">Music</option></select></div>
+          <div style="flex:1;min-width:110px"><label style="font-size:0.74rem">Match</label><select id="xspMatch"><option value="and">All Rules (AND)</option><option value="or">Any Rule (OR)</option></select></div>
+          <div style="flex:1;min-width:110px"><label style="font-size:0.74rem">Sort By</label><select id="xspOrderMethod"><option value="random">Random</option><option value="title">Title</option><option value="year">Year</option><option value="rating">Rating</option><option value="dateadded">Date Added</option><option value="episode">Episode</option><option value="playcount">Play Count</option></select></div>
+          <div style="flex:1;min-width:100px"><label style="font-size:0.74rem">Direction</label><select id="xspOrderDir"><option value="ascending">Ascending</option><option value="descending">Descending</option></select></div>
+          <div style="width:76px"><label style="font-size:0.74rem">Limit</label><input id="xspLimit" type="number" min="0" max="5000" value="0" title="0 = all matching items" /></div>
+        </div>
+        <div id="xspRuleRows" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="sec" style="padding:4px 9px;font-size:0.76rem" onclick="addXspRuleRow()">+ Add Rule</button>
+          <button type="button" class="sec" style="padding:4px 9px;font-size:0.76rem" onclick="buildOrPreviewXsp(true)">Preview Matches</button>
+          <button type="button" style="padding:4px 10px;font-size:0.76rem" onclick="buildOrPreviewXsp(false)">+ Add Dynamic XSP to Channel</button>
+          <span id="xspPreviewOut" style="font-size:0.76rem;color:var(--muted)"></span>
+        </div>
+      </div>
+      <div id="quickLibWrap" class="field" style="display:none;margin-top:8px;margin-bottom:0">
+        <label>Quick Library Source Picker (click group to expand/collapse)</label>
+        <input id="edQuickFilter" placeholder="Filter shows, networks, decades, genres, folders, XSP..." oninput="renderQuickLibTree(this.value)" style="margin:4px 0 6px" />
+        <div id="edQuickLibTree" class="lib-tree"><span style="color:var(--muted);font-size:0.8rem">Loading library...</span></div>
       </div>
     </div>
-    <div class="grid4">
-      <div class="field">
-        <label title="Applies a retro visual overlay during playback on this channel (CRT scanlines, vignette, or MST3K theater silhouette).">Overlay Effect</label>
-        <select id="edVignette" onchange="toggleCustomOverlayInputs();updateVignettePreview()" title="Optional retro video overlay during playback.">
-          <option value="">Off</option>
-          <option value="scanlines">CRT Scanlines</option>
-          <option value="vignette">Screen Vignette</option>
-          <option value="mst3k">MST3K Silhouette</option>
-          <option value="custom">Custom Image...</option>
-        </select>
-        <div id="edVignetteCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
-          <input id="edVignetteCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1;font-size:0.78rem" />
-          <input type="file" id="edVignetteFile" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'edVignetteCustom', () => updateVignettePreview(true))" />
-          <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edVignetteFile').click()">Choose...</button>
-        </div>
-        <div id="edVignettePreview" class="vig-preview off"><span class="vig-label">Off (Clean Video)</span></div>
-        <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <label for="edOverlayIdleBg" style="font-size:0.72rem;color:var(--muted);margin:0" title="Background shown behind the overlay when no video is playing (including between shows).">Idle BG:</label>
-          <select id="edOverlayIdleBg" onchange="toggleCustomOverlayInputs();updateVignettePreview(true)" style="flex:1;min-width:120px;font-size:0.78rem;padding:4px 6px" title="Background behind video window/overlay when no video is playing.">
-            <option value="">Global Default</option>
-            <option value="black">Black</option>
-            <option value="static">TV Static</option>
-            <option value="green">Digital Green</option>
-            <option value="custom">Custom Image...</option>
+    <div class="ed-sec">
+      <div class="ed-sec-hd"><span>Playback &amp; Content Rules</span></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+        <div class="field">
+          <label title="Universal schedule sort applied across all source types &amp; paths: Random, Episode Order, Even Shows Interleave, Series Marathon, Unwatched First, Recent First, Year, or Duration.">Playback Order</label>
+          <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()" title="Universal sort order applied across all channel sources and paths.">
+            <option value="default">Default</option>
+            <option value="random">Random</option>
+            <option value="interleave">Even Shows Interleave</option>
+            <option value="episode">Episode Order</option>
+            <option value="series_marathon">Series Marathon</option>
+            <option value="unwatched_first">Unwatched First</option>
+            <option value="recent_first">Recent First</option>
+            <option value="year">Release Year</option>
+            <option value="duration">Runtime (Duration)</option>
           </select>
         </div>
-        <div id="edOverlayIdleBgCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
-          <input id="edOverlayIdleBgCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1;font-size:0.78rem" />
-          <input type="file" id="edOverlayIdleBgFile" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'edOverlayIdleBgCustom', () => updateVignettePreview(true))" />
-          <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edOverlayIdleBgFile').click()">Choose...</button>
-        </div>
-      </div>
-      <div class="field">
-        <label title="Only includes items whose title, plot, or genres match these keywords.">Keyword Filter (Include)</label>
-        <input type="hidden" id="edKeyword" value="" />
-        <div id="edKeywordTags" class="tag-list"></div>
-        <div style="display:flex;gap:5px;margin-top:4px">
-          <input id="edKeywordInput" placeholder="e.g. holiday, batman" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('kwInc');}" style="flex:1;min-width:90px" />
-          <button type="button" class="sec" onclick="addTagField('kwInc')" title="Add include keyword">+ Add</button>
-        </div>
-      </div>
-      <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = no extra spacing).">Repeat Spacing</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
-      <div class="field"><label title="Overrides the global Min Guide Days setting for this channel (0 = use global default).">Min Guide Days</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
-    </div>
-    <div class="toolbar" style="margin-top:4px;margin-bottom:8px;gap:6px 12px;font-size:0.82rem">
-      <label title="Include this channel in the M3U/XMLTV guide. Uncheck to temporarily hide it without deleting."><input type="checkbox" id="edEnabled" checked /> Enabled</label>
-      <label title="Allows clicking past/future shows in the EPG to launch as on-demand VOD from the start instead of live-seeking."><input type="checkbox" id="edCatchup" checked /> VOD Catchup</label>
-      <label title="Marks this as a Music / Radio channel using dynamic music playlists and Kodi's music visualisation window."><input type="checkbox" id="edRadio" /> Radio</label>
-      <label title="Pins this channel to the Favorites group for quick filtering."><input type="checkbox" id="edFav" /> Favorite</label>
-      <label title="Skips movies and episodes already marked watched in Kodi's library."><input type="checkbox" id="edUnwatched" onchange="scheduleRulePreview()" /> Exclude Watched</label>
-      <label title="Automatically turns on subtitles whenever this channel starts playing."><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
-      <label title="Prevents PseudoTV playback on this channel from scrobbling to Trakt."><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
-      <label title="Restores Kodi's original watched status after PseudoTV finishes playing an item on this channel."><input type="checkbox" id="edRollback" /> Rollback Watched</label>
-      <label title="Briefly displays the program info / OnNext banner when tuning into this channel."><input type="checkbox" id="edInfoTune" /> Info on Tune</label>
-      <label title="Uses EDL markers (if present) to automatically skip show intros on this channel."><input type="checkbox" id="edSkipIntro" /> Skip Intro (EDL)</label>
-      <label title="Inserts mid-roll filler breaks at EDL commercial/scene markers when available."><input type="checkbox" id="edCommercialBreak" /> EDL Mid-Rolls</label>
-      <label title="Keeps this channel in your studio list but hides it from the M3U/XMLTV guide sent to Kodi PVR."><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
-      <label title="Omit this channel from Live TV / EPG and publish its lineup into Kodi PVR → Recordings as an on-demand folder (M3U media=&quot;true&quot;)."><input type="checkbox" id="edMediaVod" /> Publish as VOD / Recordings</label>
-    </div>
-    <details id="edAdvRules" class="lib-grp" style="margin:8px 0 10px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
-      <summary><span>Advanced Rules &amp; Filters</span><span class="cnt">durations, exclude keywords, caps &amp; overrides</span></summary>
-      <div class="grid2" style="margin-top:8px">
         <div class="field">
-          <label title="Excludes any item whose title, plot, or genres match these keywords.">Exclude Keywords</label>
-          <input type="hidden" id="edKwExclude" value="" />
-          <div id="edKwExcludeTags" class="tag-list"></div>
-          <div style="display:flex;gap:5px;margin-top:4px">
-            <input id="edKwExcludeInput" placeholder="e.g. trailer, promo" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('kwExc');}" style="flex:1;min-width:120px" />
-            <button type="button" class="sec" onclick="addTagField('kwExc')" title="Add exclude keyword">+ Add</button>
+          <label title="Rounds program end times up to the next 15, 30, or 60-minute TV clock boundary and fills remaining time with bumpers/trailers/adverts.">TV Grid Padding</label>
+          <select id="edGrid" onchange="scheduleRulePreview()" title="Rounds program end times up to 15/30/60-min TV clock boundaries.">
+            <option value="0">Off</option>
+            <option value="15">15 Minutes</option>
+            <option value="30">30 Minutes</option>
+            <option value="60">60 Minutes</option>
+          </select>
+        </div>
+        <div class="field">
+          <label title="Per-channel filler types inserted between shows or into TV Grid Padding gaps (bumper, rating, commercial, trailer).">Fillers</label>
+          <div class="ms-drop" id="edFillersDrop">
+            <input type="hidden" id="edFillers" value="" />
+            <button type="button" class="ms-btn" id="edFillersBtn" onclick="toggleFillersMenu(event)" title="Select one or more filler types (leave empty to use Global Settings)"><span id="edFillersLbl">Global Default</span><span>&#9662;</span></button>
+            <div class="ms-menu" id="edFillersMenu" onclick="event.stopPropagation()">
+              <label title="Played before programmes (Pre-Roll)."><input type="checkbox" value="bumper" onchange="onFillerCheckChange()" /> Bumpers (Pre-Roll)</label>
+              <label title="MPAA/TV rating &amp; audio/video codec cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange()" /> Ratings &amp; Codecs (Pre-Roll)</label>
+              <label title="Played after programmes, in grid gaps, and at EDL mid-rolls (Post / Mid-Roll)."><input type="checkbox" value="commercial" onchange="onFillerCheckChange()" /> Commercials (Post / Mid-Roll)</label>
+              <label title="Movie/show trailers played after programmes and in grid gaps (Post / Mid-Roll)."><input type="checkbox" value="trailer" onchange="onFillerCheckChange()" /> Trailers (Post / Mid-Roll)</label>
+            </div>
           </div>
         </div>
-        <div class="field"><label title="Caps the maximum number of items scheduled on this channel per build (0 = unlimited).">Max Items Cap (0 = unlimited)</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = no extra spacing).">Repeat Spacing</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
       </div>
-      <div class="grid2">
-        <div class="field"><label title="Excludes movies or episodes shorter than this many minutes (0 = no minimum).">Min Runtime (minutes)</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
-        <div class="field"><label title="Excludes movies or episodes longer than this many minutes (0 = no maximum).">Max Runtime (minutes)</label><input id="edMaxDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+      <div id="edBlockWrap" class="field" style="display:none">
+        <label id="edBlockLabel" title="Number of consecutive episodes or items played per show/source before rotating to the next. Example: 2 = 2 from Show A, then 2 from Show B.">Block Size</label>
+        <input id="edBlockCount" type="number" min="1" max="20" value="2" oninput="scheduleRulePreview()" />
+        <small class="hint">Example: <code>2</code> plays 2 items per show/source before switching; <code>4</code> plays 4 in a row.</small>
       </div>
-      <div class="grid2">
-        <div class="grid2" style="gap:8px">
-          <div class="field"><label title="Only include items released in or after this year (e.g. 1990).">Year From</label><input id="edYearMin" type="number" min="0" max="2099" placeholder="e.g. 1990" oninput="scheduleRulePreview()" /></div>
-          <div class="field"><label title="Only include items released in or before this year (e.g. 1999).">Year To</label><input id="edYearMax" type="number" min="0" max="2099" placeholder="e.g. 1999" oninput="scheduleRulePreview()" /></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px">
+        <div class="field"><label title="Only include items released in or after this year (e.g. 1990).">Year From</label><input id="edYearMin" type="number" min="0" max="2099" placeholder="1990" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Only include items released in or before this year (e.g. 1999).">Year To</label><input id="edYearMax" type="number" min="0" max="2099" placeholder="1999" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes movies or episodes shorter than this many minutes (0 = no minimum).">Min. Duration</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Excludes movies or episodes longer than this many minutes (0 = no maximum).">Max. Duration</label><input id="edMaxDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field">
+          <label title="Excludes items with a Kodi/IMDb review score below this threshold (0–10; Any = no minimum).">Min Score (&#9733;)</label>
+          <select id="edRatingMin" onchange="scheduleRulePreview()" title="Excludes items with a Kodi/IMDb review score below this threshold.">
+            <option value="">Any</option>
+            <option value="5">5.0+</option>
+            <option value="6">6.0+</option>
+            <option value="6.5">6.5+</option>
+            <option value="7">7.0+</option>
+            <option value="7.5">7.5+</option>
+            <option value="8">8.0+</option>
+            <option value="8.5">8.5+</option>
+            <option value="9">9.0+</option>
+          </select>
         </div>
-        <div class="field"><label title="Excludes items with a Kodi/IMDb rating below this score (0–10).">Min Rating (0–10)</label><input id="edRatingMin" type="number" min="0" max="10" step="0.5" placeholder="e.g. 7.0" oninput="scheduleRulePreview()" /></div>
-      </div>
-      <div class="field" style="margin-top:-2px;margin-bottom:8px">
-        <div id="edDecadeRow" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px">
-          <span style="font-size:0.74rem;color:var(--muted);margin-right:2px">Decade:</span>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1960,1969)">60s</button>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1970,1979)">70s</button>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1980,1989)">80s</button>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(1990,1999)">90s</button>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(2000,2009)">00s</button>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(2010,2019)">10s</button>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(2020,2029)">20s</button>
-          <button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(0,0)">Clear</button>
+        <div class="field">
+          <label title="Filters out any movie or episode with an MPAA/TV parental rating higher than this.">Max MPAA</label>
+          <select id="edRatingMax" onchange="scheduleRulePreview()" title="Excludes items rated higher than this MPAA/TV rating.">
+            <option value="">Any</option>
+            <option value="G">G / TV-G</option>
+            <option value="PG">PG / TV-PG</option>
+            <option value="PG-13">PG-13</option>
+            <option value="TV-14">TV-14</option>
+            <option value="R">R / TV-MA</option>
+          </select>
         </div>
-        <label title="When Year From/To is set, filter TV episodes by each episode's original air date instead of the series premiere year (e.g. keeps only 1980s episodes of a show that ran into the 1990s)."><input type="checkbox" id="edStrictAiredYear" onchange="scheduleRulePreview()" /> Strict Episode Air Date (Enforce Decade/Year per Episode)</label>
       </div>
       <div class="grid2">
         <div class="field">
           <label title="Requires items to have at least one of these genres.">Include Genres</label>
-          <input type="hidden" id="edIncGenres" value="" />
-          <div id="edIncGenresTags" class="tag-list"></div>
-          <div style="display:flex;gap:5px;margin-top:4px">
-            <input id="edIncGenresInput" list="edGenreOpts" placeholder="Pick or type genre (e.g. Sci-Fi)" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('incG');}" style="flex:1;min-width:120px" />
-            <button type="button" class="sec" onclick="addTagField('incG')" title="Add include genre">+ Add</button>
+          <div class="ms-drop" id="edIncGenresDrop">
+            <input type="hidden" id="edIncGenres" value="" />
+            <button type="button" class="ms-btn" id="edIncGenresBtn" onclick="toggleMsMenu('edIncGenresMenu', event)" title="Select genres to include"><span id="edIncGenresLbl">Any</span><span>&#9662;</span></button>
+            <div class="ms-menu" id="edIncGenresMenu" onclick="event.stopPropagation()"></div>
           </div>
-          <datalist id="edGenreOpts"></datalist>
         </div>
         <div class="field">
           <label title="Excludes items tagged with any of these genres.">Exclude Genres</label>
-          <input type="hidden" id="edExcGenres" value="" />
-          <div id="edExcGenresTags" class="tag-list"></div>
-          <div style="display:flex;gap:5px;margin-top:4px">
-            <input id="edExcGenresInput" list="edGenreOpts" placeholder="Pick or type genre (e.g. Horror)" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('excG');}" style="flex:1;min-width:120px" />
-            <button type="button" class="sec" onclick="addTagField('excG')" title="Add exclude genre">+ Add</button>
+          <div class="ms-drop" id="edExcGenresDrop">
+            <input type="hidden" id="edExcGenres" value="" />
+            <button type="button" class="ms-btn" id="edExcGenresBtn" onclick="toggleMsMenu('edExcGenresMenu', event)" title="Select genres to exclude"><span id="edExcGenresLbl">None</span><span>&#9662;</span></button>
+            <div class="ms-menu" id="edExcGenresMenu" onclick="event.stopPropagation()"></div>
           </div>
         </div>
       </div>
       <div class="grid2">
         <div class="field">
-          <label title="How multiple Source Paths are combined: Auto follows Playback Order, Interleave Paths alternates items by your grouping number (e.g. 2 = 2 from Path A then 2 from Path B), Balanced caps each path to equal length, Append plays one path after another.">Multi-Path Mode</label>
+          <label title="Only includes items whose title, plot, or genres match these keywords.">Include Keywords</label>
+          <input type="hidden" id="edKeyword" value="" />
+          <div style="display:flex;gap:5px">
+            <input id="edKeywordInput" placeholder="e.g. holiday, batman" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('kwInc');}" style="flex:1;min-width:90px" />
+            <button type="button" class="sec" style="padding:5px 10px" onclick="addTagField('kwInc')" title="Add include keyword">+ Add</button>
+          </div>
+          <div id="edKeywordTags" class="tag-list" style="margin-top:4px"></div>
+        </div>
+        <div class="field">
+          <label title="Excludes any item whose title, plot, or genres match these keywords.">Exclude Keywords</label>
+          <input type="hidden" id="edKwExclude" value="" />
+          <div style="display:flex;gap:5px">
+            <input id="edKwExcludeInput" placeholder="e.g. trailer, promo" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addTagField('kwExc');}" style="flex:1;min-width:90px" />
+            <button type="button" class="sec" style="padding:5px 10px" onclick="addTagField('kwExc')" title="Add exclude keyword">+ Add</button>
+          </div>
+          <div id="edKwExcludeTags" class="tag-list" style="margin-top:4px"></div>
+        </div>
+      </div>
+      <div class="toolbar" style="margin-top:4px;gap:6px 14px;font-size:0.82rem">
+        <label title="Include this channel in the M3U/XMLTV guide. Uncheck to temporarily hide it without deleting."><input type="checkbox" id="edEnabled" checked /> Enabled</label>
+        <label title="Skips movies and episodes already marked watched in Kodi's library."><input type="checkbox" id="edUnwatched" onchange="scheduleRulePreview()" /> Exclude Watched</label>
+        <label title="When Year From/To is set, filter TV episodes by each episode's original air date instead of the series premiere year."><input type="checkbox" id="edStrictAiredYear" onchange="scheduleRulePreview()" /> Strict Episode Air Date</label>
+        <label title="Allows clicking past/future shows in the EPG to launch as on-demand VOD from the start instead of live-seeking."><input type="checkbox" id="edCatchup" checked /> VOD Catchup</label>
+        <label title="Marks this as a Music / Radio channel using dynamic music playlists and Kodi's music visualisation window."><input type="checkbox" id="edRadio" /> Radio</label>
+        <label title="Pins this channel to the Favorites group for quick filtering."><input type="checkbox" id="edFav" /> Favorite</label>
+      </div>
+    </div>
+    <details id="edAdvRules" class="lib-grp" style="margin:0 0 10px;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 12px;background:rgba(0,14,28,0.34)">
+      <summary style="padding:4px 0;justify-content:center;gap:6px"><span>Advanced &amp; Power-User Options</span></summary>
+      <div class="ed-sub-hd" style="border-top:none;margin-top:6px;padding-top:0">Visuals, Branding &amp; Access</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+        <div class="field">
+          <label title="Applies a retro visual overlay during playback on this channel (CRT scanlines, vignette, or MST3K theater silhouette).">Overlay Effect</label>
+          <select id="edVignette" onchange="toggleCustomOverlayInputs();updateVignettePreview()" title="Optional retro video overlay during playback.">
+            <option value="">Off</option>
+            <option value="scanlines">CRT Scanlines</option>
+            <option value="vignette">Screen Vignette</option>
+            <option value="mst3k">MST3K Silhouette</option>
+            <option value="custom">Custom Image...</option>
+          </select>
+          <div id="edVignetteCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
+            <input id="edVignetteCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1;font-size:0.78rem" />
+            <input type="file" id="edVignetteFile" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'edVignetteCustom', () => updateVignettePreview(true))" />
+            <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edVignetteFile').click()">Choose...</button>
+          </div>
+          <div id="edVignettePreview" class="vig-preview off"><span class="vig-label">Off (Clean Video)</span></div>
+          <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <label for="edOverlayIdleBg" style="font-size:0.72rem;color:var(--muted);margin:0" title="Background shown behind the overlay when no video is playing (including between shows).">Idle BG:</label>
+            <select id="edOverlayIdleBg" onchange="toggleCustomOverlayInputs();updateVignettePreview(true)" style="flex:1;min-width:110px;font-size:0.78rem;padding:4px 6px" title="Background behind video window/overlay when no video is playing.">
+              <option value="">Global Default</option>
+              <option value="black">Black</option>
+              <option value="static">TV Static</option>
+              <option value="green">Digital Green</option>
+              <option value="custom">Custom Image...</option>
+            </select>
+          </div>
+          <div id="edOverlayIdleBgCustomWrap" style="display:none;margin-top:6px;gap:6px;align-items:center">
+            <input id="edOverlayIdleBgCustom" oninput="updateVignettePreview(true)" placeholder="Path or URL (.png, .jpg, .gif, .webp, .bmp, .tga, .tif)..." style="flex:1;font-size:0.78rem" />
+            <input type="file" id="edOverlayIdleBgFile" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tga,.tif,.tiff" style="display:none" onchange="uploadCustomOverlayImage(this, 'edOverlayIdleBgCustom', () => updateVignettePreview(true))" />
+            <button type="button" class="sec" style="padding:4px 8px;font-size:0.74rem" onclick="document.getElementById('edOverlayIdleBgFile').click()">Choose...</button>
+          </div>
+        </div>
+        <div class="field"><label title="Direct image URL or Kodi path for the channel logo (locked override; leave blank to auto-match).">Custom Logo URL</label><input id="edLogo" placeholder="Blank = auto-match" title="Direct image URL or Kodi path for the channel logo (blank = auto-match)." /></div>
+        <div class="field"><label title="Optional short prefix label displayed before the channel name in the M3U/guide.">Guide Prefix Label</label><input id="edGuideLabel" placeholder="e.g. [HD]" /></div>
+        <div class="field"><label title="Requires a PIN code before tuning to this channel in Kodi.">PIN Lock (4 digits)</label><input id="edPin" maxlength="8" title="Optional PIN required before tuning this channel." /></div>
+      </div>
+      <div class="ed-sub-hd">Scheduling &amp; Multi-Path</div>
+      <div class="grid2">
+        <div class="field">
+          <label title="How multiple Source Paths are combined: Auto follows Playback Order, Interleave Paths alternates items by your grouping number, Balanced caps each path to equal length, Append plays one path after another.">Multi-Path Mode</label>
           <select id="edPathMode" onchange="togglePathGroupField();scheduleRulePreview()">
             <option value="">Auto (Follow Playback Order)</option>
             <option value="interleave">Interleave Paths (Manual Grouping)</option>
@@ -1250,21 +1296,21 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
             <option value="append">Append Sequential</option>
           </select>
         </div>
-        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:8px"><label title="Loops shorter source paths so they keep repeating alongside longer paths during interleaving (e.g. a 5-item path repeats alongside a 50-item path)."><input type="checkbox" id="edPathRepeat" onchange="scheduleRulePreview()" /> Cycle Shorter Paths</label></div>
+        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:6px"><label title="Loops shorter source paths so they keep repeating alongside longer paths during interleaving."><input type="checkbox" id="edPathRepeat" onchange="scheduleRulePreview()" /> Cycle Shorter Paths</label></div>
       </div>
-      <div id="edPathGroupWrap" class="field" style="display:none;margin-top:-2px;margin-bottom:8px">
-        <label title="Number of consecutive items taken from each source path before rotating to the next. Example: 1 = A1, B1, A2, B2; 2 = A1, A2, B1, B2; 3 = 3 from Path A then 3 from Path B.">Interleave Grouping Number (Items per Path)</label>
+      <div id="edPathGroupWrap" class="field" style="display:none;margin-bottom:6px">
+        <label title="Number of consecutive items taken from each source path before rotating to the next.">Interleave Grouping Number (Items per Path)</label>
         <input id="edPathInterleaveCount" type="number" min="1" max="50" value="1" oninput="scheduleRulePreview()" />
-        <small class="hint">Example: <code>1</code> alternates 1-by-1 (A, B, A, B); <code>2</code> groups 2 per path (A, A, B, B); <code>3</code> groups 3 per path.</small>
+        <small class="hint">Example: <code>1</code> alternates 1-by-1 (A, B, A, B); <code>2</code> groups 2 per path (A, A, B, B).</small>
       </div>
       <div class="grid2">
         <div class="field">
           <label title="Restricts this channel to specific hours of the day. Choose 24/7 for always on.">Active Hours</label>
           <input type="hidden" id="edActiveHours" value="" />
           <div style="display:flex;align-items:center;gap:6px">
-            <select id="edStartHour" onchange="syncActiveHours()" style="flex:1" title="Start hour for active broadcast window (e.g. 20 = 8:00 PM; leave 24/7 for always on)"></select>
+            <select id="edStartHour" onchange="syncActiveHours()" style="flex:1" title="Start hour for active broadcast window"></select>
             <span style="color:var(--muted);font-size:0.82rem">to</span>
-            <select id="edEndHour" onchange="syncActiveHours()" style="flex:1" title="End hour for active broadcast window (e.g. 02 = 2:00 AM next day for overnight windows)"></select>
+            <select id="edEndHour" onchange="syncActiveHours()" style="flex:1" title="End hour for active broadcast window"></select>
           </div>
         </div>
         <div class="field">
@@ -1281,25 +1327,14 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           </div>
         </div>
       </div>
-      <div class="grid4">
-        <div class="field"><label title="Override global Ignore Specials (S00) for this channel (e.g. S00E01 holiday specials).">Specials (S00)</label><select id="edExclSpecials" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
-        <div class="field"><label title="Override global Ignore 3D Media for this channel (e.g. 3D SBS/TAB files).">3D Media</label><select id="edExcl3d" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
-        <div class="field"><label title="Override global Ignore .strm Files for this channel (e.g. internet/plugin .strm shortcuts).">.strm Files</label><select id="edExclStrm" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
-        <div class="field"><label title="Override global Ignore Extras for this channel (e.g. trailers, deleted scenes, behind-the-scenes).">Extras</label><select id="edExclExtras" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="exclude">Ignore (Exclude)</option><option value="include">Allow (Include)</option></select></div>
-      </div>
-      <div class="grid2" style="margin-top:6px">
-        <div class="field"><label title="Custom logo URL or Kodi image path overriding the fuzzy-matched logo for this channel.">Logo Override URL</label><input id="edLogoOverride" placeholder="e.g. https://... or special://..." /></div>
-        <div class="field"><label title="Optional short prefix label displayed before the channel name in the M3U/guide.">Guide Prefix Label</label><input id="edGuideLabel" placeholder="e.g. [HD] or [4K]" /></div>
-      </div>
-      <div class="grid2">
-        <div class="field"><label title="Max seconds from start of an episode to search for EDL intro skip markers (e.g. 300 = first 5 minutes; 0 = default 300s).">Skip Intro Max Window (sec)</label><input id="edSkipIntroMax" type="number" min="0" max="900" value="0" /></div>
-        <div class="field"><label title="Override the displayed channel number in M3U/XMLTV without changing its internal ID (e.g. 101 or 12.5 for a sub-channel).">Channel Number Override</label><input id="edRenumber" type="number" min="0" step="0.1" placeholder="Optional" /></div>
-      </div>
-      <div class="grid2" style="margin-top:6px">
+      <div class="ed-sub-hd">Quality, Studios &amp; Overrides</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
         <div class="field"><label title="Require at least this video resolution (e.g. 1080p excludes SD and 720p).">Min Resolution</label><select id="edMinRes" onchange="scheduleRulePreview()"><option value="">Any</option><option value="sd">SD</option><option value="720p">720p</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
         <div class="field"><label title="Cap video resolution at or below this tier (e.g. 1080p excludes 4K streams for older TVs).">Max Resolution</label><select id="edMaxRes" onchange="scheduleRulePreview()"><option value="">Any</option><option value="sd">SD</option><option value="720p">720p</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
-      </div>
-      <div class="grid2">
+        <div class="field"><label title="Prioritize family-friendly items during daytime or mature items at night.">Daypart Mode</label><select id="edDaypart" onchange="scheduleRulePreview()"><option value="">Off</option><option value="day_family">Family Daytime (6am–8pm)</option><option value="night_mature">Mature Late Night (9pm–5am)</option></select></div>
+        <div class="field"><label title="Caps the maximum number of items scheduled on this channel per build (0 = unlimited).">Max Items Cap</label><input id="edMaxItems" type="number" min="0" max="2000" value="0" oninput="scheduleRulePreview()" /></div>
+        <div class="field"><label title="Overrides the global Min Guide Days setting for this channel (0 = use global default).">Min Guide Days</label><input id="edMinDays" type="number" min="0" max="14" value="0" /></div>
+        <div class="field"><label title="Max seconds from start of an episode to search for EDL intro skip markers (0 = default 300s).">Skip Intro Max (s)</label><input id="edSkipIntroMax" type="number" min="0" max="900" value="0" /></div>
         <div class="field">
           <label title="Studios or networks to include (leave empty for any).">Include Studios</label>
           <div class="ms-drop" id="edIncStudiosDrop">
@@ -1317,14 +1352,23 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
           </div>
         </div>
       </div>
-      <div class="field" style="margin-bottom:6px">
-        <label title="Prioritize family-friendly items during daytime or mature items at night.">Daypart Mode</label><select id="edDaypart" onchange="scheduleRulePreview()"><option value="">Off</option><option value="day_family">Family Daytime (6am–8pm)</option><option value="night_mature">Mature Late Night (9pm–5am)</option></select>
-      </div>
-      <div class="toolbar" style="margin-bottom:4px">
+      <div class="toolbar" style="margin-top:8px;gap:6px 14px;font-size:0.81rem">
+        <label title="Include Specials (S00) on this channel, overriding global Ignore Specials."><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Include Specials (S00)</label>
+        <label title="Include 3D media on this channel, overriding global Ignore 3D Media."><input type="checkbox" id="edExcl3d" onchange="scheduleRulePreview()" /> Include 3D Media</label>
+        <label title="Include .strm files on this channel, overriding global Ignore .strm Files."><input type="checkbox" id="edExclStrm" onchange="scheduleRulePreview()" /> Include .strm Files</label>
+        <label title="Include Extras/trailers on this channel, overriding global Ignore Extras."><input type="checkbox" id="edExclExtras" onchange="scheduleRulePreview()" /> Include Extras</label>
         <label title="Only include items already marked watched (rewatch / sleep mode)."><input type="checkbox" id="edOnlyWatched" onchange="scheduleRulePreview()" /> Only Watched (Rewatch)</label>
         <label title="Removes duplicate file paths or titles if multiple sources return the same item."><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
         <label title="Suppresses channel bug and info overlays on this channel even when global overlays are enabled."><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
         <label title="Hides the corner channel bug logo on this channel even when global Channel Bug is enabled."><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
+        <label title="Automatically turns on subtitles whenever this channel starts playing."><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
+        <label title="Prevents PseudoTV playback on this channel from scrobbling to Trakt."><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
+        <label title="Restores Kodi's original watched status after PseudoTV finishes playing an item on this channel."><input type="checkbox" id="edRollback" /> Rollback Watched</label>
+        <label title="Briefly displays the program info / OnNext banner when tuning into this channel."><input type="checkbox" id="edInfoTune" /> Info on Tune</label>
+        <label title="Uses EDL markers (if present) to automatically skip show intros on this channel."><input type="checkbox" id="edSkipIntro" /> Skip Intro (EDL)</label>
+        <label title="Inserts mid-roll filler breaks at EDL commercial/scene markers when available."><input type="checkbox" id="edCommercialBreak" /> EDL Mid-Rolls</label>
+        <label title="Keeps this channel in your studio list but hides it from the M3U/XMLTV guide sent to Kodi PVR."><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
+        <label title="Omit this channel from Live TV / EPG and publish its lineup into Kodi PVR → Recordings as an on-demand folder."><input type="checkbox" id="edMediaVod" /> Publish as VOD / Recordings</label>
         <label title="Keep this channel in XMLTV/editor but omit it from the M3U playlist."><input type="checkbox" id="edExcludeM3u" /> Exclude from M3U</label>
         <label title="Keep this channel in M3U/editor but omit its programmes from the XMLTV guide."><input type="checkbox" id="edExcludeXmltv" /> Exclude from XMLTV</label>
       </div>
@@ -1497,6 +1541,69 @@ _WEB_MANAGER_HTML = """<!DOCTYPE html>
     </details>
     <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0">
       <button class="sec" type="button" onclick="closeTraktAuthModal()" title="Close Trakt setup">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- FIRST-TIME WELCOME MODAL -->
+<div class="modal-bg" id="welcomeModal" onclick="if(event.target===this)closeWelcomeModal()">
+  <div class="modal" style="max-width:740px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div>
+        <h2 style="margin-bottom:4px">Welcome to PseudoTV Live Channel Studio</h2>
+        <p style="margin:0;color:var(--muted);font-size:0.86rem">Turn your Kodi library into live, always-on TV channels with EPG schedules, overlays, and multi-room sync.</p>
+      </div>
+      <span class="pill">Quick Start</span>
+    </div>
+    <div class="welcome-grid">
+      <div class="welcome-step">
+        <h4><span class="ws-num">1</span>Build Your Lineup</h4>
+        <p>Click <b>Autotune</b> to scan your Kodi library automatically, or use <b>+ New Channel</b> / <b>+ Smart Picks</b> (AI, Trakt, Dynamic XSP) to craft custom channels.</p>
+      </div>
+      <div class="welcome-step">
+        <h4><span class="ws-num">2</span>Watch in Kodi PVR</h4>
+        <p>Your channels stream straight into <b>Kodi &rarr; TV</b> (IPTV Simple). Preview what's airing anytime in <b>Live EPG Guide</b> and click <b>Rebuild Guide</b> after big edits.</p>
+      </div>
+      <div class="welcome-step">
+        <h4><span class="ws-num">3</span>Customize &amp; Sync</h4>
+        <p>Add trailers, bumpers, or channel bugs inside the Channel Editor. Use <b>Multiroom Proxy</b> to link or auto-sync other Kodi boxes on your LAN.</p>
+      </div>
+    </div>
+    <div class="welcome-tips">
+      <strong>Good to know before you start:</strong>
+      <ul>
+        <li><b>Multi-Box Control Bar:</b> The <b>This Box / Peer</b> pills at the top let you click any Kodi box on your LAN to inspect or edit its channels, guide, and settings right from this window.</li>
+        <li><b>Form Hints (&#9432;):</b> Hover or tap any label with <b>&#9432;</b> inside the Channel Editor or Settings for plain-English explanations of what each option does.</li>
+        <li><b>Storage &amp; Performance:</b> On lower-storage Android/Shield boxes, consider setting a USB/NAS <b>User Folder</b> and keeping Kodi PVR Guide Days to <b>1–2 days</b> for snappy loading.</li>
+        <li><b>Seasonal Calendar:</b> Customize holiday/seasonal dates, keywords, and emoji logos—all editable in the <b>Seasonal Calendar</b> tab.</li>
+        <li><b>Backups &amp; Wiki:</b> Export or restore full channel/settings backups in <b>Backup &amp; System</b>, and open <b>Help &amp; About</b> anytime for the complete user wiki.</li>
+      </ul>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:7px;font-size:0.83rem;color:var(--muted);cursor:pointer">
+        <input type="checkbox" id="welcomeDontShowChk" checked />
+        <span>Don't show this welcome again</span>
+      </label>
+      <div class="toolbar" style="margin:0">
+        <button type="button" class="sec" onclick="startUiTour()" title="Step through key buttons and form hints in the UI">Start Interactive Tour &rarr;</button>
+        <button type="button" class="blue" onclick="closeWelcomeModal()" title="Dismiss welcome and start using Channel Studio">Get Started</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- INTERACTIVE UI TOUR POPOVER -->
+<div id="uiTourTip" class="tour-tip" role="dialog" aria-live="polite">
+  <div class="tour-tip-hd">
+    <b id="tourTipTitle"></b>
+    <span id="tourTipStep" class="tour-tip-step"></span>
+  </div>
+  <div id="tourTipBody" class="tour-tip-body"></div>
+  <div class="tour-tip-ft">
+    <button type="button" class="sec" style="padding:4px 9px;font-size:0.78rem" onclick="endUiTour()">Skip</button>
+    <div style="display:flex;gap:6px">
+      <button type="button" id="tourPrevBtn" class="sec" style="padding:4px 10px;font-size:0.78rem" onclick="stepUiTour(-1)">Back</button>
+      <button type="button" id="tourNextBtn" class="blue" style="padding:4px 11px;font-size:0.78rem" onclick="stepUiTour(1)">Next</button>
     </div>
   </div>
 </div>
@@ -1789,6 +1896,12 @@ async function restoreChannelDraft(storageKey) {
   } catch (e) {}
 }
 
+function dismissStorageAdvisory() {
+  try { localStorage.setItem('pstvl_hide_storage_warn', '1'); } catch (e) {}
+  const warnEl = document.getElementById('cacheWarnBanner');
+  if (warnEl) warnEl.style.display = 'none';
+}
+
 function discardChannelDraft(storageKey) {
   try { localStorage.removeItem(storageKey); } catch (e) {}
   renderDraftRestoreBanner();
@@ -1882,19 +1995,24 @@ function stepSeasonMonth(delta) {
 }
 
 async function loadSeasonalMonth() {
-  const data = await fetch(`/api/seasonal/month?year=${STATE.seasonYear}&month=${STATE.seasonMonth}`).then(r => r.json());
-  document.getElementById('seasonMonthLabel').textContent = `${data.month_name} ${data.year}`;
   const grid = document.getElementById('seasonMonthGrid');
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const hdrs = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(h => `<div class="cal-head">${h}</div>`).join('');
-  const cells = (data.days || []).map(d => {
-    const cls = ['cal-cell', d.in_month ? '' : 'dim', d.custom ? 'custom' : '', d.date === todayIso ? 'today' : ''].filter(Boolean).join(' ');
-    const badge = d.custom ? '<span class="badge" style="border-color:var(--green);color:#7ee787">Custom</span>' : `<span style="font-size:0.65rem;color:var(--muted)">${d.tier || ''}</span>`;
-    const iconHtml = d.logo ? `<img class="cal-icon" src="${d.logo}" loading="lazy" alt="" onerror="retryImg(this,'',true)"/>` : '';
-    const payload = JSON.stringify(d).replace(/'/g, '&#39;');
-    return `<div class="${cls}" onclick='openSeasonEditor(${payload})'><div class="cal-date"><span>${d.day}</span>${badge}</div><div style="display:flex;align-items:center;gap:6px;margin-top:4px">${iconHtml}<div class="cal-name" style="margin-top:0">${d.name}</div></div><div class="cal-kw">${d.keyword || (d.genres || []).slice(0, 2).join(', ')}</div></div>`;
-  }).join('');
-  grid.innerHTML = hdrs + cells;
+  if (grid) grid.innerHTML = '<span class="busy-dots" style="color:var(--muted);padding:12px">Loading calendar</span>';
+  try {
+    const data = await fetch(apiUrl(`/api/seasonal/month?year=${STATE.seasonYear}&month=${STATE.seasonMonth}`)).then(r => r.json());
+    document.getElementById('seasonMonthLabel').textContent = `${data.month_name} ${data.year}`;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const hdrs = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(h => `<div class="cal-head">${h}</div>`).join('');
+    const cells = (data.days || []).map(d => {
+      const cls = ['cal-cell', d.in_month ? '' : 'dim', d.custom ? 'custom' : '', d.date === todayIso ? 'today' : ''].filter(Boolean).join(' ');
+      const badge = d.custom ? '<span class="badge" style="border-color:var(--green);color:#7ee787">Custom</span>' : `<span style="font-size:0.65rem;color:var(--muted)">${d.tier || ''}</span>`;
+      const iconHtml = d.logo ? `<img class="cal-icon" src="${d.logo}" loading="lazy" alt="" onerror="retryImg(this,'',true)"/>` : '';
+      const payload = JSON.stringify(d).replace(/'/g, '&#39;');
+      return `<div class="${cls}" onclick='openSeasonEditor(${payload})'><div class="cal-date"><span>${d.day}</span>${badge}</div><div style="display:flex;align-items:center;gap:6px;margin-top:4px">${iconHtml}<div class="cal-name" style="margin-top:0">${d.name}</div></div><div class="cal-kw">${d.keyword || (d.genres || []).slice(0, 2).join(', ')}</div></div>`;
+    }).join('');
+    grid.innerHTML = hdrs + cells;
+  } catch (e) {
+    if (grid) grid.innerHTML = `<span style="color:#ff9f96;padding:12px">Failed to load seasonal calendar: ${escHtml(e.message || 'Unknown error')}</span>`;
+  }
 }
 
 async function openSeasonEditor(d = null) {
@@ -1912,9 +2030,9 @@ async function openSeasonEditor(d = null) {
   document.getElementById('seTestOut').style.display = 'none';
 
   let spec = (d && d.query_spec) ? d.query_spec : null;
-  if (!spec && d && d.keyword) {
+  if (!spec && d && (d.keyword || d.name)) {
     try {
-      const res = await fetch('/api/seasonal/spec?keyword=' + encodeURIComponent(d.keyword)).then(r => r.json());
+      const res = await fetch('/api/seasonal/spec?keyword=' + encodeURIComponent(d.keyword || '') + '&name=' + encodeURIComponent(d.name || '')).then(r => r.json());
       spec = res.spec || null;
     } catch (e) {}
   }
@@ -2014,6 +2132,7 @@ async function testSeasonFilter() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      name: document.getElementById('seName').value.trim(),
       keyword: document.getElementById('seKeyword').value.trim(),
       genres: document.getElementById('seGenres').value.split(',').map(s => s.trim()).filter(Boolean),
       query_spec: spec,
@@ -2055,6 +2174,49 @@ async function deleteSeasonEntry() {
     document.getElementById('seasonEditBox').style.display = 'none';
     await loadSeasonalMonth();
   }, 0);
+}
+
+async function exportSeasonalPack() {
+  try {
+    const res = await fetch('/api/seasonal/custom').then(r => r.json());
+    const seasons = res.custom_seasons || {};
+    const count = Object.keys(seasons).length;
+    if (!count) { showToast('No custom seasonal entries to export yet.', 'warn'); return; }
+    const blob = new Blob([JSON.stringify({ custom_seasons: seasons }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'pseudotv_seasonal_pack.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    showToast(`Exported ${count} custom seasonal event(s).`, 'success');
+  } catch (e) {
+    showToast('Export failed: ' + e.message, 'error');
+  }
+}
+
+async function importSeasonalPack(input) {
+  const f = input?.files?.[0];
+  if (!f) return;
+  try {
+    const raw = JSON.parse(await f.text());
+    const map = raw.custom_seasons && typeof raw.custom_seasons === 'object' ? raw.custom_seasons : raw;
+    const entries = Object.entries(map || {}).filter(([k, v]) => k && v && typeof v === 'object' && !v._deleted);
+    if (!entries.length) { showToast('No valid seasonal entries found in file.', 'warn'); return; }
+    await withBusy('IMPORTING SEASONAL PACK...', async () => {
+      for (const [date_key, ent] of entries) {
+        await fetch('/api/seasonal/custom', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...ent, date_key }),
+        });
+      }
+      await loadSeasonalMonth();
+    }, 0);
+    showToast(`Imported ${entries.length} seasonal event(s) and synced to peers.`, 'success');
+  } catch (e) {
+    showToast('Invalid seasonal pack JSON: ' + e.message, 'error');
+  } finally {
+    if (input) input.value = '';
+  }
 }
 
 async function loadAll() {
@@ -2118,12 +2280,14 @@ async function loadAll() {
     `<div class="stat-card" title="${escHtml(pvrTip)}"><div class="stat-k">PVR Sync</div><div class="stat-v" style="color:${pvrColor}">${escHtml(pvrLabel)}</div><div class="stat-sub">Uptime: ${upMins}m</div></div>`;
   const warnEl = document.getElementById('cacheWarnBanner');
   if (warnEl) {
+    let hideWarn = false;
+    try { hideWarn = localStorage.getItem('pstvl_hide_storage_warn') === '1'; } catch (e) {}
     const warns = [];
     if (sys.default_cache_on_profile) warns.push('Cache folder is on internal profile storage — repeated guide/artwork writes can cause flash wear, write amplification, or UI thrashing. Point <b>User Folder</b> to an external drive, RAM disk, or network share.');
     if (sys.file_export) warns.push('<b>Enable File Export</b> is ON — writing M3U/XMLTV files to disk adds extra write amplification alongside RAM serving.');
-    if (warns.length) {
+    if (warns.length && !hideWarn) {
       warnEl.style.display = 'flex';
-      warnEl.innerHTML = `<span>&#9888; <b>Storage Advisory:</b> ${warns.join(' ')}</span><button type="button" class="sec" onclick="switchTab('settings');switchSettingsSub('general');">Open Storage Settings</button>`;
+      warnEl.innerHTML = `<span>&#9888; <b>Storage Advisory:</b> ${warns.join(' ')}</span><span style="display:flex;gap:6px;flex-shrink:0"><button type="button" class="sec" onclick="switchTab('settings');switchSettingsSub('general');">Open Storage Settings</button><button type="button" class="sec" onclick="dismissStorageAdvisory()" title="Hide this storage advisory warning">Hide</button></span>`;
     } else {
       warnEl.style.display = 'none';
     }
@@ -2638,16 +2802,28 @@ async function ensureLibraryCatalog(force = false) {
     STATE.libStudios = Array.isArray(lib.studios) && lib.studios.length
       ? lib.studios
       : (lib.networks || []).map(n => n.name).filter(Boolean);
-    STATE.minDecade = Number(lib.min_decade || 0) || 1960;
-    renderDecadeButtons(STATE.minDecade);
+    const _gSet = new Set(['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'Holiday', 'Horror', 'Music', 'Mystery', 'Romance', 'Sci-Fi', 'Thriller', 'Western']);
+    for (const it of [...(lib.movie_genres || []), ...(lib.tv_genres || [])]) {
+      const gn = String(it.label || it.name || '').trim();
+      if (gn) _gSet.add(gn);
+    }
+    STATE.libGenres = Array.from(_gSet).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    if (document.getElementById('editorModal')?.classList.contains('open')) {
+      setMsFieldValue('incG', document.getElementById('edIncGenres')?.value || '');
+      setMsFieldValue('excG', document.getElementById('edExcGenres')?.value || '');
+      setMsFieldValue('inc', document.getElementById('edIncStudios')?.value || '');
+      setMsFieldValue('exc', document.getElementById('edExcStudios')?.value || '');
+    }
     STATE.libGroups = [
       { label: 'Smart Playlists (.xsp)', items: lib.playlists || [] },
       { label: 'TV Networks', items: lib.networks || [] },
       { label: 'TV Shows (24/7)', items: lib.shows || [] },
+      { label: 'Decades', items: lib.decades || [] },
       { label: 'Movie Genres', items: lib.movie_genres || [] },
       { label: 'TV Genres', items: lib.tv_genres || [] },
       { label: 'Music Genres (Radio)', items: lib.music_genres || [], isMusicGenres: true },
-      { label: 'Add-ons (plugin://)', items: lib.addons || [] },
+      { label: 'Media Sources (Folders)', items: lib.media_sources || [] },
+      { label: 'Add-ons (Folders)', items: lib.addons || [] },
     ].filter(g => g.items.length > 0);
     STATE.libLoaded = true;
     renderQuickLibTree(document.getElementById('edQuickLibSearch')?.value || '');
@@ -2768,19 +2944,11 @@ async function browsePluginDir(dirPath, label, media = 'video', resetStack = fal
       btn.onclick = () => browsePluginDir(d.file, d.label, media, false);
       wrap.appendChild(btn);
     }
-    for (const f of files) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'lib-item';
-      btn.textContent = '🎬 ' + f.label;
-      btn.onclick = () => applyQuickLib({
-        path: f.file,
-        name: f.label,
-        source_type: f.file.startsWith('plugin://') ? 'plugin' : 'library',
-        groups: [media === 'music' ? 'Music' : 'TV Shows'],
-        radio: media === 'music',
-      });
-      wrap.appendChild(btn);
+    if (files.length) {
+      const info = document.createElement('span');
+      info.style.cssText = 'color:var(--muted);font-size:0.78rem;padding:2px 4px';
+      info.textContent = `${files.length} media item(s) in this folder — click "+ Select This Folder" above to use it.`;
+      wrap.appendChild(info);
     }
     if (!dirs.length && !files.length) {
       wrap.innerHTML = '<span style="color:#f5b041;font-size:0.8rem">No reachable media found in this folder. Choosing an empty folder will produce no programmes in the EPG — please pick another path.</span>';
@@ -2893,12 +3061,198 @@ function toggleQuickLibPicker(forceOpen) {
   }
 }
 
+const _XSP_FIELDS_BY_TYPE = {
+  movies: [['genre', 'Genre'], ['studio', 'Studio'], ['year', 'Year'], ['mpaa', 'MPAA Rating'], ['tag', 'Tag'], ['set', 'Movie Set'], ['country', 'Country'], ['director', 'Director'], ['title', 'Title'], ['plot', 'Plot'], ['playcount', 'Play Count'], ['rating', 'Rating']],
+  tvshows: [['genre', 'Genre'], ['studio', 'Network / Studio'], ['year', 'Year'], ['mpaa', 'TV Rating'], ['tag', 'Tag'], ['title', 'Title'], ['plot', 'Plot'], ['playcount', 'Play Count'], ['rating', 'Rating']],
+  episodes: [['tvshow', 'TV Show'], ['genre', 'Genre'], ['studio', 'Network / Studio'], ['year', 'Year'], ['mpaa', 'TV Rating'], ['tag', 'Tag'], ['title', 'Episode Title'], ['plot', 'Plot'], ['playcount', 'Play Count']],
+  songs: [['genre', 'Genre'], ['artist', 'Artist'], ['album', 'Album'], ['year', 'Year'], ['title', 'Track Title'], ['playcount', 'Play Count']],
+};
+const _XSP_FACETS_CACHE = {};
+
+async function ensureXspFacets(mediaType) {
+  const mt = mediaType || 'movies';
+  if (_XSP_FACETS_CACHE[mt]) return _XSP_FACETS_CACHE[mt];
+  try {
+    const res = await fetch(apiUrl('/api/xsp/facets?type=' + encodeURIComponent(mt))).then(r => r.json());
+    _XSP_FACETS_CACHE[mt] = (res && res.facets) || {};
+  } catch (e) {
+    _XSP_FACETS_CACHE[mt] = {};
+  }
+  return _XSP_FACETS_CACHE[mt];
+}
+
+function toggleXspBuilder(forceOpen) {
+  const wrap = document.getElementById('xspBuilderWrap');
+  if (!wrap) return;
+  const show = (typeof forceOpen === 'boolean') ? forceOpen : (wrap.style.display === 'none');
+  wrap.style.display = show ? 'block' : 'none';
+  if (show) {
+    onXspTypeChange();
+  }
+}
+
+async function onXspTypeChange() {
+  const mt = document.getElementById('xspType')?.value || 'movies';
+  await ensureXspFacets(mt);
+  const rows = document.getElementById('xspRuleRows');
+  if (rows && !rows.children.length) {
+    addXspRuleRow();
+  } else {
+    Array.from(rows?.children || []).forEach(r => refreshXspRowFields(r, mt));
+  }
+}
+
+const _XSP_NUMERIC_FIELDS = new Set(['year', 'rating', 'playcount']);
+
+function refreshXspRowFields(row, mt) {
+  const fSel = row.querySelector('.xsp-f');
+  const prevF = fSel.value;
+  const fields = _XSP_FIELDS_BY_TYPE[mt] || _XSP_FIELDS_BY_TYPE.movies;
+  fSel.innerHTML = fields.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  if (fields.some(([v]) => v === prevF)) fSel.value = prevF;
+  refreshXspRowValues(row, mt);
+}
+
+function updateXspRowLabel(row) {
+  const hid = row.querySelector('.xsp-v');
+  const lbl = row.querySelector('.xsp-lbl');
+  if (!hid || !lbl) return;
+  const vals = (hid.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  lbl.textContent = vals.length === 0 ? 'Select value(s)...' : (vals.length <= 2 ? vals.join(', ') : `${vals.length} selected`);
+}
+
+function syncXspRowChecks(row) {
+  const menu = row.querySelector('.ms-menu');
+  const hid = row.querySelector('.xsp-v');
+  if (!menu || !hid) return;
+  const checked = Array.from(menu.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
+  const custom = (menu.querySelector('.xsp-custom-inp')?.value || '').trim();
+  const customParts = custom ? custom.split(',').map(s => s.trim()).filter(Boolean) : [];
+  const merged = Array.from(new Set([...checked, ...customParts]));
+  hid.value = merged.join(', ');
+  updateXspRowLabel(row);
+}
+
+function filterXspRowMenu(row, query) {
+  const q = (query || '').trim().toLowerCase();
+  row.querySelectorAll('.ms-menu label.st-opt').forEach(el => {
+    el.style.display = (!q || (el.textContent || '').toLowerCase().includes(q)) ? 'flex' : 'none';
+  });
+}
+
+function refreshXspRowValues(row, mt) {
+  const field = row.querySelector('.xsp-f')?.value || 'genre';
+  const opSel = row.querySelector('.xsp-op');
+  if (opSel) {
+    const prevOp = opSel.value;
+    const ops = _XSP_NUMERIC_FIELDS.has(field)
+      ? [['is', 'is'], ['isnot', 'is not'], ['greaterthan', 'greater than'], ['lessthan', 'less than']]
+      : [['is', 'is'], ['isnot', 'is not'], ['contains', 'contains'], ['doesnotcontain', 'does not contain']];
+    opSel.innerHTML = ops.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+    if (ops.some(([v]) => v === prevOp)) opSel.value = prevOp;
+  }
+  const menu = row.querySelector('.ms-menu');
+  const hid = row.querySelector('.xsp-v');
+  if (!menu || !hid) return;
+  const prevVals = (hid.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  const vals = ((_XSP_FACETS_CACHE[mt] && _XSP_FACETS_CACHE[mt][field]) || []).slice(0, 300);
+  const valSet = new Set(vals.map(v => String(v).toLowerCase()));
+  const keptChecked = prevVals.filter(v => valSet.has(v.toLowerCase()));
+  const customOnly = prevVals.filter(v => !valSet.has(v.toLowerCase()));
+  const wantedLow = new Set(keptChecked.map(v => v.toLowerCase()));
+
+  menu.innerHTML = '';
+  if (vals.length) {
+    const srch = document.createElement('input');
+    srch.type = 'text';
+    srch.placeholder = `Filter ${field}...`;
+    srch.style.cssText = 'font-size:0.78rem;padding:4px 7px;margin-bottom:4px';
+    srch.oninput = () => filterXspRowMenu(row, srch.value);
+    menu.appendChild(srch);
+    for (const v of vals) {
+      const sv = String(v);
+      const lbl = document.createElement('label');
+      lbl.className = 'st-opt';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = sv;
+      cb.checked = wantedLow.has(sv.toLowerCase());
+      cb.onchange = () => syncXspRowChecks(row);
+      lbl.appendChild(cb);
+      lbl.appendChild(document.createTextNode(' ' + sv));
+      menu.appendChild(lbl);
+    }
+  }
+  const cust = document.createElement('input');
+  cust.type = 'text';
+  cust.className = 'xsp-custom-inp';
+  cust.placeholder = vals.length ? 'Or custom value (comma-sep)...' : `Enter ${field} value...`;
+  cust.value = customOnly.join(', ');
+  cust.style.cssText = 'font-size:0.78rem;padding:4px 7px;margin-top:4px';
+  cust.oninput = () => syncXspRowChecks(row);
+  menu.appendChild(cust);
+  syncXspRowChecks(row);
+}
+
+let _xspRowSeq = 0;
+function addXspRuleRow() {
+  const rows = document.getElementById('xspRuleRows');
+  if (!rows) return;
+  const mt = document.getElementById('xspType')?.value || 'movies';
+  const id = ++_xspRowSeq;
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center';
+  row.innerHTML = `<select class="xsp-f" style="min-width:130px" onchange="refreshXspRowValues(this.parentElement, document.getElementById('xspType').value)"></select>` +
+    `<select class="xsp-op" style="min-width:125px"></select>` +
+    `<div class="ms-drop" style="flex:1;min-width:180px">` +
+      `<input type="hidden" class="xsp-v" value="" />` +
+      `<button type="button" class="ms-btn" onclick="toggleMsMenu('xspMenu_${id}', event)"><span class="xsp-lbl">Select value(s)...</span><span>&#9662;</span></button>` +
+      `<div class="ms-menu" id="xspMenu_${id}" onclick="event.stopPropagation()"></div>` +
+    `</div>` +
+    `<button type="button" class="sec" style="padding:3px 8px" onclick="this.parentElement.remove()" title="Remove rule">×</button>`;
+  rows.appendChild(row);
+  refreshXspRowFields(row, mt);
+}
+
+async function buildOrPreviewXsp(previewOnly) {
+  const mt = document.getElementById('xspType')?.value || 'movies';
+  const out = document.getElementById('xspPreviewOut');
+  const rules = Array.from(document.querySelectorAll('#xspRuleRows > div')).map(row => ({
+    field: row.querySelector('.xsp-f')?.value || '',
+    operator: row.querySelector('.xsp-op')?.value || 'is',
+    value: (row.querySelector('.xsp-v')?.value || '').trim(),
+  })).filter(r => r.field && r.value);
+  const payload = {
+    type: mt,
+    match: document.getElementById('xspMatch')?.value || 'and',
+    order_method: document.getElementById('xspOrderMethod')?.value || 'random',
+    order_dir: document.getElementById('xspOrderDir')?.value || 'ascending',
+    limit: parseInt(document.getElementById('xspLimit')?.value || '0', 10) || 0,
+    rules,
+    preview: !!previewOnly,
+  };
+  if (previewOnly && out) setInlineBusy(out, 'Checking Kodi matches');
+  const res = await fetch(apiUrl('/api/xsp/build'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }).then(r => r.json());
+  if (previewOnly && out) {
+    clearInlineBusy(out, res.ok ? `Matched ${res.count || 0} item(s): ${(res.sample || []).join(' | ') || 'none'}` : (res.error || 'Preview failed'));
+    return;
+  }
+  if (res && res.ok && res.path) {
+    if (!STATE.edPaths.includes(res.path)) STATE.edPaths.push(res.path);
+    syncAutoSourceType('predefined');
+    renderPathTags();
+    scheduleRulePreview();
+    if (res.radio && document.getElementById('edRadio')) document.getElementById('edRadio').checked = true;
+    showToast('Added Dynamic XSP filter to channel paths.', 'success');
+  }
+}
+
 const TAG_FIELDS = {
   groups: { box: 'edGroupTags', hid: 'edGroups', inp: 'edGroupInput', empty: 'No groups yet', preview: false },
   kwInc:  { box: 'edKeywordTags', hid: 'edKeyword', inp: 'edKeywordInput', empty: 'Any keyword', preview: true },
   kwExc:  { box: 'edKwExcludeTags', hid: 'edKwExclude', inp: 'edKwExcludeInput', empty: 'None excluded', preview: true },
-  incG:   { box: 'edIncGenresTags', hid: 'edIncGenres', inp: 'edIncGenresInput', empty: 'Any genre', preview: true },
-  excG:   { box: 'edExcGenresTags', hid: 'edExcGenres', inp: 'edExcGenresInput', empty: 'None excluded', preview: true },
 };
 STATE.tagValues = {};
 
@@ -2971,14 +3325,6 @@ function populateGroupDatalist() {
       for (const g of (c.groups || [])) { if (g) presets.add(String(g).trim()); }
     }
     dl.innerHTML = [...presets].sort().map(g => `<option value="${escHtml(g)}"></option>`).join('');
-  }
-  const gdl = document.getElementById('edGenreOpts');
-  if (gdl) {
-    const gset = new Set(['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'Holiday', 'Horror', 'Music', 'Mystery', 'Romance', 'Sci-Fi', 'Thriller', 'Western']);
-    for (const it of (STATE.libCatalog || [])) {
-      for (const g of (it.groups || [])) { if (g) gset.add(String(g).trim()); }
-    }
-    gdl.innerHTML = [...gset].sort().map(g => `<option value="${escHtml(g)}"></option>`).join('');
   }
 }
 
@@ -3276,7 +3622,7 @@ async function openEditor(ch = null, draftWrap = null) {
     const inp = document.getElementById(TAG_FIELDS[k].inp);
     if (inp) inp.value = '';
   }
-  document.getElementById('edLogo').value = applySrc ? (applySrc.logo || '') : '';
+  document.getElementById('edLogo').value = r.logo_override || (applySrc ? (applySrc.logo || '') : '');
   document.getElementById('edOrder').value = r.order || 'default';
   document.getElementById('edGrid').value = String(r.grid_align_min || 0);
   setFillersValue(applySrc ? (applySrc.filler_mode || '') : '');
@@ -3314,18 +3660,18 @@ async function openEditor(ch = null, draftWrap = null) {
   document.getElementById('edYearMax').value = r.year_max ? String(r.year_max) : '';
   document.getElementById('edStrictAiredYear').checked = !!r.strict_aired_year;
   document.getElementById('edRatingMin').value = r.rating_min ? String(r.rating_min) : '';
-  setTagField('incG', r.include_genres || []);
-  setTagField('excG', r.exclude_genres || []);
+  setMsFieldValue('incG', r.include_genres || []);
+  setMsFieldValue('excG', r.exclude_genres || []);
   document.getElementById('edPathMode').value = r.path_mode || '';
   togglePathGroupField(r);
   document.getElementById('edPathRepeat').checked = !!r.path_repeat;
   setActiveHoursUI(r.active_hours || '');
   setActiveDaysUI(r.days_of_week || '');
   document.getElementById('edDedup').checked = r.deduplicate !== false;
-  document.getElementById('edExclSpecials').value = r.include_specials ? 'include' : (r.exclude_specials ? 'exclude' : '');
-  document.getElementById('edExcl3d').value = r.include_3d ? 'include' : (r.exclude_3d ? 'exclude' : '');
-  document.getElementById('edExclStrm').value = r.include_strms ? 'include' : (r.exclude_strm ? 'exclude' : '');
-  document.getElementById('edExclExtras').value = r.include_extras ? 'include' : (r.exclude_extras ? 'exclude' : '');
+  document.getElementById('edExclSpecials').checked = !!r.include_specials;
+  document.getElementById('edExcl3d').checked = !!r.include_3d;
+  document.getElementById('edExclStrm').checked = !!r.include_strms;
+  document.getElementById('edExclExtras').checked = !!r.include_extras;
   document.getElementById('edNoOverlay').checked = !!r.disable_overlay;
   document.getElementById('edNoBug').checked = r.show_channel_bug === false;
   if (document.getElementById('edOnlyWatched')) document.getElementById('edOnlyWatched').checked = !!r.only_watched;
@@ -3334,10 +3680,8 @@ async function openEditor(ch = null, draftWrap = null) {
   setStudiosValue('inc', r.include_studios || []);
   setStudiosValue('exc', r.exclude_studios || []);
   if (document.getElementById('edDaypart')) document.getElementById('edDaypart').value = r.daypart || '';
-  if (document.getElementById('edLogoOverride')) document.getElementById('edLogoOverride').value = r.logo_override || '';
   if (document.getElementById('edGuideLabel')) document.getElementById('edGuideLabel').value = r.guide_label || '';
   if (document.getElementById('edSkipIntroMax')) document.getElementById('edSkipIntroMax').value = String(r.skip_intro_max || 0);
-  if (document.getElementById('edRenumber')) document.getElementById('edRenumber').value = r.renumber ? String(r.renumber) : '';
   if (document.getElementById('edExcludeM3u')) document.getElementById('edExcludeM3u').checked = !!r.exclude_from_m3u;
   if (document.getElementById('edExcludeXmltv')) document.getElementById('edExcludeXmltv').checked = !!r.exclude_from_xmltv;
   toggleOrderBlockField(r);
@@ -3391,13 +3735,43 @@ function toggleOrderBlockField(rulesObj = null) {
     wrap.style.display = 'flex';
     lbl.textContent = 'Shows / Items per Interleave Block';
     if (rulesObj) inp.value = String(rulesObj.interleave_count || 2);
+    else if (inp.dataset.forOrder !== 'interleave') inp.value = '2';
+    inp.dataset.forOrder = 'interleave';
   } else if (ord === 'series_marathon') {
     wrap.style.display = 'flex';
     lbl.textContent = 'Episodes per Marathon Block';
     if (rulesObj) inp.value = String(rulesObj.marathon_count || 4);
+    else if (inp.dataset.forOrder !== 'series_marathon') inp.value = '4';
+    inp.dataset.forOrder = 'series_marathon';
   } else {
     wrap.style.display = 'none';
+    inp.dataset.forOrder = '';
   }
+}
+
+let _LIVE_PREVIEW_REQ = 0;
+
+function renderPreviewBox(res) {
+  const box = document.getElementById('previewBox');
+  if (!box) return;
+  box.style.display = 'block';
+  const items = res.items || [];
+  const curPage = Number(res.page || 0);
+  const pageLim = Number(res.page_limit || 25);
+  const startIdx = Number(res.offset || 0);
+  const nav = `<span style="display:inline-flex;gap:6px;align-items:center"><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${curPage <= 0 ? 'disabled' : ''} onclick="previewEditor(${curPage - 1})">&#9664; Prev</button><span style="color:var(--muted);font-size:0.76rem">Page ${curPage + 1} (${pageLim}/pg)</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${res.has_next ? '' : 'disabled'} onclick="previewEditor(${curPage + 1})">Next &#9654;</button></span>`;
+  const summary = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><b>Expected Lineup: ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)</span>${nav}</div>`;
+  if (!items.length) {
+    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched on this page — check source paths or relax rules.</small></div>`;
+    return;
+  }
+  const rows = items.map((it, idx) => {
+    const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
+    const sub = it.subtitle ? ` — <span style="color:var(--muted)">${escHtml(it.subtitle)}</span>` : '';
+    const se = it.se ? ` <span class="badge">${escHtml(it.se)}</span>` : '';
+    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${startIdx + idx + 1}.</b> ${escHtml(it.title)}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${escHtml(metaBits)}</div></div>`;
+  }).join('');
+  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div><div style="max-height:210px;overflow-y:auto">${rows}</div>`;
 }
 
 function scheduleRulePreview() {
@@ -3407,20 +3781,26 @@ function scheduleRulePreview() {
 
 async function updateLiveRuleStats() {
   const el = document.getElementById('edLiveStats');
+  const box = document.getElementById('previewBox');
   if (!el || !document.getElementById('editorModal')?.classList.contains('open')) return;
   const p = collectEditorPayload();
-  if (!p.source_paths || !p.source_paths.length) {
+  if (!p || !p.source_paths || !p.source_paths.length) {
     el.style.display = 'none';
+    if (box) box.style.display = 'none';
     return;
   }
+  const reqId = ++_LIVE_PREVIEW_REQ;
+  STATE.previewPage = 0;
+  p.page = 0;
   el.style.display = 'inline-block';
   el.style.borderColor = 'var(--border)';
   el.style.color = 'var(--muted)';
-  setInlineBusy(el, 'Checking live match count');
+  setInlineBusy(el, 'Updating live match');
   try {
     const res = await fetch(apiUrl('/api/preview'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p)
     }).then(r => r.json());
+    if (reqId !== _LIVE_PREVIEW_REQ) return;
     clearInlineBusy(el);
     const ratings = (res.ratings || []).slice(0, 6).join(', ');
     const durSpan = (res.max_dur_m > 0) ? ` · ${res.min_dur_m || 0}-${res.max_dur_m}m` : '';
@@ -3433,7 +3813,9 @@ async function updateLiveRuleStats() {
       el.style.borderColor = 'var(--green)';
       el.style.color = '#d4f7e0';
     }
+    renderPreviewBox(res);
   } catch (e) {
+    if (reqId !== _LIVE_PREVIEW_REQ) return;
     el.style.display = 'none';
   }
 }
@@ -3513,14 +3895,12 @@ function collectEditorPayload() {
   const yMax = parseInt(document.getElementById('edYearMax')?.value || '0', 10);
   if (yMax > 0) rules.year_max = yMax;
   if (document.getElementById('edStrictAiredYear')?.checked) rules.strict_aired_year = true;
-  const logoOv = (document.getElementById('edLogoOverride')?.value || '').trim();
-  if (logoOv) rules.logo_override = logoOv;
+  const logoVal = (document.getElementById('edLogo')?.value || '').trim();
+  if (logoVal) rules.logo_override = logoVal;
   const guideLbl = (document.getElementById('edGuideLabel')?.value || '').trim();
   if (guideLbl) rules.guide_label = guideLbl;
   const introMax = parseInt(document.getElementById('edSkipIntroMax')?.value || '0', 10);
   if (introMax > 0) rules.skip_intro_max = introMax;
-  const renum = parseFloat(document.getElementById('edRenumber')?.value || '0');
-  if (renum > 0) rules.renumber = renum;
   if (document.getElementById('edExcludeM3u')?.checked) rules.exclude_from_m3u = true;
   if (document.getElementById('edExcludeXmltv')?.checked) rules.exclude_from_xmltv = true;
   if (document.getElementById('edOnlyWatched')?.checked) rules.only_watched = true;
@@ -3552,14 +3932,10 @@ function collectEditorPayload() {
   const actD = (document.getElementById('edDaysOfWeek')?.value || '').trim();
   if (actD) rules.days_of_week = actD;
   if (!document.getElementById('edDedup')?.checked) rules.deduplicate = false;
-  const spMode = document.getElementById('edExclSpecials')?.value;
-  if (spMode === 'exclude') rules.exclude_specials = true; else if (spMode === 'include') rules.include_specials = true;
-  const d3Mode = document.getElementById('edExcl3d')?.value;
-  if (d3Mode === 'exclude') rules.exclude_3d = true; else if (d3Mode === 'include') rules.include_3d = true;
-  const stMode = document.getElementById('edExclStrm')?.value;
-  if (stMode === 'exclude') rules.exclude_strm = true; else if (stMode === 'include') rules.include_strms = true;
-  const exMode = document.getElementById('edExclExtras')?.value;
-  if (exMode === 'exclude') rules.exclude_extras = true; else if (exMode === 'include') rules.include_extras = true;
+  if (document.getElementById('edExclSpecials')?.checked) rules.include_specials = true;
+  if (document.getElementById('edExcl3d')?.checked) rules.include_3d = true;
+  if (document.getElementById('edExclStrm')?.checked) rules.include_strms = true;
+  if (document.getElementById('edExclExtras')?.checked) rules.include_extras = true;
   if (document.getElementById('edNoOverlay')?.checked) rules.disable_overlay = true;
   if (document.getElementById('edNoBug')?.checked) rules.show_channel_bug = false;
   return {
@@ -3587,12 +3963,15 @@ function toggleMsMenu(menuId, ev) {
   document.querySelectorAll('.ms-menu.open').forEach(m => m.classList.remove('open'));
   if (!wasOpen) target.classList.add('open');
 }
-const STUDIO_FIELDS = {
-  inc: { hidden: 'edIncStudios', menu: 'edIncStudiosMenu', lbl: 'edIncStudiosLbl', empty: 'Any' },
-  exc: { hidden: 'edExcStudios', menu: 'edExcStudiosMenu', lbl: 'edExcStudiosLbl', empty: 'None' },
+const DEFAULT_GENRES_LIST = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'Holiday', 'Horror', 'Music', 'Mystery', 'Romance', 'Sci-Fi', 'Thriller', 'Western'];
+const MS_FIELDS = {
+  inc:  { hidden: 'edIncStudios', menu: 'edIncStudiosMenu', lbl: 'edIncStudiosLbl', empty: 'Any', placeholder: 'Filter studios/networks...', noneMsg: 'No studios found in library', source: () => STATE.libStudios || [] },
+  exc:  { hidden: 'edExcStudios', menu: 'edExcStudiosMenu', lbl: 'edExcStudiosLbl', empty: 'None', placeholder: 'Filter studios/networks...', noneMsg: 'No studios found in library', source: () => STATE.libStudios || [] },
+  incG: { hidden: 'edIncGenres', menu: 'edIncGenresMenu', lbl: 'edIncGenresLbl', empty: 'Any', placeholder: 'Filter genres...', noneMsg: 'No genres found', source: () => (STATE.libGenres && STATE.libGenres.length) ? STATE.libGenres : DEFAULT_GENRES_LIST },
+  excG: { hidden: 'edExcGenres', menu: 'edExcGenresMenu', lbl: 'edExcGenresLbl', empty: 'None', placeholder: 'Filter genres...', noneMsg: 'No genres found', source: () => (STATE.libGenres && STATE.libGenres.length) ? STATE.libGenres : DEFAULT_GENRES_LIST },
 };
-function onStudioCheckChange(which) {
-  const cfg = STUDIO_FIELDS[which];
+function onMsCheckChange(which) {
+  const cfg = MS_FIELDS[which];
   if (!cfg) return;
   const vals = Array.from(document.querySelectorAll(`#${cfg.menu} input[type=checkbox]:checked`)).map(c => c.value);
   const hid = document.getElementById(cfg.hidden);
@@ -3600,16 +3979,16 @@ function onStudioCheckChange(which) {
   if (hid) hid.value = vals.join(', ');
   if (lbl) lbl.textContent = vals.length === 0 ? cfg.empty : (vals.length <= 2 ? vals.join(', ') : `${vals.length} selected`);
 }
-function filterStudioMenu(which, query) {
-  const cfg = STUDIO_FIELDS[which];
+function filterMsMenu(which, query) {
+  const cfg = MS_FIELDS[which];
   if (!cfg) return;
   const q = (query || '').trim().toLowerCase();
   document.querySelectorAll(`#${cfg.menu} label.st-opt`).forEach(el => {
     el.style.display = (!q || (el.textContent || '').toLowerCase().includes(q)) ? 'flex' : 'none';
   });
 }
-function setStudiosValue(which, rawOrArr) {
-  const cfg = STUDIO_FIELDS[which];
+function setMsFieldValue(which, rawOrArr) {
+  const cfg = MS_FIELDS[which];
   if (!cfg) return;
   const menu = document.getElementById(cfg.menu);
   if (!menu) return;
@@ -3617,7 +3996,7 @@ function setStudiosValue(which, rawOrArr) {
     .map(s => String(s || '').trim()).filter(Boolean);
   const wantedLow = new Set(selected.map(s => s.toLowerCase()));
   const seen = new Map();
-  for (const s of (STATE.libStudios || []).concat(selected)) {
+  for (const s of cfg.source().concat(selected)) {
     const val = String(s || '').trim();
     if (val && !seen.has(val.toLowerCase())) seen.set(val.toLowerCase(), val);
   }
@@ -3626,34 +4005,34 @@ function setStudiosValue(which, rawOrArr) {
   if (!all.length) {
     const empty = document.createElement('span');
     empty.style.cssText = 'color:var(--muted);font-size:0.78rem;padding:2px 4px';
-    empty.textContent = 'No studios found in library';
+    empty.textContent = cfg.noneMsg;
     menu.appendChild(empty);
   } else {
     const srch = document.createElement('input');
     srch.type = 'text';
-    srch.placeholder = 'Filter studios/networks...';
+    srch.placeholder = cfg.placeholder;
     srch.style.cssText = 'font-size:0.78rem;padding:4px 7px;margin-bottom:4px';
-    srch.oninput = () => filterStudioMenu(which, srch.value);
+    srch.oninput = () => filterMsMenu(which, srch.value);
     menu.appendChild(srch);
-    for (const st of all) {
+    for (const item of all) {
       const lbl = document.createElement('label');
       lbl.className = 'st-opt';
       const cb = document.createElement('input');
       cb.type = 'checkbox';
-      cb.value = st;
-      cb.checked = wantedLow.has(st.toLowerCase());
-      cb.onchange = () => { onStudioCheckChange(which); scheduleRulePreview(); };
+      cb.value = item;
+      cb.checked = wantedLow.has(item.toLowerCase());
+      cb.onchange = () => { onMsCheckChange(which); scheduleRulePreview(); };
       lbl.appendChild(cb);
-      lbl.appendChild(document.createTextNode(' ' + st));
+      lbl.appendChild(document.createTextNode(' ' + item));
       menu.appendChild(lbl);
     }
   }
-  onStudioCheckChange(which);
+  onMsCheckChange(which);
   menu.classList.remove('open');
 }
+function setStudiosValue(which, rawOrArr) { setMsFieldValue(which, rawOrArr); }
 function toggleFillersMenu(ev) {
-  if (ev) ev.stopPropagation();
-  document.getElementById('edFillersMenu')?.classList.toggle('open');
+  toggleMsMenu('edFillersMenu', ev);
 }
 function onFillerCheckChange() {
   const vals = Array.from(document.querySelectorAll('#edFillersMenu input[type=checkbox]:checked')).map(c => c.value);
@@ -3673,6 +4052,7 @@ document.addEventListener('click', () => {
 async function previewEditor(page = 0) {
   STATE.previewPage = Math.max(0, Number(page) || 0);
   const p = collectEditorPayload();
+  if (!p) return;
   p.page = STATE.previewPage;
   const box = document.getElementById('previewBox');
   box.style.display = 'block';
@@ -3680,23 +4060,7 @@ async function previewEditor(page = 0) {
   const res = await withBusy('PREVIEWING LINEUP...', () =>
     fetch(apiUrl('/api/preview'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) }).then(r => r.json())
   );
-  const items = res.items || [];
-  const curPage = Number(res.page || 0);
-  const pageLim = Number(res.page_limit || 25);
-  const startIdx = Number(res.offset || 0);
-  const nav = `<span style="display:inline-flex;gap:6px;align-items:center"><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${curPage <= 0 ? 'disabled' : ''} onclick="previewEditor(${curPage - 1})">&#9664; Prev</button><span style="color:var(--muted);font-size:0.76rem">Page ${curPage + 1} (${pageLim}/pg)</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${res.has_next ? '' : 'disabled'} onclick="previewEditor(${curPage + 1})">Next &#9654;</button></span>`;
-  const summary = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><b>Matched ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)</span>${nav}</div>`;
-  if (!items.length) {
-    box.innerHTML = `<div style="color:#ff9f96">${summary}<br><small>No items matched on this page — check source paths or relax rules.</small></div>`;
-    return;
-  }
-  const rows = items.map((it, idx) => {
-    const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
-    const sub = it.subtitle ? ` — <span style="color:var(--muted)">${escHtml(it.subtitle)}</span>` : '';
-    const se = it.se ? ` <span class="badge">${escHtml(it.se)}</span>` : '';
-    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${startIdx + idx + 1}.</b> ${escHtml(it.title)}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${escHtml(metaBits)}</div></div>`;
-  }).join('');
-  box.innerHTML = `<div style="margin-bottom:6px">${summary}</div><div style="max-height:210px;overflow-y:auto">${rows}</div>`;
+  renderPreviewBox(res);
 }
 
 async function saveEditor() {
@@ -4698,7 +5062,16 @@ async function loadPeers() {
   const data = await fetch('/api/peers').then(r => r.json());
   STATE.peers = data.peers || [];
   renderInstanceTabs();
+  const mrChk = document.getElementById('mrPeerLineupSyncChk');
+  if (mrChk) mrChk.checked = !!data.peer_lineup_sync;
   document.getElementById('peerUrlInput').value = data.remote_server || '';
+  const syncBadgeMap = {
+    synced: ['Lineup Synced', 'var(--green)', 'var(--green)'],
+    newer: ['Peer Newer', '#f5b041', '#f5b041'],
+    outdated: ['Out-of-date', '#f5b041', '#f5b041'],
+    outlier: ['Outlier', 'var(--muted)', 'var(--muted)'],
+    offline: ['Offline', 'var(--red)', '#ff9f96']
+  };
   document.getElementById('peerList').innerHTML = (data.peers || []).map(p => {
     const dotCls = (p.status === 'online') ? 'online' : ((p.status === 'offline' || p.status === 'error') ? 'offline' : 'unknown');
     const dotLbl = p.status_detail || dotCls;
@@ -4722,10 +5095,17 @@ async function loadPeers() {
     const shareBadge = isDown
       ? `<span class="badge" style="border-color:var(--red);color:#ff9f96">${escHtml(p.status_detail || 'Offline')}</span>`
       : `<span class="badge" style="border-color:${p.share_verified ? 'var(--green)' : '#f5b041'};color:${p.share_verified ? 'var(--green)' : '#f5b041'}">${p.share_verified ? 'Shared MySQL + Network Verified' : 'EPG Share Skipped: ' + escHtml(p.share_reason || 'unverified')}</span>`;
+    const sb = syncBadgeMap[p.sync_status || (isDown ? 'offline' : 'outlier')] || syncBadgeMap.outlier;
+    const syncBadge = `<span class="badge" style="border-color:${sb[1]};color:${sb[2]}">${sb[0]}</span>`;
+    const canSyncPeer = !isDown && data.peer_lineup_sync && ps && ps.peer_lineup_sync;
+    const syncBtns = canSyncPeer
+      ? `<button class="sec" onclick="cloneLineupToPeers('${safeUrl}')" title="Push this box's lineup to ${safeName}">Push</button>` +
+        `<button class="sec" onclick="pullLineupFromPeer('${safeUrl}')" title="Pull ${safeName}'s lineup onto this box">Pull</button>`
+      : '';
     return `<div class="card" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">` +
       `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">` +
-        `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${escHtml(dotLbl)}"></span>${nameHtml} ${shareBadge}</div>` +
-        `<div style="display:flex;gap:6px"><button class="sec" onclick="selectInstance('${safeUrl}','${safeName}')" title="Switch Studio view to inspect or edit this peer">Inspect</button><button class="blue" ${isDown ? 'disabled style="opacity:0.45;cursor:not-allowed" ' : ''}onclick="document.getElementById('peerUrlInput').value='${safeUrl}';linkPeer()" title="Switch THIS box into Multiroom Client Mode to follow this peer">Link Direct</button></div>` +
+        `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="inst-dot ${dotCls}" title="${escHtml(dotLbl)}"></span>${nameHtml} ${shareBadge} ${syncBadge}</div>` +
+        `<div style="display:flex;gap:6px;flex-wrap:wrap">${syncBtns}<button class="sec" onclick="selectInstance('${safeUrl}','${safeName}')" title="Switch Studio view to inspect or edit this peer">Inspect</button><button class="blue" ${isDown ? 'disabled style="opacity:0.45;cursor:not-allowed" ' : ''}onclick="document.getElementById('peerUrlInput').value='${safeUrl}';linkPeer()" title="Switch THIS box into Multiroom Client Mode to follow this peer">Link Direct</button></div>` +
       `</div>${statsHtml}</div>`;
   }).join('') || '<p style="color:var(--muted);font-size:0.86rem">No other LAN servers detected via UDP discovery yet.</p>';
 }
@@ -4819,28 +5199,6 @@ function switchSettingsSub(name, btn) {
   if (name === 'diag') { loadDiagLogs(); loadDiagDeadPaths(); }
 }
 
-function renderDecadeButtons(minDecade) {
-  const row = document.getElementById('edDecadeRow');
-  if (!row) return;
-  const maxDecade = Math.floor(new Date().getFullYear() / 10) * 10;
-  let start = parseInt(minDecade || 0, 10);
-  if (!start || start < 1880 || start > maxDecade) start = 1960;
-  const parts = ['<span style="font-size:0.74rem;color:var(--muted);margin-right:2px">Decade:</span>'];
-  for (let d = start; d <= maxDecade; d += 10) {
-    const lbl = (d < 1920) ? `${d}s` : `${String(d).slice(2)}s`;
-    parts.push(`<button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(${d},${d + 9})">${lbl}</button>`);
-  }
-  parts.push('<button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="setDecadePreset(0,0)">Clear</button>');
-  row.innerHTML = parts.join('');
-}
-function setDecadePreset(yMin, yMax) {
-  const minEl = document.getElementById('edYearMin');
-  const maxEl = document.getElementById('edYearMax');
-  if (minEl) minEl.value = yMin > 0 ? String(yMin) : '';
-  if (maxEl) maxEl.value = yMax > 0 ? String(yMax) : '';
-  scheduleRulePreview();
-}
-
 async function loadDiagDeadPaths() {
   const cntEl = document.getElementById('diagDeadPathsCount');
   const outEl = document.getElementById('diagDeadPathsOut');
@@ -4905,7 +5263,7 @@ const SETTINGS_KEYS = [
   ['Remote_NAME', 'str'], ['User_Folder', 'str'], ['Resource_Logos', 'str'], ['Min_Days', 'int'], ['Max_Days', 'int'], ['EPG_Artwork', 'int'], ['OSD_Timer', 'int'],
   ['Enable_Autotune', 'bool'], ['Enable_Grouping', 'bool'], ['Nearest_Holiday', 'bool'], ['Build_Filler_Folders', 'bool'],
   ['Enable_PVR_RELOAD', 'bool'], ['Run_While_Playing', 'bool'], ['Clean_Recordings', 'bool'],
-  ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
+  ['Playback_Method', 'int'], ['Enable_Auto_Next', 'bool'], ['Idle_Timer', 'int'], ['Seek_Tolerance', 'int'], ['Seek_Threshold', 'int'],
   ['OnNext_Mode', 'int'], ['OnNext_Position_XY', 'str'], ['Replay_Percentage', 'int'], ['ChannelBug_Transparency', 'int'], ['ChannelBug_Color', 'str'], ['Channel_Bug_Position_XY', 'str'],
   ['Overlay_Enable', 'bool'], ['Enable_ChannelBug', 'bool'], ['Force_Diffuse', 'bool'], ['Enable_OnInfo', 'bool'], ['Enable_Skip_Intro', 'bool'], ['Resource_Overlays', 'str'], ['Default_Overlay', 'str'], ['Default_Overlay_Custom', 'str'], ['Overlay_Idle_BG', 'str'], ['Overlay_Idle_BG_Custom', 'str'], ['Overlay_Brightness', 'int'],
   ['Disable_Trakt', 'bool'], ['Rollback_Watched', 'bool'],
@@ -5054,12 +5412,28 @@ async function loadResourceAddons() {
   } catch (e) {}
 }
 
-async function cloneLineupToPeers() {
+async function togglePeerLineupSync(enabled) {
+  try {
+    await fetch('/api/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ Enable_Peer_Lineup_Sync: !!enabled })
+    });
+    const setChk = document.getElementById('set_Enable_Peer_Lineup_Sync');
+    if (setChk) setChk.checked = !!enabled;
+    showToast(`Peer Lineup Sync ${enabled ? 'enabled' : 'disabled (outlier mode)'}.`, 'success');
+    await loadPeers();
+  } catch (e) {
+    showToast('Failed to update setting: ' + e.message, 'error');
+  }
+}
+
+async function cloneLineupToPeers(peerUrl = '') {
   const st = document.getElementById('peerCloneStatus');
-  setInlineBusy(st, 'Cloning channel lineup to online peers');
+  setInlineBusy(st, peerUrl ? `Pushing lineup to ${peerUrl}` : 'Cloning channel lineup to online peers');
   try {
     const res = await withBusy('CLONING TO PEERS', () => fetch(apiUrl('/api/peers/clone'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(peerUrl ? { peer_url: peerUrl } : {})
     }).then(r => r.json()));
     clearInlineBusy(st);
     if (!res.ok) {
@@ -5077,9 +5451,37 @@ async function cloneLineupToPeers() {
     const msg = parts.join(' · ');
     if (st) st.textContent = msg;
     showToast(msg, failPeers.length ? 'warn' : 'success');
+    await loadPeers();
   } catch (e) {
     if (st) st.textContent = 'Clone failed: ' + e.message;
     showToast('Clone failed: ' + e.message, 'error');
+  }
+}
+
+async function pullLineupFromPeer(peerUrl) {
+  if (!peerUrl || !confirm(`Pull channel lineup from ${peerUrl} onto THIS box?`)) return;
+  const st = document.getElementById('peerCloneStatus');
+  setInlineBusy(st, `Pulling lineup from ${peerUrl}`);
+  try {
+    const res = await withBusy('PULLING LINEUP', () => fetch(apiUrl('/api/peers/pull'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ peer_url: peerUrl })
+    }).then(r => r.json()));
+    clearInlineBusy(st);
+    if (!res.ok) {
+      const msg = res.error || 'Pull failed.';
+      if (st) st.textContent = msg;
+      showToast(msg, 'error');
+      return;
+    }
+    const msg = `Pulled ${res.updated || 0} channel(s) from ${peerUrl}.`;
+    if (st) st.textContent = msg;
+    showToast(msg, 'success');
+    await loadAll();
+    await loadPeers();
+  } catch (e) {
+    if (st) st.textContent = 'Pull failed: ' + e.message;
+    showToast('Pull failed: ' + e.message, 'error');
   }
 }
 
@@ -5436,10 +5838,157 @@ setTimeout(() => { const b = document.getElementById('busy'); if (b) b.classList
         if (sub) switchSettingsSub(sub);
       }
     }
+    try {
+      if (!localStorage.getItem('pstvl_welcomed')) openWelcomeModal();
+    } catch (e) {}
   } finally {
     setBusy(false);
   }
 })();
+
+const UI_TOUR_STEPS = [
+  {
+    sel: '#instanceTabs',
+    tab: 'channels',
+    title: 'Instance / Peer Switcher Bar',
+    body: 'Click any Kodi box pill here (This Box or a LAN peer) to switch the Studio view and remotely manage that box’s channels, EPG, DVR, settings, and guide rebuilds.'
+  },
+  {
+    sel: '#pane-channels button[onclick="openEditor()"]',
+    tab: 'channels',
+    title: '+ New Channel',
+    body: 'Build a custom channel from Kodi library folders, Smart Playlists, Dynamic XSP filters, add-ons, or streams.'
+  },
+  {
+    sel: '#pane-channels button[onclick="openSmartPicks()"]',
+    tab: 'channels',
+    title: '+ Smart Picks',
+    body: 'Use AI channel suggestions, Trakt/MDBList lists, or quick Kodi library picks to create themed channels in seconds.'
+  },
+  {
+    sel: '#pane-channels button[onclick="runAutotune()"]',
+    tab: 'channels',
+    title: 'Autotune',
+    body: 'Auto-scans your Kodi library to generate genre, network, studio, show, and seasonal channels without overwriting existing ones.'
+  },
+  {
+    sel: '.tab[data-tab="guide"]',
+    tab: 'channels',
+    title: 'Live EPG Guide',
+    body: 'Browse what is airing now across every channel, inspect show artwork/plots, or tune directly in Kodi.'
+  },
+  {
+    sel: '.tab[data-tab="dvr"]',
+    tab: 'channels',
+    title: 'DVR & Timers',
+    body: 'Manage scheduled recording timers and browse or play your recorded shows.'
+  },
+  {
+    sel: '.tab[data-tab="seasonal"]',
+    tab: 'channels',
+    title: 'Seasonal Calendar',
+    body: 'Browse upcoming holidays and seasons, edit or add custom seasonal events (keywords, dates, and emoji logos), and sync them with LAN peers.'
+  },
+  {
+    sel: '.tab[data-tab="multiroom"]',
+    tab: 'channels',
+    title: 'Multiroom Proxy',
+    body: 'Link secondary Kodi boxes to one primary server, or enable Allow Peer Lineup Sync to auto-sync channel edits across rooms.'
+  },
+  {
+    sel: '.tab[data-tab="backup"]',
+    tab: 'channels',
+    title: 'Backup, Settings & Form Hints (ⓘ)',
+    body: 'Export or restore full backups of your channels and settings, check system diagnostics, and hover or tap any ⓘ label in Settings or the Channel Editor for instant form hints.'
+  },
+  {
+    sel: '.tab[data-tab="wiki"]',
+    tab: 'channels',
+    title: 'Help & About (Wiki)',
+    body: 'Read the full user wiki right inside Channel Studio—covering channel rules, fillers, Kodi PVR tips, and Multiroom setups.'
+  },
+  {
+    sel: '#rebuildAllBtn',
+    tab: 'channels',
+    title: 'Rebuild Guide',
+    body: 'Re-scans sources and refreshes the live M3U & XMLTV EPG schedule pushed to Kodi PVR.'
+  }
+];
+let _tourIdx = -1;
+let _tourEl = null;
+
+function openWelcomeModal() {
+  endUiTour();
+  document.getElementById('welcomeModal')?.classList.add('open');
+}
+
+function closeWelcomeModal() {
+  const chk = document.getElementById('welcomeDontShowChk');
+  if (!chk || chk.checked) {
+    try { localStorage.setItem('pstvl_welcomed', '1'); } catch (e) {}
+  }
+  document.getElementById('welcomeModal')?.classList.remove('open');
+}
+
+function startUiTour() {
+  closeWelcomeModal();
+  _tourIdx = 0;
+  _renderTourStep();
+}
+
+function endUiTour() {
+  if (_tourEl) { _tourEl.classList.remove('tour-highlight'); _tourEl = null; }
+  document.getElementById('uiTourTip')?.classList.remove('open');
+  _tourIdx = -1;
+}
+
+function stepUiTour(delta) {
+  const next = _tourIdx + delta;
+  if (next < 0) return;
+  if (next >= UI_TOUR_STEPS.length) {
+    endUiTour();
+    showToast('Tour complete! Hover any ⓘ label for form hints.', 'success');
+    return;
+  }
+  _tourIdx = next;
+  _renderTourStep();
+}
+
+function _renderTourStep() {
+  if (_tourEl) { _tourEl.classList.remove('tour-highlight'); _tourEl = null; }
+  const step = UI_TOUR_STEPS[_tourIdx];
+  if (!step) { endUiTour(); return; }
+  if (step.tab) {
+    const tabEl = document.querySelector(`.tab[data-tab="${step.tab}"]`);
+    if (tabEl && !tabEl.classList.contains('active')) switchTab(step.tab, tabEl);
+  }
+  const el = document.querySelector(step.sel);
+  const tip = document.getElementById('uiTourTip');
+  if (!el || !tip) { endUiTour(); return; }
+  _tourEl = el;
+  el.classList.add('tour-highlight');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  document.getElementById('tourTipTitle').textContent = step.title;
+  document.getElementById('tourTipStep').textContent = `${_tourIdx + 1} / ${UI_TOUR_STEPS.length}`;
+  document.getElementById('tourTipBody').textContent = step.body;
+  const prevBtn = document.getElementById('tourPrevBtn');
+  const nextBtn = document.getElementById('tourNextBtn');
+  if (prevBtn) prevBtn.disabled = (_tourIdx === 0);
+  if (nextBtn) nextBtn.textContent = (_tourIdx === UI_TOUR_STEPS.length - 1) ? 'Finish' : 'Next';
+  tip.classList.add('open');
+  const rect = el.getBoundingClientRect();
+  const tw = tip.offsetWidth || 320;
+  const th = tip.offsetHeight || 150;
+  let top = rect.bottom + 10;
+  if (top + th > window.innerHeight - 12) top = Math.max(12, rect.top - th - 10);
+  let left = Math.min(Math.max(12, rect.left), window.innerWidth - tw - 12);
+  tip.style.top = `${Math.round(top)}px`;
+  tip.style.left = `${Math.round(left)}px`;
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && _tourIdx >= 0) endUiTour();
+});
 
 function showToast(msg, level = 'info', ms = 3600) {
   let stack = document.getElementById('toastStack');

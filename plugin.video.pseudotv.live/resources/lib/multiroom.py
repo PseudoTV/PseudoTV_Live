@@ -71,7 +71,7 @@ if not __package__:
         set_setting,
         translate_path,
     )
-    from resources.lib.mem_store import ChannelConfig, MemStore
+    from resources.lib.mem_store import ChannelConfig, MemStore, _is_low_ram_soc
 else:
     from .constants import (
         DEFAULT_PROXY_PORT,
@@ -95,7 +95,7 @@ else:
         set_setting,
         translate_path,
     )
-    from .mem_store import ChannelConfig, MemStore
+    from .mem_store import ChannelConfig, MemStore, _is_low_ram_soc
 
 try:
     import xbmcgui
@@ -174,6 +174,142 @@ def get_local_library_profile(force: bool = False) -> dict[str, Any]:
     return prof
 
 
+def _get_kv_ts(db: Any, key: str) -> int:
+    if db is None or not hasattr(db, "get_kv"):
+        return 0
+    try:
+        return int(db.get_kv(key, 0) or 0)
+    except Exception:
+        return 0
+
+
+def _set_kv_ts(db: Any, key: str, ts: int | None = None) -> int:
+    cur = _get_kv_ts(db, key)
+    val = int(ts) if ts is not None else max(int(time.time()), cur + 1)
+    if db is not None and hasattr(db, "set_kv") and val > 0:
+        try:
+            db.set_kv(key, val)
+        except Exception:
+            pass
+    return val
+
+
+def get_lineup_updated_at(db: Any) -> int:
+    """Return local channel lineup revision timestamp (epoch seconds) from MemDatabase."""
+    return _get_kv_ts(db, "lineup_updated_at")
+
+
+def set_lineup_updated_at(db: Any, ts: int | None = None) -> int:
+    """Persist channel lineup revision timestamp in MemDatabase and return it."""
+    return _set_kv_ts(db, "lineup_updated_at", ts)
+
+
+def get_seasonal_updated_at(db: Any) -> int:
+    """Return local custom seasonal revision timestamp (epoch seconds) from MemDatabase."""
+    return _get_kv_ts(db, "seasonal_updated_at")
+
+
+def set_seasonal_updated_at(db: Any, ts: int | None = None) -> int:
+    """Persist custom seasonal revision timestamp in MemDatabase and return it."""
+    return _set_kv_ts(db, "seasonal_updated_at", ts)
+
+
+def get_channel_sync_meta(db: Any) -> dict[str, dict[str, int]]:
+    """Return per-channel updated_at and deletion tombstone maps from MemDatabase."""
+    if db is None or not hasattr(db, "get_kv"):
+        return {"ch_ts": {}, "tombstones": {}}
+    try:
+        raw = db.get_kv("lineup_sync_meta", {})
+        if isinstance(raw, dict):
+            return {
+                "ch_ts": {str(k): int(v) for k, v in (raw.get("ch_ts") or {}).items()},
+                "tombstones": {str(k): int(v) for k, v in (raw.get("tombstones") or {}).items()},
+            }
+    except Exception:
+        pass
+    return {"ch_ts": {}, "tombstones": {}}
+
+
+def record_channel_sync_op(db: Any, cids: list[str], deleted: bool = False, ts: int | None = None) -> dict[str, dict[str, int]]:
+    """Record per-channel upsert or deletion tombstone timestamp for CRDT lineup merging."""
+    meta = get_channel_sync_meta(db)
+    val = int(ts) if ts is not None else int(time.time())
+    for cid in cids:
+        k = str(cid or "").strip()
+        if not k:
+            continue
+        if deleted:
+            prev = max(meta["tombstones"].get(k, 0), meta["ch_ts"].get(k, 0))
+            meta["tombstones"][k] = max(val, prev + 1) if ts is None else val
+            meta["ch_ts"].pop(k, None)
+        else:
+            prev = max(meta["ch_ts"].get(k, 0), meta["tombstones"].get(k, 0))
+            meta["ch_ts"][k] = max(val, prev + 1) if ts is None else val
+            meta["tombstones"].pop(k, None)
+    if db is not None and hasattr(db, "set_kv"):
+        try:
+            db.set_kv("lineup_sync_meta", meta)
+        except Exception:
+            pass
+    return meta
+
+
+def merge_lineup_crdt(
+    store: MemStore,
+    db: Any,
+    incoming_chs: list[dict[str, Any]],
+    incoming_ch_ts: dict[str, int] | None = None,
+    incoming_tombstones: dict[str, int] | None = None,
+    force_replace: bool = False,
+    deletes: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Merge peer channels into store per channel ID using timestamps & tombstones."""
+    meta = get_channel_sync_meta(db)
+    local_ch_ts = meta["ch_ts"]
+    local_tombs = meta["tombstones"]
+    in_ts_map = {str(k): int(v) for k, v in (incoming_ch_ts or {}).items()}
+    in_tomb_map = {str(k): int(v) for k, v in (incoming_tombstones or {}).items()}
+    updated_ids: list[str] = []
+    deleted_ids: list[str] = []
+
+    if force_replace:
+        in_ids = {str(c.get("id") or "") for c in incoming_chs if c.get("id")}
+        to_del = list(deletes or [lc.id for lc in store.list_channels() if lc.id and lc.id not in in_ids])
+        for cid in to_del:
+            if store.remove_channel(cid):
+                deleted_ids.append(cid)
+        if deleted_ids:
+            record_channel_sync_op(db, deleted_ids, deleted=True)
+        for item in incoming_chs:
+            cfg = ChannelConfig.from_dict(item)
+            store.upsert_channel(cfg, mark_dirty=True)
+            updated_ids.append(cfg.id)
+            record_channel_sync_op(db, [cfg.id], deleted=False, ts=in_ts_map.get(cfg.id))
+        return updated_ids, deleted_ids
+
+    # CRDT merge: apply incoming tombstones newer than local channel timestamp
+    for cid, d_ts in in_tomb_map.items():
+        if d_ts > local_ch_ts.get(cid, 0) and d_ts > local_tombs.get(cid, 0):
+            if store.remove_channel(cid):
+                deleted_ids.append(cid)
+            record_channel_sync_op(db, [cid], deleted=True, ts=d_ts)
+
+    local_ids = {lc.id for lc in store.list_channels() if lc.id}
+    for item in incoming_chs:
+        cfg = ChannelConfig.from_dict(item)
+        cid = cfg.id
+        if not cid:
+            continue
+        r_ts = in_ts_map.get(cid, 0)
+        if local_tombs.get(cid, 0) > r_ts:
+            continue
+        if cid not in local_ids or r_ts >= local_ch_ts.get(cid, 0):
+            store.upsert_channel(cfg, mark_dirty=True)
+            updated_ids.append(cid)
+            record_channel_sync_op(db, [cid], deleted=False, ts=r_ts or None)
+    return updated_ids, deleted_ids
+
+
 def probe_peer_details(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[str, str, dict[str, Any] | None]:
     """Return ('online'|'offline'|'error', detail, peer_stats_or_None) for a peer instance."""
     url = str(peer.get("url") or "").strip().rstrip("/")
@@ -205,6 +341,8 @@ def probe_peer_details(peer: dict[str, Any], timeout_sec: float = 1.0) -> tuple[
                     "kodi_channels": int(pvr.get("kodi_channels") or 0),
                     "multiroom_client": bool(data.get("multiroom_client")),
                     "peer_lineup_sync": bool(data.get("peer_lineup_sync")),
+                    "lineup_updated_at": int(data.get("lineup_updated_at") or 0),
+                    "seasonal_updated_at": int(data.get("seasonal_updated_at") or 0),
                     "hostname": str(sys_i.get("hostname") or ""),
                     "friendly_name": str(sys_i.get("friendly_name") or ""),
                 }
@@ -246,10 +384,20 @@ def is_peer_share_verified(peer: dict[str, Any]) -> tuple[bool, str]:
 class MultiroomSync:
     """UDP LAN peer discovery + Direct Proxy client linking + SSE event follower."""
 
-    def __init__(self, proxy_port: int, instance_name: str = "", db: Any = None) -> None:
+    def __init__(
+        self,
+        proxy_port: int,
+        instance_name: str = "",
+        db: Any = None,
+        on_lineup_pull: Callable[[str], None] | None = None,
+    ) -> None:
         self.proxy_port = proxy_port
         self.instance_name = detect_friendly_name(instance_name)
         self.db = db
+        self.on_lineup_pull = on_lineup_pull
+        self._lineup_pull_seen: dict[str, int] = {}
+        self._seasonal_pull_seen: dict[str, int] = {}
+        self._seasonal_push_seen: dict[str, int] = {}
         self.peers: dict[str, dict[str, Any]] = {}
         self._known_peer_names: dict[str, str] = {}
         self._peer_states: dict[str, str] = {}
@@ -421,6 +569,9 @@ class MultiroomSync:
                         "central_db": local_prof["central_db"],
                         "mysql_host": local_prof["mysql_host"],
                         "has_network_sources": local_prof["has_network_sources"],
+                        "peer_lineup_sync": get_setting_bool("Enable_Peer_Lineup_Sync", False),
+                        "lineup_updated_at": get_lineup_updated_at(self.db),
+                        "seasonal_updated_at": get_seasonal_updated_at(self.db),
                     }
                 ).encode("utf-8")
                 try:
@@ -449,6 +600,9 @@ class MultiroomSync:
                         "central_db": bool(info.get("central_db")),
                         "mysql_host": str(info.get("mysql_host") or ""),
                         "has_network_sources": bool(info.get("has_network_sources")),
+                        "peer_lineup_sync": bool(info.get("peer_lineup_sync")),
+                        "lineup_updated_at": int(info.get("lineup_updated_at") or 0),
+                        "seasonal_updated_at": int(info.get("seasonal_updated_at") or 0),
                         "last_seen": int(now),
                     }
                     self.peers[peer_url] = peer_rec
@@ -457,6 +611,45 @@ class MultiroomSync:
                         self._known_peer_names[peer_url] = peer_rec["name"]
                     self._notify_peer_state(peer_url, peer_rec["name"], "online", peer_ip=p_ip)
                     self._maybe_schedule_peer_sync(peer_rec)
+                    p_rev = int(peer_rec.get("lineup_updated_at") or 0)
+                    if (
+                        self.on_lineup_pull is not None
+                        and peer_rec.get("peer_lineup_sync")
+                        and get_setting_bool("Enable_Peer_Lineup_Sync", False)
+                        and not get_setting_bool("Enable_Client", False)
+                        and self.is_peer_enabled_for_lineup(peer_url)
+                        and p_rev > get_lineup_updated_at(self.db)
+                        and p_rev > self._lineup_pull_seen.get(peer_url, 0)
+                    ):
+                        self._lineup_pull_seen[peer_url] = p_rev
+                        threading.Thread(
+                            target=self.on_lineup_pull,
+                            args=(peer_url,),
+                            name="ptvl-lineup-pull",
+                            daemon=True,
+                        ).start()
+                    s_rev = int(peer_rec.get("seasonal_updated_at") or 0)
+                    local_s_rev = get_seasonal_updated_at(self.db)
+                    if self.db is not None and s_rev > local_s_rev and s_rev > self._seasonal_pull_seen.get(peer_url, 0):
+                        self._seasonal_pull_seen[peer_url] = s_rev
+                        threading.Thread(
+                            target=MultiroomSync.sync_seasonal_from_peer,
+                            args=(peer_url, self.db),
+                            name="ptvl-seasonal-pull",
+                            daemon=True,
+                        ).start()
+                    elif (
+                        self.db is not None
+                        and local_s_rev > s_rev
+                        and local_s_rev > self._seasonal_push_seen.get(peer_url, 0)
+                        and hasattr(self.db, "get_custom_seasons")
+                    ):
+                        self._seasonal_push_seen[peer_url] = local_s_rev
+                        MultiroomSync.push_seasonal_to_peers(
+                            [peer_rec],
+                            self.db.get_custom_seasons(),
+                            updated_at=local_s_rev,
+                        )
             except (TimeoutError, ValueError, KeyError, OSError):
                 pass
             if (now - getattr(self, "_last_stale_chk", 0.0)) >= 20.0:
@@ -555,27 +748,43 @@ class MultiroomSync:
 
     @staticmethod
     def sync_seasonal_from_peer(peer_url: str, db: Any) -> int:
-        """Pull custom_seasons from a primary peer into local MemDatabase."""
+        """Pull custom_seasons from a peer and CRDT-merge per date_key into local MemDatabase."""
         if db is None or not peer_url:
             return 0
         try:
+            from .seasonal import get_raw_custom_seasons, merge_custom_seasons
+
             url = f"{peer_url.rstrip('/')}/api/seasonal/custom"
             with urllib.request.urlopen(url, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            seasons = data.get("custom_seasons")
-            if isinstance(seasons, dict):
-                db.save_custom_seasons(seasons)
-                return len(seasons)
+            incoming = data.get("raw_custom_seasons") or data.get("custom_seasons")
+            peer_ts = int(data.get("seasonal_updated_at") or 0)
+            if isinstance(incoming, dict):
+                merged, changed = merge_custom_seasons(get_raw_custom_seasons(db), incoming, fallback_ts=peer_ts)
+                if changed:
+                    db.save_custom_seasons(merged)
+                if peer_ts > get_seasonal_updated_at(db):
+                    set_seasonal_updated_at(db, peer_ts)
+                return len(merged)
         except Exception as exc:
             log(f"Seasonal peer sync failed ({peer_url}): {exc}", -1)
         return 0
 
     @staticmethod
-    def push_seasonal_to_peers(peers: list[dict[str, Any]], custom_seasons: dict[str, Any]) -> None:
+    def push_seasonal_to_peers(
+        peers: list[dict[str, Any]],
+        custom_seasons: dict[str, Any],
+        updated_at: int = 0,
+    ) -> None:
         """Best-effort async push of custom_seasons to enabled LAN peers."""
         if not peers:
             return
-        body = json.dumps({"custom_seasons": custom_seasons}).encode("utf-8")
+        body = json.dumps(
+            {
+                "custom_seasons": custom_seasons,
+                "seasonal_updated_at": int(updated_at or 0),
+            }
+        ).encode("utf-8")
 
         def _push() -> None:
             for p in peers:
@@ -596,21 +805,71 @@ class MultiroomSync:
         threading.Thread(target=_push, name="ptvl-seasonal-sync", daemon=True).start()
 
     @staticmethod
-    def clone_channels_to_peers(peers: list[dict[str, Any]], channels: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def catchup_seasonal_from_peers(peers: list[dict[str, Any]], db: Any) -> int:
+        """On startup/discovery, pull newer seasonal edits or push pending local edits to out-of-date peers."""
+        if db is None or not peers:
+            return 0
+        local_ts = get_seasonal_updated_at(db)
+        best_url = ""
+        best_ts = local_ts
+        behind_peers: list[dict[str, Any]] = []
+        for p in peers:
+            st, _det, stats = probe_peer_details(p, timeout_sec=1.2)
+            if st != "online" or not stats:
+                continue
+            pts = int(stats.get("seasonal_updated_at") or 0)
+            if pts > best_ts:
+                best_ts = pts
+                best_url = str(p.get("url") or "").rstrip("/")
+            elif local_ts > pts:
+                behind_peers.append(p)
+        synced = 0
+        if best_url and best_ts > local_ts:
+            synced = MultiroomSync.sync_seasonal_from_peer(best_url, db)
+            local_ts = get_seasonal_updated_at(db)
+        if behind_peers and local_ts > 0 and hasattr(db, "get_custom_seasons"):
+            MultiroomSync.push_seasonal_to_peers(
+                behind_peers,
+                db.get_custom_seasons(),
+                updated_at=local_ts,
+            )
+        return synced
+
+    @staticmethod
+    def clone_channels_to_peers(
+        peers: list[dict[str, Any]],
+        channels: list[dict[str, Any]],
+        lineup_updated_at: int = 0,
+        db: Any = None,
+        force_replace: bool = True,
+    ) -> list[dict[str, Any]]:
         """Synchronize the full channel lineup (IDs, numbers, sources, rules) to online LAN peers."""
         results: list[dict[str, Any]] = []
         local_ids = {str(c.get("id") or "") for c in channels if c.get("id")}
+        meta = get_channel_sync_meta(db)
         for p in peers:
             purl = str(p.get("url") or "").rstrip("/")
             if not purl:
                 continue
             pname = str(p.get("name") or purl)
             try:
-                with urllib.request.urlopen(f"{purl}/api/channels", timeout=5) as resp:
-                    peer_data = json.loads(resp.read().decode("utf-8"))
-                peer_chs = peer_data.get("channels") or []
-                deletes = [str(pc.get("id")) for pc in peer_chs if pc.get("id") and str(pc.get("id")) not in local_ids]
-                payload = json.dumps({"upserts": channels, "deletes": deletes, "peer_clone": True}).encode("utf-8")
+                deletes: list[str] = []
+                if force_replace:
+                    with urllib.request.urlopen(f"{purl}/api/channels", timeout=5) as resp:
+                        peer_data = json.loads(resp.read().decode("utf-8"))
+                    peer_chs = peer_data.get("channels") or []
+                    deletes = [str(pc.get("id")) for pc in peer_chs if pc.get("id") and str(pc.get("id")) not in local_ids]
+                payload = json.dumps(
+                    {
+                        "upserts": channels,
+                        "deletes": deletes,
+                        "peer_clone": True,
+                        "force_replace": bool(force_replace),
+                        "ch_ts": meta["ch_ts"],
+                        "tombstones": meta["tombstones"],
+                        "lineup_updated_at": int(lineup_updated_at or 0),
+                    }
+                ).encode("utf-8")
                 req = urllib.request.Request(
                     f"{purl}/api/channels/batch",
                     data=payload,
@@ -628,6 +887,135 @@ class MultiroomSync:
             except Exception as exc:
                 results.append({"name": pname, "url": purl, "ok": False, "error": str(exc)})
         return results
+
+    @staticmethod
+    def pull_channels_from_peer(
+        peer_url: str,
+        store: MemStore,
+        db: Any = None,
+        on_rebuild: Callable[[str | None], Any] | None = None,
+        on_flush: Callable[[], Any] | None = None,
+        on_pvr_reload: Callable[[], Any] | None = None,
+        publish_event: Callable[[str, dict[str, Any]], Any] | None = None,
+        force_replace: bool = False,
+    ) -> dict[str, Any]:
+        """Pull channel lineup from an opted-in peer and CRDT-merge per channel ID."""
+        purl = str(peer_url or "").strip().rstrip("/")
+        if not purl:
+            return {"ok": False, "error": "Missing peer URL"}
+        try:
+            with urllib.request.urlopen(f"{purl}/api/channels", timeout=5) as resp:
+                peer_data = json.loads(resp.read().decode("utf-8"))
+            peer_chs = peer_data.get("channels") or []
+            peer_meta = peer_data.get("channel_sync_meta") or {}
+            peer_ts = int(peer_data.get("lineup_updated_at") or 0)
+            if not peer_ts:
+                try:
+                    with urllib.request.urlopen(f"{purl}/api/status", timeout=3) as sresp:
+                        sdata = json.loads(sresp.read().decode("utf-8"))
+                    peer_ts = int(sdata.get("lineup_updated_at") or 0)
+                except Exception:
+                    pass
+            updated_ids, deleted_ids = merge_lineup_crdt(
+                store,
+                db,
+                peer_chs,
+                incoming_ch_ts=peer_meta.get("ch_ts"),
+                incoming_tombstones=peer_meta.get("tombstones"),
+                force_replace=force_replace,
+            )
+            updated = len(updated_ids)
+            deleted = len(deleted_ids)
+            if peer_ts > 0:
+                set_lineup_updated_at(db, peer_ts)
+            if on_flush:
+                on_flush()
+            if on_rebuild and updated:
+                threading.Thread(target=lambda: on_rebuild(None), name="ptvl-pull-rebuild", daemon=True).start()
+            elif on_pvr_reload and (deleted or updated):
+                threading.Thread(target=on_pvr_reload, name="ptvl-pull-reload", daemon=True).start()
+            if publish_event:
+                publish_event("batch_updated", {"updated": updated, "deleted": deleted, "peer_clone": True})
+            return {"ok": True, "updated": updated, "deleted": deleted, "lineup_updated_at": peer_ts}
+        except Exception as exc:
+            log(f"Peer lineup pull failed ({purl}): {exc}", 1)
+            return {"ok": False, "error": str(exc)}
+
+    @staticmethod
+    def push_lineup_to_peers_async(
+        multiroom: "MultiroomSync | None",
+        store: MemStore,
+        db: Any = None,
+    ) -> None:
+        """Best-effort background CRDT push of local channel lineup to all online opted-in peers."""
+        if multiroom is None or not get_setting_bool("Enable_Peer_Lineup_Sync", False):
+            return
+        if not get_setting_bool("Enable_ZeroConf", True) or get_setting_bool("Enable_Client", False):
+            return
+        peers = [
+            p
+            for p in multiroom.list_peers()
+            if multiroom.is_peer_enabled_for_lineup(str(p.get("url") or ""))
+        ]
+        if not peers:
+            return
+        channels = [c.to_dict() for c in store.list_channels()]
+        ts = get_lineup_updated_at(db)
+
+        def _push() -> None:
+            synced_peers: list[dict[str, Any]] = []
+            for p in peers:
+                st, _det, stats = probe_peer_details(p, timeout_sec=1.2)
+                if st == "online" and (stats or {}).get("peer_lineup_sync"):
+                    synced_peers.append(p)
+            if synced_peers:
+                MultiroomSync.clone_channels_to_peers(
+                    synced_peers,
+                    channels,
+                    lineup_updated_at=ts,
+                    db=db,
+                    force_replace=False,
+                )
+
+        threading.Thread(target=_push, name="ptvl-lineup-push", daemon=True).start()
+
+    @staticmethod
+    def catchup_lineup_from_peers(
+        peers: list[dict[str, Any]],
+        store: MemStore,
+        db: Any = None,
+        on_rebuild: Callable[[str | None], Any] | None = None,
+        on_flush: Callable[[], Any] | None = None,
+        on_pvr_reload: Callable[[], Any] | None = None,
+        publish_event: Callable[[str, dict[str, Any]], Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """On startup/discovery, pull lineup from the newest online opted-in peer if it is ahead."""
+        if not peers or not get_setting_bool("Enable_Peer_Lineup_Sync", False) or get_setting_bool("Enable_Client", False):
+            return None
+        local_ts = get_lineup_updated_at(db)
+        best_url = ""
+        best_ts = local_ts
+        for p in peers:
+            purl = str(p.get("url") or "").strip().rstrip("/")
+            if not purl or not MultiroomSync.is_peer_enabled_for_lineup(purl):
+                continue
+            st, _det, stats = probe_peer_details(p, timeout_sec=1.2)
+            if st == "online" and (stats or {}).get("peer_lineup_sync"):
+                pts = int((stats or {}).get("lineup_updated_at") or 0)
+                if pts > best_ts:
+                    best_ts = pts
+                    best_url = purl
+        if best_url and best_ts > local_ts:
+            return MultiroomSync.pull_channels_from_peer(
+                best_url,
+                store,
+                db=db,
+                on_rebuild=on_rebuild,
+                on_flush=on_flush,
+                on_pvr_reload=on_pvr_reload,
+                publish_event=publish_event,
+            )
+        return None
 
     @staticmethod
     def sync_media_caches_from_peer(peer_url: str, db: Any) -> dict[str, int]:
@@ -813,6 +1201,8 @@ class MultiroomSync:
         purl = str(peer.get("url") or "").strip().rstrip("/")
         if not purl or not is_peer_share_verified(peer)[0] or not self.is_peer_enabled_for_lineup(purl):
             return
+        if self._is_redundant_synced_peer(peer):
+            return
         now_m = time.monotonic()
         last = self._peer_sync_ts.get(purl, 0.0)
         if last > 0.0 and (now_m - last) < refresh_sec:
@@ -875,6 +1265,8 @@ class MultiroomSync:
             for cached in cached_list:
                 purl = str(cached.get("peer_url") or "").strip().rstrip("/")
                 if not purl or purl in by_url or not self.is_peer_enabled_for_lineup(purl):
+                    continue
+                if self._is_redundant_synced_peer(self.peers.get(purl) or {"url": purl}):
                     continue
                 pname = str(cached.get("peer_name") or "Peer").strip()
                 if pname and pname != purl:
@@ -983,11 +1375,18 @@ class MultiroomSync:
         disabled = {u.strip().rstrip("/") for u in raw.replace(",", "|").split("|") if u.strip()}
         return peer_url.strip().rstrip("/") not in disabled
 
+    @staticmethod
+    def _is_redundant_synced_peer(peer: dict[str, Any]) -> bool:
+        """True when both local and peer share a synced lineup, so merging its M3U/XMLTV would duplicate channels."""
+        return bool(get_setting_bool("Enable_Peer_Lineup_Sync", False) and peer.get("peer_lineup_sync"))
+
     def _active_lineup_peers(self) -> list[dict[str, Any]]:
         return [
             p
             for p in self.list_peers()
-            if is_peer_share_verified(p)[0] and self.is_peer_enabled_for_lineup(str(p.get("url") or ""))
+            if is_peer_share_verified(p)[0]
+            and self.is_peer_enabled_for_lineup(str(p.get("url") or ""))
+            and not self._is_redundant_synced_peer(p)
         ]
 
     def get_peer_lineup_signature(self, feed_kind: str = "all") -> str:
@@ -1009,6 +1408,8 @@ class MultiroomSync:
         for purl, upd in sorted(vers.items()):
             norm_u = purl.strip().rstrip("/")
             if norm_u and norm_u not in seen and self.is_peer_enabled_for_lineup(norm_u):
+                if self._is_redundant_synced_peer(self.peers.get(norm_u) or {"url": norm_u}):
+                    continue
                 seen.add(norm_u)
                 parts.append(f"{norm_u}:C:{upd}")
         if feed_kind == "providers":
@@ -1027,23 +1428,23 @@ class MultiroomSync:
         return None
 
     def _put_merged_cached(self, cache_key: str, sig: str, gz: bytes) -> None:
-        if len(self._merged_cache) >= 6 and cache_key not in self._merged_cache:
+        max_entries = 2 if _is_low_ram_soc() else 6
+        if len(self._merged_cache) >= max_entries and cache_key not in self._merged_cache:
             self._merged_cache.clear()
         self._merged_cache[cache_key] = (sig, gz)
 
     def merge_peer_m3u(self, base_gz: bytes, group_filter: str | None = None, base_etag: str = "") -> bytes:
         """Append online or MemDB-cached peers' M3U entries under friendly-name groups and providers."""
-        feeds = self._resolve_lineup_peer_feeds("m3u")
-        if not feeds:
-            return base_gz
         cache_key = f"m3u:{group_filter or ''}"
         sig = ""
         if base_etag:
-            psig = "|".join(f"{pf.get('url', '')}:{pf.get('name', '')}:{pf.get('updated_at', '')}" for pf in feeds)
-            sig = f"{base_etag}|{psig}"
+            sig = f"{base_etag}|{self.get_peer_lineup_signature('m3u')}"
             hit = self._get_merged_cached(cache_key, sig)
             if hit is not None:
                 return hit
+        feeds = self._resolve_lineup_peer_feeds("m3u")
+        if not feeds:
+            return base_gz
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
         except Exception:
@@ -1117,17 +1518,16 @@ class MultiroomSync:
         """Append online or MemDB-cached peers' XMLTV channels & programmes with prefixed IDs."""
         import zlib
 
-        feeds = self._resolve_lineup_peer_feeds("xmltv")
-        if not feeds:
-            return base_gz
         cache_key = "xmltv"
         sig = ""
         if base_etag:
-            psig = "|".join(f"{pf.get('url', '')}:{pf.get('name', '')}:{pf.get('updated_at', '')}" for pf in feeds)
-            sig = f"{base_etag}|{psig}"
+            sig = f"{base_etag}|{self.get_peer_lineup_signature('xmltv')}"
             hit = self._get_merged_cached(cache_key, sig)
             if hit is not None:
                 return hit
+        feeds = self._resolve_lineup_peer_feeds("xmltv")
+        if not feeds:
+            return base_gz
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
         except Exception:
@@ -1139,12 +1539,13 @@ class MultiroomSync:
         comp = zlib.compressobj(1, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
         gz_chunks: list[bytes] = []
         head = comp.compress(base_txt[:end_idx].encode("utf-8"))
+        del base_txt
         if head:
             gz_chunks.append(head)
         wrote_any = False
         for pf in feeds:
             purl = pf["url"]
-            txt = pf.get("xmltv", "")
+            txt = pf.pop("xmltv", "")
             if not txt:
                 continue
             s_idx = txt.find("<channel ")
@@ -1154,11 +1555,13 @@ class MultiroomSync:
             if s_idx < 0 or e_idx <= s_idx:
                 continue
             body = txt[s_idx:e_idx]
+            del txt
             tag = self._peer_tag(purl)
             body = re.sub(r'(<channel\s+id=")([^"]+)(")', rf'\1peer_{tag}_\2\3', body)
             body = re.sub(r'(channel=")([^"]+)(")', rf'\1peer_{tag}_\2\3', body)
             body = self._rewrite_peer_logo_urls(body, purl)
             c = comp.compress((("\n" if wrote_any else "") + body).encode("utf-8"))
+            del body
             if c:
                 gz_chunks.append(c)
             wrote_any = True
@@ -1177,17 +1580,16 @@ class MultiroomSync:
 
     def merge_peer_genres(self, base_gz: bytes, base_etag: str = "") -> bytes:
         """Append unique genre entries from online or MemDB-cached peers."""
-        feeds = self._resolve_lineup_peer_feeds("genres")
-        if not feeds:
-            return base_gz
         cache_key = "genres"
         sig = ""
         if base_etag:
-            psig = "|".join(f"{pf.get('url', '')}:{pf.get('name', '')}:{pf.get('updated_at', '')}" for pf in feeds)
-            sig = f"{base_etag}|{psig}"
+            sig = f"{base_etag}|{self.get_peer_lineup_signature('genres')}"
             hit = self._get_merged_cached(cache_key, sig)
             if hit is not None:
                 return hit
+        feeds = self._resolve_lineup_peer_feeds("genres")
+        if not feeds:
+            return base_gz
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
         except Exception:
@@ -1218,6 +1620,13 @@ class MultiroomSync:
         """Append friendly-named <providerMapping> entries (dimmed icon when offline & cache expired)."""
         from xml.sax.saxutils import escape as xml_escape
 
+        cache_key = "providers"
+        sig = ""
+        if base_etag:
+            sig = f"{base_etag}|{self.get_peer_lineup_signature('providers')}"
+            hit = self._get_merged_cached(cache_key, sig)
+            if hit is not None:
+                return hit
         feeds = self._resolve_lineup_peer_feeds("providers")
         known_offline: list[dict[str, str]] = []
         active_urls = {str(pf.get("url") or "").strip().rstrip("/") for pf in feeds}
@@ -1227,16 +1636,6 @@ class MultiroomSync:
                 known_offline.append({"url": norm_u, "name": str(pname or "Peer").strip(), "dim": "1"})
         if not feeds and not known_offline:
             return base_gz
-        cache_key = "providers"
-        sig = ""
-        if base_etag:
-            psig = "|".join(
-                f"{pf.get('url', '')}:{pf.get('name', '')}:{pf.get('dim', '')}" for pf in [*feeds, *known_offline]
-            )
-            sig = f"{base_etag}|{psig}"
-            hit = self._get_merged_cached(cache_key, sig)
-            if hit is not None:
-                return hit
         try:
             base_txt = gzip.decompress(base_gz).decode("utf-8", errors="replace")
         except Exception:

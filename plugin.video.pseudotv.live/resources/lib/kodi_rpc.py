@@ -29,7 +29,7 @@ import time
 from typing import Any, ClassVar
 
 from .constants import DEFAULT_PAGE_LIMIT
-from .kodi_compat import execute_jsonrpc, log
+from .kodi_compat import IN_KODI, execute_jsonrpc, log
 from .mem_store import _is_low_ram_soc
 
 _REQ_COUNTER = itertools.count(1)
@@ -222,6 +222,15 @@ class KodiRPC:
                 break
             if low_ram:
                 time.sleep(0.02)
+            elif IN_KODI:
+                try:
+                    import xbmc  # type: ignore
+
+                    p = xbmc.Player()
+                    if p.isPlayingVideo() or p.isPlaying():
+                        time.sleep(0.015)
+                except Exception:
+                    pass
 
         if meta_out is not None:
             meta_out["next_offset"] = 0 if (total > 0 and offset >= total) else offset
@@ -479,6 +488,11 @@ class KodiRPC:
             chunk_size=chunk_size,
             meta_out=meta_out,
         )
+
+    @classmethod
+    def get_sources(cls, media: str = "video") -> list[dict[str, Any]]:
+        res = cls.call("Files.GetSources", {"media": media})
+        return [s for s in (res.get("sources") or []) if isinstance(s, dict) and s.get("file")]
 
     @classmethod
     def get_movie_genres(cls) -> list[dict[str, Any]]:

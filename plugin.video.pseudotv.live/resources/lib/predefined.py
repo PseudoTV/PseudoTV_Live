@@ -96,6 +96,23 @@ def make_movie_studio_xsp(studio: str) -> list[str]:
     ]
 
 
+def make_decade_xsp(decade_start: int, media_type: str = "movies") -> list[str]:
+    d = int(decade_start)
+    base = "videodb://movies/years/" if media_type == "movies" else "videodb://tvshows/titles/"
+    order = "random" if media_type == "movies" else "episode"
+    return [
+        build_xsp_url(
+            base,
+            media_type,
+            and_rules=[
+                {"field": "year", "operator": "greaterthan", "value": [str(d - 1)]},
+                {"field": "year", "operator": "lessthan", "value": [str(d + 10)]},
+            ],
+            order_method=order,
+        )
+    ]
+
+
 PRIME_MUSIC_GENRES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Hip Hop & Rap", ("hip hop", "hip-hop", "rap", "trap", "grime", "boom bap", "drill")),
     ("Classic Rock", ("classic rock", "southern rock", "heartland rock", "arena rock")),

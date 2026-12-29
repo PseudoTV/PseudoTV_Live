@@ -76,6 +76,7 @@ from .kodi_rpc import KodiRPC
 from .logos import LogoResolver
 from .mem_store import _GENRE_ALIASES, ChannelConfig, MemStore, _match_dvb_base_code
 from .predefined import (
+    make_decade_xsp,
     make_movie_genre_xsp,
     make_music_genre_xsp,
     make_network_xsp,
@@ -199,6 +200,135 @@ from .source_browser import describe_path, parse_and_normalize_path
 from .sources import fetch_source_items
 from .xsp import load_xsp_file
 
+_XSP_FACETS_CACHE: dict[str, tuple[float, dict[str, list[str]]]] = {}
+_XSP_FACET_TTL_SEC = 60.0
+_XSP_BASE_PATHS = {
+    "movies": "videodb://movies/titles/",
+    "tvshows": "videodb://tvshows/titles/",
+    "episodes": "videodb://tvshows/titles/-1/-1/-1/",
+    "songs": "musicdb://songs/",
+}
+
+
+def _get_xsp_facets(media_type: str) -> dict[str, list[str]]:
+    """Return dynamic Kodi JSON-RPC facet values per field for the given XSP media type."""
+    mt = str(media_type or "movies").strip().lower()
+    if mt not in _XSP_BASE_PATHS:
+        mt = "movies"
+    now = time.monotonic()
+    cached = _XSP_FACETS_CACHE.get(mt)
+    if cached and (now - cached[0]) < _XSP_FACET_TTL_SEC:
+        return cached[1]
+
+    facets: dict[str, list[str]] = {}
+    try:
+        if mt == "movies":
+            facets["genre"] = sorted({str(g.get("label") or "").strip() for g in KodiRPC.get_movie_genres() if g.get("label")}, key=str.lower)
+            res = KodiRPC.call("VideoLibrary.GetMovies", {"properties": ["studio", "mpaa", "year", "country", "director"], "limits": {"start": 0, "end": 500}}) or {}
+            rows = res.get("movies") or [] if isinstance(res, dict) else []
+            studios, mpaa_s, years, countries, dirs = set(), set(), set(), set(), set()
+            for r in rows:
+                for st in r.get("studio") or []:
+                    if st:
+                        studios.add(str(st).strip())
+                if r.get("mpaa"):
+                    mpaa_s.add(str(r["mpaa"]).strip())
+                if int(r.get("year") or 0) > 1880:
+                    years.add(str(int(r["year"])))
+                for c in r.get("country") or []:
+                    if c:
+                        countries.add(str(c).strip())
+                for d in r.get("director") or []:
+                    if d:
+                        dirs.add(str(d).strip())
+            facets["studio"] = sorted(studios, key=str.lower)
+            facets["mpaa"] = sorted(mpaa_s, key=str.lower)
+            facets["year"] = sorted(years, reverse=True)
+            facets["country"] = sorted(countries, key=str.lower)
+            facets["director"] = sorted(dirs, key=str.lower)[:150]
+            t_res = KodiRPC.call("VideoLibrary.GetTags", {"type": "movie"}) or {}
+            facets["tag"] = sorted({str(t.get("label") or "").strip() for t in (t_res.get("tags") or []) if t.get("label")}, key=str.lower)
+            s_res = KodiRPC.call("VideoLibrary.GetMovieSets", {"properties": ["title"], "limits": {"start": 0, "end": 250}}) or {}
+            facets["set"] = sorted({str(s.get("title") or "").strip() for s in (s_res.get("sets") or []) if s.get("title")}, key=str.lower)
+        elif mt in ("tvshows", "episodes"):
+            facets["genre"] = sorted({str(g.get("label") or "").strip() for g in KodiRPC.get_tv_genres() if g.get("label")}, key=str.lower)
+            shows = KodiRPC.get_tvshows(limit=0)
+            studios, mpaa_s, years, titles = set(), set(), set(), set()
+            for s in shows:
+                if s.get("title"):
+                    titles.add(str(s["title"]).strip())
+                for st in s.get("studio") or []:
+                    if st:
+                        studios.add(str(st).strip())
+                if s.get("mpaa"):
+                    mpaa_s.add(str(s["mpaa"]).strip())
+                if int(s.get("year") or 0) > 1880:
+                    years.add(str(int(s["year"])))
+            facets["studio"] = sorted(studios, key=str.lower)
+            facets["mpaa"] = sorted(mpaa_s, key=str.lower)
+            facets["year"] = sorted(years, reverse=True)
+            if mt == "episodes":
+                facets["tvshow"] = sorted(titles, key=str.lower)
+            t_res = KodiRPC.call("VideoLibrary.GetTags", {"type": "tvshow"}) or {}
+            facets["tag"] = sorted({str(t.get("label") or "").strip() for t in (t_res.get("tags") or []) if t.get("label")}, key=str.lower)
+        elif mt == "songs":
+            facets["genre"] = sorted({str(g.get("label") or "").strip() for g in KodiRPC.get_music_genres() if g.get("label")}, key=str.lower)
+            ar_res = KodiRPC.call("AudioLibrary.GetArtists", {"limits": {"start": 0, "end": 250}}) or {}
+            facets["artist"] = sorted({str(a.get("artist") or a.get("label") or "").strip() for a in (ar_res.get("artists") or []) if (a.get("artist") or a.get("label"))}, key=str.lower)
+            al_res = KodiRPC.call("AudioLibrary.GetAlbums", {"properties": ["year"], "limits": {"start": 0, "end": 250}}) or {}
+            albums, years = set(), set()
+            for a in (al_res.get("albums") or []) if isinstance(al_res, dict) else []:
+                lbl = str(a.get("title") or a.get("label") or "").strip()
+                if lbl:
+                    albums.add(lbl)
+                if int(a.get("year") or 0) > 1900:
+                    years.add(str(int(a["year"])))
+            facets["album"] = sorted(albums, key=str.lower)
+            facets["year"] = sorted(years, reverse=True)
+    except Exception:
+        pass
+    _XSP_FACETS_CACHE[mt] = (now, facets)
+    return facets
+
+
+def _build_custom_xsp_url(data: dict[str, Any]) -> str:
+    """Build a dynamic Kodi videodb:// or musicdb:// ?xsp=... URL from structured builder input."""
+    from .xsp import build_xsp_url
+
+    mt = str(data.get("type") or "movies").strip().lower()
+    if mt not in _XSP_BASE_PATHS:
+        mt = "movies"
+    match_mode = "or" if str(data.get("match") or "and").strip().lower() == "or" else "and"
+    order_method = str(data.get("order_method") or "random").strip().lower()
+    order_dir = "descending" if str(data.get("order_dir") or "ascending").strip().lower() == "descending" else "ascending"
+    raw_rules = data.get("rules") if isinstance(data.get("rules"), list) else []
+    clean_rules: list[dict[str, Any]] = []
+    for r in raw_rules:
+        if not isinstance(r, dict):
+            continue
+        field = str(r.get("field") or "").strip().lower()
+        op = str(r.get("operator") or "is").strip().lower()
+        val = str(r.get("value") or "").strip()
+        if not field or not val:
+            continue
+        clean_rules.append({"field": field, "operator": op, "value": [v.strip() for v in val.split(",") if v.strip()] if "," in val else [val]})
+    and_r = clean_rules if match_mode == "and" else None
+    or_r = clean_rules if match_mode == "or" else None
+    url = build_xsp_url(_XSP_BASE_PATHS[mt], mt, and_rules=and_r, or_rules=or_r, order_method=order_method, order_dir=order_dir)
+    try:
+        lim = int(data.get("limit") or 0)
+    except (TypeError, ValueError):
+        lim = 0
+    if lim > 0 and "?xsp=" in url:
+        base_p, q_p = url.split("?xsp=", 1)
+        xsp_obj = json.loads(unquote(q_p))
+        xsp_obj["limit"] = lim
+        from urllib.parse import quote as _q
+
+        url = f"{base_p}?xsp={_q(json.dumps(xsp_obj, separators=(',', ':')))}"
+    return url
+
+
 _WEB_SETTINGS_SCHEMA = (
     ("Remote_NAME", "str", ""),
     ("User_Folder", "str", "special://profile/addon_data/plugin.video.pseudotv.live/cache"),
@@ -222,6 +352,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Clean_Recordings", "bool", True),
     ("Playback_Method", "int", 0),
     ("Enable_Auto_Next", "bool", True),
+    ("Idle_Timer", "int", 0),
     ("Seek_Tolerance", "int", 30),
     ("Seek_Threshold", "int", 95),
     ("OnNext_Mode", "int", 2),
@@ -598,8 +729,16 @@ class MemProxyServer:
             )
         return out
 
-    def _build_library_catalog(self, raw_music_genres: bool = False) -> dict[str, Any]:
-        """Return compact Kodi library catalog for the Web Studio's Quick Source Picker."""
+    def _build_library_catalog(self, raw_music_genres: bool = False, force: bool = False) -> dict[str, Any]:
+        """Return compact Kodi library catalog for the Web Studio's Quick Source Picker (5m TTL cache)."""
+        cache = getattr(self, "_lib_catalog_cache", None)
+        if cache is None:
+            cache = {}
+            self._lib_catalog_cache = cache
+        key = bool(raw_music_genres)
+        hit = cache.get(key)
+        if not force and hit and (time.monotonic() - hit[0]) < 300.0:
+            return hit[1]
         playlists: list[dict[str, Any]] = []
         for sub in ("video", "music", "mixed"):
             vdir = f"special://profile/playlists/{sub}"
@@ -676,6 +815,7 @@ class MemProxyServer:
             pass
         studios = sorted([st for st, _ in studio_counts.most_common(250)], key=str.lower)
         min_years: list[int] = []
+        max_years: list[int] = []
         for _rpc_m, _rpc_k in (("VideoLibrary.GetMovies", "movies"), ("VideoLibrary.GetTVShows", "tvshows")):
             try:
                 _y_res = KodiRPC.call(
@@ -691,9 +831,52 @@ class MemProxyServer:
                     _yr = int(_row.get("year") or 0)
                     if _yr > 1880:
                         min_years.append(_yr)
+                _ymax_res = KodiRPC.call(
+                    _rpc_m,
+                    {
+                        "properties": ["year"],
+                        "filter": {"field": "year", "operator": "greaterthan", "value": "1880"},
+                        "sort": {"method": "year", "order": "descending"},
+                        "limits": {"start": 0, "end": 3},
+                    },
+                )
+                for _row in (_ymax_res.get(_rpc_k) or []) if isinstance(_ymax_res, dict) else []:
+                    _yr = int(_row.get("year") or 0)
+                    if _yr > 1880:
+                        max_years.append(_yr)
             except Exception:
                 pass
         min_decade = (min(min_years) // 10) * 10 if min_years else None
+        max_decade = (max(max_years) // 10) * 10 if max_years else None
+        decades: list[dict[str, Any]] = []
+        if min_decade is not None and max_decade is not None:
+            for d in range(min_decade, max_decade + 1, 10):
+                lbl_s = f"{str(d)[2:]}s ({d}\u2013{d + 9})"
+                flt = {
+                    "and": [
+                        {"field": "year", "operator": "greaterthan", "value": str(d - 1)},
+                        {"field": "year", "operator": "lessthan", "value": str(d + 10)},
+                    ]
+                }
+                for _rpc_m, _rpc_k, _mt, _kind, _ord in (
+                    ("VideoLibrary.GetMovies", "movies", "movies", "Movies", "random"),
+                    ("VideoLibrary.GetTVShows", "tvshows", "tvshows", "TV", "interleave"),
+                ):
+                    try:
+                        _chk = KodiRPC.call(_rpc_m, {"properties": ["year"], "filter": flt, "limits": {"start": 0, "end": 1}})
+                        if isinstance(_chk, dict) and (_chk.get(_rpc_k) or []):
+                            decades.append(
+                                {
+                                    "label": f"{lbl_s} {_kind}",
+                                    "name": f"{str(d)[2:]}s {_kind}",
+                                    "path": make_decade_xsp(d, _mt)[0],
+                                    "source_type": "predefined",
+                                    "groups": ["Decades", _kind],
+                                    "order": _ord,
+                                }
+                            )
+                    except Exception:
+                        pass
         m_genres = [
             {
                 "label": g["label"],
@@ -775,10 +958,52 @@ class MemProxyServer:
             for a in KodiRPC.get_addons("audio")
             if a.get("addonid")
         ]
-        return {
+        media_sources: list[dict[str, Any]] = []
+        seen_src_paths: set[str] = set()
+        for _m_type, _tag in (("video", "Video"), ("music", "Music"), ("files", "Files")):
+            for _src in KodiRPC.get_sources(_m_type):
+                _sp = str(_src.get("file") or "")
+                _sl = str(_src.get("label") or _sp)
+                _norm = _sp.rstrip("/").lower()
+                if not _sp or _norm in seen_src_paths:
+                    continue
+                seen_src_paths.add(_norm)
+                media_sources.append(
+                    {
+                        "label": f"{_sl} [{_tag}]",
+                        "name": _sl,
+                        "path": _sp,
+                        "source_type": "library",
+                        "groups": [_tag],
+                        "browsable": True,
+                        "media": "files" if _m_type == "files" else _m_type,
+                    }
+                )
+        for _v_lbl, _v_path, _m_type in (
+            ("Video Library Nodes (library://video/)", "library://video/", "video"),
+            ("Music Library Nodes (library://music/)", "library://music/", "music"),
+            ("Video Library (videodb://)", "videodb://", "video"),
+            ("Music Library (musicdb://)", "musicdb://", "music"),
+        ):
+            _norm = _v_path.rstrip("/").lower()
+            if _norm not in seen_src_paths:
+                seen_src_paths.add(_norm)
+                media_sources.append(
+                    {
+                        "label": _v_lbl,
+                        "name": _v_lbl,
+                        "path": _v_path,
+                        "source_type": "library",
+                        "groups": ["Library"],
+                        "browsable": True,
+                        "media": _m_type,
+                    }
+                )
+        res = {
             "playlists": playlists,
             "networks": networks,
             "studios": studios,
+            "decades": decades,
             "min_decade": min_decade,
             "shows": sorted(shows, key=lambda x: x["label"].lower()),
             "movie_genres": m_genres,
@@ -786,8 +1011,11 @@ class MemProxyServer:
             "music_genres": mu_genres,
             "raw_music_genres_count": len(raw_mu),
             "music_genres_rolled_up": not raw_music_genres,
+            "media_sources": media_sources,
             "addons": addons,
         }
+        cache[key] = (time.monotonic(), res)
+        return res
 
     def start(self) -> int:
         if self._server is not None:
@@ -894,10 +1122,29 @@ class MemProxyServer:
                 base_url = f"http://{host_hdr}"
 
                 if lower_path in ("/", "/manager", f"/{MANAGERFLE}"):
+                    raw_b = getattr(proxy, "_ui_bytes", None)
+                    gz_b = getattr(proxy, "_ui_gz", None)
+                    etag_s = getattr(proxy, "_ui_etag", None)
+                    if raw_b is None or gz_b is None or etag_s is None:
+                        raw_b = _WEB_MANAGER_HTML.encode("utf-8")
+                        gz_b = gzip.compress(raw_b, compresslevel=6)
+                        etag_s = f'"{hashlib.md5(raw_b).hexdigest()[:12]}"'
+                        proxy._ui_bytes = raw_b
+                        proxy._ui_gz = gz_b
+                        proxy._ui_etag = etag_s
+                    if (self.headers.get("If-None-Match") or "").strip() == etag_s:
+                        self.send_response(HTTPStatus.NOT_MODIFIED)
+                        self.send_header("ETag", etag_s)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
                     self._send_bytes(
                         HTTPStatus.OK,
                         "text/html; charset=utf-8",
-                        _WEB_MANAGER_HTML.encode("utf-8"),
+                        gz_b if use_gz else raw_b,
+                        etag=etag_s,
+                        is_gzip=use_gz,
                     )
                     return
 
@@ -1513,6 +1760,8 @@ class MemProxyServer:
                         "file_export": get_setting_bool("Enable_File_Export", False),
                         "cache_disabled": get_setting_bool("Disable_Cache", False),
                     }
+                    from .multiroom import get_lineup_updated_at, get_seasonal_updated_at
+
                     self._send_json(
                         HTTPStatus.OK,
                         {
@@ -1521,6 +1770,8 @@ class MemProxyServer:
                             "store_version": proxy.store.version,
                             "multiroom_client": get_setting_bool("Enable_Client", False),
                             "peer_lineup_sync": get_setting_bool("Enable_Peer_Lineup_Sync", False),
+                            "lineup_updated_at": get_lineup_updated_at(proxy.db),
+                            "seasonal_updated_at": get_seasonal_updated_at(proxy.db),
                             "remote_server": get_setting("Remote_Server_URL", ""),
                             "pvr_sync": pvr_sync,
                             "memory": proxy.store.memory_stats(),
@@ -1605,6 +1856,8 @@ class MemProxyServer:
                     return
 
                 if lower_path == "/api/channels":
+                    from .multiroom import get_channel_sync_meta, get_lineup_updated_at
+
                     chans = []
                     for c in proxy.store.list_channels():
                         d = c.to_dict()
@@ -1618,7 +1871,14 @@ class MemProxyServer:
                             d["prog_count"] = len(proxy.store.get_programmes(c.id))
                         d["path_descriptions"] = [describe_path(p) for p in c.source_paths]
                         chans.append(d)
-                    self._send_json(HTTPStatus.OK, {"channels": chans})
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "channels": chans,
+                            "lineup_updated_at": get_lineup_updated_at(proxy.db),
+                            "channel_sync_meta": get_channel_sync_meta(proxy.db),
+                        },
+                    )
                     return
 
                 if lower_path.startswith("/api/channels/"):
@@ -1638,7 +1898,8 @@ class MemProxyServer:
 
                 if lower_path == "/api/library":
                     raw_mg = qs.get("raw_music_genres", ["0"])[0].lower() in ("1", "true", "yes")
-                    self._send_json(HTTPStatus.OK, proxy._build_library_catalog(raw_music_genres=raw_mg))
+                    force_lib = qs.get("refresh", ["0"])[0].lower() in ("1", "true", "yes")
+                    self._send_json(HTTPStatus.OK, proxy._build_library_catalog(raw_music_genres=raw_mg, force=force_lib))
                     return
 
                 if lower_path == "/api/browse":
@@ -1701,12 +1962,26 @@ class MemProxyServer:
                     return
 
                 if lower_path == "/api/seasonal/custom":
-                    self._send_json(HTTPStatus.OK, {"custom_seasons": get_custom_seasons(proxy.db)})
+                    from .multiroom import get_seasonal_updated_at
+                    from .seasonal import get_raw_custom_seasons
+
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "custom_seasons": get_custom_seasons(proxy.db),
+                            "raw_custom_seasons": get_raw_custom_seasons(proxy.db),
+                            "seasonal_updated_at": get_seasonal_updated_at(proxy.db),
+                        },
+                    )
                     return
 
                 if lower_path == "/api/seasonal/spec":
+                    from .seasonal import build_default_spec_for_theme
+
                     kw = qs.get("keyword", [""])[0]
-                    self._send_json(HTTPStatus.OK, {"keyword": kw, "spec": _load_holiday_query_spec(kw)})
+                    tname = qs.get("name", [""])[0]
+                    spec = build_default_spec_for_theme(tname, kw) or _load_holiday_query_spec(kw)
+                    self._send_json(HTTPStatus.OK, {"keyword": kw, "spec": spec})
                     return
 
                 if lower_path == "/api/recordings":
@@ -1721,6 +1996,7 @@ class MemProxyServer:
 
                 if lower_path == "/api/peers":
                     from .multiroom import (
+                        get_lineup_updated_at,
                         get_local_library_profile,
                         is_peer_share_verified,
                         probe_peer_details,
@@ -1770,17 +2046,35 @@ class MemProxyServer:
                             p_stats = None
                         if p_status in ("offline", "error") and not ok_s and not p.get("central_db"):
                             reason_s = "peer_offline"
-                        peers.append({**p, "share_verified": ok_s, "share_reason": reason_s, "status": p_status, "status_detail": p_detail, "stats": p_stats})
+                        local_ts = get_lineup_updated_at(proxy.db)
+                        peer_ts = int((p_stats or {}).get("lineup_updated_at") or p.get("lineup_updated_at") or 0)
+                        if p_status != "online":
+                            sync_status = "offline"
+                        elif not (p_stats or {}).get("peer_lineup_sync"):
+                            sync_status = "outlier"
+                        elif peer_ts > local_ts:
+                            sync_status = "newer"
+                        elif local_ts > peer_ts:
+                            sync_status = "outdated"
+                        else:
+                            sync_status = "synced"
+                        peers.append({**p, "share_verified": ok_s, "share_reason": reason_s, "status": p_status, "status_detail": p_detail, "stats": p_stats, "sync_status": sync_status})
                     self._send_json(
                         HTTPStatus.OK,
                         {
                             "multiroom_client": get_setting_bool("Enable_Client", False),
                             "peer_lineup_sync": get_setting_bool("Enable_Peer_Lineup_Sync", False),
+                            "lineup_updated_at": get_lineup_updated_at(proxy.db),
                             "remote_server": get_setting("Remote_Server_URL", ""),
                             "local_profile": get_local_library_profile(),
                             "peers": peers,
                         },
                     )
+                    return
+
+                if lower_path == "/api/xsp/facets":
+                    mt = qs.get("type", ["movies"])[0]
+                    self._send_json(HTTPStatus.OK, {"ok": True, "type": mt, "facets": _get_xsp_facets(mt)})
                     return
 
                 if lower_path == "/api/peer-proxy":
@@ -1795,23 +2089,25 @@ class MemProxyServer:
                     catalog = [
                         ("Home", "Home & Overview", "Getting Started", "Introduction, quick setup, and feature map"),
                         ("Getting-Started", "Getting Started", "Getting Started", "Install, first run, IPTV Simple wiring, first lineup"),
-                        ("Web-Channel-Manager", "Channel Studio", "Channels", "Browser editor: tabs, channels, rules, smart picks, backups"),
-                        ("Channel-Manager", "Channel Studio (from Kodi)", "Channels", "QR launcher and context-menu entry points inside Kodi"),
+                        ("Web-Channel-Manager", "Channel Studio", "Channels", "Browser & Kodi entry points, channels, rules, smart picks, backups"),
                         ("Rules", "Channel Rules Reference", "Customization", "Build filters, ordering, scheduling, player and guide rules"),
                         ("Settings", "Settings Reference", "Configuration", "All PseudoTV Live settings and recommended defaults"),
                         ("Fillers", "Fillers", "Customization", "Bumpers, ratings, adverts, trailers and EDL mid-rolls"),
+                        ("Multiroom", "Multiroom & Sync", "Multiroom", "LAN peer discovery, shared MySQL, clone/sync, and outlier mode"),
                         ("Playback-and-Next-Show", "Playback & Auto-Next", "Playback", "Live TV, EPG VOD catchup, and continuous auto-next"),
-                        ("Kodi-PVR-and-IPTV-Simple-Knowledge", "Kodi PVR & IPTV Simple", "Architecture", "How Kodi PVR, IPTV Simple, and XMLTV interact"),
                     ]
+                    hidden_wiki_slugs = {"Kodi-PVR-and-IPTV-Simple-Knowledge", "Channel-Manager"}
                     cat_map = {slug: (title, cat, summary) for slug, title, cat, summary in catalog}
                     order_map = {slug: i for i, (slug, *_rest) in enumerate(catalog)}
                     pages = []
                     slug_to_file: dict[str, str] = {}
                     if os.path.isdir(wiki_dir):
                         for fn in os.listdir(wiki_dir):
-                            if not fn.lower().endswith(".md"):
+                            if not fn.lower().endswith(".md") or fn.startswith("_"):
                                 continue
                             slug = fn[:-3]
+                            if slug in hidden_wiki_slugs:
+                                continue
                             fpath = os.path.join(wiki_dir, fn)
                             if not os.path.isfile(fpath):
                                 continue
@@ -1889,19 +2185,40 @@ class MemProxyServer:
                                 {"ok": False, "error": "Peer Lineup Sync is disabled on this box (outlier mode)."},
                             )
                             return
+                        from .multiroom import MultiroomSync, merge_lineup_crdt, record_channel_sync_op, set_lineup_updated_at
+
+                        is_clone = bool(data.get("peer_clone"))
                         deleted_ids = [str(x) for x in data.get("deletes", []) if x]
                         upserts_raw = data.get("upserts", [])
-                        for cid in deleted_ids:
-                            proxy.store.remove_channel(cid)
-                        updated_ids: list[str] = []
-                        for item in upserts_raw:
-                            cfg = ChannelConfig.from_dict(item)
-                            proxy.store.upsert_channel(cfg)
-                            updated_ids.append(cfg.id)
+                        if is_clone:
+                            updated_ids, deleted_ids = merge_lineup_crdt(
+                                proxy.store,
+                                proxy.db,
+                                upserts_raw,
+                                incoming_ch_ts=data.get("ch_ts"),
+                                incoming_tombstones=data.get("tombstones"),
+                                force_replace=bool(data.get("force_replace")),
+                                deletes=deleted_ids,
+                            )
+                            in_ts = int(data.get("lineup_updated_at") or 0)
+                            set_lineup_updated_at(proxy.db, in_ts if in_ts > 0 else None)
+                        else:
+                            for cid in deleted_ids:
+                                proxy.store.remove_channel(cid)
+                            updated_ids = []
+                            for item in upserts_raw:
+                                cfg = ChannelConfig.from_dict(item)
+                                proxy.store.upsert_channel(cfg)
+                                updated_ids.append(cfg.id)
+                            if deleted_ids:
+                                record_channel_sync_op(proxy.db, deleted_ids, deleted=True)
+                            if updated_ids:
+                                record_channel_sync_op(proxy.db, updated_ids, deleted=False)
+                            set_lineup_updated_at(proxy.db)
                         if proxy.on_flush:
                             proxy.on_flush()
                         if proxy.on_rebuild and updated_ids:
-                            is_bulk = bool(data.get("peer_clone")) or len(updated_ids) > 3
+                            is_bulk = is_clone or len(updated_ids) > 3
                             cids_copy = list(updated_ids)
 
                             def _bg_rebuild() -> None:
@@ -1914,6 +2231,8 @@ class MemProxyServer:
                             threading.Thread(target=_bg_rebuild, name="ptvl-batch-rebuild", daemon=True).start()
                         elif proxy.on_pvr_reload and deleted_ids:
                             threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
+                        if not is_clone:
+                            MultiroomSync.push_lineup_to_peers_async(proxy.multiroom, proxy.store, proxy.db)
                         proxy.publish_event("batch_updated", {"updated": len(updated_ids), "deleted": len(deleted_ids)})
                         self._send_json(
                             HTTPStatus.OK,
@@ -1996,22 +2315,27 @@ class MemProxyServer:
                         page = max(0, int(data.get("page") or 0))
                         page_limit = max(1, int(data.get("limit") or get_setting_int("Page_Limit", DEFAULT_PAGE_LIMIT) or DEFAULT_PAGE_LIMIT))
                         offset = page * page_limit
+                        from .sources import compute_smart_fetch_limit
+
                         eff_ord = str(rules.get("order") or "default").lower()
                         pm = str(rules.get("path_mode") or "").lower()
+                        fetch_limit = compute_smart_fetch_limit(page_limit, rules)
                         items = fetch_source_items(
                             stype,
                             spaths,
-                            limit=page_limit,
+                            limit=fetch_limit,
                             order=str(rules.get("order") or ""),
                             rules=rules,
                             offset=offset,
                             store=proxy.store,
                         )
-                        rule_cfg = (
-                            {**rules, "_multipath_interleaved": True}
-                            if (len(spaths) > 1 and eff_ord in ("default", "interleave") and pm != "append")
-                            else rules
-                        )
+                        rule_cfg = dict(rules)
+                        if len(spaths) > 1 and eff_ord in ("default", "interleave") and pm != "append":
+                            rule_cfg["_multipath_interleaved"] = True
+                        if rule_cfg.get("seed") is None and data.get("id"):
+                            import zlib
+                            seed_day = int(time.time() // 86400)
+                            rule_cfg["seed"] = zlib.crc32(f"{data['id']}:{seed_day}".encode("utf-8"))
                         filtered = apply_rules(items, rule_cfg)
                         missing_list: list[str] = []
                         ai_items = rules.get("ai_items")
@@ -2141,18 +2465,24 @@ class MemProxyServer:
                             or (cfg.source_type == "trakt" and data.get("materialize_m3u"))
                         )
                         mat_trakt = bool(data.get("materialize_m3u"))
+                        from .multiroom import MultiroomSync, record_channel_sync_op, set_lineup_updated_at
+
                         if wants_bg:
                             proxy.store.upsert_channel(cfg)
+                            record_channel_sync_op(proxy.db, [cfg.id], deleted=False)
+                            set_lineup_updated_at(proxy.db)
                             proxy.publish_event("channel_updated", {"id": cfg.id})
 
                             def _bg_match_and_rebuild() -> None:
                                 try:
                                     _maybe_materialize_mixed_playlist(cfg, materialize_trakt=mat_trakt, db=proxy.db)
                                     proxy.store.upsert_channel(cfg)
+                                    set_lineup_updated_at(proxy.db)
                                     if proxy.on_rebuild:
                                         proxy.on_rebuild(cfg.id)
                                     if proxy.on_flush:
                                         proxy.on_flush()
+                                    MultiroomSync.push_lineup_to_peers_async(proxy.multiroom, proxy.store, proxy.db)
                                     proxy.publish_event("channel_updated", {"id": cfg.id})
                                 except Exception as exc:
                                     log(f"Background match failed for {cfg.id}: {exc}", 1)
@@ -2162,10 +2492,13 @@ class MemProxyServer:
                             return
                         _maybe_materialize_mixed_playlist(cfg, materialize_trakt=mat_trakt, db=proxy.db)
                         proxy.store.upsert_channel(cfg)
+                        record_channel_sync_op(proxy.db, [cfg.id], deleted=False)
+                        set_lineup_updated_at(proxy.db)
                         if proxy.on_rebuild:
                             proxy.on_rebuild(cfg.id)
                         if proxy.on_flush:
                             proxy.on_flush()
+                        MultiroomSync.push_lineup_to_peers_async(proxy.multiroom, proxy.store, proxy.db)
                         proxy.publish_event("channel_updated", {"id": cfg.id})
                         self._send_json(HTTPStatus.OK, {"ok": True, "id": cfg.id})
                         return
@@ -2432,17 +2765,19 @@ class MemProxyServer:
                         if not dkey:
                             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "missing_date_key"})
                             return
-                        seasons = upsert_custom_season(dkey, data, db=proxy.db)
-                        if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
-                            from .multiroom import MultiroomSync
+                        from .multiroom import MultiroomSync, set_seasonal_updated_at
+                        from .seasonal import get_raw_custom_seasons
 
-                            MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), seasons)
-                        proxy.publish_event("seasonal_updated", {"date_key": dkey})
-                        self._send_json(HTTPStatus.OK, {"ok": True, "custom_seasons": seasons})
+                        seasons = upsert_custom_season(dkey, data, db=proxy.db)
+                        s_ts = set_seasonal_updated_at(proxy.db)
+                        if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
+                            MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), get_raw_custom_seasons(proxy.db), updated_at=s_ts)
+                        proxy.publish_event("seasonal_updated", {"date_key": dkey, "seasonal_updated_at": s_ts})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "custom_seasons": seasons, "seasonal_updated_at": s_ts})
                         return
 
                     if path == "/api/peers/clone":
-                        from .multiroom import MultiroomSync, probe_peer_details
+                        from .multiroom import MultiroomSync, get_lineup_updated_at, probe_peer_details, set_lineup_updated_at
 
                         if not get_setting_bool("Enable_Peer_Lineup_Sync", False):
                             self._send_json(
@@ -2491,8 +2826,41 @@ class MemProxyServer:
                         if not peers and skipped:
                             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "No online peers have 'Allow Peer Lineup Sync / Clone' enabled yet (all are outliers).", "results": skipped})
                             return
-                        results = MultiroomSync.clone_channels_to_peers(peers, channels) + skipped
+                        ts = get_lineup_updated_at(proxy.db) or set_lineup_updated_at(proxy.db)
+                        results = MultiroomSync.clone_channels_to_peers(
+                            peers,
+                            channels,
+                            lineup_updated_at=ts,
+                            db=proxy.db,
+                            force_replace=bool(data.get("force_replace", True)),
+                        ) + skipped
                         self._send_json(HTTPStatus.OK, {"ok": any(r.get("ok") for r in results), "results": results, "channels": len(channels)})
+                        return
+
+                    if path == "/api/peers/pull":
+                        from .multiroom import MultiroomSync
+
+                        if not get_setting_bool("Enable_Peer_Lineup_Sync", False):
+                            self._send_json(
+                                HTTPStatus.BAD_REQUEST,
+                                {"ok": False, "error": "Enable 'Allow Peer Lineup Sync / Clone' on this box first."},
+                            )
+                            return
+                        data = self._read_json_body()
+                        peer_url = str(data.get("peer_url") or "").strip().rstrip("/")
+                        if not peer_url:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Missing peer_url"})
+                            return
+                        res = MultiroomSync.pull_channels_from_peer(
+                            peer_url,
+                            proxy.store,
+                            db=proxy.db,
+                            on_rebuild=proxy.on_rebuild,
+                            on_flush=proxy.on_flush,
+                            on_pvr_reload=proxy.on_pvr_reload,
+                            publish_event=proxy.publish_event,
+                        )
+                        self._send_json(HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_GATEWAY, res)
                         return
 
                     if path == "/api/cache/sync":
@@ -2532,13 +2900,36 @@ class MemProxyServer:
                         self._send_json(HTTPStatus.OK, {"ok": True, "durations": d_cnt, "trailers": t_cnt, "ai_logos": l_cnt})
                         return
 
+                    if path == "/api/xsp/build":
+                        data = self._read_json_body()
+                        url = _build_custom_xsp_url(data)
+                        mt = str(data.get("type") or "movies").strip().lower()
+                        resp: dict[str, Any] = {"ok": True, "path": url, "source_type": "predefined", "radio": mt == "songs"}
+                        if data.get("preview"):
+                            items = fetch_source_items("predefined", [url], limit=25)
+                            resp["count"] = len(items)
+                            resp["sample"] = [
+                                f"{i.get('title', 'Item')}" + (f" ({i['meta']['year']})" if (i.get("meta") or {}).get("year") else "")
+                                for i in items[:8]
+                            ]
+                        self._send_json(HTTPStatus.OK, resp)
+                        return
+
                     if path == "/api/seasonal/sync":
+                        from .multiroom import get_seasonal_updated_at, set_seasonal_updated_at
+                        from .seasonal import get_raw_custom_seasons, merge_custom_seasons
+
                         data = self._read_json_body()
                         incoming = data.get("custom_seasons")
+                        in_ts = int(data.get("seasonal_updated_at") or 0)
                         if proxy.db is not None and isinstance(incoming, dict):
-                            proxy.db.save_custom_seasons(incoming)
-                        proxy.publish_event("seasonal_updated", {"synced": True})
-                        self._send_json(HTTPStatus.OK, {"ok": True})
+                            merged, changed = merge_custom_seasons(get_raw_custom_seasons(proxy.db), incoming, fallback_ts=in_ts)
+                            if changed:
+                                proxy.db.save_custom_seasons(merged)
+                            if in_ts > get_seasonal_updated_at(proxy.db):
+                                set_seasonal_updated_at(proxy.db, in_ts)
+                        proxy.publish_event("seasonal_updated", {"synced": True, "seasonal_updated_at": get_seasonal_updated_at(proxy.db)})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "seasonal_updated_at": get_seasonal_updated_at(proxy.db)})
                         return
 
                     if path == "/api/seasonal/test":
@@ -2655,22 +3046,33 @@ class MemProxyServer:
                 path = parsed.path.rstrip("/") or "/"
                 lower_path = path.lower()
                 if lower_path == "/api/channels":
+                    from .multiroom import MultiroomSync, record_channel_sync_op, set_lineup_updated_at
+
                     cids = [ch.id for ch in proxy.store.list_channels()]
                     removed = sum(1 for cid in cids if proxy.store.remove_channel(cid))
                     if removed:
                         proxy.store.compact_strings()
+                        record_channel_sync_op(proxy.db, cids, deleted=True)
+                        set_lineup_updated_at(proxy.db)
                         if proxy.on_flush:
                             proxy.on_flush()
+                        MultiroomSync.push_lineup_to_peers_async(proxy.multiroom, proxy.store, proxy.db)
                     proxy.publish_event("channels_cleared", {"count": removed})
                     self._send_json(HTTPStatus.OK, {"ok": True, "removed": removed})
                     return
                 if lower_path.startswith("/api/channels/"):
+                    from .multiroom import MultiroomSync, record_channel_sync_op, set_lineup_updated_at
+
                     cid = unquote(path[len("/api/channels/") :])
                     removed = proxy.store.remove_channel(cid)
-                    if removed and proxy.on_flush:
-                        proxy.on_flush()
-                    if removed and proxy.on_pvr_reload:
-                        threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
+                    if removed:
+                        record_channel_sync_op(proxy.db, [cid], deleted=True)
+                        set_lineup_updated_at(proxy.db)
+                        if proxy.on_flush:
+                            proxy.on_flush()
+                        if proxy.on_pvr_reload:
+                            threading.Thread(target=proxy.on_pvr_reload, daemon=True).start()
+                        MultiroomSync.push_lineup_to_peers_async(proxy.multiroom, proxy.store, proxy.db)
                     proxy.publish_event("channel_deleted", {"id": cid})
                     self._send_json(HTTPStatus.OK, {"ok": removed})
                     return
@@ -2693,13 +3095,15 @@ class MemProxyServer:
                     self._send_json(HTTPStatus.OK, {"ok": removed})
                     return
                 if lower_path.startswith("/api/seasonal/custom/"):
+                    from .multiroom import MultiroomSync, set_seasonal_updated_at
+                    from .seasonal import get_raw_custom_seasons
+
                     dkey = unquote(path[len("/api/seasonal/custom/") :])
                     seasons = delete_custom_season(dkey, db=proxy.db)
+                    s_ts = set_seasonal_updated_at(proxy.db)
                     if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
-                        from .multiroom import MultiroomSync
-
-                        MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), seasons)
-                    proxy.publish_event("seasonal_updated", {"date_key": dkey, "deleted": True})
+                        MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), get_raw_custom_seasons(proxy.db), updated_at=s_ts)
+                    proxy.publish_event("seasonal_updated", {"date_key": dkey, "deleted": True, "seasonal_updated_at": s_ts})
                     self._send_json(HTTPStatus.OK, {"ok": True})
                     return
                 if lower_path.startswith("/api/presets/"):
@@ -2719,6 +3123,11 @@ class MemProxyServer:
                     )
                     self._send_json(HTTPStatus.OK, {"ok": True, "cleared": cleared})
                     return
+                if lower_path == "/api/xsp/facets":
+                    mt = qs.get("type", ["movies"])[0]
+                    self._send_json(HTTPStatus.OK, {"ok": True, "type": mt, "facets": _get_xsp_facets(mt)})
+                    return
+
                 if lower_path == "/api/peer-proxy":
                     qs = parse_qs(parsed.query)
                     peer_url = qs.get("peer", [""])[0]

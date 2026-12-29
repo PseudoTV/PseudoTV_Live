@@ -1157,6 +1157,176 @@ def test_render_cache_ttl_and_logo_sqlite_index(tmp_path, monkeypatch):
     assert lr._fuzzy_lookup_idx("loose", "90s radio hits")[0] == str(radio90_file)
 
 
+def test_multiroom_lineup_sync_revision_and_outlier_merge(tmp_path, monkeypatch):
+    from resources.lib import multiroom as mr
+    from resources.lib.db import MemDatabase
+    from resources.lib.mem_store import MemStore
+
+    db = MemDatabase(str(tmp_path / "mr_sync.db"))
+    assert mr.get_lineup_updated_at(db) == 0
+    t1 = mr.set_lineup_updated_at(db)
+    t2 = mr.set_lineup_updated_at(db)
+    assert t2 > t1
+    assert mr.get_lineup_updated_at(db) == t2
+    assert mr.set_lineup_updated_at(db, 123456) == 123456
+    assert mr.get_lineup_updated_at(db) == 123456
+
+    sync = mr.MultiroomSync(proxy_port=50001, db=db)
+    sync.peers = {
+        "http://192.168.0.10:50001": {"url": "http://192.168.0.10:50001", "name": "SyncedBox", "central_db": True, "mysql_host": "192.168.0.5", "peer_lineup_sync": True},
+        "http://192.168.0.11:50001": {"url": "http://192.168.0.11:50001", "name": "OutlierBox", "central_db": True, "mysql_host": "192.168.0.5", "peer_lineup_sync": False},
+    }
+    monkeypatch.setattr(mr, "is_peer_share_verified", lambda p: (True, "verified"))
+    monkeypatch.setattr(mr, "get_setting_bool", lambda k, d=False: True if k == "Enable_Peer_Lineup_Sync" else d)
+    active = sync._active_lineup_peers()
+    assert [p["name"] for p in active] == ["OutlierBox"]
+
+    monkeypatch.setattr(mr, "get_setting_bool", lambda k, d=False: False if k == "Enable_Peer_Lineup_Sync" else d)
+    active_all = sync._active_lineup_peers()
+    assert len(active_all) == 2
+
+    # Catch-up selects the newest online opted-in peer
+    store = MemStore()
+    pulled_urls: list[str] = []
+    monkeypatch.setattr(mr, "get_setting_bool", lambda k, d=False: True if k == "Enable_Peer_Lineup_Sync" else (False if k == "Enable_Client" else d))
+    monkeypatch.setattr(
+        mr,
+        "probe_peer_details",
+        lambda p, timeout_sec=1.2: (
+            "online",
+            "Online",
+            {"peer_lineup_sync": True, "lineup_updated_at": 200000 if "10" in p["url"] else 150000},
+        ),
+    )
+    monkeypatch.setattr(
+        mr.MultiroomSync,
+        "pull_channels_from_peer",
+        staticmethod(lambda url, st, **kw: pulled_urls.append(url) or {"ok": True, "updated": 3}),
+    )
+    res = mr.MultiroomSync.catchup_lineup_from_peers(list(sync.peers.values()), store, db=db)
+    assert res == {"ok": True, "updated": 3}
+    assert pulled_urls == ["http://192.168.0.10:50001"]
+
+    # Seasonal last-writer-wins catchup (pull newer, push pending local to behind peer)
+    db.save_custom_seasons({"10-31": {"name": "Local Spook", "keyword": "horror"}})
+    s_ts = mr.set_seasonal_updated_at(db, 5000)
+    assert mr.get_seasonal_updated_at(db) == 5000
+    pushed: list[tuple[list[str], int]] = []
+    pulled_s: list[str] = []
+    monkeypatch.setattr(
+        mr,
+        "probe_peer_details",
+        lambda p, timeout_sec=1.2: (
+            "online",
+            "Online",
+            {"seasonal_updated_at": 6000 if "10" in p["url"] else 2000},
+        ),
+    )
+    monkeypatch.setattr(
+        mr.MultiroomSync,
+        "sync_seasonal_from_peer",
+        staticmethod(lambda url, d: pulled_s.append(url) or mr.set_seasonal_updated_at(d, 6000)),
+    )
+    monkeypatch.setattr(
+        mr.MultiroomSync,
+        "push_seasonal_to_peers",
+        staticmethod(lambda peers, seasons, updated_at=0: pushed.append(([p["url"] for p in peers], updated_at))),
+    )
+    mr.MultiroomSync.catchup_seasonal_from_peers(list(sync.peers.values()), db)
+    assert pulled_s == ["http://192.168.0.10:50001"]
+    assert pushed == [(["http://192.168.0.11:50001"], 6000)]
+    db.close()
+
+
+def test_seasonal_tiered_kodi_filters_and_holiday_only_genre_fallback(monkeypatch):
+    from resources.lib import seasonal
+
+    calls: list[tuple[str, dict | None]] = []
+
+    def _fake_movies(limit=50, kodi_filter=None, sort=None):
+        calls.append(("movies", kodi_filter))
+        f_str = str(kodi_filter or "")
+        if "'field': 'actor'" in f_str and "Jude Law" in f_str:
+            return [{"movieid": i, "title": f"Jude Film {i}", "file": f"/m/{i}.mkv", "runtime": 5400} for i in range(15)]
+        if "'field': 'genre'" in f_str:
+            return [{"movieid": 99, "title": "Genre Pad", "file": "/m/pad.mkv", "runtime": 5400}]
+        return []
+
+    monkeypatch.setattr(seasonal.KodiRPC, "get_movies", staticmethod(_fake_movies))
+    monkeypatch.setattr(seasonal.KodiRPC, "get_episodes", staticmethod(lambda **kw: []))
+    monkeypatch.setattr(seasonal, "_load_holiday_query_spec", lambda kw: (_ for _ in ()).throw(AssertionError("Tier 2 should not run when Tier 1 satisfies pool")))
+
+    # 1. Birthday theme uses dynamic actor/director filter first and skips Tier 2 + skips genre fallback
+    res = seasonal.fetch_seasonal_items_for_theme({"name": "Jude Law's Birthday!", "keyword": "jude_law", "genres": ["Drama"]}, limit=50)
+    assert len(res) == 15
+    assert any("'field': 'actor'" in str(f) for _, f in calls)
+    assert not any("'field': 'genre'" in str(f) for _, f in calls)
+
+    # 2. Empty non-holiday theme must NOT fall back to genres
+    calls.clear()
+    monkeypatch.setattr(seasonal, "_load_holiday_query_spec", lambda kw: None)
+    res_empty = seasonal.fetch_seasonal_items_for_theme({"name": "Unknown Actor's Birthday", "keyword": "none", "genres": ["Drama"]}, limit=50)
+    assert res_empty == []
+    assert not any("'field': 'genre'" in str(f) for _, f in calls)
+
+    # 3. Holiday theme DOES fall back to genres when Tier 1/2 are empty
+    calls.clear()
+    res_hol = seasonal.fetch_seasonal_items_for_theme({"name": "Cozy Christmas", "keyword": "christmas", "genres": ["Holiday"]}, limit=50)
+    assert len(res_hol) == 1
+    assert any("'field': 'genre'" in str(f) for _, f in calls)
+
+    # 4. Per-date CRDT merge preserves non-conflicting offline edits & tombstones
+    local_raw = {
+        "10-31": {"name": "Halloween", "_updated_at": 100},
+        "12-25": {"name": "Old Xmas", "_updated_at": 50},
+    }
+    remote_raw = {
+        "11-15": {"name": "Bedroom Night", "_updated_at": 105},
+        "12-25": {"_deleted": True, "_updated_at": 200},
+    }
+    merged, changed = seasonal.merge_custom_seasons(local_raw, remote_raw)
+    assert changed is True
+    assert merged["10-31"]["name"] == "Halloween"
+    assert merged["11-15"]["name"] == "Bedroom Night"
+    assert merged["12-25"]["_deleted"] is True
+
+
+def test_holiday_sqlite_index_and_lineup_crdt_merge(tmp_path):
+    from resources.lib import multiroom as mr
+    from resources.lib.db import MemDatabase
+    from resources.lib.mem_store import ChannelConfig, MemStore
+
+    db = MemDatabase(str(tmp_path / "crdt_hl.db"))
+    h_json = tmp_path / "holidays.json"
+    h_json.write_text('{"jude_law": {"movies": [{"filter": {"field": "actor", "value": ["Jude Law"]}}]}}', encoding="utf-8")
+    spec = db.get_holiday_spec("jude_law", str(h_json))
+    assert spec and spec["movies"][0]["filter"]["field"] == "actor"
+    assert db.get_holiday_spec("missing", str(h_json)) is None
+
+    # Lineup CRDT merge preserves non-conflicting offline channel edits & applies tombstones
+    store = MemStore()
+    store.upsert_channel(ChannelConfig(id="ch_local", number=1, name="Local Box", source_type="library"))
+    store.upsert_channel(ChannelConfig(id="ch_del", number=2, name="To Delete", source_type="library"))
+    mr.record_channel_sync_op(db, ["ch_local", "ch_del"], deleted=False, ts=100)
+
+    upd, dls = mr.merge_lineup_crdt(
+        store,
+        db,
+        incoming_chs=[{"id": "ch_remote", "number": 3, "name": "Remote Box", "source_type": "library"}],
+        incoming_ch_ts={"ch_remote": 150},
+        incoming_tombstones={"ch_del": 200},
+        force_replace=False,
+    )
+    assert "ch_remote" in upd
+    assert "ch_del" in dls
+    ids = {c.id for c in store.list_channels()}
+    assert ids == {"ch_local", "ch_remote"}
+    db.close()
+
+
+
+
+
 
 
 

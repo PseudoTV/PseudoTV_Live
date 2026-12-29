@@ -517,6 +517,23 @@ def _read_screen_aspect() -> float:
     return 16.0 / 9.0
 
 
+def _is_kodi_osd_visible() -> bool:
+    """Return True if any Kodi playback OSD, info bar, seekbar, or PVR OSD dialog is currently visible."""
+    if not IN_KODI or xbmc is None:
+        return False
+    try:
+        return bool(
+            xbmc.getCondVisibility(
+                "Window.IsVisible(videoosd) | Window.IsVisible(fullscreeninfo) | "
+                "Window.IsVisible(seekbar) | Window.IsVisible(playerprocessinfo) | "
+                "Window.IsVisible(pvrosdchannels) | Window.IsVisible(pvrosdguide) | "
+                "Player.DisplayAfterSeek"
+            )
+        )
+    except Exception:
+        return False
+
+
 def _read_video_aspect() -> float:
     """Return active Kodi video aspect ratio (e.g. 1.33, 1.78, 2.35) or 0.0 if unavailable."""
     raw = str(get_info_label("VideoPlayer.VideoAspect") or "").strip()
@@ -1420,6 +1437,8 @@ class OverlayController:
             return
         saved = dict(self._saved_view_mode)
         self._saved_view_mode = None
+        if xbmc is None or not xbmc.Player().isPlayingVideo():
+            return
         try:
             if saved:
                 vm = saved.get("viewmode")
@@ -1736,7 +1755,16 @@ class OverlayController:
             except Exception:
                 pass
         if zoom > 1.01 and IN_KODI:
+            prev_zt = getattr(self, "_zoom_timer", None)
+            if prev_zt is not None:
+                try:
+                    prev_zt.cancel()
+                except Exception:
+                    pass
+
             def _apply_zoom() -> None:
+                if not get_property(PROP_ACTIVE_CHANNEL) or self._crt_win is None:
+                    return
                 try:
                     if self._saved_view_mode is None:
                         cur = KodiRPC.call("Player.GetViewMode") or {}
@@ -1746,6 +1774,8 @@ class OverlayController:
                                 for k in ("viewmode", "zoom", "verticalshift", "pixelratio", "nonlinearstretch")
                                 if k in cur
                             }
+                    if not get_property(PROP_ACTIVE_CHANNEL) or self._crt_win is None:
+                        return
                     KodiRPC.call(
                         "Player.SetViewMode",
                         {
@@ -1762,6 +1792,7 @@ class OverlayController:
 
             t_z = threading.Timer(0.25, _apply_zoom)
             t_z.daemon = True
+            self._zoom_timer = t_z
             t_z.start()
         elif self._saved_view_mode is not None:
             self._restore_overlay_view_box()
@@ -1829,10 +1860,10 @@ class OverlayController:
         cap = capture_fn or _capture_frame_aspect_kodi
         detected: float | None = None
         for attempt in range(4):
-            if gen != self._aspect_verify_gen or self._crt_file_path != file_path:
+            if gen != self._aspect_verify_gen or self._crt_file_path != file_path or (IN_KODI and not get_property(PROP_ACTIVE_CHANNEL)):
                 return None
             sleep_fn(0.8 if attempt == 0 else random.uniform(1.2, 2.5))
-            if gen != self._aspect_verify_gen or self._crt_file_path != file_path:
+            if gen != self._aspect_verify_gen or self._crt_file_path != file_path or (IN_KODI and not get_property(PROP_ACTIVE_CHANNEL)):
                 return None
             detected = cap(initial_aspect or _read_video_aspect())
             if detected is not None:
@@ -1933,6 +1964,13 @@ class OverlayController:
             pass
 
     def _close_crt_window(self) -> None:
+        zt = getattr(self, "_zoom_timer", None)
+        if zt is not None:
+            try:
+                zt.cancel()
+            except Exception:
+                pass
+            self._zoom_timer = None
         if self._crt_win is not None:
             try:
                 self._crt_win.close()
@@ -2032,6 +2070,8 @@ class OverlayController:
         if not self.enabled or not next_prog:
             return
         if get_setting_int("OnNext_Mode", 1) == 0:
+            return
+        if IN_KODI and xbmc is not None and _is_kodi_osd_visible():
             return
         if duration_sec is None:
             duration_sec = min(10, max(5, get_setting_int("OSD_Timer", 8)))
@@ -2161,6 +2201,10 @@ class OverlayController:
     def tick(self) -> None:
         """Called periodically by service loop to auto-hide expired OnNext banner and cycle MST3K."""
         with self._lock:
+            if IN_KODI and xbmc is not None and xbmc.getCondVisibility("System.ScreenSaverActive | System.DPMSActive"):
+                if self._crt_win is not None or self._transition_win is not None:
+                    self.hide()
+                return
             now_m = time.monotonic()
             if (
                 self._crt_win is not None
@@ -2223,7 +2267,7 @@ class OverlayController:
                     for ctrl in (self._vignette_ctrl, self._mst3k_ctrl):
                         if ctrl is not None:
                             ctrl.setPosition(-16 + dx, -16 + dy)
-                    if self._crt_win is not None:
+                    if self._crt_win is not None and getattr(self._crt_win, "_closing", False) is not True:
                         try:
                             self._crt_win.getControl(300).setPosition(-16 + dx, -16 + dy)
                         except Exception:
@@ -2703,10 +2747,13 @@ class MemPlayer(_BasePlayer):
                         self.overlay.start_radio_slideshow(artist_name=artist_name)
 
                     threading.Thread(target=_start_radio_art, daemon=True).start()
+                else:
+                    self._cleanup()
                 return
         chid = get_property(PROP_ACTIVE_CHANNEL)
         pvr_ch_name = get_info_label("VideoPlayer.ChannelName")
         if not chid and not pvr_ch_name:
+            self._cleanup()
             return
 
         live_mode = get_property(PROP_LIVE_MODE)
@@ -2727,7 +2774,8 @@ class MemPlayer(_BasePlayer):
                 ch_name = resolved_name
             logo_url = resolved_logo
 
-        if not chid and not pvr_ch_name:
+        if not chid:
+            self._cleanup()
             return
 
         self._active_rules = rules
@@ -2839,11 +2887,10 @@ class MemPlayer(_BasePlayer):
             while time.monotonic() < deadline:
                 if not (self.isPlayingVideo() and self.getPlayingFile() == cur_file):
                     return False
-                if not xbmc.getCondVisibility(
-                    "Window.IsVisible(videoosd) | Window.IsVisible(fullscreeninfo) | Window.IsVisible(seekbar)"
-                ):
-                    break
+                if not _is_kodi_osd_visible():
+                    return True
                 time.sleep(0.5)
+            return False
         return bool(self.isPlayingVideo() and self.getPlayingFile() == cur_file)
 
     def _maybe_prompt_replay(self, ch_name: str, target_sec: float, restart_pct: int, live_mode: str) -> None:
@@ -2900,7 +2947,7 @@ class MemPlayer(_BasePlayer):
         if self._ctx and not self._ctx.get("pvr_seen") and (time.monotonic() - self._ctx_started_at) <= 8.0:
             self._refresh_pvr_kind()
         chid = get_property(PROP_ACTIVE_CHANNEL)
-        if not chid:
+        if not chid or (not self._ctx and not self._last_file):
             return
         try:
             if not self.isPlayingVideo():
@@ -2984,6 +3031,8 @@ class MemPlayer(_BasePlayer):
             self._last_pos = int(pos)
         rem = total - pos
         if 12 <= rem <= 45 and self._onnext_shown_file != self._last_file:
+            if IN_KODI and xbmc is not None and _is_kodi_osd_visible():
+                return
             self._onnext_shown_file = self._last_file
             if self._active_rules.get("show_onnext") is False:
                 return
@@ -3002,6 +3051,15 @@ class MemPlayer(_BasePlayer):
     def onPlayBackPaused(self) -> None:
         self._record_bookmark()
 
+    def onPlayBackError(self) -> None:
+        self._cancel_pre_transition()
+        ev = getattr(self, "_pruner_stop", None)
+        if ev is not None:
+            ev.set()
+        self.play_gen += 1
+        self._ctx = {}
+        self._cleanup()
+
     def onPlayBackStopped(self) -> None:
         self._cancel_pre_transition()
         ev = getattr(self, "_pruner_stop", None)
@@ -3013,7 +3071,7 @@ class MemPlayer(_BasePlayer):
                 ev.set()
         self.play_gen += 1
         self._ctx = {}
-        self._record_bookmark()
+        self._record_bookmark(allow_query=False)
         self._cleanup()
 
     def onPlayBackEnded(self) -> None:
@@ -3056,11 +3114,11 @@ class MemPlayer(_BasePlayer):
         if keep_transition and self.on_playback_ended:
             self.on_playback_ended(ctx)
 
-    def _record_bookmark(self) -> None:
+    def _record_bookmark(self, allow_query: bool = True) -> None:
         chid = get_property("active_channel")
         if not chid or not self.on_bookmark:
             return
-        if IN_KODI and self.isPlaying():
+        if allow_query and IN_KODI and self.isPlaying():
             try:
                 self._last_pos = int(self.getTime())
             except Exception:
@@ -3074,6 +3132,7 @@ class MemPlayer(_BasePlayer):
         transition_info: dict[str, Any] | None = None,
     ) -> None:
         self._restore_watched_state()
+        self._last_file = ""
         rules = dict(self._active_rules)
         self._active_rules = {}
         self.overlay.hide(
@@ -3242,6 +3301,10 @@ def _show_replay_overlay(
         rem = max(1, int(timeout_sec))
         total_t = float(rem)
         while rem > 0 and not dlg._closed.is_set():
+            if get_monitor().abortRequested() or (
+                xbmc is not None and xbmc.getCondVisibility("System.ScreenSaverActive | System.DPMSActive")
+            ):
+                break
             try:
                 if dlg.lbl_timer is not None:
                     dlg.lbl_timer.setLabel(f"Live in {rem}s")
