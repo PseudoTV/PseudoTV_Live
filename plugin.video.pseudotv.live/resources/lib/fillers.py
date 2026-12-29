@@ -937,6 +937,8 @@ def pack_gap_fillers(
     """Pack real-duration post-roll fillers (commercials/trailers/bumpers) into a grid gap."""
     if pool is None or gap_sec < 15 or not pool.has_any():
         return []
+    if str(filler_mode or "").strip().lower() in ("none", "off", "disabled"):
+        return []
     effective_mode = resolve_effective_filler_mode(filler_mode)
     enabled = {m.strip().lower() for m in effective_mode.split(",") if m.strip()}
     counts = pool.counts()
@@ -944,11 +946,6 @@ def pack_gap_fillers(
         k for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL, FILLER_BUMPER, FILLER_KODI_BUMPER)
         if counts.get(k, 0) > 0 and (not enabled or k in enabled or (k == FILLER_KODI_BUMPER and FILLER_BUMPER in enabled))
     ]
-    if not candidate_kinds:
-        candidate_kinds = [
-            k for k in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL, FILLER_BUMPER, FILLER_KODI_BUMPER)
-            if counts.get(k, 0) > 0
-        ]
     if not candidate_kinds:
         return []
 

@@ -223,7 +223,7 @@ def build_schedule(
                     )
                     cursor += gdur
                     rem -= gdur
-                if rem > 0:
+                if gap_fillers and rem > 0:
                     schedule[-1]["duration"] += rem
                     cursor += rem
 

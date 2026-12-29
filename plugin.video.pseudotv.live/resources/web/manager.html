@@ -1167,16 +1167,7 @@
           </select>
         </div>
         <div class="field">
-          <label title="Rounds program end times up to the next 15, 30, or 60-minute TV clock boundary and fills remaining time with bumpers/trailers/adverts.">TV Grid Padding</label>
-          <select id="edGrid" onchange="scheduleRulePreview()" title="Rounds program end times up to 15/30/60-min TV clock boundaries.">
-            <option value="0">Off</option>
-            <option value="15">15 Minutes</option>
-            <option value="30">30 Minutes</option>
-            <option value="60">60 Minutes</option>
-          </select>
-        </div>
-        <div class="field">
-          <label title="Per-channel filler types inserted between shows or into TV Grid Padding gaps (bumper, rating, commercial, trailer).">Fillers</label>
+          <label title="Per-channel filler types inserted before/after shows or into Auto Post-Roll gaps (or None to disable fillers).">Fillers</label>
           <div class="ms-drop" id="edFillersDrop">
             <input type="hidden" id="edFillers" value="" />
             <button type="button" class="ms-btn" id="edFillersBtn" onclick="toggleFillersMenu(event)" title="Select one or more filler types (leave empty to use Global Settings)"><span id="edFillersLbl">Global Default</span><span>&#9662;</span></button>
@@ -3657,7 +3648,6 @@ async function openEditor(ch = null, draftWrap = null) {
   }
   document.getElementById('edLogo').value = r.logo_override || (applySrc ? (applySrc.logo || '') : '');
   document.getElementById('edOrder').value = r.order || 'default';
-  document.getElementById('edGrid').value = String(r.grid_align_min || 0);
   setFillersValue(applySrc ? (applySrc.filler_mode || '') : '');
   document.getElementById('edPreChance').value = (r.pre_chance !== undefined && r.pre_chance !== null && r.pre_chance !== '') ? String(r.pre_chance) : '';
   document.getElementById('edPostChance').value = (r.post_chance !== undefined && r.post_chance !== null && r.post_chance !== '') ? String(r.post_chance) : '';
@@ -3890,8 +3880,6 @@ function collectEditorPayload() {
   const rules = {};
   const ord = document.getElementById('edOrder').value;
   if (ord !== 'default') rules.order = ord;
-  const grid = parseInt(document.getElementById('edGrid').value || '0', 10);
-  if (grid > 0) rules.grid_align_min = grid;
   const pin = document.getElementById('edPin').value.trim();
   if (pin) rules.pin_lock = pin;
   if (document.getElementById('edUnwatched').checked) rules.exclude_watched = true;
