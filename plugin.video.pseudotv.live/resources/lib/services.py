@@ -24,9 +24,11 @@ from __future__ import annotations
 import gc
 import gzip
 import hashlib
+import json
 import os
 import threading
 import time
+import urllib.request
 from typing import Any
 from urllib.parse import quote
 
@@ -190,14 +192,65 @@ class MemService:
                 if cand.name.lower() == k_low:
                     cfg = cand
                     break
-        if cfg is None:
-            return "", key, "", {}
-        logo = (
-            cfg.rules.get("logo_override")
-            or cfg.logo
-            or f"{self.proxy.base_url()}/logos/{quote(cfg.name)}.png?v=2"
-        )
-        return cfg.id, cfg.name, logo, dict(cfg.rules or {})
+        if cfg is not None:
+            logo = (
+                cfg.rules.get("logo_override")
+                or cfg.logo
+                or f"{self.proxy.base_url()}/logos/{quote(cfg.name)}.png?v=2"
+            )
+            return cfg.id, cfg.name, logo, dict(cfg.rules or {})
+        if get_setting_bool("Enable_Client", False):
+            return self._resolve_remote_channel_meta(key)
+        return "", key, "", {}
+
+    def _resolve_remote_channel_meta(self, key: str) -> tuple[str, str, str, dict[str, Any]]:
+        """Resolve channel metadata from Remote_Server_URL when running in Multiroom client mode."""
+        cache = getattr(self, "_remote_ch_cache", None)
+        if cache is None:
+            cache = {}
+            self._remote_ch_cache = cache
+        now_m = time.monotonic()
+        cached = cache.get(key)
+        if cached and (now_m - cached[0]) < 60.0:
+            return cached[1]
+        from .playback import get_active_proxy_base_url
+
+        base = get_active_proxy_base_url().rstrip("/")
+        ch_data: dict[str, Any] | None = None
+        if base.startswith(("http://", "https://")):
+            try:
+                with urllib.request.urlopen(f"{base}/api/channels/{quote(key, safe='')}", timeout=2.5) as resp:
+                    ch_data = json.loads(resp.read().decode("utf-8"))
+            except Exception:
+                ch_data = None
+            if not isinstance(ch_data, dict) or not ch_data.get("id"):
+                try:
+                    with urllib.request.urlopen(f"{base}/api/channels", timeout=3.0) as resp:
+                        payload = json.loads(resp.read().decode("utf-8")) or {}
+                    k_low = key.lower()
+                    for cand in payload.get("channels") or []:
+                        if not isinstance(cand, dict):
+                            continue
+                        if str(cand.get("id") or "") == key or str(cand.get("name") or "").lower() == k_low:
+                            ch_data = cand
+                            break
+                except Exception:
+                    ch_data = None
+        if isinstance(ch_data, dict) and ch_data.get("id"):
+            cid = str(ch_data.get("id") or key)
+            cname = str(ch_data.get("name") or key)
+            crules = dict(ch_data.get("rules") or {})
+            logo = str(crules.get("logo_override") or ch_data.get("logo") or f"{base}/logos/{quote(cname)}.png?v=2")
+            if logo.startswith("/"):
+                logo = f"{base}{logo}"
+            elif logo.startswith(("http://127.0.0.1:", "http://localhost:")):
+                slash = logo.find("/", logo.find("://") + 3)
+                logo = f"{base}{logo[slash:]}" if slash != -1 else base
+            res = (cid, cname, logo, crules)
+            cache[key] = (now_m, res)
+            cache[cid] = (now_m, res)
+            return res
+        return "", key, "", {}
 
     def _export_feeds_if_enabled(self) -> None:
         if not get_setting_bool("Enable_File_Export", False):

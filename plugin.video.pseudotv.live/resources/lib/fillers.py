@@ -149,11 +149,12 @@ def _extract_item_tags(item: dict[str, Any]) -> list[str]:
     return tags
 
 
-def _scan_filler_dir(root_dir: str, default_dur: int) -> list[dict[str, Any]]:
+def _scan_filler_dir(root_dir: str, default_dur: int, virtual_root: str = "") -> list[dict[str, Any]]:
     """Walk a filler/resource directory once, indexing subfolder tags and cached durations."""
     if not os.path.isdir(root_dir):
         return []
     found: list[dict[str, Any]] = []
+    v_root = virtual_root.rstrip("/")
     for cur_root, _dirs, files in os.walk(root_dir):
         rel = os.path.relpath(cur_root, root_dir)
         sub_tags = [
@@ -166,10 +167,15 @@ def _scan_filler_dir(root_dir: str, default_dur: int) -> list[dict[str, Any]]:
             fpath = os.path.join(cur_root, fn)
             parsed = parse_media_duration(fpath)
             dur = parsed if parsed > 0 else default_dur
+            if v_root:
+                rel_file = os.path.relpath(fpath, root_dir).replace("\\", "/")
+                stored_path = f"{v_root}/{rel_file}"
+            else:
+                stored_path = fpath
             found.append(
                 {
                     "title": os.path.splitext(fn)[0],
-                    "path": fpath,
+                    "path": stored_path,
                     "duration": dur,
                     "genre": sub_tags[-1] if sub_tags else "Intermission",
                     "tags": sub_tags,
@@ -647,8 +653,9 @@ class FillerPool:
         ]
         for ftype, addon_ids, default_dur in addon_groups:
             for aid in addon_ids:
-                res_dir = translate_path(f"special://home/addons/{aid}/resources")
-                found = _scan_filler_dir(res_dir, default_dur)
+                v_root = f"special://home/addons/{aid}/resources"
+                res_dir = translate_path(v_root)
+                found = _scan_filler_dir(res_dir, default_dur, virtual_root=v_root)
                 if found:
                     target_type = FILLER_KODI_BUMPER if (ftype == FILLER_BUMPER and aid == "resource.videos.bumpers.kodi") else ftype
                     self.add_items(target_type, found)

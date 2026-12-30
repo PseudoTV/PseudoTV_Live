@@ -1229,6 +1229,10 @@ class OverlayController:
         return get_setting_bool("Enable_ChannelBug", True)
 
     def _proxy_base(self) -> str:
+        if get_setting_bool("Enable_Client", False):
+            rem = (get_property("remote_server_url") or get_setting("Remote_Server_URL", "")).strip().rstrip("/")
+            if rem.startswith(("http://", "https://")):
+                return rem
         p = get_property("proxy_port")
         port = int(p) if p.isdigit() else DEFAULT_PROXY_PORT
         return f"http://{DEFAULT_PROXY_HOST}:{port}"
@@ -2925,12 +2929,12 @@ class MemPlayer(_BasePlayer):
                 elif xbmc is not None and not xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
                     return
                 timeout_sec = max(15, min(30, get_setting_int("OSD_Timer", 15)))
-                restarted = _show_replay_overlay(title, int(pct), timeout_sec, bezel_box=bezel_box)
+                restarted = _show_replay_overlay(title, int(pct), timeout_sec, bezel_box=bezel_box, cur_file=cur_file)
                 if restarted and self.isPlayingVideo() and self.getPlayingFile() == cur_file:
                     if xbmc is not None and chid:
                         vod_url = (
                             f"plugin://{ADDON_ID}/?mode=vod&chid={quote(chid)}"
-                            f"&vid={quote(cur_file)}&title={quote(title)}"
+                            f"&vid={quote(cur_file)}&title={quote(title)}&replay=1"
                         )
                         xbmc.Player().play(vod_url)
                     else:
@@ -3159,6 +3163,7 @@ def _show_replay_overlay(
     pct: int,
     timeout_sec: int = 8,
     bezel_box: tuple[float, float, float, float] | None = None,
+    cur_file: str = "",
 ) -> bool:
     """Show a non-blocking corner replay overlay that auto-closes after timeout_sec."""
     if not IN_KODI or xbmcgui is None:
@@ -3183,6 +3188,7 @@ def _show_replay_overlay(
             super().__init__()
             self.restarted = False
             self._closed = threading.Event()
+            self._opened = threading.Event()
             win_w = self.getWidth() or 1920
             win_h = self.getHeight() or 1080
             self.lbl_timer = None
@@ -3269,12 +3275,24 @@ def _show_replay_overlay(
                 self.addControl(self._bar_ctrl)
                 self._bar_ctrl.setAnimations(replay_anims)
             self.setFocus(self.btn_restart)
+            self._btn_id = self.btn_restart.getId()
+
+        def onInit(self) -> None:
+            self._opened.set()
+
+        def _trigger_restart(self) -> None:
+            self.restarted = True
+            self._closed.set()
+            self.close()
+
+        def onClick(self, controlId: int) -> None:
+            if controlId == self._btn_id:
+                self._trigger_restart()
 
         def onControl(self, control: Any) -> None:
-            if control == self.btn_restart:
-                self.restarted = True
-                self._closed.set()
-                self.close()
+            ctrl_id = getattr(control, "getId", lambda: -1)()
+            if control == self.btn_restart or ctrl_id == self._btn_id:
+                self._trigger_restart()
 
         def onAction(self, action: Any) -> None:
             try:
@@ -3302,29 +3320,42 @@ def _show_replay_overlay(
     dlg = _ReplayWindow()
 
     def _countdown() -> None:
-        rem = max(1, int(timeout_sec))
-        total_t = float(rem)
-        while rem > 0 and not dlg._closed.is_set():
+        dlg._opened.wait(1.5)
+        total_t = float(max(1, int(timeout_sec)))
+        deadline = time.monotonic() + total_t
+        while not dlg._closed.is_set():
             if get_monitor().abortRequested() or (
                 xbmc is not None and xbmc.getCondVisibility("System.ScreenSaverActive | System.DPMSActive")
             ):
                 break
+            if cur_file and xbmc is not None:
+                try:
+                    pl = xbmc.Player()
+                    if not pl.isPlayingVideo() or pl.getPlayingFile() != cur_file:
+                        break
+                except Exception:
+                    pass
+            rem_f = deadline - time.monotonic()
+            if rem_f <= 0:
+                break
+            rem = max(1, int(rem_f + 0.999))
             try:
                 if dlg.lbl_timer is not None:
                     dlg.lbl_timer.setLabel(f"Live in {rem}s")
                 if dlg._bar_ctrl is not None:
-                    dlg._bar_ctrl.setWidth(max(1, int(round(dlg._bar_w * (rem / total_t)))))
+                    dlg._bar_ctrl.setWidth(max(1, int(round(dlg._bar_w * (rem_f / total_t)))))
             except Exception:
                 pass
-            if dlg._closed.wait(1.0):
+            if dlg._closed.wait(min(1.0, max(0.1, rem_f))):
                 return
-            rem -= 1
         if not dlg._closed.is_set():
             dlg._closed.set()
-            try:
-                dlg.close()
-            except Exception:
-                pass
+            for _ in range(3):
+                try:
+                    dlg.close()
+                except Exception:
+                    pass
+                time.sleep(0.05)
 
     threading.Thread(target=_countdown, daemon=True).start()
     try:

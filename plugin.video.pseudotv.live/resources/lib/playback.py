@@ -914,6 +914,15 @@ def handle_plugin_call(argv: list[str] | None = None) -> None:
         if not resolved.get("duration") and params.get("duration", "").isdigit():
             resolved["duration"] = int(params["duration"])
         if mode == "vod":
+            if params.get("replay") == "1" and IN_KODI and xbmcgui and xbmcplugin and handle >= 0:
+                if channel_id:
+                    set_property(PROP_ACTIVE_CHANNEL, channel_id)
+                set_property(PROP_LIVE_SEEK_TARGET, "0")
+                set_property(PROP_LIVE_MODE, "vod")
+                set_property(PROP_LIVE_PROG_START, "0")
+                set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+                xbmcplugin.setResolvedUrl(handle, True, _build_kodi_listitem(resolved))
+                return
             _launch_vod_detached(channel_id, resolved, handle=handle)
             return
         if IN_KODI and xbmcgui and xbmcplugin and handle >= 0:

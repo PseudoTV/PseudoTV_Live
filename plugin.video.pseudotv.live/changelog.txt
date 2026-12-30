@@ -1,10 +1,15 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9f
+- Fixed: Multiroom client mode now resolves channel metadata, logos, rules, and Up Next data from the configured remote server URL.
+- Fixed: Resource-addon fillers now store portable `special://home/addons/...` paths instead of server-local filesystem paths so multiroom clients can play them across platforms.
+- Fixed: Replay/Restart overlay button handling, countdown synchronization, and direct VOD restart resolution.
 v.0.9.9e
 - Added: Automatic Multiroom CRDT sync for channel lineups, seasonal calendar overrides, custom shared filler lists, and playback bookmarks (`play_ledger`) with startup/beacon catch-up and duplicate PVR channel suppression.
 - Added: First-time Welcome Guide & tab-ordered Interactive UI Tour in Channel Studio, plus Shareable Seasonal Preset Packs and Custom Shared Filler Lists (all Kodi VFS/network protocols, collapsible by default).
 - Improved: Tiered Kodi-filter-first Seasonal Calendar matching (native `actor`, `director`, `studio`, `tag` filters with holiday-only genre fallbacks) and SQLite-indexed `holidays.json`.
 - Improved: Filler pipeline with dedicated Kodi version bumper pool (Mid/Post-Roll only, `Post-Roll %` gated), root-fallback-only `Chance %`, static `Post-Roll Count` (matches first, then generics), Auto Post-Roll TV network rounding, per-channel `None` / 3-state Off overrides, and live preview placeholders (removed redundant TV Grid Padding UI).
 - Improved: Lazy-loaded `resources/web/manager.html` with gzip + ETag caching and startup-prewarmed library facets.
+- Fixed: Skip Intro no longer shifts the EPG timeline during linear TV playback; it now runs only in VOD, DVR, and playlist modes (or when the media VOD rule is active).
 v.0.9.9d
 - Fixed: Android sleep/TV-off hang by running deferred EPG/top-up builds in a guarded background thread, skipping builds/reconciles during screensaver/DPMS, and closing overlay/replay windows on sleep.
 - Improved: Web UI Wiki now indexes Multiroom & Sync and uses user-friendly UI setting labels across all wiki pages.

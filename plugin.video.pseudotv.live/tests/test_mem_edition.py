@@ -1533,6 +1533,75 @@ def test_skip_intro_blocked_on_linear_tv_allowed_on_vod_and_playlist(monkeypatch
     assert seeks == [90.0, 90.0]
 
 
+def test_scan_filler_dir_virtual_root_uses_special_protocol(tmp_path):
+    from resources.lib.fillers import _scan_filler_dir
+
+    sub = tmp_path / "21"
+    sub.mkdir()
+    clip = sub / "bumper.mp4"
+    clip.write_bytes(b"00")
+    found = _scan_filler_dir(
+        str(tmp_path),
+        default_dur=15,
+        virtual_root="special://home/addons/resource.videos.bumpers.kodi/resources",
+    )
+    assert len(found) == 1
+    assert found[0]["path"] == "special://home/addons/resource.videos.bumpers.kodi/resources/21/bumper.mp4"
+    assert found[0]["tags"] == ["21"]
+
+
+def test_multiroom_client_resolves_remote_channel_meta_and_proxy_base(monkeypatch):
+    import io
+    import json
+    import urllib.request
+    from resources.lib.overlay import OverlayController
+    from resources.lib.services import MemService
+
+    monkeypatch.setattr("resources.lib.services.get_setting_bool", lambda k, d=False: True if k == "Enable_Client" else d)
+    monkeypatch.setattr("resources.lib.overlay.get_setting_bool", lambda k, d=False: True if k == "Enable_Client" else d)
+    monkeypatch.setattr("resources.lib.overlay.get_property", lambda k: "http://192.168.1.50:34567" if k == "remote_server_url" else "")
+    monkeypatch.setattr("resources.lib.playback.get_setting_bool", lambda k, d=False: True if k == "Enable_Client" else d)
+    monkeypatch.setattr("resources.lib.playback.get_property", lambda k: "http://192.168.1.50:34567" if k == "remote_server_url" else "")
+
+    class _FakeResp:
+        def __init__(self, body: dict):
+            self._buf = io.BytesIO(json.dumps(body).encode("utf-8"))
+
+        def read(self):
+            return self._buf.read()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda url, timeout=2.5: _FakeResp(
+            {
+                "id": "ptv_6",
+                "name": "Comedy HD",
+                "logo": "http://127.0.0.1:34567/logos/Comedy%20HD.png?v=2",
+                "rules": {"bug_pos": "BR"},
+            }
+        ),
+    )
+
+    svc = MemService.__new__(MemService)
+    svc.store = type("_EmptyStore", (), {"get_channel": lambda *a: None, "list_channels": lambda *a: []})()
+    cid, cname, logo, rules = svc._resolve_channel_meta("ptv_6")
+    assert cid == "ptv_6"
+    assert cname == "Comedy HD"
+    assert logo == "http://192.168.1.50:34567/logos/Comedy%20HD.png?v=2"
+    assert rules == {"bug_pos": "BR"}
+
+    oc = OverlayController()
+    assert oc._proxy_base() == "http://192.168.1.50:34567"
+
+
+
 
 
 
