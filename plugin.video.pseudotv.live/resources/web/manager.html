@@ -41,6 +41,7 @@
   body.instance-offline #pane-guide,
   body.instance-offline #pane-dvr,
   body.instance-offline #pane-seasonal,
+  body.instance-offline #pane-fillers,
   body.instance-offline #pane-backup,
   body.instance-offline #stats,
   body.instance-offline #rebuildAllBtn {
@@ -358,6 +359,7 @@
   <div class="tab" data-tab="guide" onclick="switchTab('guide', this)">Live EPG Guide</div>
   <div class="tab" data-tab="dvr" onclick="switchTab('dvr', this)">DVR &amp; Timers</div>
   <div class="tab" data-tab="seasonal" onclick="switchTab('seasonal', this)">Seasonal Calendar</div>
+  <div class="tab" data-tab="fillers" onclick="switchTab('fillers', this)">Fillers</div>
   <div class="tab" data-tab="multiroom" onclick="switchTab('multiroom', this)">Multiroom Proxy</div>
   <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">Backup &amp; System</div>
   <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Help &amp; About</div>
@@ -435,6 +437,142 @@
       <thead><tr><th>Type</th><th>Channel</th><th>Title</th><th>Airs At</th><th>Action</th></tr></thead>
       <tbody id="tmrBody"></tbody>
     </table>
+  </section>
+
+  <!-- FILLERS TAB -->
+  <section id="pane-fillers" class="pane">
+    <div class="toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div>
+        <h2 style="margin:0;font-size:1.05rem">Filler Manager &amp; Pool Inspector</h2>
+        <small class="hint">Configure global pre-roll, mid-roll, and post-roll rules, resource packs, custom shared filler lists, and inspect all indexed clips.</small>
+      </div>
+      <div class="toolbar" style="margin:0;gap:8px">
+        <button type="button" class="sec" onclick="rescanFillersPool()" title="Re-scan Kodi resource addons, filler folders, and custom shared fillers">Rescan Fillers</button>
+        <button type="button" class="blue" onclick="saveSettings()" title="Save global filler settings and resource addon selections">Save Filler Settings</button>
+      </div>
+    </div>
+    <div id="fillerPoolSummary" class="toolbar" style="gap:8px;flex-wrap:wrap;margin:10px 0 12px"></div>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">Global Filler Rules &amp; Chances <small class="hint" style="font-weight:400">(Overridden Per-Channel)</small></h3>
+        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px;margin-bottom:10px">
+          <label title="Master switch allowing bumpers, ratings, commercials, and trailers to play between shows and in Auto Post-Roll gaps."><input type="checkbox" id="set_Enable_Fillers" /> Enable Fillers (Bumpers, Ratings, Commercials, Trailers)</label>
+          <label title="Allows trailers from your Kodi movie library (local or YouTube) to be used as trailer fillers."><input type="checkbox" id="set_Include_Trailers_KODI" /> Include Kodi Movie Trailers (YouTube &amp; Local)</label>
+          <label title="Inserts mid-roll filler breaks at EDL scene/commercial markers on long programmes."><input type="checkbox" id="set_Enable_Midroll" /> Insert EDL Mid-Roll Breaks</label>
+          <label title="Creates local filler folders (bumpers, commercials, trailers, ratings) under User Folder if missing."><input type="checkbox" id="set_Build_Filler_Folders" /> Auto-Create Filler Folders</label>
+        </div>
+        <div class="grid2">
+          <div class="field"><label title="Global pre-roll filler level before programmes (0 = Off, 1+ = enabled before shows).">Pre-Roll Mode</label><input id="set_Enable_Preroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = enabled before shows (overridden by channel <code>filler_mode</code>).</small></div>
+          <div class="field"><label title="Percentage chance (0–100) of using generic root-folder Pre-Roll fillers when no channel-specific tag matches (0 = Disabled).">Pre-Roll Root Chance (%)</label><input id="set_Random_Pre_Chance" type="number" min="0" max="100" /><small class="hint">Generic root-folder fallback odds (0 = Off).</small></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label title="Global post-roll filler level after programmes (0 = Off, 1+ = enabled).">Post-Roll Mode</label><input id="set_Enable_Postroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = commercials/trailers after shows.</small></div>
+          <div class="field"><label title="Percentage chance (0–100) of using generic root-folder Post-Roll fillers and Kodi version bumpers when no channel tag matches (0 = Disabled).">Post-Roll Root Chance (%)</label><input id="set_Random_Post_Chance" type="number" min="0" max="100" /><small class="hint">Generic root fallback &amp; Kodi bumper odds (0 = Off).</small></div>
+        </div>
+        <div class="field" style="max-width:260px">
+          <label title="Minimum show runtime (minutes) required before EDL mid-roll commercial breaks are inserted (e.g. 45 = only on shows 45+ minutes long).">Mid-Roll Min Duration (min)</label>
+          <input id="set_Midroll_Min_Minutes" type="number" min="5" max="240" />
+          <small class="hint">Min runtime before EDL mid-rolls fire (channel <code>commercial_break_min</code> overrides).</small>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Kodi Filler Resource Addons</h3>
+        <p style="margin:0 0 10px;color:var(--muted);font-size:0.8rem">Select installed Kodi resource packs for each filler pool. Subfolder names automatically act as genre/channel/rating tags.</p>
+        <div class="field">
+          <label title="Kodi resource addons providing channel bumpers.">Bumpers Resource Addons</label>
+          <div class="ms-drop" id="resDrop_Resource_Bumpers">
+            <button type="button" class="ms-btn" id="resBtn_Resource_Bumpers" onclick="toggleResourceDrop('Resource_Bumpers', event)"><span>Select bumper resource addons...</span><span>▾</span></button>
+            <div class="ms-menu" id="resMenu_Resource_Bumpers" onclick="event.stopPropagation()"></div>
+          </div>
+          <input type="hidden" id="set_Resource_Bumpers" />
+        </div>
+        <div class="field">
+          <label title="Kodi resource addons providing MPAA/TV rating cards.">Ratings Resource Addons</label>
+          <div class="ms-drop" id="resDrop_Resource_Ratings">
+            <button type="button" class="ms-btn" id="resBtn_Resource_Ratings" onclick="toggleResourceDrop('Resource_Ratings', event)"><span>Select rating resource addons...</span><span>▾</span></button>
+            <div class="ms-menu" id="resMenu_Resource_Ratings" onclick="event.stopPropagation()"></div>
+          </div>
+          <input type="hidden" id="set_Resource_Ratings" />
+        </div>
+        <div class="field">
+          <label title="Kodi resource addons providing audio/video codec bumper clips (Atmos, DTS, HEVC, 4K, etc.).">Codecs Resource Addons</label>
+          <div class="ms-drop" id="resDrop_Resource_Codecs">
+            <button type="button" class="ms-btn" id="resBtn_Resource_Codecs" onclick="toggleResourceDrop('Resource_Codecs', event)"><span>Select codec resource addons...</span><span>▾</span></button>
+            <div class="ms-menu" id="resMenu_Resource_Codecs" onclick="event.stopPropagation()"></div>
+          </div>
+          <input type="hidden" id="set_Resource_Codecs" />
+        </div>
+        <div class="field">
+          <label title="Kodi resource addons providing commercial/advert clips.">Adverts Resource Addons</label>
+          <div class="ms-drop" id="resDrop_Resource_Adverts">
+            <button type="button" class="ms-btn" id="resBtn_Resource_Adverts" onclick="toggleResourceDrop('Resource_Adverts', event)"><span>Select advert resource addons...</span><span>▾</span></button>
+            <div class="ms-menu" id="resMenu_Resource_Adverts" onclick="event.stopPropagation()"></div>
+          </div>
+          <input type="hidden" id="set_Resource_Adverts" />
+        </div>
+        <div class="field">
+          <label title="Kodi resource addons providing movie trailers.">Trailers Resource Addons</label>
+          <div class="ms-drop" id="resDrop_Resource_Trailers">
+            <button type="button" class="ms-btn" id="resBtn_Resource_Trailers" onclick="toggleResourceDrop('Resource_Trailers', event)"><span>Select trailer resource addons...</span><span>▾</span></button>
+            <div class="ms-menu" id="resMenu_Resource_Trailers" onclick="event.stopPropagation()"></div>
+          </div>
+          <input type="hidden" id="set_Resource_Trailers" />
+        </div>
+      </div>
+    </div>
+
+    <details class="card" style="margin-top:14px">
+      <summary style="cursor:pointer;font-weight:700;color:var(--accent)">Custom Shared Filler Lists (Playable Kodi Paths &amp; URLs)</summary>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 8px">
+        <p style="margin:0;color:var(--muted);font-size:0.78rem;flex:1;min-width:220px">Curate &amp; share filler clips per category. All Kodi VFS/network protocols (<code>special://</code>, <code>upnp://</code>, <code>plugin://</code>, <code>smb://</code>, <code>nfs://</code>, <code>https://</code>) are allowed.</p>
+        <div class="toolbar" style="margin:0;gap:6px">
+          <button type="button" class="sec" onclick="exportCustomFillers(false)" title="Export the selected filler category as a shareable .json list">Export Category</button>
+          <button type="button" class="sec" onclick="exportCustomFillers(true)" title="Export all custom filler categories as a single .json pack">Export All</button>
+          <label class="sec" style="display:inline-flex;align-items:center;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.82rem" title="Import a .json filler list or pack (only Kodi VFS and non-local URLs are accepted)">
+            Import Pack<input type="file" accept=".json,application/json" style="display:none" onchange="importCustomFillers(this)" />
+          </label>
+        </div>
+      </div>
+      <div class="toolbar" style="gap:6px;margin-bottom:8px">
+        <select id="cfCat" onchange="renderCustomFillersList()" title="Select filler category to curate">
+          <option value="bumper">Bumpers</option>
+          <option value="rating">Ratings</option>
+          <option value="codec">Codecs</option>
+          <option value="commercial">Commercials</option>
+          <option value="trailer">Trailers</option>
+        </select>
+        <input id="cfTitle" placeholder="Title (e.g. Retro Bumper)" style="min-width:140px;flex:1" />
+        <input id="cfPath" placeholder="https://... or special://... or smb://..." style="min-width:210px;flex:2" />
+        <input id="cfDur" type="number" min="1" value="30" style="width:72px" title="Duration in seconds" />
+        <input id="cfTags" placeholder="Tags (comma-sep)" style="min-width:110px;flex:1" />
+        <button type="button" class="blue" onclick="addCustomFillerItem()">+ Add</button>
+      </div>
+      <div id="cfList" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
+    </details>
+
+    <div class="card" style="margin-top:14px">
+      <div class="toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <h3 style="margin:0">Indexed Filler Pool</h3>
+        <div class="toolbar" style="margin:0;gap:8px;flex-wrap:wrap">
+          <select id="fpCatFilter" onchange="loadFillersPool(false)" title="Filter indexed fillers by category">
+            <option value="">All Categories</option>
+            <option value="bumper">Bumpers</option>
+            <option value="kodi_bumper">Kodi Version</option>
+            <option value="rating">Ratings</option>
+            <option value="codec">Codecs</option>
+            <option value="commercial">Commercials</option>
+            <option value="trailer">Trailers</option>
+          </select>
+          <input id="fpSearch" placeholder="Search title, tag, or path..." oninput="scheduleFillerPoolSearch()" style="min-width:220px" />
+          <label class="sec" style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.06);cursor:pointer;font-size:0.8rem" title="When filtering by keyword/channel/genre, also include generic root-folder ('all') fallback clips"><input type="checkbox" id="fpIncludeAll" onchange="loadFillersPool(false)" /> Include &quot;all&quot;</label>
+          <button type="button" class="sec" onclick="loadFillersPool(false)">Refresh</button>
+        </div>
+      </div>
+      <div style="margin:0 0 10px;padding:8px 11px;border-radius:7px;background:rgba(93,173,226,0.1);border:1px solid rgba(93,173,226,0.3);font-size:0.79rem;line-height:1.4;color:#d6eaf8">
+        <strong>How Folder Tags &amp; Root Fallback Work:</strong> Clips inside subfolders (e.g. <code>bumpers/Sci-Fi/</code>, <code>ratings/TV-14/</code>) match channels by tag, genre, studio, or rating. Clips in the bare <strong>root folder</strong> (tagged <em>all</em>) act as generic fillers for any channel when no tag matches, and are throttled by <strong>Pre-Roll / Post-Roll Root Chance (%)</strong> (Kodi Version clips also follow Post-Roll Root Chance) so generic clips aren't overused.
+      </div>
+      <div id="fpList" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
+    </div>
   </section>
 
   <!-- MULTIROOM TAB -->
@@ -600,7 +738,7 @@
     <div class="inst-tabs" id="settingsSubTabs" style="margin-bottom:14px">
       <button type="button" class="inst-tab active" data-sub="general" onclick="switchSettingsSub('general', this)">General</button>
       <button type="button" class="inst-tab" data-sub="playback" onclick="switchSettingsSub('playback', this)">Playback &amp; Overlays</button>
-      <button type="button" class="inst-tab" data-sub="fillers" onclick="switchSettingsSub('fillers', this)">Fillers &amp; Media</button>
+      <button type="button" class="inst-tab" data-sub="fillers" onclick="switchSettingsSub('fillers', this)">Media &amp; Durations</button>
       <button type="button" class="inst-tab" data-sub="multiroom" onclick="switchSettingsSub('multiroom', this)">Multiroom</button>
       <button type="button" class="inst-tab" data-sub="ai" onclick="switchSettingsSub('ai', this)">AI &amp; Integrations</button>
       <button type="button" class="inst-tab" data-sub="diag" onclick="switchSettingsSub('diag', this)">Diagnostics</button>
@@ -635,7 +773,6 @@
             <label title="Automatically scans your Kodi library on startup/schedules to discover missing predefined channels."><input type="checkbox" id="set_Enable_Autotune" /> Enable Autotune Discovery</label>
             <label title="Exposes channel group tags in M3U so Kodi Live TV shows category filter tabs."><input type="checkbox" id="set_Enable_Grouping" /> Enable EPG Channel Groups</label>
             <label title="Falls back to the nearest upcoming seasonal holiday channel when no holiday is active today."><input type="checkbox" id="set_Nearest_Holiday" /> Nearest Holiday Fallback (Seasonal)</label>
-            <label title="Creates local filler folders (bumpers, commercials, trailers, ratings) under User Folder if missing."><input type="checkbox" id="set_Build_Filler_Folders" /> Auto-Create Filler Folders</label>
             <label title="Automatically tells PVR IPTV Simple to reload when channels or guide data change."><input type="checkbox" id="set_Enable_PVR_RELOAD" /> Auto-Reload IPTV Simple on Changes</label>
             <label title="Allows background guide builds and top-ups to run while video or radio is playing."><input type="checkbox" id="set_Run_While_Playing" /> Build Guide While Playing</label>
             <label title="Automatically removes DVR recording entries older than 14 days."><input type="checkbox" id="set_Clean_Recordings" /> Auto-Prune Old Recordings (14d)</label>
@@ -782,93 +919,20 @@
           </div>
         </div>
         <div class="card">
-          <h3 style="margin-top:0">Interleave &amp; Fillers <small class="hint" style="font-weight:400">(Global Defaults)</small></h3>
+          <h3 style="margin-top:0">Interleave &amp; Fillers</h3>
           <div class="grid2">
             <div class="field"><label title="Default number of consecutive episodes/items per show or path before alternating to the next (0 = Off, leaves default/XSP order as-is). Example: 1 = A, B, A, B; 2 = A, A, B, B.">Interleave Count</label><input id="set_Interleave_Set" type="number" min="0" max="25" /><small class="hint">0 = Off (preserve default/XSP order); <code>1</code> = 1-by-1, <code>2</code> = 2-by-2 when interleaving.</small></div>
             <div class="field"><label title="When set above 1, automatically enables Even Shows Interleave on multi-show channels with order=default (e.g. 2 = 2 episodes per show before rotating; 0 = off).">Even Distribution</label><input id="set_Enable_Even" type="number" min="0" max="10" /><small class="hint">&gt;1 auto-enables interleave on channels with <code>order=default</code>.</small></div>
           </div>
-          <div class="grid2">
-            <div class="field"><label title="Global pre-roll filler level before programmes (e.g. 0 = Off, 1 = Enabled using Pre-Roll Chance, 2+ = higher frequency).">Pre-Roll Mode</label><input id="set_Enable_Preroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = enabled before shows (overridden by channel <code>filler_mode</code>).</small></div>
-            <div class="field"><label title="Percentage chance (0–100) of inserting a bumper/rating pre-roll clip before a show (e.g. 50 = roughly half the time).">Pre-Roll Chance (%)</label><input id="set_Random_Pre_Chance" type="number" min="0" max="100" /><small class="hint">Probability of inserting pre-roll clips.</small></div>
-          </div>
-          <div class="grid2">
-            <div class="field"><label title="Global post-roll filler level after programmes and inside TV Grid Padding gaps (e.g. 0 = Off, 1 = Enabled).">Post-Roll Mode</label><input id="set_Enable_Postroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = commercials/trailers after shows &amp; in grid gaps.</small></div>
-            <div class="field"><label title="Percentage chance (0–100) of inserting a commercial/trailer post-roll clip after a show (e.g. 50 = roughly half the time).">Post-Roll Chance (%)</label><input id="set_Random_Post_Chance" type="number" min="0" max="100" /><small class="hint">Probability of inserting post-roll clips.</small></div>
-          </div>
-          <div class="grid2">
-            <div class="field"><label title="Minimum show runtime (minutes) required before EDL mid-roll commercial breaks are inserted (e.g. 45 = only on shows 45+ minutes long).">Mid-Roll Min Duration (min)</label><input id="set_Midroll_Min_Minutes" type="number" min="5" max="240" /><small class="hint">Min runtime before EDL mid-rolls fire (channel <code>commercial_break_min</code> overrides).</small></div>
-            <div class="field" style="display:flex;align-items:flex-end;padding-bottom:8px"><label title="Inserts mid-roll filler breaks at EDL scene/commercial markers on long programmes."><input type="checkbox" id="set_Enable_Midroll" /> Insert EDL Mid-Roll Breaks</label></div>
-          </div>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label title="Master switch allowing bumpers, ratings, commercials, and trailers to play between shows and in grid gaps."><input type="checkbox" id="set_Enable_Fillers" /> Enable Fillers (Bumpers, Trailers, Adverts)</label>
-            <label title="Allows trailers from your Kodi movie library (local or YouTube) to be used as trailer fillers."><input type="checkbox" id="set_Include_Trailers_KODI" /> Include Kodi Movie Trailers (YouTube &amp; Local)</label>
             <label title="Forces interleaved shows to keep strict episode sequence across rotations."><input type="checkbox" id="set_Enable_Even_Force_Episode" /> Even Distribution: Force Episode Mode</label>
             <label title="Shuffles the source order when using Even Distribution interleave."><input type="checkbox" id="set_Enable_Even_Force_Random" /> Even Distribution: Force Random Order</label>
           </div>
-          <details class="lib-grp" style="margin-top:8px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:rgba(0,0,0,0.2)">
-            <summary><span>Filler Resource Addons</span><span class="cnt">optional</span></summary>
-            <div class="field" style="margin-top:6px">
-              <label title="Kodi resource addons providing channel bumpers.">Bumpers Resource Addons</label>
-              <div class="ms-drop" id="resDrop_Resource_Bumpers">
-                <button type="button" class="ms-btn" id="resBtn_Resource_Bumpers" onclick="toggleResourceDrop('Resource_Bumpers', event)"><span>Select bumper resource addons...</span><span>▾</span></button>
-                <div class="ms-menu" id="resMenu_Resource_Bumpers" onclick="event.stopPropagation()"></div>
-              </div>
-              <input type="hidden" id="set_Resource_Bumpers" />
-            </div>
-            <div class="field">
-              <label title="Kodi resource addons providing MPAA/TV rating cards.">Ratings Resource Addons</label>
-              <div class="ms-drop" id="resDrop_Resource_Ratings">
-                <button type="button" class="ms-btn" id="resBtn_Resource_Ratings" onclick="toggleResourceDrop('Resource_Ratings', event)"><span>Select rating resource addons...</span><span>▾</span></button>
-                <div class="ms-menu" id="resMenu_Resource_Ratings" onclick="event.stopPropagation()"></div>
-              </div>
-              <input type="hidden" id="set_Resource_Ratings" />
-            </div>
-            <div class="field">
-              <label title="Kodi resource addons providing commercial/advert clips.">Adverts Resource Addons</label>
-              <div class="ms-drop" id="resDrop_Resource_Adverts">
-                <button type="button" class="ms-btn" id="resBtn_Resource_Adverts" onclick="toggleResourceDrop('Resource_Adverts', event)"><span>Select advert resource addons...</span><span>▾</span></button>
-                <div class="ms-menu" id="resMenu_Resource_Adverts" onclick="event.stopPropagation()"></div>
-              </div>
-              <input type="hidden" id="set_Resource_Adverts" />
-            </div>
-            <div class="field">
-              <label title="Kodi resource addons providing movie trailers.">Trailers Resource Addons</label>
-              <div class="ms-drop" id="resDrop_Resource_Trailers">
-                <button type="button" class="ms-btn" id="resBtn_Resource_Trailers" onclick="toggleResourceDrop('Resource_Trailers', event)"><span>Select trailer resource addons...</span><span>▾</span></button>
-                <div class="ms-menu" id="resMenu_Resource_Trailers" onclick="event.stopPropagation()"></div>
-              </div>
-              <input type="hidden" id="set_Resource_Trailers" />
-            </div>
-          </details>
-          <details class="card" style="margin-top:14px;background:rgba(0,0,0,0.2)">
-            <summary style="cursor:pointer;font-weight:700;color:var(--accent)">Custom Shared Filler Lists (Playable Kodi Paths &amp; URLs)</summary>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 8px">
-              <p style="margin:0;color:var(--muted);font-size:0.78rem;flex:1;min-width:220px">Curate &amp; share filler clips per category. All Kodi VFS/network protocols (<code>special://</code>, <code>upnp://</code>, <code>plugin://</code>, <code>smb://</code>, <code>nfs://</code>, <code>https://</code>) are allowed.</p>
-              <div class="toolbar" style="margin:0;gap:6px">
-                <button type="button" class="sec" onclick="exportCustomFillers(false)" title="Export the selected filler category as a shareable .json list">Export Category</button>
-                <button type="button" class="sec" onclick="exportCustomFillers(true)" title="Export all custom filler categories as a single .json pack">Export All</button>
-                <label class="sec" style="display:inline-flex;align-items:center;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.82rem" title="Import a .json filler list or pack (only Kodi VFS and non-local URLs are accepted)">
-                  Import Pack<input type="file" accept=".json,application/json" style="display:none" onchange="importCustomFillers(this)" />
-                </label>
-              </div>
-            </div>
-            <div class="toolbar" style="gap:6px;margin-bottom:8px">
-              <select id="cfCat" onchange="renderCustomFillersList()" title="Select filler category to curate">
-                <option value="bumper">Bumpers</option>
-                <option value="rating">Ratings</option>
-                <option value="commercial">Commercials</option>
-                <option value="trailer">Trailers</option>
-                <option value="preroll">Pre-Roll</option>
-                <option value="postroll">Post-Roll</option>
-              </select>
-              <input id="cfTitle" placeholder="Title (e.g. Retro Bumper)" style="min-width:140px;flex:1" />
-              <input id="cfPath" placeholder="https://... or special://... or smb://..." style="min-width:210px;flex:2" />
-              <input id="cfDur" type="number" min="1" value="30" style="width:72px" title="Duration in seconds" />
-              <input id="cfTags" placeholder="Tags (comma-sep)" style="min-width:110px;flex:1" />
-              <button type="button" class="blue" onclick="addCustomFillerItem()">+ Add</button>
-            </div>
-            <div id="cfList" style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
-          </details>
+          <div style="margin-top:14px;padding:12px;border-radius:8px;background:rgba(93,173,226,0.1);border:1px solid rgba(93,173,226,0.3)">
+            <strong style="color:#fff">Filler Rules, Resource Packs &amp; Custom Lists</strong>
+            <p style="margin:6px 0 10px;color:var(--muted);font-size:0.82rem">All global Pre-Roll / Mid-Roll / Post-Roll settings, Resource Addons, Custom Shared Filler Lists, and the Indexed Filler Pool browser now live in the dedicated <strong>Fillers</strong> tab.</p>
+            <button type="button" class="blue" onclick="switchTab('fillers')">Open Fillers Tab</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1175,7 +1239,8 @@
               <label title="Explicitly disable all fillers on this channel even when global Fillers are enabled."><input type="checkbox" value="none" onchange="onFillerCheckChange(this)" /> None (Disable Fillers)</label>
               <label title="Custom Pre-Roll clips played before programmes."><input type="checkbox" value="preroll" onchange="onFillerCheckChange(this)" /> Pre-Roll</label>
               <label title="Played before programmes (Pre-Roll)."><input type="checkbox" value="bumper" onchange="onFillerCheckChange(this)" /> Bumpers (Pre-Roll)</label>
-              <label title="MPAA/TV rating &amp; audio/video codec cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange(this)" /> Ratings &amp; Codecs (Pre-Roll)</label>
+              <label title="MPAA/TV rating cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange(this)" /> Ratings (Pre-Roll)</label>
+              <label title="Audio/video codec bumper clips (Atmos, DTS, HEVC, 4K, etc.) played before programmes (Pre-Roll)."><input type="checkbox" value="codec" onchange="onFillerCheckChange(this)" /> Codecs (Pre-Roll)</label>
               <label title="Played after programmes, in grid gaps, and at EDL mid-rolls (Post / Mid-Roll)."><input type="checkbox" value="commercial" onchange="onFillerCheckChange(this)" /> Commercials (Post / Mid-Roll)</label>
               <label title="Movie/show trailers played after programmes and in grid gaps (Post / Mid-Roll)."><input type="checkbox" value="trailer" onchange="onFillerCheckChange(this)" /> Trailers (Post / Mid-Roll)</label>
               <label title="Custom Post-Roll clips played after programmes."><input type="checkbox" value="postroll" onchange="onFillerCheckChange(this)" /> Post-Roll</label>
@@ -2035,6 +2100,7 @@ function switchTab(name, el) {
   if (name === 'dvr') loadDvr();
   if (name === 'settings') loadSettings();
   if (name === 'seasonal') loadSeasonalMonth();
+  if (name === 'fillers') loadFillersTab();
   if (name === 'multiroom') loadPeers();
   if (name === 'wiki') loadWikiIndex();
 }
@@ -5370,7 +5436,7 @@ const SETTINGS_KEYS = [
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
   ['Interleave_Set', 'int'], ['Enable_Even', 'int'], ['Enable_Even_Force_Episode', 'bool'], ['Enable_Even_Force_Random', 'bool'], ['Enable_Preroll', 'int'], ['Random_Pre_Chance', 'int'],
   ['Enable_Postroll', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'],
-  ['Resource_Bumpers', 'str'], ['Resource_Ratings', 'str'], ['Resource_Adverts', 'str'], ['Resource_Trailers', 'str'],
+  ['Resource_Bumpers', 'str'], ['Resource_Ratings', 'str'], ['Resource_Codecs', 'str'], ['Resource_Adverts', 'str'], ['Resource_Trailers', 'str'],
   ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Enable_ZeroConf', 'bool'], ['Enable_Peer_Lineup_Sync', 'bool'], ['Disabled_Peers', 'str'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
   ['Trakt_Client_ID', 'str'], ['Trakt_Username', 'str'], ['Allow_Artificial_Intelligence', 'bool'],
   ['Enable_Generative_Artwork', 'bool'], ['Generative_Contextual_Model', 'str'], ['Generative_Image_Model', 'str'], ['Generative_Image_Style', 'str'],
@@ -5415,6 +5481,7 @@ const RESOURCE_PICKERS = [
   ['Resource_Overlays', 'images', 'Select overlay resource addons...'],
   ['Resource_Bumpers', 'videos', 'Select bumper resource addons...'],
   ['Resource_Ratings', 'videos', 'Select rating resource addons...'],
+  ['Resource_Codecs', 'videos', 'Select codec resource addons...'],
   ['Resource_Adverts', 'videos', 'Select advert resource addons...'],
   ['Resource_Trailers', 'videos', 'Select trailer resource addons...'],
 ];
@@ -5753,6 +5820,111 @@ async function importCustomFillers(input) {
   }
 }
 
+let _fpSearchTimer = null;
+let _fpShownItems = [];
+let _fpMatchedTotal = 0;
+let _fpAutoRescanned = false;
+function scheduleFillerPoolSearch() {
+  clearTimeout(_fpSearchTimer);
+  _fpSearchTimer = setTimeout(() => loadFillersPool(false), 220);
+}
+
+async function loadFillersTab() {
+  await Promise.all([loadSettings(), loadCustomFillers(), loadFillersPool(false)]);
+}
+
+async function loadFillersPool(append = false, loadAll = false) {
+  const cat = document.getElementById('fpCatFilter')?.value || '';
+  const q = (document.getElementById('fpSearch')?.value || '').trim();
+  const incAll = document.getElementById('fpIncludeAll')?.checked ? 1 : 0;
+  const listEl = document.getElementById('fpList');
+  const sumEl = document.getElementById('fillerPoolSummary');
+  const offset = append ? _fpShownItems.length : 0;
+  const limit = loadAll ? 5000 : 250;
+  try {
+    const url = apiUrl(`/api/fillers/pool?category=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&include_all=${incAll}&limit=${limit}&offset=${offset}`);
+    const data = await fetch(url).then(r => r.json());
+    const pageItems = data.items || [];
+    _fpShownItems = append ? [..._fpShownItems, ...pageItems] : pageItems;
+    _fpMatchedTotal = Number(data.matched_total ?? _fpShownItems.length);
+    if (sumEl) {
+      const counts = data.counts || {};
+      const roots = data.root_counts || {};
+      const labels = [
+        ['bumper', 'Bumpers'],
+        ['kodi_bumper', 'Kodi Version'],
+        ['rating', 'Ratings'],
+        ['codec', 'Codecs'],
+        ['commercial', 'Commercials'],
+        ['trailer', 'Trailers'],
+      ];
+      if ((counts.preroll || 0) > 0) labels.push(['preroll', 'Pre-Roll']);
+      if ((counts.postroll || 0) > 0) labels.push(['postroll', 'Post-Roll']);
+      sumEl.innerHTML =
+        `<span class="badge" style="border-color:var(--accent);color:#fff">Total: <b>${data.total || 0}</b></span>` +
+        labels.map(([k, lbl]) => {
+          const c = counts[k] || 0;
+          const r = roots[k] || 0;
+          return `<span class="badge" title="${r} generic root-folder clip(s)">${lbl}: <b>${c}</b>${r ? ` <small style="color:var(--muted)">(${r} root)</small>` : ''}</span>`;
+        }).join('') +
+        (data.filler_root ? `<span class="badge" style="color:var(--muted)" title="Local filler folder root">Root: <code>${escHtml(data.filler_root)}</code></span>` : '');
+    }
+    if (listEl) {
+      if (!_fpShownItems.length) {
+        if ((data.total || 0) === 0 && !append && !_fpAutoRescanned) {
+          _fpAutoRescanned = true;
+          listEl.innerHTML = '<div style="color:var(--muted);font-size:0.82rem;padding:8px">Scanning filler pool...</div>';
+          fetch(apiUrl('/api/fillers/rescan'), { method: 'POST' })
+            .then(() => setTimeout(() => loadFillersPool(false), 1800))
+            .catch(() => {});
+          return;
+        }
+        listEl.innerHTML = '<div style="color:var(--muted);font-size:0.82rem;padding:8px">No indexed fillers match this filter. Click <b>Rescan Fillers</b> or add items in Custom Shared Filler Lists.</div>';
+        return;
+      }
+      const qLow = q.toLowerCase();
+      const rowsHtml = _fpShownItems.map(it => {
+        const hlStyle = 'border-color:var(--accent);color:#fff;background:rgba(93,173,226,0.22)';
+        const tags = (it.tags && it.tags.length)
+          ? it.tags.map(t => {
+              const hit = qLow && String(t).toLowerCase().includes(qLow);
+              return `<span class="badge" style="padding:1px 6px;font-size:0.72rem;${hit ? hlStyle : ''}" title="Folder / match tag (channel name, genre, studio, etc.)">${escHtml(t)}</span>`;
+            }).join(' ')
+          : (it.is_root ? `<span class="badge" style="padding:1px 6px;font-size:0.72rem;${qLow === 'all' ? hlStyle : 'color:var(--muted)'}" title="Generic root-folder clip — applies to all channels via Root Chance %">all</span>` : '');
+        const ratHit = qLow && it.rating && String(it.rating).toLowerCase().includes(qLow);
+        const rat = it.rating ? ` <span class="badge" style="padding:1px 6px;font-size:0.72rem;${ratHit ? hlStyle : ''}" title="MPAA / TV rating match">${escHtml(it.rating)}</span>` : '';
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 9px;background:rgba(255,255,255,0.04);border-radius:6px;font-size:0.8rem">` +
+          `<div style="min-width:0;overflow:hidden;flex:1">` +
+          `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="color:#fff">${escHtml(it.title || 'Filler')}</b>` +
+          `<span class="badge" style="padding:1px 6px;font-size:0.72rem;color:var(--accent)">${escHtml(it.category || '')}</span>` +
+          `<span style="color:var(--muted)">${it.duration || 0}s</span>${rat}${tags}</div>` +
+          `<code style="font-size:0.73rem;color:var(--muted);word-break:break-all">${escHtml(it.path || '')}</code>` +
+          `</div></div>`;
+      }).join('');
+      const rem = Math.max(0, _fpMatchedTotal - _fpShownItems.length);
+      const footer = rem > 0
+        ? `<div class="toolbar" style="justify-content:space-between;padding:8px 4px 2px;margin:0"><span style="color:var(--muted);font-size:0.78rem">Showing ${_fpShownItems.length} of ${_fpMatchedTotal} matching items</span><div class="toolbar" style="margin:0;gap:6px"><button type="button" class="sec" onclick="loadFillersPool(true, false)">Load More (+${Math.min(250, rem)})</button><button type="button" class="sec" onclick="loadFillersPool(true, true)">Show All (${_fpMatchedTotal})</button></div></div>`
+        : `<div style="color:var(--muted);font-size:0.76rem;padding:4px 2px">Showing all ${_fpShownItems.length} matching item(s).</div>`;
+      listEl.innerHTML = rowsHtml + footer;
+    }
+  } catch (e) {
+    if (listEl) listEl.innerHTML = '<div style="color:var(--red);font-size:0.82rem;padding:8px">Failed to load filler pool.</div>';
+  }
+}
+
+async function rescanFillersPool() {
+  const listEl = document.getElementById('fpList');
+  if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-size:0.82rem;padding:8px">Scanning filler pool in background...</div>';
+  try {
+    const res = await fetch(apiUrl('/api/fillers/rescan'), { method: 'POST' }).then(r => r.json());
+    await loadFillersPool(false);
+    setTimeout(() => { if (document.getElementById('pane-fillers')?.classList.contains('active')) loadFillersPool(false); }, 2500);
+    showToast(res.scanning ? 'Filler rescan started in background...' : `Filler pool rescanned (${res.total || 0} total clips indexed).`, 'success');
+  } catch (e) {
+    showToast('Filler rescan failed: ' + e.message, 'error');
+  }
+}
+
 async function loadSettings() {
   setSettingsDirty(false);
   loadCustomFillers();
@@ -5974,7 +6146,12 @@ try {
   const es = new EventSource('/events');
   es.onopen = () => { STATE.localStatus = 'online'; renderInstanceTabs(); };
   es.onerror = () => { STATE.localStatus = 'offline'; renderInstanceTabs(); };
-  es.onmessage = () => scheduleLoadAll();
+  es.onmessage = (ev) => {
+    scheduleLoadAll();
+    if (document.getElementById('pane-fillers')?.classList.contains('active') && String(ev?.data || '').includes('fillers_updated')) {
+      loadFillersPool(false);
+    }
+  };
 } catch (e) {}
 
 function setInlineBusy(el, text) {

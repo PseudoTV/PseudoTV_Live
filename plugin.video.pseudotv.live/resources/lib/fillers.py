@@ -35,6 +35,7 @@ from typing import Any
 
 from .constants import (
     FILLER_BUMPER,
+    FILLER_CODEC,
     FILLER_COMMERCIAL,
     FILLER_POSTROLL,
     FILLER_PREROLL,
@@ -254,6 +255,7 @@ FILLER_KODI_BUMPER = "kodi_bumper"
 FILLER_CATEGORIES = (
     FILLER_BUMPER,
     FILLER_RATING,
+    FILLER_CODEC,
     FILLER_COMMERCIAL,
     FILLER_TRAILER,
     FILLER_PREROLL,
@@ -264,6 +266,7 @@ FILLER_CATEGORIES = (
 _CAT_ALIASES = {
     "bumpers": FILLER_BUMPER,
     "ratings": FILLER_RATING,
+    "codecs": FILLER_CODEC,
     "commercials": FILLER_COMMERCIAL,
     "adverts": FILLER_COMMERCIAL,
     "advert": FILLER_COMMERCIAL,
@@ -388,6 +391,7 @@ class FillerPool:
             FILLER_COMMERCIAL: [],
             FILLER_TRAILER: [],
             FILLER_RATING: [],
+            FILLER_CODEC: [],
             FILLER_PREROLL: [],
             FILLER_POSTROLL: [],
             FILLER_KODI_BUMPER: [],
@@ -498,6 +502,10 @@ class FillerPool:
                 hit = self._lookup_tag(FILLER_RATING, all_codecs, chooser)
                 if hit:
                     return hit
+        if not root_only and filler_type == FILLER_CODEC and all_codecs:
+            hit = self._lookup_tag(FILLER_CODEC, all_codecs, chooser)
+            if hit:
+                return hit
         bucket = self._pools.get(filler_type)
         if not bucket:
             return None
@@ -570,6 +578,79 @@ class FillerPool:
     def counts(self) -> dict[str, int]:
         return {k: len(v) for k, v in self._pools.items()}
 
+    def snapshot(
+        self,
+        category: str = "",
+        query: str = "",
+        limit: int = 200,
+        offset: int = 0,
+        include_all: bool = False,
+    ) -> dict[str, Any]:
+        """Return pool counts, root counts, filler root path, and paginated filtered items."""
+        base_user = get_setting("User_Folder", "")
+        filler_root = (
+            os.path.join(translate_path(base_user), "fillers")
+            if base_user
+            else os.path.join(get_addon_data_dir(), "fillers")
+        )
+        cat_f = _norm_filler_cat(category) if category else ""
+        q_low = str(query or "").strip().lower()
+        off = max(0, int(offset or 0))
+        lim = max(1, min(5000, int(limit or 200)))
+        matched_exact: list[dict[str, Any]] = []
+        matched_root: list[dict[str, Any]] = []
+        cats = [cat_f] if cat_f and cat_f in self._pools else list(self._pools.keys())
+        for c in cats:
+            for it in self._pools.get(c, []):
+                title = str(it.get("title") or "")
+                path = str(it.get("path") or "")
+                raw_tags: list[str] = []
+                for src_val in (
+                    *(it.get("tags") or []),
+                    *(it.get("genres") or []),
+                    it.get("genre") or "",
+                    *(it.get("studios") or []),
+                    it.get("network") or "",
+                    it.get("resolution") or "",
+                ):
+                    sv = str(src_val).strip()
+                    if sv and sv not in ("Intermission", "Trailer") and sv not in raw_tags:
+                        raw_tags.append(sv)
+                tags = raw_tags
+                is_root = bool(it.get("is_root"))
+                q_hit = (
+                    not q_low
+                    or q_low in title.lower()
+                    or q_low in path.lower()
+                    or any(q_low in t.lower() for t in tags)
+                    or q_low in str(it.get("mpaa") or it.get("rating") or "").lower()
+                )
+                if not q_hit and not (include_all and is_root and not tags):
+                    continue
+                entry = {
+                    "category": c,
+                    "title": title,
+                    "path": path,
+                    "duration": int(it.get("duration") or 0),
+                    "tags": tags,
+                    "is_root": is_root,
+                    "rating": str(it.get("rating") or it.get("mpaa") or ""),
+                }
+                if q_hit:
+                    matched_exact.append(entry)
+                else:
+                    matched_root.append(entry)
+        matched = matched_exact + matched_root
+        return {
+            "counts": self.counts(),
+            "root_counts": {k: len(v) for k, v in self._root_pools.items()},
+            "total": sum(len(v) for v in self._pools.values()),
+            "matched_total": len(matched),
+            "offset": off,
+            "filler_root": filler_root,
+            "items": matched[off : off + lim],
+        }
+
     def has_any(self) -> bool:
         return any(bool(v) for v in self._pools.values())
 
@@ -621,6 +702,7 @@ class FillerPool:
         folder_map = {
             FILLER_BUMPER: os.path.join(filler_root, "bumpers"),
             FILLER_RATING: os.path.join(filler_root, "ratings"),
+            FILLER_CODEC: os.path.join(filler_root, "codecs"),
             FILLER_COMMERCIAL: os.path.join(filler_root, "commercials"),
             FILLER_TRAILER: os.path.join(filler_root, "trailers"),
         }
@@ -648,6 +730,7 @@ class FillerPool:
         addon_groups = [
             (FILLER_BUMPER, _split_addon_list(get_setting("Resource_Bumpers", ""), _DEFAULT_BUMPER_ADDONS), 15),
             (FILLER_RATING, _split_addon_list(get_setting("Resource_Ratings", ""), _DEFAULT_RATING_ADDONS), 12),
+            (FILLER_CODEC, _split_addon_list(get_setting("Resource_Codecs", ""), ()), 12),
             (FILLER_COMMERCIAL, _split_addon_list(get_setting("Resource_Adverts", ""), _DEFAULT_ADVERT_ADDONS), 30),
             (FILLER_TRAILER, _split_addon_list(get_setting("Resource_Trailers", ""), ()), 120),
         ]
@@ -660,45 +743,55 @@ class FillerPool:
                     target_type = FILLER_KODI_BUMPER if (ftype == FILLER_BUMPER and aid == "resource.videos.bumpers.kodi") else ftype
                     self.add_items(target_type, found)
 
-        # 3. Kodi library movie trailers (full catalog with genre, studio, network, mpaa, resolution)
+        # 3. Kodi library movie trailers (full paginated catalog with genre, studio, network, mpaa, resolution)
         if get_setting_bool("Include_Trailers_KODI", False):
-            res = KodiRPC.call(
-                "VideoLibrary.GetMovies",
-                {
-                    "properties": ["title", "trailer", "art", "genre", "studio", "mpaa", "streamdetails", "year"],
-                    "limits": {"start": 0, "end": 1000},
-                },
-            )
-            trailers = []
-            for m in res.get("movies", []):
-                tr = m.get("trailer")
-                if tr:
-                    art = m.get("art") or {}
-                    genres = [str(g) for g in (m.get("genre") or []) if g]
-                    studios = [str(s) for s in (m.get("studio") or []) if s]
-                    low_tr = tr.lower()
-                    parsed_dur = (
-                        parse_media_duration(tr)
-                        if ("youtube" in low_tr or "youtu.be" in low_tr or get_setting_int("Duration_Type", 1) == 1)
-                        else 0
-                    )
-                    trailers.append(
-                        {
-                            "title": f"{m.get('title', 'Movie')} (Trailer)",
-                            "path": tr,
-                            "duration": parsed_dur if parsed_dur > 0 else 120,
-                            "icon": art.get("thumb") or art.get("poster") or "",
-                            "genres": genres or ["Trailer"],
-                            "genre": genres[0] if genres else "Trailer",
-                            "studios": studios,
-                            "network": studios[0] if studios else "",
-                            "mpaa": str(m.get("mpaa") or ""),
-                            "resolution": _res_label(m.get("streamdetails")),
-                            "year": int(m.get("year") or 0),
-                        }
-                    )
-            if trailers:
-                self.add_items(FILLER_TRAILER, trailers, persist=True)
+            chunk = 500
+            start = 0
+            while True:
+                res = KodiRPC.call(
+                    "VideoLibrary.GetMovies",
+                    {
+                        "properties": ["title", "trailer", "art", "genre", "studio", "mpaa", "streamdetails", "year"],
+                        "limits": {"start": start, "end": start + chunk},
+                    },
+                )
+                movies = res.get("movies") or []
+                if not movies:
+                    break
+                chunk_trailers = []
+                for m in movies:
+                    tr = m.get("trailer")
+                    if tr:
+                        art = m.get("art") or {}
+                        genres = [str(g) for g in (m.get("genre") or []) if g]
+                        studios = [str(s) for s in (m.get("studio") or []) if s]
+                        low_tr = tr.lower()
+                        parsed_dur = (
+                            parse_media_duration(tr)
+                            if ("youtube" in low_tr or "youtu.be" in low_tr or get_setting_int("Duration_Type", 1) == 1)
+                            else 0
+                        )
+                        chunk_trailers.append(
+                            {
+                                "title": f"{m.get('title', 'Movie')} (Trailer)",
+                                "path": tr,
+                                "duration": parsed_dur if parsed_dur > 0 else 120,
+                                "icon": art.get("thumb") or art.get("poster") or "",
+                                "genres": genres or ["Trailer"],
+                                "genre": genres[0] if genres else "Trailer",
+                                "studios": studios,
+                                "network": studios[0] if studios else "",
+                                "mpaa": str(m.get("mpaa") or ""),
+                                "resolution": _res_label(m.get("streamdetails")),
+                                "year": int(m.get("year") or 0),
+                            }
+                        )
+                if chunk_trailers:
+                    self.add_items(FILLER_TRAILER, chunk_trailers, persist=True)
+                total_movies = int((res.get("limits") or {}).get("total") or 0)
+                start += len(movies)
+                if len(movies) < chunk or (total_movies > 0 and start >= total_movies):
+                    break
 
         counts = self.counts()
         if any(counts.values()):
@@ -716,7 +809,7 @@ def resolve_effective_filler_mode(channel_filler_mode: str) -> str:
         return ""
     modes: list[str] = []
     if get_setting_int("Enable_Preroll", 1) > 0:
-        modes.extend([FILLER_BUMPER, FILLER_RATING])
+        modes.extend([FILLER_BUMPER, FILLER_RATING, FILLER_CODEC])
     if get_setting_int("Enable_Postroll", 0) > 0:
         modes.extend([FILLER_COMMERCIAL, FILLER_TRAILER])
     return ",".join(modes)
@@ -785,7 +878,7 @@ def describe_filler_plan(channel_filler_mode: str = "", rules: dict[str, Any] | 
     r = rules or {}
     eff = resolve_effective_filler_mode(channel_filler_mode)
     modes = {m.strip().lower() for m in eff.split(",") if m.strip()}
-    pre_types = [t for t in ("bumper", "rating", "preroll") if t in modes]
+    pre_types = [t for t in ("bumper", "rating", "codec", "preroll") if t in modes]
     post_types = [t for t in ("commercial", "trailer", "postroll") if t in modes]
     raw_pre = r.get("pre_chance")
     raw_post = r.get("post_chance")
@@ -850,7 +943,7 @@ def inject_fillers(
         p_res = str(p_meta.get("resolution") or "")
         p_year = int(p_meta.get("year") or 0)
         if modes:
-            for pre in (FILLER_PREROLL, FILLER_BUMPER, FILLER_RATING):
+            for pre in (FILLER_PREROLL, FILLER_BUMPER, FILLER_RATING, FILLER_CODEC):
                 if pre in modes:
                     item = pool.pick(
                         pre,

@@ -857,6 +857,24 @@
                         <multiselect>true</multiselect>
                     </control>
                 </setting>
+                <setting id="Resource_Codecs" type="list[addon]" label="30532" help="33532" parent="Enable_Preroll">
+                    <level>2</level>
+                    <default/>
+                    <constraints>
+                        <addontype>kodi.resource.videos</addontype>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Preroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="button" format="addon">
+                        <heading>30533</heading>
+                        <show more="true" details="true">installed</show>
+                        <multiselect>true</multiselect>
+                    </control>
+                </setting>
             </group>
             <group id="2" label="30164">
                 <setting id="Enable_Postroll" type="integer" label="30019" help="33019">

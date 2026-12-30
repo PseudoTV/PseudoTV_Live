@@ -239,6 +239,7 @@ jobs:
     name: AI Review
     needs: [checks]
     if: always() && needs.checks.outputs.code_changed == 'true'
+    continue-on-error: true
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -309,28 +310,44 @@ jobs:
 
       - name: Run AI review (single call) + filter
         if: always()
+        continue-on-error: true
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
-          opencode run --model opencode/mimo-v2.6-flash-free "$(cat prompt.md)" > /tmp/ai_raw.txt 2>&1 || true
-          sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/ai_raw.txt > /tmp/ai_clean.txt
-          python3 - <<'PY' > ai-review.md
-          import re
-          text = open('/tmp/ai_clean.txt', encoding='utf-8', errors='replace').read()
-          out = []
-          for line in text.splitlines():
-              s = line.strip()
-              if not s:
-                  if out and out[-1] != '': out.append('')
-                  continue
-              if re.match(r'^(→|✱|•|!|✗|Todo|Todos)', s): continue
-              if re.match(r'^\[([✓• ]) ?\]', s): continue
-              if any(p in s for p in ('permission requested', 'auto-rejecting', 'Explore Agent',
-                                     'Subagent failed', 'Error: Subagent', 'permission to use')): continue
-              if re.match(r'^(Let me |Now let |Here is |Read |Grep |Glob |EXIT:|DONE|\$ )', s): continue
-              out.append(line)
-          print('\n'.join(out).strip())
-          PY
+          if [ -z "${OPENCODE_API_KEY:-}" ]; then
+            echo "_AI review skipped (no API key configured)._" > ai-review.md
+          else
+            rc=0
+            opencode run --model opencode/mimo-v2.6-flash-free "$(cat prompt.md)" > /tmp/ai_raw.txt 2>&1 || rc=$?
+            sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/ai_raw.txt > /tmp/ai_clean.txt
+            python3 - "$rc" <<'PY' > ai-review.md
+            import re, sys
+            rc = int(sys.argv[1])
+            text = open('/tmp/ai_clean.txt', encoding='utf-8', errors='replace').read()
+            low = text.lower()
+            quota_err = any(k in low for k in (
+                'insufficient', 'quota', 'rate limit', 'ratelimit', 'too many requests',
+                '429', '402', '401', '403', 'credit', 'billing', 'unauthorized',
+                'no tokens', 'token limit', 'api key', 'exhausted',
+            ))
+            if (rc != 0 and not text.strip()) or (quota_err and ('## breaking' not in low and 'no major issues found' not in low)):
+                print('_AI review skipped (no AI tokens/quota available)._')
+                sys.exit(0)
+            out = []
+            for line in text.splitlines():
+                s = line.strip()
+                if not s:
+                    if out and out[-1] != '': out.append('')
+                    continue
+                if re.match(r'^(→|✱|•|!|✗|Todo|Todos)', s): continue
+                if re.match(r'^\[([✓• ]) ?\]', s): continue
+                if any(p in s for p in ('permission requested', 'auto-rejecting', 'Explore Agent',
+                                       'Subagent failed', 'Error: Subagent', 'permission to use')): continue
+                if re.match(r'^(Let me |Now let |Here is |Read |Grep |Glob |EXIT:|DONE|\$ )', s): continue
+                out.append(line)
+            print('\n'.join(out).strip())
+            PY
+          fi
           {
             echo "## AI Review"
             echo ""
@@ -340,6 +357,7 @@ jobs:
 
       - name: Comment on PR
         if: github.event_name == 'pull_request'
+        continue-on-error: true
         uses: actions/github-script@v9
         with:
           script: |

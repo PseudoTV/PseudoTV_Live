@@ -1601,6 +1601,61 @@ def test_multiroom_client_resolves_remote_channel_meta_and_proxy_base(monkeypatc
     assert oc._proxy_base() == "http://192.168.1.50:34567"
 
 
+def test_filler_index_snapshot_filters_and_counts():
+    from resources.lib.fillers import FILLER_BUMPER, FILLER_COMMERCIAL, FillerPool
+
+    idx = FillerPool()
+    idx.add_items(
+        FILLER_BUMPER,
+        [
+            {"title": "SciFi Bump", "path": "special://home/addons/b/sci.mp4", "duration": 15, "tags": ["Sci-Fi"], "is_root": False},
+            {"title": "Root Bump", "path": "special://home/addons/b/root.mp4", "duration": 10, "tags": [], "is_root": True},
+        ],
+    )
+    idx.add_items(
+        FILLER_COMMERCIAL,
+        [{"title": "Retro Ad", "path": "https://cdn.example.com/ad.mp4", "duration": 30, "tags": ["80s"], "is_root": False}],
+    )
+
+    snap_all = idx.snapshot()
+    assert snap_all["total"] == 3
+    assert snap_all["counts"][FILLER_BUMPER] == 2
+    assert snap_all["root_counts"][FILLER_BUMPER] == 1
+
+    snap_q = idx.snapshot(category="bumper", query="sci-fi")
+    assert len(snap_q["items"]) == 1
+    assert snap_q["items"][0]["title"] == "SciFi Bump"
+
+    snap_inc = idx.snapshot(category="bumper", query="sci-fi", include_all=True)
+    assert [it["title"] for it in snap_inc["items"]] == ["SciFi Bump", "Root Bump"]
+
+
+def test_codec_filler_category_pick_and_custom_persistence(tmp_path):
+    from resources.lib.constants import FILLER_CODEC
+    from resources.lib.fillers import FillerPool, get_custom_fillers, inject_fillers, save_custom_fillers
+    from resources.lib.db import MemDatabase
+
+    db = MemDatabase(str(tmp_path / "mem.db"))
+    saved, rejected = save_custom_fillers(
+        db,
+        [{"title": "DD+ Bumper", "path": "special://home/addons/c/ddplus.mp4", "duration": 10, "tags": ["dd+"]}],
+        category=FILLER_CODEC,
+    )
+    assert rejected == []
+    assert len(get_custom_fillers(db, FILLER_CODEC)[FILLER_CODEC]) == 1
+
+    pool = FillerPool(db=db)
+    assert pool.load_custom_fillers() == 1
+    assert pool.snapshot(category="codec")["counts"][FILLER_CODEC] == 1
+
+    progs = [{"title": "Movie", "path": "smb://nas/m.mkv", "duration": 5400, "meta": {"audio_codec": "eac3"}}]
+    out = inject_fillers(progs, pool, filler_mode="codec", seed=1)
+    assert len(out) == 2
+    assert out[0]["title"] == "DD+ Bumper"
+    db.close()
+
+
+
 
 
 

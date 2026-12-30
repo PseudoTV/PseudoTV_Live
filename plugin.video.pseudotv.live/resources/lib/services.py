@@ -493,6 +493,17 @@ class MemService:
                     if int(rec.get("added_at", 0)) < cutoff:
                         self.store.remove_recording(rid)
 
+            # Warm cached trailers & custom shared fillers from SQLite immediately (<5ms)
+            try:
+                cached_tr = self.db.list_trailers()
+                if cached_tr:
+                    from .fillers import FILLER_TRAILER
+
+                    self.fillers.add_items(FILLER_TRAILER, cached_tr, persist=False)
+                self.fillers.load_custom_fillers()
+            except Exception as exc:
+                log(f"Initial filler cache load error: {exc}", 1)
+
             prog.update(30, message=f"Loaded {loaded} channels; starting proxy...")
             port = self.proxy.start()
             self.multiroom.proxy_port = port
@@ -567,6 +578,12 @@ class MemService:
                         self.pvr_monitor.mark_deferred_refresh()
                         return
                     try:
+                        self.fillers.populate_from_kodi()
+                    except Exception as exc:
+                        log(f"Deferred filler scan error: {exc}", 1)
+                    if self._stopping or get_monitor().abortRequested():
+                        return
+                    try:
                         self.builder.build_all(force_refresh=False, flush=True)
                     except Exception as exc:
                         log(f"Deferred schedule verify error: {exc}", 1)
@@ -580,12 +597,6 @@ class MemService:
                                 return
                         if get_monitor().waitForAbort(90.0) or self._stopping:
                             return
-                    if self._stopping:
-                        return
-                    try:
-                        self.fillers.populate_from_kodi()
-                    except Exception:
-                        pass
 
                 t_ver = threading.Thread(
                     target=_deferred_verify,

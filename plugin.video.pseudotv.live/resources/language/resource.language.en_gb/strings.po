@@ -3345,3 +3345,15 @@ msgstr ""
 msgctxt "#33531"
 msgid "Public MDBList URLs work without a key. Enter your MDBList API key to access private/user lists."
 msgstr ""
+
+msgctxt "#30532"
+msgid "Codec Resources"
+msgstr ""
+
+msgctxt "#30533"
+msgid "Select Codec Resources"
+msgstr ""
+
+msgctxt "#33532"
+msgid "Addons providing audio/video codec bumper clips.\n[B]Default:[/B] [B][COLOR=white]None[/COLOR][/B]"
+msgstr ""

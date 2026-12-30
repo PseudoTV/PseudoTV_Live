@@ -1,4 +1,8 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9g
+- Added: Dedicated Fillers tab in Channel Studio with live pool summary, background rescanning, folder/match tag inspection, generic `all` fallback indicator, and `Include "all"` keyword filtering.
+- Added: First-class `Codecs` (`codec`) filler category across resource addon selection (`Resource_Codecs`), custom shared filler lists, indexed pool, and Channel Editor.
+- Improved: Full paginated Kodi library movie trailer scanning and early startup filler pool warming before channel builds.
 v.0.9.9f
 - Fixed: Multiroom client mode now resolves channel metadata, logos, rules, and Up Next data from the configured remote server URL.
 - Fixed: Resource-addon fillers now store portable `special://home/addons/...` paths instead of server-local filesystem paths so multiroom clients can play them across platforms.

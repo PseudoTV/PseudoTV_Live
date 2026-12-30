@@ -394,6 +394,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Include_Trailers_KODI", "bool", True),
     ("Resource_Bumpers", "str", "resource.videos.bumpers.pseudotv|resource.videos.bumpers.kodi"),
     ("Resource_Ratings", "str", "resource.videos.ratings.mpaa.classic"),
+    ("Resource_Codecs", "str", ""),
     ("Resource_Adverts", "str", ""),
     ("Resource_Trailers", "str", ""),
     ("TCP_PORT", "int", 50001),
@@ -1842,6 +1843,7 @@ class MemProxyServer:
                                 "Resource_Overlays": ["resource.images.overlays.crttv"],
                                 "Resource_Bumpers": list(_DEFAULT_BUMPER_ADDONS),
                                 "Resource_Ratings": list(_DEFAULT_RATING_ADDONS),
+                                "Resource_Codecs": [],
                                 "Resource_Adverts": list(_DEFAULT_ADVERT_ADDONS),
                                 "Resource_Trailers": [],
                             },
@@ -1992,6 +1994,23 @@ class MemProxyServer:
                             "seasonal_updated_at": get_seasonal_updated_at(proxy.db),
                         },
                     )
+                    return
+
+                if lower_path == "/api/fillers/pool":
+                    cat = qs.get("category", [""])[0].strip().lower()
+                    q_str = qs.get("q", [""])[0].strip()
+                    lim_s = qs.get("limit", ["250"])[0]
+                    off_s = qs.get("offset", ["0"])[0]
+                    inc_all = qs.get("include_all", ["0"])[0].lower() in ("1", "true", "yes")
+                    lim = int(lim_s) if lim_s.isdigit() else 250
+                    off = int(off_s) if off_s.isdigit() else 0
+                    if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "snapshot"):
+                        snap = proxy.filler_pool.snapshot(
+                            category=cat, query=q_str, limit=lim, offset=off, include_all=inc_all
+                        )
+                    else:
+                        snap = {"counts": {}, "root_counts": {}, "total": 0, "matched_total": 0, "offset": 0, "filler_root": "", "items": []}
+                    self._send_json(HTTPStatus.OK, snap)
                     return
 
                 if lower_path == "/api/fillers/custom":
@@ -2820,6 +2839,29 @@ class MemProxyServer:
                             MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), get_raw_custom_seasons(proxy.db), updated_at=s_ts)
                         proxy.publish_event("seasonal_updated", {"date_key": dkey, "seasonal_updated_at": s_ts})
                         self._send_json(HTTPStatus.OK, {"ok": True, "custom_seasons": seasons, "seasonal_updated_at": s_ts})
+                        return
+
+                    if path == "/api/fillers/rescan":
+                        snap: dict[str, Any] = {"counts": {}, "root_counts": {}, "total": 0, "matched_total": 0, "offset": 0, "filler_root": "", "items": []}
+                        if proxy.filler_pool is not None:
+                            if not getattr(proxy, "_filler_rescan_active", False):
+                                proxy._filler_rescan_active = True
+
+                                def _bg_rescan() -> None:
+                                    try:
+                                        if hasattr(proxy.filler_pool, "populate_from_kodi"):
+                                            proxy.filler_pool.populate_from_kodi()
+                                        if hasattr(proxy.filler_pool, "load_custom_fillers"):
+                                            proxy.filler_pool.load_custom_fillers()
+                                        tot = sum(proxy.filler_pool.counts().values()) if hasattr(proxy.filler_pool, "counts") else 0
+                                        proxy.publish_event("fillers_updated", {"rescanned": True, "total": tot})
+                                    finally:
+                                        proxy._filler_rescan_active = False
+
+                                threading.Thread(target=_bg_rescan, daemon=True).start()
+                            if hasattr(proxy.filler_pool, "snapshot"):
+                                snap = proxy.filler_pool.snapshot()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "scanning": True, **snap})
                         return
 
                     if path == "/api/fillers/custom":

@@ -78,6 +78,7 @@ FILLER_BUMPER = "bumper"
 FILLER_COMMERCIAL = "commercial"
 FILLER_TRAILER = "trailer"
 FILLER_RATING = "rating"
+FILLER_CODEC = "codec"
 FILLER_PREROLL = "preroll"
 FILLER_POSTROLL = "postroll"
 
