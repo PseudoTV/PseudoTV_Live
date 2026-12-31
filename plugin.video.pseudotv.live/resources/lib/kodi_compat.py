@@ -27,6 +27,8 @@ import os
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 from collections import deque
 from pathlib import Path
@@ -417,6 +419,43 @@ def youtube_plugin_url(video_id: str) -> str:
         if get_info_bool("System.HasAddon(plugin.video.invidious)") and get_info_bool("System.AddonIsEnabled(plugin.video.invidious)"):
             return f"plugin://plugin.video.invidious/?action=video&videoId={yid}"
     return f"plugin://plugin.video.youtube/play/?video_id={yid}"
+
+
+_HTTP_CONDITIONAL_CACHE: dict[str, tuple[str, str, bytes]] = {}
+_HTTP_CONDITIONAL_LOCK = threading.Lock()
+
+
+def conditional_http_get(
+    url: str,
+    headers: dict[str, str] | None = None,
+    timeout: float = 7.0,
+) -> tuple[bytes, bool]:
+    """Fetch URL with ETag/Last-Modified conditional caching; returns (body_bytes, from_cache_304)."""
+    hdrs = dict(headers or {})
+    with _HTTP_CONDITIONAL_LOCK:
+        cached = _HTTP_CONDITIONAL_CACHE.get(url)
+    if cached:
+        etag, last_mod, _ = cached
+        if etag:
+            hdrs.setdefault("If-None-Match", etag)
+        if last_mod:
+            hdrs.setdefault("If-Modified-Since", last_mod)
+    req = urllib.request.Request(url, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read()
+            etag_val = str(resp.headers.get("ETag") or "").strip()
+            lm_val = str(resp.headers.get("Last-Modified") or "").strip()
+            if etag_val or lm_val:
+                with _HTTP_CONDITIONAL_LOCK:
+                    if len(_HTTP_CONDITIONAL_CACHE) > 512:
+                        _HTTP_CONDITIONAL_CACHE.clear()
+                    _HTTP_CONDITIONAL_CACHE[url] = (etag_val, lm_val, body)
+            return body, False
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304 and cached is not None:
+            return cached[2], True
+        raise
 
 
 def execute_builtin(cmd: str) -> None:

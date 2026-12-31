@@ -279,9 +279,9 @@ class LogoResolver:
         data_dir = get_addon_data_dir()
         db_dir = data_dir if (data_dir and os.path.isdir(data_dir)) else tempfile.gettempdir()
         self._idx_db_path = os.path.join(db_dir, "logo_index.db")
-        conn = sqlite3.connect(self._idx_db_path, check_same_thread=False)
-        conn.execute("PRAGMA journal_mode=MEMORY")
-        conn.execute("PRAGMA synchronous=OFF")
+        conn = sqlite3.connect(self._idx_db_path, check_same_thread=False, timeout=15.0)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS logo_idx ("
             "kind TEXT NOT NULL, norm_key TEXT NOT NULL, "

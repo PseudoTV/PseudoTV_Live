@@ -2524,7 +2524,11 @@ def test_crt_up_down_respects_kodi_confirm_channel_switch(monkeypatch):
     )
     win.close = MagicMock()
     win.onAction(3)  # UP with confirm-switch ON -> sends Action(Up) on fullscreenvideo, does not step
-    _time.sleep(0.05)
+    deadline = _time.monotonic() + 1.5
+    while _time.monotonic() < deadline:
+        if any("Action(Up)" in str(c) for c in fake_xbmc.executebuiltin.call_args_list):
+            break
+        _time.sleep(0.02)
     assert steps == []
     assert bg_called == [True]
     assert any("Action(Up)" in str(c) for c in fake_xbmc.executebuiltin.call_args_list)

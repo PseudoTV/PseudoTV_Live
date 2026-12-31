@@ -58,6 +58,7 @@ from .kodi_compat import (
     IN_KODI,
     get_addon_data_dir,
     get_info_label,
+    get_monitor,
     get_setting,
     get_setting_bool,
     get_setting_int,
@@ -542,6 +543,31 @@ class FillerPool:
         self._root_pools: dict[str, list[dict[str, Any]]] = {k: [] for k in self._pools}
         self._custom_paths: dict[str, set[str]] = {k: set() for k in self._pools}
         self._remote_source_counts: dict[str, int] = {"ispot": 0, "trailerdb_trailers": 0, "trailerdb_extras": 0, "avid": 0}
+        self._remote_health: dict[str, dict[str, Any]] = {
+            "ispot": {"enabled": False, "count": 0, "last_fetched": 0, "status": "idle"},
+            "trailerdb": {"enabled": False, "count": 0, "last_fetched": 0, "status": "idle"},
+            "avid": {"enabled": False, "count": 0, "last_fetched": 0, "status": "idle"},
+        }
+
+    def remote_health(self) -> dict[str, dict[str, Any]]:
+        """Return enabled/count/last_fetched/status metadata for third-party filler sources."""
+        out: dict[str, dict[str, Any]] = {}
+        cfg_map = {
+            "ispot": ("Include_Adverts_iSpot", int(self._remote_source_counts.get("ispot", 0))),
+            "trailerdb": ("Include_Trailers_TrailerDB", int(self._remote_source_counts.get("trailerdb_trailers", 0)) + int(self._remote_source_counts.get("trailerdb_extras", 0))),
+            "avid": ("Include_Bumpers_AVID", int(self._remote_source_counts.get("avid", 0))),
+        }
+        for key, (setting_id, cnt) in cfg_map.items():
+            cur = dict(self._remote_health.get(key) or {})
+            enabled = get_setting_bool(setting_id, False)
+            cur["enabled"] = enabled
+            cur["count"] = cnt
+            if not enabled:
+                cur["status"] = "disabled"
+            elif cnt > 0 and cur.get("status") in ("idle", "disabled", "empty"):
+                cur["status"] = "ok"
+            out[key] = cur
+        return out
 
     def set_db(self, db: Any) -> None:
         self._db = db
@@ -902,6 +928,7 @@ class FillerPool:
             "counts": self.counts(),
             "root_counts": {k: len(v) for k, v in self._root_pools.items()},
             "remote_counts": dict(self._remote_source_counts),
+            "remote_health": self.remote_health(),
             "total": sum(len(v) for v in self._pools.values()),
             "matched_total": len(matched),
             "offset": off,
@@ -1122,6 +1149,7 @@ class FillerPool:
             "counts": self.counts(),
             "root_counts": {k: len(v) for k, v in self._root_pools.items()},
             "remote_counts": dict(self._remote_source_counts),
+            "remote_health": self.remote_health(),
             "total": sum(len(v) for v in self._pools.values()),
             "matched_total": len(matched),
             "offset": off,
@@ -1439,6 +1467,9 @@ class FillerPool:
                         pass
                 self.add_items(FILLER_BUMPER, avid_items, persist=False)
                 self._remote_source_counts["avid"] = len(avid_items)
+                self._remote_health["avid"] = {"enabled": True, "count": len(avid_items), "last_fetched": int(time.time()), "status": "ok"}
+            else:
+                self._remote_health["avid"] = {"enabled": True, "count": self._remote_source_counts.get("avid", 0), "last_fetched": int(time.time()), "status": "empty"}
 
         if need_ispot or (not background_refresh and inc_ispot):
             ispot_ads = fetch_ispot_adverts(max_ads=24)
@@ -1454,6 +1485,9 @@ class FillerPool:
                 if tr_items:
                     self.add_items(FILLER_TRAILER, tr_items, persist=False)
                 self._remote_source_counts["ispot"] = len(comm_items) + len(tr_items)
+                self._remote_health["ispot"] = {"enabled": True, "count": self._remote_source_counts["ispot"], "last_fetched": int(time.time()), "status": "ok"}
+            else:
+                self._remote_health["ispot"] = {"enabled": True, "count": self._remote_source_counts.get("ispot", 0), "last_fetched": int(time.time()), "status": "empty"}
 
         if need_tdb or (not background_refresh and inc_tdb):
             tdb_trailers, tdb_extras = fetch_trailerdb_media(
@@ -1664,6 +1698,7 @@ def preview_channel_match(
     kodi_ver = _get_kodi_major_build()
     fplan = describe_filler_plan(str(getattr(ch, "filler_mode", "") or ""), rules) if apply_chance else None
     matches: dict[str, dict[str, Any] | None] = {}
+    reasons: dict[str, str] = {}
     for ftype in (
         FILLER_BUMPER,
         FILLER_PTVL_BUMPER,
@@ -1675,6 +1710,7 @@ def preview_channel_match(
     ):
         if ftype == FILLER_RATING and get_setting_bool("Ratings_Movies_Only", True) and p and not _is_movie_programme(p):
             matches[ftype] = None
+            reasons[ftype] = "ratings_movies_only"
             continue
         if fplan is not None:
             rc = int(fplan["post_chance"] if ftype in (FILLER_TRAILER, FILLER_COMMERCIAL) else fplan["pre_chance"])
@@ -1757,6 +1793,12 @@ def preview_channel_match(
             }
         else:
             matches[ftype] = None
+            if not pool._pools.get(ftype):
+                reasons[ftype] = "empty_pool"
+            elif rc == 0 and ftype in (FILLER_KODI_BUMPER, FILLER_PTVL_BUMPER):
+                reasons[ftype] = "root_chance_0"
+            else:
+                reasons[ftype] = "no_rule_or_tag_match"
     return {
         "ok": True,
         "channel": ch_name,
@@ -1771,6 +1813,7 @@ def preview_channel_match(
             "codecs": [c for c in p_codecs if c],
         },
         "matches": matches,
+        "reasons": reasons,
     }
 
 

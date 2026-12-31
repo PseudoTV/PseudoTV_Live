@@ -56,6 +56,7 @@ from .kodi_compat import (
     get_addon_path,
     get_info_bool,
     get_info_label,
+    get_monitor,
     get_property,
     get_setting,
     get_setting_bool,
@@ -465,7 +466,7 @@ def _kodi_confirm_channel_switch() -> bool:
     """Return Kodi's pvrplayback.confirmchannelswitch setting (defaults True)."""
     global _CONFIRM_SWITCH_CACHE
     now_m = time.monotonic()
-    if _CONFIRM_SWITCH_CACHE is not None and (now_m - _CONFIRM_SWITCH_CACHE[0]) < 30.0:
+    if _CONFIRM_SWITCH_CACHE is not None and (now_m - _CONFIRM_SWITCH_CACHE[0]) < 5.0:
         return _CONFIRM_SWITCH_CACHE[1]
     val = True
     if IN_KODI:

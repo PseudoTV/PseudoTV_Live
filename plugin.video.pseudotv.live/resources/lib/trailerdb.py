@@ -13,11 +13,11 @@
 from __future__ import annotations
 
 import json
-import urllib.request
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from .kodi_compat import log, youtube_plugin_url
+from .kodi_compat import conditional_http_get, log, youtube_plugin_url
 
 _BASE_DATA = "https://trailerdb.org/data"
 
@@ -100,9 +100,8 @@ def fetch_trailerdb_media(
     """Fetch trending movies from TrailerDB.org and return (trailers, featurettes_and_clips)."""
     headers = {"User-Agent": "Mozilla/5.0"}
     try:
-        req = urllib.request.Request(f"{_BASE_DATA}/trending.json", headers=headers)
-        with urllib.request.urlopen(req, timeout=8.0) as resp:
-            trending = json.loads(resp.read().decode("utf-8", "replace"))
+        body, _ = conditional_http_get(f"{_BASE_DATA}/trending.json", headers=headers, timeout=8.0)
+        trending = json.loads(body.decode("utf-8", "replace"))
     except Exception as exc:
         log(f"TrailerDB trending fetch failed: {exc}", 1)
         return [], []
@@ -135,9 +134,8 @@ def fetch_trailerdb_media(
 
     def _fetch_movie(iid: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         try:
-            r = urllib.request.Request(f"{_BASE_DATA}/movie/{iid}.json", headers=headers)
-            with urllib.request.urlopen(r, timeout=6.0) as resp:
-                mv = json.loads(resp.read().decode("utf-8", "replace"))
+            body, _ = conditional_http_get(f"{_BASE_DATA}/movie/{iid}.json", headers=headers, timeout=6.0)
+            mv = json.loads(body.decode("utf-8", "replace"))
             return _parse_trailerdb_movie(mv)
         except Exception:
             return [], []

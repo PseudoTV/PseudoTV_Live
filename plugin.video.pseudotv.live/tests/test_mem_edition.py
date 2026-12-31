@@ -1209,7 +1209,7 @@ def test_multiroom_lineup_sync_revision_and_outlier_merge(tmp_path, monkeypatch)
 
     # Seasonal last-writer-wins catchup (pull newer, push pending local to behind peer)
     db.save_custom_seasons({"10-31": {"name": "Local Spook", "keyword": "horror"}})
-    s_ts = mr.set_seasonal_updated_at(db, 5000)
+    mr.set_seasonal_updated_at(db, 5000)
     assert mr.get_seasonal_updated_at(db) == 5000
     pushed: list[tuple[list[str], int]] = []
     pulled_s: list[str] = []

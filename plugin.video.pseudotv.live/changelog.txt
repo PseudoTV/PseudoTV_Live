@@ -1,4 +1,12 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9j
+- Added AVID.wiki scraper for fetching TV network idents and studio bumpers as channel fillers.
+- Added setting to include iSpot.tv trailers as trailers instead of commercials.
+- Improved filler variety: avoids back-to-back clips from the same title and adds decade/era tagging for better matching.
+- Added detection of "coming soon" trailers for unreleased content, excluding owned Kodi library items.
+- Added new PTVL and Kodi bumper filler categories.
+- Improved addon XML generator to run non-interactively with a --no-ai flag and PTVL_GEN_SKIP_AI=1 environment variable to skip AI steps.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.9g
 - Added: Dedicated Fillers tab in Channel Studio with live pool summary, background rescanning, folder/match tag inspection, generic `all` fallback indicator, and `Include "all"` keyword filtering.
 - Added: First-class `Codecs` (`codec`) filler category across resource addon selection (`Resource_Codecs`), custom shared filler lists, indexed pool, and Channel Editor.

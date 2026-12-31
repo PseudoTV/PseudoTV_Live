@@ -592,6 +592,7 @@
           </select>
           <input id="fpSearch" placeholder="Search title, tag, or path..." oninput="scheduleFillerPoolSearch()" style="min-width:220px" />
           <label class="tog-btn" title="When filtering by keyword/channel/genre, also include generic root-folder ('all') fallback clips"><input type="checkbox" id="fpIncludeAll" onchange="loadFillersPool(false)" /> Include &quot;all&quot;</label>
+          <button type="button" class="sec" onclick="refreshRemoteFillers()" title="Refresh iSpot.tv, TrailerDB, and AVID.wiki remote filler caches">Refresh Remote</button>
           <button type="button" class="sec" onclick="loadFillersPool(false)">Refresh</button>
         </div>
       </div>
@@ -792,11 +793,14 @@
     <div style="margin:0 0 12px;padding:9px 12px;border-radius:7px;background:rgba(93,173,226,0.12);border:1px solid rgba(93,173,226,0.35);font-size:0.82rem;line-height:1.4;color:#d6eaf8">
       <strong>Global vs. Per-Channel Rules:</strong> Settings on this page are <em>global defaults</em> applied to all channels. Any rule configured per-channel in <strong>Channels → Edit</strong> always overrides the matching global setting here.
     </div>
-    <div class="inst-tabs" id="settingsSubTabs" style="margin-bottom:14px">
-      <button type="button" class="inst-tab active" data-sub="general" onclick="switchSettingsSub('general', this)">General</button>
-      <button type="button" class="inst-tab" data-sub="playback" onclick="switchSettingsSub('playback', this)">Playback &amp; Overlays</button>
-      <button type="button" class="inst-tab" data-sub="fillers" onclick="switchSettingsSub('fillers', this)">Media &amp; Durations</button>
-      <button type="button" class="inst-tab" data-sub="ai" onclick="switchSettingsSub('ai', this)">AI &amp; Integrations</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="inst-tabs" id="settingsSubTabs" style="margin-bottom:0">
+        <button type="button" class="inst-tab active" data-sub="general" onclick="switchSettingsSub('general', this)">General</button>
+        <button type="button" class="inst-tab" data-sub="playback" onclick="switchSettingsSub('playback', this)">Playback &amp; Overlays</button>
+        <button type="button" class="inst-tab" data-sub="fillers" onclick="switchSettingsSub('fillers', this)">Media &amp; Durations</button>
+        <button type="button" class="inst-tab" data-sub="ai" onclick="switchSettingsSub('ai', this)">AI &amp; Integrations</button>
+      </div>
+      <input id="settingsSearch" type="search" placeholder="Search settings..." oninput="filterSettings(this.value)" style="min-width:210px;max-width:280px" title="Filter settings across all sub-tabs" />
     </div>
 
     <div id="set-sub-general" class="set-sub">
@@ -5502,6 +5506,34 @@ function switchSettingsSub(name, btn) {
   try { localStorage.setItem('pstvl_settings_sub', name); } catch (e) {}
 }
 
+function filterSettings(rawQ) {
+  const q = String(rawQ || '').trim().toLowerCase();
+  const panes = document.querySelectorAll('#sys-sub-settings .set-sub');
+  if (!q) {
+    panes.forEach(p => {
+      p.querySelectorAll('.field, .tog-btn').forEach(el => { el.style.display = ''; });
+      p.querySelectorAll('.card').forEach(c => { c.style.display = ''; });
+    });
+    const activeTab = document.querySelector('#settingsSubTabs .inst-tab.active')?.dataset?.sub || 'general';
+    switchSettingsSub(activeTab);
+    return;
+  }
+  panes.forEach(p => {
+    let anyInPane = false;
+    p.querySelectorAll('.card').forEach(c => {
+      let anyInCard = false;
+      c.querySelectorAll('.field, .tog-btn').forEach(el => {
+        const hit = (el.textContent || '').toLowerCase().includes(q) || (el.title || '').toLowerCase().includes(q);
+        el.style.display = hit ? '' : 'none';
+        if (hit) anyInCard = true;
+      });
+      c.style.display = anyInCard ? '' : 'none';
+      if (anyInCard) anyInPane = true;
+    });
+    p.style.display = anyInPane ? 'block' : 'none';
+  });
+}
+
 async function loadDiagDeadPaths() {
   const cntEl = document.getElementById('diagDeadPathsCount');
   const outEl = document.getElementById('diagDeadPathsOut');
@@ -6046,6 +6078,13 @@ async function runFillerMatchTest(keepIdx = false) {
     const sIdx = STATE.fpSampleIdx ?? -1;
     const res = await fetch(apiUrl(`/api/fillers/test?chid=${encodeURIComponent(chid)}&apply_chance=${appCh}&sample_idx=${sIdx}`)).then(r => r.json());
     const m = res.matches || {};
+    const reasons = res.reasons || {};
+    const reasonLabels = {
+      ratings_movies_only: 'movies only',
+      empty_pool: 'empty pool',
+      root_chance_0: '0% chance',
+      no_rule_or_tag_match: 'no rule/tag match',
+    };
     const names = [
       ['bumper', 'Bumper'], ['ptvl_bumper', 'PTVL'], ['kodi_bumper', 'Kodi'],
       ['rating', 'Rating'], ['codec', 'Codec'], ['commercial', 'Commercial'], ['trailer', 'Trailer'],
@@ -6054,7 +6093,11 @@ async function runFillerMatchTest(keepIdx = false) {
       const clearBtn = `<button type="button" class="sec" style="padding:1px 7px;font-size:0.72rem" onclick="clearFillerTestMatch()">Clear Filter</button>`;
       out.innerHTML = _fmtTestSampleChip(res, 'pool') + names.map(([k, lbl]) => {
         const hit = m[k];
-        if (!hit) return `<span class="badge" style="color:var(--muted);opacity:0.6">${lbl}: none</span>`;
+        if (!hit) {
+          const rKey = reasons[k] || '';
+          const rTxt = reasonLabels[rKey] || rKey;
+          return `<span class="badge" style="color:var(--muted);opacity:0.65" title="${escHtml(rTxt || 'No match')}">${lbl}: none${rTxt ? ` (${escHtml(rTxt)})` : ''}</span>`;
+        }
         const matchedSet = new Set((hit.matched_tags || []).map(t => String(t).toLowerCase()));
         const hl = 'border-color:var(--accent);color:#fff;background:rgba(93,173,226,0.25)';
         const tagHtml = (hit.tags && hit.tags.length)
@@ -6078,6 +6121,16 @@ function clearFillerTestMatch() {
   const out = document.getElementById('fpTestOut');
   if (out) out.innerHTML = '';
   loadFillersPool(false);
+}
+
+async function refreshRemoteFillers() {
+  showToast('Refreshing remote filler sources...', 'info');
+  try {
+    await fetch(apiUrl('/api/fillers/refresh_remote'), { method: 'POST' });
+    setTimeout(() => loadFillersPool(false), 2000);
+  } catch (e) {
+    showToast('Failed to refresh remote fillers: ' + e.message, 'error');
+  }
 }
 
 async function loadFillersPool(append = false, loadAll = false) {
@@ -6121,6 +6174,11 @@ async function loadFillersPool(append = false, loadAll = false) {
         (data.remote_counts && (data.remote_counts.ispot || 0) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">iSpot: <b>${data.remote_counts.ispot}</b></span>` : '') +
         (data.remote_counts && ((data.remote_counts.trailerdb_trailers || 0) + (data.remote_counts.trailerdb_extras || 0)) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">TrailerDB: <b>${data.remote_counts.trailerdb_trailers || 0}</b>${data.remote_counts.trailerdb_extras ? ` (+${data.remote_counts.trailerdb_extras} clips)` : ''}</span>` : '') +
         (data.remote_counts && (data.remote_counts.avid || 0) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">AVID: <b>${data.remote_counts.avid}</b></span>` : '') +
+        (data.remote_health ? Object.entries(data.remote_health).filter(([, h]) => h && h.enabled).map(([src, h]) => {
+          const ts = h.last_fetched ? new Date(h.last_fetched * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'cached';
+          const col = h.status === 'ok' ? 'var(--green,#4ade80)' : 'var(--muted)';
+          return `<span class="badge" style="border-color:${col};color:#fff" title="Status: ${escHtml(h.status || 'ok')} | Last fetched: ${escHtml(ts)}">${escHtml(src.toUpperCase())}: <b>${h.count || 0}</b> <small style="color:var(--muted)">(${escHtml(ts)})</small></span>`;
+        }).join('') : '') +
         (data.filler_root ? `<span class="badge" style="color:var(--muted)" title="Active filler folder path">Filler Folder: <code>${escHtml(data.filler_root)}</code></span>` : '');
     }
     if (listEl) {

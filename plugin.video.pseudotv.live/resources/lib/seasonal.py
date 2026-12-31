@@ -654,11 +654,6 @@ def resolve_theme_for_date(
     if daily and daily.get("name"):
         fallback_genres = (major or WEEKDAY_THEMES[target.weekday()])["genres"]
         fallback_kws = (major or {}).get("keywords", [])
-        daily_kws = [
-            str(daily.get("keyword") or "").strip(),
-            *[str(x).strip() for x in (daily.get("keywords") or []) if str(x).strip()],
-            *fallback_kws,
-        ]
         logo = _sanitize_seasonal_logo(
             daily.get("logo") or (major or WEEKDAY_THEMES[target.weekday()]).get("logo", ""),
             daily["name"],

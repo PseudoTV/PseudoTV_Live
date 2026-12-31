@@ -15,11 +15,10 @@ from __future__ import annotations
 import html as _html
 import json
 import re
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from .kodi_compat import log
+from .kodi_compat import conditional_http_get, log
 
 _SKIP_TAGS = {"tv advertising", "tv ad metrics", "ispot", "home", "browse"}
 
@@ -169,9 +168,8 @@ def fetch_ispot_adverts(max_ads: int = 24) -> list[dict[str, Any]]:
 
     def _fetch_browse(url: str) -> list[str]:
         try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=7.0) as resp:
-                html_txt = resp.read().decode("utf-8", "replace")
+            body, _ = conditional_http_get(url, headers=headers, timeout=7.0)
+            html_txt = body.decode("utf-8", "replace")
             return list(dict.fromkeys(re.findall(r'href=["\'](/ad/[A-Za-z0-9]+/[^"\']+)["\']', html_txt)))
         except Exception:
             return []
@@ -208,9 +206,8 @@ def fetch_ispot_adverts(max_ads: int = 24) -> list[dict[str, Any]]:
 
     def _fetch_one(slug: str) -> dict[str, Any] | None:
         try:
-            r = urllib.request.Request(f"https://www.ispot.tv{slug}", headers=headers)
-            with urllib.request.urlopen(r, timeout=6.0) as resp:
-                return _parse_ispot_ad_html(resp.read().decode("utf-8", "replace"))
+            body, _ = conditional_http_get(f"https://www.ispot.tv{slug}", headers=headers, timeout=6.0)
+            return _parse_ispot_ad_html(body.decode("utf-8", "replace"))
         except Exception:
             return None
 

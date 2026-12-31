@@ -1525,3 +1525,115 @@ msgstr "オーバーレイリソースパックを参照"
 msgctxt "#33519"
 msgid "Choose an overlay image from your installed Resource Overlays packs (such as CRT TV bezels) for Custom Default Overlay Image."
 msgstr "「カスタムデフォルトオーバーレイ画像」用に、インストール済みのリソースオーバーレイパック（CRTテレビのベゼルなど）からオーバーレイ画像を選択します。"
+
+msgctxt "#30538"
+msgid "Include TrailerDB.org Trailers"
+msgstr "TrailerDB.org 予告編を含める"
+
+msgctxt "#30537"
+msgid "Include iSpot.tv Commercials"
+msgstr "iSpot.tv 広告を含める"
+
+msgctxt "#33539"
+msgid "Also route TrailerDB.org featurettes, clips, teasers, and behind-the-scenes videos into the Commercials pool.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "TrailerDB.org のフィーチャレット、クリップ、ティーザー、メイキング映像も広告プールに振り分ける。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#33544"
+msgid "Optional cap in seconds on total Post-Roll break duration per programme (0 = Unlimited).\n[B]Default:[/B] [B][COLOR=white]0[/COLOR][/B]"
+msgstr "番組ごとの Post-Roll ブレイク合計時間の上限（秒）。0 = 無制限。\n[B]デフォルト:[/B] [B][COLOR=white]0[/COLOR][/B]"
+
+msgctxt "#33535"
+msgid "Custom folder for local filler subfolders (bumpers, ratings, codecs, commercials, trailers). Leave blank for default.\n[B]Default:[/B] [B][COLOR=white]Default Addon/User Folder[/COLOR][/B]"
+msgstr "ローカルフィラー用サブフォルダー（バンパー、レーティング、コーデック、広告、予告編）のカスタムフォルダー。空欄でデフォルト。\n[B]デフォルト:[/B] [B][COLOR=white]デフォルトのアドオン/ユーザーフォルダー[/COLOR][/B]"
+
+msgctxt "#30546"
+msgid "Include AVID.wiki Network/Studio Bumpers"
+msgstr "AVID.wiki のネットワーク/スタジオバンパーを含める"
+
+msgctxt "#33545"
+msgid "Only prepend MPAA/rating bumper cards before movies (skip TV episodes and other non-movie content).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "MPAA/レーティングのバンパーカードは映画の前にのみ挿入する（TV番組その他の映画以外はスキップ）。\n[B]デフォルト:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+
+msgctxt "#30543"
+msgid "Coming Soon (Unreleased Only)"
+msgstr "近日公開（未公開のみ）"
+
+msgctxt "#33534"
+msgid "Include Kodi version bumpers and generic 'all' root Kodi bumpers in Pre-Roll (gated by Pre-Roll Root Chance).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "Kodi バージョンバンパーと汎用「all」ルート Kodi バンパーを Pre-Roll に含める（Pre-Roll Root Chance で制御）。\n[B]デフォルト:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+
+msgctxt "#30534"
+msgid "Include Kodi Version Bumpers"
+msgstr "Kodi バージョンバンパーを含める"
+
+msgctxt "#30545"
+msgid "Only Apply Ratings to Movies"
+msgstr "レーティングは映画にのみ適用"
+
+msgctxt "#33538"
+msgid "Fetch trailers with genre, studio, year, and resolution metadata from TrailerDB.org.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "TrailerDB.org からジャンル、スタジオ、年、解像度のメタデータ付き予告編を取得する。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#33532"
+msgid "Addons providing audio/video codec bumper clips.\n[B]Default:[/B] [B][COLOR=white]None[/COLOR][/B]"
+msgstr "音声/映像コーデックのバンパークリップを提供するアドオン。\n[B]デフォルト:[/B] [B][COLOR=white]なし[/COLOR][/B]"
+
+msgctxt "#33541"
+msgid "Only play trailers for movies or shows scheduled later on the same channel.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "同じチャンネルで後に予定されている映画・番組の予告編のみ再生する。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#33537"
+msgid "Fetch TV commercials with brand and industry metadata from iSpot.tv for Post-Roll & Mid-Roll matching.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "iSpot.tv からブランド・業界メタデータ付きの TV 広告を取得し、Post-Roll と Mid-Roll のマッチングに使用する。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#30540"
+msgid "Use iSpot.tv Trailers"
+msgstr "iSpot.tv 予告編を使用"
+
+msgctxt "#33536"
+msgid "Include built-in PseudoTV Live bumper pack in Pre-Roll (gated by Pre-Roll Root Chance).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "PseudoTV Live の組み込みバンパーパックを Pre-Roll に含める（Pre-Roll Root Chance で制御）。\n[B]デフォルト:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+
+msgctxt "#30536"
+msgid "Include PseudoTV Live Bumpers"
+msgstr "PseudoTV Live バンパーを含める"
+
+msgctxt "#30535"
+msgid "Filler Folder"
+msgstr "フィラーフォルダー"
+
+msgctxt "#30539"
+msgid "Use TrailerDB Featurettes & Clips as Adverts"
+msgstr "TrailerDB のフィーチャレット＆クリップを広告として使用"
+
+msgctxt "#33546"
+msgid "Fetch TV network idents and studio bumpers from AVID.wiki (via YouTube, cached 24h) for Pre-Roll channel-name matching.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "AVID.wiki から TV ネットワークのアイデンティティとスタジオバンパーを取得し（YouTube 経由、24時間キャッシュ）、Pre-Roll のチャンネル名マッチングに使用する。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#30511"
+msgid "Parse & Cache Video Aspect Ratio"
+msgstr "映像アスペクト比を解析＆キャッシュ"
+
+msgctxt "#30542"
+msgid "Allow Metadata Search Fallback"
+msgstr "メタデータ検索のフォールバックを許可"
+
+msgctxt "#33540"
+msgid "Route iSpot.tv movie/TV trailers and teasers into the Trailers pool instead of Commercials.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "iSpot.tv の映画/TV 予告編とティーザーを広告ではなく予告編プールに振り分ける。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#30544"
+msgid "Max Post-Roll Break Duration (sec)"
+msgstr "Post-Roll ブレイク最大時間（秒）"
+
+msgctxt "#30541"
+msgid "Limit Trailers to Upcoming Channel Media"
+msgstr "予告編は後日のチャンネル番組に限定"
+
+msgctxt "#33542"
+msgid "When no upcoming channel title has a matching trailer, fall back to standard metadata matching (genre, studio, rating, year).\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "後日のチャンネル番組に対応する予告編がない場合、標準のメタデータマッチング（ジャンル、スタジオ、レーティング、年）にフォールバックする。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#33543"
+msgid "Restrict trailers to unreleased / future-dated titles (year >= current year or release date > today, excluding owned Kodi library trailers).\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "予告編を未公開／将来公開予定の作品に限定する（年 >= 当年 または 公開日 > 今日。Kodi ライブラリの所有予告編は除外）。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"

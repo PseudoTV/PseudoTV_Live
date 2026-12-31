@@ -1661,3 +1661,115 @@ msgstr "Parcourir les packs de ressources de superposition"
 msgctxt "#33519"
 msgid "Choose an overlay image from your installed Resource Overlays packs (such as CRT TV bezels) for Custom Default Overlay Image."
 msgstr "Choisissez une image de superposition dans vos packs de ressources de superposition installés (comme les cadres de téléviseurs CRT) pour l'image de superposition par défaut personnalisée."
+
+msgctxt "#30538"
+msgid "Include TrailerDB.org Trailers"
+msgstr "Inclure les bandes-annonces de TrailerDB.org"
+
+msgctxt "#30537"
+msgid "Include iSpot.tv Commercials"
+msgstr "Inclure les publicités iSpot.tv"
+
+msgctxt "#33539"
+msgid "Also route TrailerDB.org featurettes, clips, teasers, and behind-the-scenes videos into the Commercials pool.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Acheminer également les making-of, clips, teasers et vidéos de coulisses de TrailerDB.org vers le réservoir de publicités.\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#33544"
+msgid "Optional cap in seconds on total Post-Roll break duration per programme (0 = Unlimited).\n[B]Default:[/B] [B][COLOR=white]0[/COLOR][/B]"
+msgstr "Plafond facultatif, en secondes, de la durée totale des pauses Post-Roll par programme (0 = illimité).\n[B]Par défaut :[/B] [B][COLOR=white]0[/COLOR][/B]"
+
+msgctxt "#33535"
+msgid "Custom folder for local filler subfolders (bumpers, ratings, codecs, commercials, trailers). Leave blank for default.\n[B]Default:[/B] [B][COLOR=white]Default Addon/User Folder[/COLOR][/B]"
+msgstr "Dossier personnalisé pour les sous-dossiers de remplissage locaux (bumpers, classifications, codecs, publicités, bandes-annonces). Laissez vide pour la valeur par défaut.\n[B]Par défaut :[/B] [B][COLOR=white]Dossier de l'addon/utilisateur par défaut[/COLOR][/B]"
+
+msgctxt "#30546"
+msgid "Include AVID.wiki Network/Studio Bumpers"
+msgstr "Inclure les bumpers réseau/studio d'AVID.wiki"
+
+msgctxt "#33545"
+msgid "Only prepend MPAA/rating bumper cards before movies (skip TV episodes and other non-movie content).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "N'ajouter les cartes de bumper MPAA/classification qu'avant les films (ignore les épisodes de série et autres contenus non cinématographiques).\n[B]Par défaut :[/B] [B][COLOR=white]ACTIVÉ[/COLOR][/B]"
+
+msgctxt "#30543"
+msgid "Coming Soon (Unreleased Only)"
+msgstr "À venir (non sortis uniquement)"
+
+msgctxt "#33543"
+msgid "Restrict trailers to unreleased / future-dated titles (year >= current year or release date > today, excluding owned Kodi library trailers).\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Limiter les bandes-annonces aux titres non sortis ou à date de sortie future (année >= année en cours ou date de sortie > aujourd'hui, hors bandes-annonces de la bibliothèque Kodi possédées).\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#30534"
+msgid "Include Kodi Version Bumpers"
+msgstr "Inclure les bumpers de version Kodi"
+
+msgctxt "#30545"
+msgid "Only Apply Ratings to Movies"
+msgstr "Appliquer les classifications uniquement aux films"
+
+msgctxt "#33538"
+msgid "Fetch trailers with genre, studio, year, and resolution metadata from TrailerDB.org.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Récupérer les bandes-annonces avec métadonnées de genre, studio, année et résolution depuis TrailerDB.org.\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#33532"
+msgid "Addons providing audio/video codec bumper clips.\n[B]Default:[/B] [B][COLOR=white]None[/COLOR][/B]"
+msgstr "Addons fournissant des clips de bumper de codec audio/vidéo.\n[B]Par défaut :[/B] [B][COLOR=white]Aucun[/COLOR][/B]"
+
+msgctxt "#33541"
+msgid "Only play trailers for movies or shows scheduled later on the same channel.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Ne diffuser des bandes-annonces que pour les films ou séries programmés plus tard sur le même canal.\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#33537"
+msgid "Fetch TV commercials with brand and industry metadata from iSpot.tv for Post-Roll & Mid-Roll matching.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Récupérer des publicités télévisées avec métadonnées de marque et de secteur depuis iSpot.tv pour la correspondance Post-Roll et Mid-Roll.\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#30540"
+msgid "Use iSpot.tv Trailers"
+msgstr "Utiliser les bandes-annonces iSpot.tv"
+
+msgctxt "#33536"
+msgid "Include built-in PseudoTV Live bumper pack in Pre-Roll (gated by Pre-Roll Root Chance).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "Inclure le pack de bumpers intégré de PseudoTV Live en Pre-Roll (régulé par la probabilité de bumpers racine en Pre-Roll).\n[B]Par défaut :[/B] [B][COLOR=white]ACTIVÉ[/COLOR][/B]"
+
+msgctxt "#30536"
+msgid "Include PseudoTV Live Bumpers"
+msgstr "Inclure les bumpers de PseudoTV Live"
+
+msgctxt "#30535"
+msgid "Filler Folder"
+msgstr "Dossier de remplissage"
+
+msgctxt "#30539"
+msgid "Use TrailerDB Featurettes & Clips as Adverts"
+msgstr "Utiliser les making-of et clips de TrailerDB comme publicités"
+
+msgctxt "#33546"
+msgid "Fetch TV network idents and studio bumpers from AVID.wiki (via YouTube, cached 24h) for Pre-Roll channel-name matching.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Récupérer les habillages antenne des chaînes et bumpers studio depuis AVID.wiki (via YouTube, mis en cache 24 h) pour la correspondance de nom de canal en Pre-Roll.\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#30511"
+msgid "Parse & Cache Video Aspect Ratio"
+msgstr "Analyser et mettre en cache le rapport d'aspect vidéo"
+
+msgctxt "#30542"
+msgid "Allow Metadata Search Fallback"
+msgstr "Autoriser la recherche de secours de métadonnées"
+
+msgctxt "#33540"
+msgid "Route iSpot.tv movie/TV trailers and teasers into the Trailers pool instead of Commercials.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Acheminer les bandes-annonces et teasers cinéma/séries d'iSpot.tv vers le réservoir de bandes-annonces plutôt que vers celui des publicités.\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#30544"
+msgid "Max Post-Roll Break Duration (sec)"
+msgstr "Durée max des pauses Post-Roll (sec)"
+
+msgctxt "#30541"
+msgid "Limit Trailers to Upcoming Channel Media"
+msgstr "Limiter les bandes-annonces aux médias du canal à venir"
+
+msgctxt "#33542"
+msgid "When no upcoming channel title has a matching trailer, fall back to standard metadata matching (genre, studio, rating, year).\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr "Lorsqu'aucun titre à venir du canal n'a de bande-annonce correspondante, revenir à la correspondance standard de métadonnées (genre, studio, classification, année).\n[B]Par défaut :[/B] [B][COLOR=white]DÉSACTIVÉ[/COLOR][/B]"
+
+msgctxt "#33534"
+msgid "Include Kodi version bumpers and generic 'all' root Kodi bumpers in Pre-Roll (gated by Pre-Roll Root Chance).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "Inclure les bumpers de version Kodi et les bumpers racine génériques « all » de Kodi en Pre-Roll (régulé par la probabilité de bumpers racine en Pre-Roll).\n[B]Par défaut :[/B] [B][COLOR=white]ACTIVÉ[/COLOR][/B]"

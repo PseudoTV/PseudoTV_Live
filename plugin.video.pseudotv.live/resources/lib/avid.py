@@ -15,12 +15,11 @@ from __future__ import annotations
 from difflib import SequenceMatcher
 import json
 import re
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 from urllib.parse import quote
 
-from .kodi_compat import log, youtube_plugin_url
+from .kodi_compat import conditional_http_get, log, youtube_plugin_url
 
 _AVID_API = "https://www.avid.wiki/w/api.php"
 _FUZZY_THRESHOLD = 0.82
@@ -120,9 +119,8 @@ def fetch_avid_bumpers(
 
     def _parse_page(ptitle: str, orig_name: str) -> list[dict[str, Any]]:
         url = f"{_AVID_API}?action=parse&page={quote(ptitle)}&redirects=1&prop=text|externallinks&format=json"
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=7.0) as resp:
-            payload = json.loads(resp.read().decode("utf-8", "replace"))
+        body, _ = conditional_http_get(url, headers=headers, timeout=7.0)
+        payload = json.loads(body.decode("utf-8", "replace"))
         pdata = payload.get("parse")
         if isinstance(pdata, dict):
             return parse_avid_page(ptitle, pdata, max_per_page=max_per_page, tag_name=orig_name)
@@ -134,9 +132,8 @@ def fetch_avid_bumpers(
             if direct:
                 return direct
             s_url = f"{_AVID_API}?action=query&list=search&srsearch={quote(orig_name)}&srnamespace=0&srlimit=3&format=json"
-            s_req = urllib.request.Request(s_url, headers=headers)
-            with urllib.request.urlopen(s_req, timeout=7.0) as resp:
-                s_data = json.loads(resp.read().decode("utf-8", "replace"))
+            s_body, _ = conditional_http_get(s_url, headers=headers, timeout=7.0)
+            s_data = json.loads(s_body.decode("utf-8", "replace"))
             best_title = ""
             best_score = 0.0
             for hit in (s_data.get("query") or {}).get("search") or []:

@@ -2227,6 +2227,7 @@ class MemProxyServer:
                     return
 
                 if lower_path == "/api/xsp/facets":
+                    qs = parse_qs(parsed.query)
                     mt = qs.get("type", ["movies"])[0]
                     self._send_json(HTTPStatus.OK, {"ok": True, "type": mt, "facets": _get_xsp_facets(mt)})
                     return
@@ -3027,6 +3028,22 @@ class MemProxyServer:
                         self._send_json(HTTPStatus.OK, {"ok": True, "scanning": True, **snap})
                         return
 
+                    if path == "/api/fillers/refresh_remote":
+                        if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "ensure_remote_sources"):
+                            ch_nms = [c.name for c in (proxy.store.list_channels() or [])] if proxy.store else []
+
+                            def _bg_remote() -> None:
+                                try:
+                                    proxy.filler_pool.ensure_remote_sources(background_refresh=False, channel_names=ch_nms)
+                                    tot = sum(proxy.filler_pool.counts().values()) if hasattr(proxy.filler_pool, "counts") else 0
+                                    proxy.publish_event("fillers_updated", {"remote_refreshed": True, "total": tot})
+                                except Exception:
+                                    pass
+
+                            threading.Thread(target=_bg_remote, daemon=True).start()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "refreshing": True})
+                        return
+
                     if path == "/api/fillers/custom":
                         from .fillers import save_custom_fillers
                         from .multiroom import MultiroomSync, set_fillers_updated_at
@@ -3402,7 +3419,7 @@ class MemProxyServer:
                     from .seasonal import get_raw_custom_seasons
 
                     dkey = unquote(path[len("/api/seasonal/custom/") :])
-                    seasons = delete_custom_season(dkey, db=proxy.db)
+                    delete_custom_season(dkey, db=proxy.db)
                     s_ts = set_seasonal_updated_at(proxy.db)
                     if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
                         MultiroomSync.push_seasonal_to_peers(proxy.multiroom.list_peers(), get_raw_custom_seasons(proxy.db), updated_at=s_ts)
@@ -3427,6 +3444,7 @@ class MemProxyServer:
                     self._send_json(HTTPStatus.OK, {"ok": True, "cleared": cleared})
                     return
                 if lower_path == "/api/xsp/facets":
+                    qs = parse_qs(parsed.query)
                     mt = qs.get("type", ["movies"])[0]
                     self._send_json(HTTPStatus.OK, {"ok": True, "type": mt, "facets": _get_xsp_facets(mt)})
                     return

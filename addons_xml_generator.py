@@ -42,6 +42,8 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 def _prompt_skip(step_name, seconds=5):
+    if not sys.stdin.isatty():
+        return False
     _log(f"\n{step_name} — press any key to skip ({seconds}s)...")
     for remaining in range(seconds, 0, -1):
         _log(f"  {remaining}s remaining...")
@@ -56,7 +58,7 @@ def _prompt_skip(step_name, seconds=5):
 def _log(msg):
     ts = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     line = f'[{ts}] {msg}'
-    print(line)
+    print(line, flush=True)
     if LOG_FILE:
         with open(LOG_FILE, 'a', encoding='utf-8') as f:
             f.write(line + '\n')
@@ -66,6 +68,9 @@ CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.ai_cache'
 
 def _run_opencode(prompt):
     """Run opencode once per unique prompt; identical prompts return the cached response."""
+    if os.environ.get('PTVL_GEN_SKIP_AI') == '1' or '--no-ai' in sys.argv:
+        _log("AI step skipped (--no-ai / PTVL_GEN_SKIP_AI=1)")
+        return None
     key = hashlib.sha256(prompt.encode('utf-8')).hexdigest()
     cache_file = os.path.join(CACHE_DIR, key + '.txt')
     if os.path.isfile(cache_file):
@@ -83,12 +88,12 @@ def _run_opencode(prompt):
         return None
 
     output = None
-    for attempt in range(3):
+    for attempt in range(2):
         try:
             result = subprocess.run(
                 [opencode_bin, 'run', '--model', OPENCODE_MODEL, prompt],
-                cwd=GITPATH, capture_output=True, text=True,
-                encoding='utf-8', errors='replace', timeout=180
+                cwd=GITPATH, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                encoding='utf-8', errors='replace', timeout=60
             )
         except Exception as e:
             _log(f"OpenCode failed (attempt {attempt+1}): {e}")
@@ -219,8 +224,9 @@ class Generator:
 
         try:
             result = subprocess.run(
-                [sys.executable, '-m', 'pytest', TEST_DIR, '-v', '--tb=short'],
+                [sys.executable, '-m', 'pytest', TEST_DIR, '-q', '--tb=short'],
                 cwd=ADDON_DIR,
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 encoding='utf-8',
