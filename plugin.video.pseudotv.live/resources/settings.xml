@@ -790,6 +790,17 @@
         </category>
         <category id="fillers" label="30016" help="33016">
             <group id="1" label="30163">
+                <setting id="Filler_Folder" type="path" label="30535" help="33535">
+                    <level>2</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                        <writable>false</writable>
+                    </constraints>
+                    <control type="button" format="path">
+                        <heading>30535</heading>
+                    </control>
+                </setting>
                 <setting id="Enable_Preroll" type="integer" label="30017" help="33017">
                     <level>2</level>
                     <default>1</default>
@@ -825,9 +836,10 @@
                 </setting>
                 <setting id="Resource_Bumpers" type="list[addon]" label="30029" help="34051" parent="Enable_Preroll">
                     <level>2</level>
-                    <default>resource.videos.bumpers.pseudotv|resource.videos.bumpers.kodi</default>
+                    <default/>
                     <constraints>
-                        <addontype>kodi.resource.images</addontype>
+                        <addontype>kodi.resource.videos</addontype>
+                        <allowempty>true</allowempty>
                     </constraints>
                     <dependencies>
                         <dependency type="enable">
@@ -844,7 +856,7 @@
                     <level>2</level>
                     <default>resource.videos.ratings.mpaa.classic</default>
                     <constraints>
-                        <addontype>kodi.resource.images</addontype>
+                        <addontype>kodi.resource.videos</addontype>
                     </constraints>
                     <dependencies>
                         <dependency type="enable">
@@ -874,6 +886,46 @@
                         <show more="true" details="true">installed</show>
                         <multiselect>true</multiselect>
                     </control>
+                </setting>
+                <setting id="Include_PTVL_Bumpers" type="boolean" label="30536" help="33536" parent="Enable_Preroll">
+                    <level>2</level>
+                    <default>true</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Preroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Include_Kodi_Bumpers" type="boolean" label="30534" help="33534" parent="Enable_Preroll">
+                    <level>2</level>
+                    <default>true</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Preroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Ratings_Movies_Only" type="boolean" label="30545" help="33545" parent="Enable_Preroll">
+                    <level>2</level>
+                    <default>true</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Preroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Include_Bumpers_AVID" type="boolean" label="30546" help="33546" parent="Enable_Preroll">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Preroll">0</condition>
+                        </dependency>
+                    </dependencies>
                 </setting>
             </group>
             <group id="2" label="30164">
@@ -922,8 +974,8 @@
                     <level>2</level>
                     <default>45</default>
                     <constraints>
-                        <minimum>5</minimum>
-                        <step>5</step>
+                        <minimum>4</minimum>
+                        <step>1</step>
                         <maximum>240</maximum>
                     </constraints>
                     <dependencies>
@@ -939,7 +991,7 @@
                     <level>2</level>
                     <default />
                     <constraints>
-                        <addontype>kodi.resource.images</addontype>
+                        <addontype>kodi.resource.videos</addontype>
                     </constraints>
                     <dependencies>
                         <dependency type="enable">
@@ -956,7 +1008,7 @@
                     <level>2</level>
                     <default />
                     <constraints>
-                        <addontype>kodi.resource.images</addontype>
+                        <addontype>kodi.resource.videos</addontype>
                     </constraints>
                     <dependencies>
                         <dependency type="enable">
@@ -973,6 +1025,91 @@
                     <level>2</level>
                     <default>true</default>
                     <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Postroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Trailers_Upcoming_Only" type="boolean" label="30541" help="33541" parent="Include_Trailers_KODI">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Postroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Trailers_Allow_Search" type="boolean" label="30542" help="33542" parent="Trailers_Upcoming_Only">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="is" setting="Trailers_Upcoming_Only">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Trailers_Coming_Soon" type="boolean" label="30543" help="33543" parent="Trailers_Upcoming_Only">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="is" setting="Trailers_Upcoming_Only">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Include_Adverts_iSpot" type="boolean" label="30537" help="33537" parent="Enable_Postroll">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Postroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Include_iSpot_Trailers_As_Trailers" type="boolean" label="30540" help="33540" parent="Include_Adverts_iSpot">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="is" setting="Include_Adverts_iSpot">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Include_Trailers_TrailerDB" type="boolean" label="30538" help="33538" parent="Enable_Postroll">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Postroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Include_TrailerDB_Clips_As_Adverts" type="boolean" label="30539" help="33539" parent="Include_Trailers_TrailerDB">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="is" setting="Include_Trailers_TrailerDB">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="Max_Postroll_Seconds" type="integer" label="30544" help="33544" parent="Enable_Postroll">
+                    <level>2</level>
+                    <default>0</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <step>30</step>
+                        <maximum>600</maximum>
+                    </constraints>
+                    <control type="slider" format="integer" />
                     <dependencies>
                         <dependency type="enable">
                             <condition operator="!is" setting="Enable_Postroll">0</condition>
@@ -1184,7 +1321,7 @@
                 </setting>
                 <setting id="Generative_Image_Style" type="string" label="30220" help="33220" parent="Enable_Generative_Artwork">
                     <level>3</level>
-                    <default>"Design a clearlogo for this channel: a distinctive, uncluttered logo built around a bold, iconic typeface that reads instantly at small sizes and overlays cleanly on video with minimal visual impact."</default>
+                    <default>Modern broadcast {type} {art_type} for {name} ({genre}, {theme}) — bold, uncluttered iconic mark that reads cleanly at small sizes.</default>
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>

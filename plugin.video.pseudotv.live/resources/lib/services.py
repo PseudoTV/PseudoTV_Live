@@ -501,6 +501,7 @@ class MemService:
 
                     self.fillers.add_items(FILLER_TRAILER, cached_tr, persist=False)
                 self.fillers.load_custom_fillers()
+                self.fillers.load_cached_remote_fillers()
             except Exception as exc:
                 log(f"Initial filler cache load error: {exc}", 1)
 
@@ -568,6 +569,16 @@ class MemService:
                 self._bg_threads.append(t_fil)
                 t_fil.start()
             elif loaded > 0:
+                def _bg_fillers() -> None:
+                    try:
+                        self.fillers.populate_from_kodi()
+                    except Exception as exc:
+                        log(f"Startup filler scan error: {exc}", 1)
+
+                t_fil = threading.Thread(target=_bg_fillers, name="ptvl-fillers", daemon=True)
+                self._bg_threads.append(t_fil)
+                t_fil.start()
+
                 def _deferred_verify() -> None:
                     delay = 45.0 if _is_low_ram_soc() else 15.0
                     if self._stopping or get_monitor().waitForAbort(delay) or self._stopping:
@@ -577,10 +588,6 @@ class MemService:
                     ) and (xbmc.Player().isPlayingVideo() or xbmc.Player().isPlaying()):
                         self.pvr_monitor.mark_deferred_refresh()
                         return
-                    try:
-                        self.fillers.populate_from_kodi()
-                    except Exception as exc:
-                        log(f"Deferred filler scan error: {exc}", 1)
                     if self._stopping or get_monitor().abortRequested():
                         return
                     try:

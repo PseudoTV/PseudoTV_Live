@@ -404,6 +404,21 @@ def get_info_bool(cond: str) -> bool:
     return False
 
 
+def youtube_plugin_url(video_id: str) -> str:
+    """Build a Kodi playable URL for the user's installed YouTube addon (defaulting to plugin.video.youtube)."""
+    yid = str(video_id or "").strip()
+    if not yid:
+        return ""
+    if IN_KODI:
+        if get_info_bool("System.HasAddon(plugin.video.youtube)") and get_info_bool("System.AddonIsEnabled(plugin.video.youtube)"):
+            return f"plugin://plugin.video.youtube/play/?video_id={yid}"
+        if get_info_bool("System.HasAddon(plugin.video.tubed)") and get_info_bool("System.AddonIsEnabled(plugin.video.tubed)"):
+            return f"plugin://plugin.video.tubed/?mode=play&video_id={yid}"
+        if get_info_bool("System.HasAddon(plugin.video.invidious)") and get_info_bool("System.AddonIsEnabled(plugin.video.invidious)"):
+            return f"plugin://plugin.video.invidious/?action=video&videoId={yid}"
+    return f"plugin://plugin.video.youtube/play/?video_id={yid}"
+
+
 def execute_builtin(cmd: str) -> None:
     if IN_KODI:
         xbmc.executebuiltin(cmd)

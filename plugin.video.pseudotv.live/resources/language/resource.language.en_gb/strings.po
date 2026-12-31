@@ -2222,7 +2222,7 @@ msgid "Include 3D content when building channels.\n[B]Default:[/B] [B][COLOR=whi
 msgstr ""
 
 msgctxt "#33056"
-msgid "Insert bumpers, ratings, adverts, and trailers between programs.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgid "Insert bumpers, ratings, codecs, adverts, and trailers between programs.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
 msgstr ""
 
 msgctxt "#33058"
@@ -3231,11 +3231,11 @@ msgid "VOD (From Start)"
 msgstr ""
 
 msgctxt "#30511"
-msgid "Verify Video Aspect via Capture"
+msgid "Parse & Cache Video Aspect Ratio"
 msgstr ""
 
 msgctxt "#33511"
-msgid "When using a CRT/vignette overlay, capture video frames via Kodi to detect black bars, refit the video window, and cache the true aspect ratio.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
+msgid "Resolve video aspect ratios via Kodi metadata, file parsing, or capture black-bar detection, save to cache DB (and optionally Kodi via JSON-RPC), and recall on future playback.\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]."
 msgstr ""
 
 msgctxt "#30512"
@@ -3243,7 +3243,7 @@ msgid "Aspect Ratio Storage Target"
 msgstr ""
 
 msgctxt "#33512"
-msgid "Save black-bar-verified video aspect ratios to the local database, Kodi library metadata, or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B]."
+msgid "Where resolved/verified video aspect ratios are saved and recalled: local SQLite cache DB, Kodi library metadata (via JSON-RPC), or both.\n[B]Default:[/B] [B][COLOR=white]Local Database[/COLOR][/B]."
 msgstr ""
 
 msgctxt "#30513"
@@ -3356,4 +3356,108 @@ msgstr ""
 
 msgctxt "#33532"
 msgid "Addons providing audio/video codec bumper clips.\n[B]Default:[/B] [B][COLOR=white]None[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30534"
+msgid "Include Kodi Version Bumpers"
+msgstr ""
+
+msgctxt "#33534"
+msgid "Include Kodi version bumpers and generic 'all' root Kodi bumpers in Pre-Roll (gated by Pre-Roll Root Chance).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30535"
+msgid "Filler Folder"
+msgstr ""
+
+msgctxt "#33535"
+msgid "Custom folder for local filler subfolders (bumpers, ratings, codecs, commercials, trailers). Leave blank for default.\n[B]Default:[/B] [B][COLOR=white]Default Addon/User Folder[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30536"
+msgid "Include PseudoTV Live Bumpers"
+msgstr ""
+
+msgctxt "#33536"
+msgid "Include built-in PseudoTV Live bumper pack in Pre-Roll (gated by Pre-Roll Root Chance).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30537"
+msgid "Include iSpot.tv Commercials"
+msgstr ""
+
+msgctxt "#33537"
+msgid "Fetch TV commercials with brand and industry metadata from iSpot.tv for Post-Roll & Mid-Roll matching.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30538"
+msgid "Include TrailerDB.org Trailers"
+msgstr ""
+
+msgctxt "#33538"
+msgid "Fetch trailers with genre, studio, year, and resolution metadata from TrailerDB.org.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30539"
+msgid "Use TrailerDB Featurettes & Clips as Adverts"
+msgstr ""
+
+msgctxt "#33539"
+msgid "Also route TrailerDB.org featurettes, clips, teasers, and behind-the-scenes videos into the Commercials pool.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30540"
+msgid "Use iSpot.tv Trailers"
+msgstr ""
+
+msgctxt "#33540"
+msgid "Route iSpot.tv movie/TV trailers and teasers into the Trailers pool instead of Commercials.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30541"
+msgid "Limit Trailers to Upcoming Channel Media"
+msgstr ""
+
+msgctxt "#33541"
+msgid "Only play trailers for movies or shows scheduled later on the same channel.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30542"
+msgid "Allow Metadata Search Fallback"
+msgstr ""
+
+msgctxt "#33542"
+msgid "When no upcoming channel title has a matching trailer, fall back to standard metadata matching (genre, studio, rating, year).\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30543"
+msgid "Coming Soon (Unreleased Only)"
+msgstr ""
+
+msgctxt "#33543"
+msgid "Restrict trailers to unreleased / future-dated titles (year >= current year or release date > today, excluding owned Kodi library trailers).\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30544"
+msgid "Max Post-Roll Break Duration (sec)"
+msgstr ""
+
+msgctxt "#33544"
+msgid "Optional cap in seconds on total Post-Roll break duration per programme (0 = Unlimited).\n[B]Default:[/B] [B][COLOR=white]0[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30545"
+msgid "Only Apply Ratings to Movies"
+msgstr ""
+
+msgctxt "#33545"
+msgid "Only prepend MPAA/rating bumper cards before movies (skip TV episodes and other non-movie content).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr ""
+
+msgctxt "#30546"
+msgid "Include AVID.wiki Network/Studio Bumpers"
+msgstr ""
+
+msgctxt "#33546"
+msgid "Fetch TV network idents and studio bumpers from AVID.wiki (via YouTube, cached 24h) for Pre-Roll channel-name matching.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
 msgstr ""

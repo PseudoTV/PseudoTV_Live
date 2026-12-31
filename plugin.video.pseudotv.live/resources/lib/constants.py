@@ -75,6 +75,8 @@ FLAG_RADIO = 1 << 8
 
 # Filler types
 FILLER_BUMPER = "bumper"
+FILLER_PTVL_BUMPER = "ptvl_bumper"
+FILLER_KODI_BUMPER = "kodi_bumper"
 FILLER_COMMERCIAL = "commercial"
 FILLER_TRAILER = "trailer"
 FILLER_RATING = "rating"

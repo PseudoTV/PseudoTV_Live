@@ -590,7 +590,7 @@ def generate_channel_artwork(
     }
 
     model = (get_setting("Generative_Image_Model", "") or "").strip() or _DEFAULT_IMG_MODEL
-    raw_style = (get_setting("Generative_Image_Style", "") or "").strip() or "modern broadcast TV"
+    raw_style = (get_setting("Generative_Image_Style", "") or "").strip() or "Modern broadcast {type} {art_type} for {name} ({genre}, {theme}) — bold, uncluttered iconic mark that reads cleanly at small sizes."
     style = re.sub(r"\{([a-z_]+)\}", lambda m: ctx.get(m.group(1).lower(), m.group(0)), raw_style, flags=re.IGNORECASE)
     spec = _ART_SPECS.get(art_type, _ART_SPECS["clearlogo"])
 

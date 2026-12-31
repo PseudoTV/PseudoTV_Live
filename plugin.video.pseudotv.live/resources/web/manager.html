@@ -138,11 +138,13 @@
   #editorModal .modal { max-width: 980px; max-height: 94vh; padding: 16px 20px; }
   #editorModal h2 { margin: 0 0 10px; }
   #editorModal .field { margin-bottom: 6px; gap: 3px; }
+  #editorModal .ed-sec > div[style*="display:grid"], #edAdvRules div[style*="display:grid"], #editorModal .grid2 { align-items: end; }
+  #editorModal .ed-sec > div[style*="display:grid"] .field, #edAdvRules div[style*="display:grid"] .field { margin-bottom: 0; }
   .ed-sec { background: rgba(0,14,28,0.34); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
   .ed-sec-hd { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent); font-weight: 700; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
   .ed-sub-hd { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); font-weight: 700; margin: 10px 0 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
   #editorModal .tag-list { min-height: 0; padding: 4px 6px; }
-  #editorModal input, #editorModal select { padding: 6px 9px; font-size: 0.84rem; }
+  #editorModal input, #editorModal select, #editorModal .ms-btn { padding: 6px 9px; font-size: 0.84rem; min-height: 32px; box-sizing: border-box; }
   #editorModal .toolbar { margin-bottom: 0; }
   .modal label[title], #sys-sub-settings label[title] { cursor: help; }
   .modal label[title]::after, #sys-sub-settings label[title]::after { content: " \24D8"; font-size: 0.78em; opacity: 0.55; }
@@ -179,6 +181,10 @@
   .day-chk { display: inline-flex; align-items: center; gap: 5px; background: var(--input-bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-size: 0.8rem; color: var(--text) !important; text-transform: none !important; letter-spacing: 0 !important; cursor: pointer; margin: 0; user-select: none; }
   .day-chk:has(input:checked) { background: rgba(93,173,226,0.2); border-color: var(--accent); }
   .day-chk input[type=checkbox] { width: auto; flex: 0 0 auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .tog-btn { position: relative; display: inline-flex; align-items: center; gap: 5px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 0.8rem; font-weight: 500; color: var(--muted) !important; text-transform: none !important; letter-spacing: 0 !important; cursor: pointer; margin: 0; user-select: none; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+  .tog-btn:hover { border-color: rgba(255,255,255,0.35); color: var(--text) !important; }
+  .tog-btn:has(input:checked) { background: rgba(93,173,226,0.22); border-color: var(--accent); color: #fff !important; font-weight: 600; }
+  .tog-btn input[type=checkbox] { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; margin: 0; }
   .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
   .field label { font-size: 0.73rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
   .hint { font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
@@ -348,10 +354,7 @@
 <div class="banner"><img src="/media/splashtext.png" alt="PseudoTV Live" onerror="retryImg(this,'',true)" /></div>
 <header>
   <h1>Channel Studio <span class="pill">Manager</span></h1>
-  <div class="toolbar" style="margin:0">
-    <button type="button" class="sec" onclick="openWelcomeModal()" title="Open the first-time Welcome Guide and interactive UI tour">Quick Tour</button>
-    <button id="rebuildAllBtn" class="sec" onclick="rebuildAll()" title="Re-scan sources and rebuild M3U/XMLTV guide schedules for all enabled channels">Rebuild Guide</button>
-  </div>
+  <div class="toolbar" style="margin:0"></div>
 </header>
 
 <div class="tabs">
@@ -360,7 +363,7 @@
   <div class="tab" data-tab="dvr" onclick="switchTab('dvr', this)">DVR &amp; Timers</div>
   <div class="tab" data-tab="seasonal" onclick="switchTab('seasonal', this)">Seasonal Calendar</div>
   <div class="tab" data-tab="fillers" onclick="switchTab('fillers', this)">Fillers</div>
-  <div class="tab" data-tab="multiroom" onclick="switchTab('multiroom', this)">Multiroom Proxy</div>
+  <div class="tab" data-tab="multiroom" onclick="switchTab('multiroom', this)">Multiroom</div>
   <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">Backup &amp; System</div>
   <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Help &amp; About</div>
 </div>
@@ -376,10 +379,12 @@
 
   <!-- CHANNELS TAB -->
   <section id="pane-channels" class="pane active">
+    <div id="clientModeBanner" class="warn-banner" style="display:none;margin-bottom:10px"></div>
     <div class="toolbar">
       <input id="searchBox" placeholder="Filter channels by name, group, or #..." oninput="scheduleRenderChannels()" style="min-width:260px" title="Filter channels by channel number, name, or group" />
       <button class="blue" onclick="openEditor()" title="Create a new custom channel from library paths, playlists, plugins, or streams">+ New Channel</button>
       <button class="blue" onclick="openSmartPicks()" title="Build channels with AI, Smart Picks, Trakt &amp; MDBList lists">+ Smart Picks</button>
+      <button type="button" class="sec" onclick="openChannelDefaultsModal()" title="Configure global channel building, guide days, interleave, and media filter defaults">Channel Defaults</button>
       <div class="ms-drop" id="chHealthDrop" style="display:none">
         <button type="button" id="chHealthBadge" class="pill" onclick="toggleMsMenu('chHealthMenu', event)" style="border-color:#f39c12;color:#f8c471;background:rgba(243,156,18,0.14);cursor:pointer;padding:4px 10px" title="Click or hover to inspect channels needing attention"></button>
         <div class="ms-menu" id="chHealthMenu" onclick="event.stopPropagation()" style="min-width:300px;max-width:420px;left:0;right:auto"></div>
@@ -410,6 +415,7 @@
       <input id="guideSearch" placeholder="Filter guide channels or shows..." oninput="renderGuideGrid()" style="min-width:220px" title="Search channels or programme titles in the guide" />
       <select id="guideViewMode" onchange="setGuideViewMode(this.value)" style="min-width:155px" title="Switch EPG layout"><option value="cards">View: Compact Cards</option><option value="timeline">View: TV Timeline</option></select>
       <button class="sec" onclick="loadGuide()" title="Reload live guide schedule from the proxy">Refresh Guide</button>
+      <button id="rebuildAllBtn" class="sec" onclick="rebuildAll()" title="Re-scan sources and rebuild M3U/XMLTV guide schedules for all enabled channels">Rebuild Guide</button>
       <span style="color:var(--muted);font-size:0.82rem">Click any show to Record DVR or Schedule Timer.</span>
     </div>
     <div class="epg-legend">
@@ -456,23 +462,40 @@
       <div class="card">
         <h3 style="margin-top:0">Global Filler Rules &amp; Chances <small class="hint" style="font-weight:400">(Overridden Per-Channel)</small></h3>
         <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px;margin-bottom:10px">
-          <label title="Master switch allowing bumpers, ratings, commercials, and trailers to play between shows and in Auto Post-Roll gaps."><input type="checkbox" id="set_Enable_Fillers" /> Enable Fillers (Bumpers, Ratings, Commercials, Trailers)</label>
+          <label title="Master switch allowing bumpers, ratings, codecs, commercials, and trailers to play between shows and in Auto Post-Roll gaps."><input type="checkbox" id="set_Enable_Fillers" /> Enable Fillers (Bumpers, Ratings, Codecs, Commercials, Trailers)</label>
           <label title="Allows trailers from your Kodi movie library (local or YouTube) to be used as trailer fillers."><input type="checkbox" id="set_Include_Trailers_KODI" /> Include Kodi Movie Trailers (YouTube &amp; Local)</label>
+          <label style="margin-left:20px" title="Only play trailers for movies or shows scheduled later on the same channel."><input type="checkbox" id="set_Trailers_Upcoming_Only" /> Limit Trailers to Upcoming Channel Media</label>
+          <label style="margin-left:40px" title="When no upcoming channel title has a matching trailer, fall back to standard metadata matching (genre, studio, rating, year)."><input type="checkbox" id="set_Trailers_Allow_Search" /> Allow Metadata Search Fallback</label>
+          <label style="margin-left:40px" title="Restrict trailers to unreleased / future-dated titles (year &gt;= current year or release date &gt; today, excluding owned Kodi library trailers)."><input type="checkbox" id="set_Trailers_Coming_Soon" /> Coming Soon (Unreleased Only)</label>
+          <label title="Fetches TV commercials with brand and industry tags from iSpot.tv (cached 24h) for Post-Roll &amp; Mid-Roll matching."><input type="checkbox" id="set_Include_Adverts_iSpot" /> Include iSpot.tv Commercials</label>
+          <label style="margin-left:20px" title="Routes iSpot.tv movie/TV trailers and teasers into the Trailers pool instead of Commercials."><input type="checkbox" id="set_Include_iSpot_Trailers_As_Trailers" /> Use iSpot.tv Trailers</label>
+          <label title="Fetches trailers with genre, studio, year, and resolution metadata from TrailerDB.org (cached 24h) for Trailers matching."><input type="checkbox" id="set_Include_Trailers_TrailerDB" /> Include TrailerDB.org Trailers</label>
+          <label style="margin-left:20px" title="Routes non-trailer TrailerDB.org media (featurettes, clips, teasers, behind-the-scenes) into the Commercials pool."><input type="checkbox" id="set_Include_TrailerDB_Clips_As_Adverts" /> Use TrailerDB Featurettes &amp; Clips as Adverts</label>
+          <label title="Include built-in PseudoTV Live bumper pack in Pre-Roll (gated by Pre-Roll Root Chance %)."><input type="checkbox" id="set_Include_PTVL_Bumpers" /> Include PseudoTV Live Bumpers</label>
+          <label title="Include Kodi version bumpers and generic 'all' root Kodi bumpers in Pre-Roll (gated by Pre-Roll Root Chance %)."><input type="checkbox" id="set_Include_Kodi_Bumpers" /> Include Kodi Version Bumpers</label>
+          <label title="Fetch TV network idents and studio bumpers from AVID.wiki (via YouTube, cached 24h) for Pre-Roll channel-name matching."><input type="checkbox" id="set_Include_Bumpers_AVID" /> Include AVID.wiki Network/Studio Bumpers</label>
+          <label title="Only prepend MPAA/rating bumper cards before movies (skip TV episodes and other non-movie content)."><input type="checkbox" id="set_Ratings_Movies_Only" /> Only Apply Ratings to Movies</label>
           <label title="Inserts mid-roll filler breaks at EDL scene/commercial markers on long programmes."><input type="checkbox" id="set_Enable_Midroll" /> Insert EDL Mid-Roll Breaks</label>
           <label title="Creates local filler folders (bumpers, commercials, trailers, ratings) under User Folder if missing."><input type="checkbox" id="set_Build_Filler_Folders" /> Auto-Create Filler Folders</label>
         </div>
         <div class="grid2">
-          <div class="field"><label title="Global pre-roll filler level before programmes (0 = Off, 1+ = enabled before shows).">Pre-Roll Mode</label><input id="set_Enable_Preroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = enabled before shows (overridden by channel <code>filler_mode</code>).</small></div>
-          <div class="field"><label title="Percentage chance (0–100) of using generic root-folder Pre-Roll fillers when no channel-specific tag matches (0 = Disabled).">Pre-Roll Root Chance (%)</label><input id="set_Random_Pre_Chance" type="number" min="0" max="100" /><small class="hint">Generic root-folder fallback odds (0 = Off).</small></div>
+          <div class="field"><label title="Global pre-roll filler level before programmes (e.g. 0 = Off; 1 = plays bumpers/ratings/codecs before each show; overridden per-channel by Fillers).">Pre-Roll Mode</label><input id="set_Enable_Preroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = plays pre-roll before each show (e.g. 1 = 1 clip per type; channel Fillers overrides).</small></div>
+          <div class="field"><label title="Percentage chance (0–100) that generic root-folder ('all') Pre-Roll fillers or Kodi/PseudoTV bumpers play when no channel tag matches (e.g. 25 = 1 in 4 shows; 0 = Disabled).">Pre-Roll Root Chance (%)</label><input id="set_Random_Pre_Chance" type="number" min="0" max="100" /><small class="hint">Fallback odds for generic 'all' pre-rolls (e.g. 25 = ~1 in 4 shows; 0 = Off).</small></div>
         </div>
         <div class="grid2">
-          <div class="field"><label title="Global post-roll filler level after programmes (0 = Off, 1+ = enabled).">Post-Roll Mode</label><input id="set_Enable_Postroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = commercials/trailers after shows.</small></div>
-          <div class="field"><label title="Percentage chance (0–100) of using generic root-folder Post-Roll fillers and Kodi version bumpers when no channel tag matches (0 = Disabled).">Post-Roll Root Chance (%)</label><input id="set_Random_Post_Chance" type="number" min="0" max="100" /><small class="hint">Generic root fallback &amp; Kodi bumper odds (0 = Off).</small></div>
+          <div class="field"><label title="Global post-roll filler count after each programme (e.g. 0 = Off; 2 = insert up to 2 commercials/trailers after a show; -1 = Auto-round to TV clock).">Post-Roll Mode</label><input id="set_Enable_Postroll" type="number" min="0" max="5" /><small class="hint">0 = Off, 1+ = clips after each show (e.g. 2 = 2 ads/trailers; -1 = Auto TV rounding).</small></div>
+          <div class="field"><label title="Percentage chance (0–100) that generic root-folder ('all') commercials/trailers play when no channel tag matches (e.g. 25 = 25% of slots; 0 = Disabled).">Post-Roll Root Chance (%)</label><input id="set_Random_Post_Chance" type="number" min="0" max="100" /><small class="hint">Fallback odds for generic 'all' post-rolls (e.g. 25 = 1 in 4 slots; 0 = Off).</small></div>
         </div>
-        <div class="field" style="max-width:260px">
-          <label title="Minimum show runtime (minutes) required before EDL mid-roll commercial breaks are inserted (e.g. 45 = only on shows 45+ minutes long).">Mid-Roll Min Duration (min)</label>
-          <input id="set_Midroll_Min_Minutes" type="number" min="5" max="240" />
-          <small class="hint">Min runtime before EDL mid-rolls fire (channel <code>commercial_break_min</code> overrides).</small>
+        <div class="field">
+          <label title="Custom folder for local filler subfolders (bumpers, ratings, codecs, commercials, trailers). Leave blank for default.">Filler Folder <small class="hint">(blank = default)</small></label>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="set_Filler_Folder" style="flex:1" placeholder="Default: &lt;User Folder&gt;/fillers" />
+            <button type="button" class="sec" onclick="openKodiPathPicker('set_Filler_Folder',{mode:'folder',title:'Select Filler Folder'})" title="Browse mapped Kodi paths">Browse</button>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label title="Minimum show runtime (minutes) required before EDL mid-roll commercial breaks are inserted (e.g. 45 = only on shows 45+ minutes long).">Mid-Roll Min Duration (min)</label><input id="set_Midroll_Min_Minutes" type="number" min="4" max="240" /><small class="hint">Min runtime before EDL mid-rolls fire (channel <code>commercial_break_min</code> overrides).</small></div>
+          <div class="field"><label title="Optional cap in seconds on total Post-Roll break duration per programme (0 = Unlimited).">Max Post-Roll Break Duration (sec)</label><input id="set_Max_Postroll_Seconds" type="number" min="0" max="600" step="30" /><small class="hint">0 = Unlimited; e.g. 180 = cap break at 3m.</small></div>
         </div>
       </div>
       <div class="card">
@@ -536,13 +559,16 @@
       <div class="toolbar" style="gap:6px;margin-bottom:8px">
         <select id="cfCat" onchange="renderCustomFillersList()" title="Select filler category to curate">
           <option value="bumper">Bumpers</option>
+          <option value="ptvl_bumper">PseudoTV Bumpers</option>
+          <option value="kodi_bumper">Kodi Version</option>
           <option value="rating">Ratings</option>
           <option value="codec">Codecs</option>
           <option value="commercial">Commercials</option>
           <option value="trailer">Trailers</option>
         </select>
         <input id="cfTitle" placeholder="Title (e.g. Retro Bumper)" style="min-width:140px;flex:1" />
-        <input id="cfPath" placeholder="https://... or special://... or smb://..." style="min-width:210px;flex:2" />
+        <input id="cfPath" placeholder="https://... or special://... or smb://..." style="min-width:190px;flex:2" />
+        <button type="button" class="sec" onclick="openKodiPathPicker('cfPath',{mode:'any',title:'Select Filler Clip'})" title="Browse mapped Kodi paths">Browse</button>
         <input id="cfDur" type="number" min="1" value="30" style="width:72px" title="Duration in seconds" />
         <input id="cfTags" placeholder="Tags (comma-sep)" style="min-width:110px;flex:1" />
         <button type="button" class="blue" onclick="addCustomFillerItem()">+ Add</button>
@@ -557,6 +583,7 @@
           <select id="fpCatFilter" onchange="loadFillersPool(false)" title="Filter indexed fillers by category">
             <option value="">All Categories</option>
             <option value="bumper">Bumpers</option>
+            <option value="ptvl_bumper">PseudoTV Bumpers</option>
             <option value="kodi_bumper">Kodi Version</option>
             <option value="rating">Ratings</option>
             <option value="codec">Codecs</option>
@@ -564,12 +591,19 @@
             <option value="trailer">Trailers</option>
           </select>
           <input id="fpSearch" placeholder="Search title, tag, or path..." oninput="scheduleFillerPoolSearch()" style="min-width:220px" />
-          <label class="sec" style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.06);cursor:pointer;font-size:0.8rem" title="When filtering by keyword/channel/genre, also include generic root-folder ('all') fallback clips"><input type="checkbox" id="fpIncludeAll" onchange="loadFillersPool(false)" /> Include &quot;all&quot;</label>
+          <label class="tog-btn" title="When filtering by keyword/channel/genre, also include generic root-folder ('all') fallback clips"><input type="checkbox" id="fpIncludeAll" onchange="loadFillersPool(false)" /> Include &quot;all&quot;</label>
           <button type="button" class="sec" onclick="loadFillersPool(false)">Refresh</button>
         </div>
       </div>
       <div style="margin:0 0 10px;padding:8px 11px;border-radius:7px;background:rgba(93,173,226,0.1);border:1px solid rgba(93,173,226,0.3);font-size:0.79rem;line-height:1.4;color:#d6eaf8">
-        <strong>How Folder Tags &amp; Root Fallback Work:</strong> Clips inside subfolders (e.g. <code>bumpers/Sci-Fi/</code>, <code>ratings/TV-14/</code>) match channels by tag, genre, studio, or rating. Clips in the bare <strong>root folder</strong> (tagged <em>all</em>) act as generic fillers for any channel when no tag matches, and are throttled by <strong>Pre-Roll / Post-Roll Root Chance (%)</strong> (Kodi Version clips also follow Post-Roll Root Chance) so generic clips aren't overused.
+        <strong>How Folder Tags &amp; Root Fallback Work:</strong> Clips inside subfolders (e.g. <code>bumpers/Sci-Fi/</code>, <code>ratings/TV-14/</code>) match channels by tag, genre, studio, or rating. Clips in the bare <strong>root folder</strong> (tagged <em>all</em>) act as generic fillers for any channel when no tag matches, and are throttled by <strong>Pre-Roll / Post-Roll Root Chance (%)</strong> (Kodi Version clips follow Pre-Roll Root Chance) so generic clips aren't overused.
+      </div>
+      <div class="toolbar" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid var(--border)">
+        <span style="font-size:0.8rem;font-weight:600;color:var(--accent)">Test Channel Match:</span>
+        <select id="fpTestCh" style="min-width:200px"><option value="">Select a channel...</option></select>
+        <button type="button" class="sec" onclick="runFillerMatchTest()" title="Preview which indexed filler clips match this channel's tags, genres, and rules">Test Match</button>
+        <label class="tog-btn" style="padding:4px 9px;font-size:0.78rem" title="Apply the channel's Pre-Roll &amp; Post-Roll Root Chance % (and Kodi bumper chance) during Test Match"><input type="checkbox" id="fpApplyChance" onchange="if(STATE.fpTestChid) runFillerMatchTest()" /> Apply Chance</label>
+        <div id="fpTestOut" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:0.78rem"></div>
       </div>
       <div id="fpList" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
     </div>
@@ -602,12 +636,35 @@
       </div>
       <div id="peerList"></div>
     </div>
-    <details class="card">
-      <summary style="cursor:pointer;font-weight:700;font-size:0.95rem">Direct Proxy URLs (IPTV Simple &amp; Multiroom Clients)</summary>
-      <p style="color:var(--muted);font-size:0.84rem;margin-top:10px">Point any LAN Kodi / IPTV Simple client directly at these URLs to stream M3U, XMLTV, and Genre Colors straight from this server's RAM:</p>
-      <div class="field"><label>M3U Playlist URL</label><div class="codebox" id="urlM3u"></div></div>
-      <div class="field"><label>XMLTV EPG URL</label><div class="codebox" id="urlXml"></div></div>
-      <div class="field"><label>DVB Genres XML URL</label><div class="codebox" id="urlGen"></div></div>
+    <details class="card" style="margin-bottom:16px">
+      <summary style="cursor:pointer;font-weight:700;font-size:0.95rem">Multiroom &amp; HTTP Proxy Settings</summary>
+      <div class="toolbar" style="justify-content:flex-end;margin-top:10px">
+        <button type="button" class="blue" onclick="saveSettings()" title="Save Multiroom &amp; HTTP Proxy settings">Save Multiroom Settings</button>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <div>
+          <div class="field"><label title="TCP port used by PseudoTV Live's HTTP proxy and Web Studio (default 50001). Requires Kodi restart.">HTTP Proxy Port (Restart Required)</label><input id="set_TCP_PORT" type="number" min="1024" max="65535" /></div>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:9px">
+            <label title="Makes this Kodi box follow a primary PseudoTV Live server on your LAN instead of building channels locally."><input type="checkbox" id="set_Enable_Client" /> Multiroom Client Mode <small class="hint" style="display:block;margin-left:20px">Makes this Kodi box follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and guide updates instead of building locally). Leave unchecked on your main or standalone box.</small></label>
+            <label title="Broadcasts and discovers other PseudoTV Live instances on your LAN (enabled by default)."><input type="checkbox" id="set_Enable_ZeroConf" /> Enable Peer Instances Over Network (LAN Discovery) <small class="hint" style="display:block;margin-left:20px">Enabled by default. Broadcasts and discovers other PseudoTV Live boxes on your local network for the instance switcher bar and EPG/seasonal sharing. Uncheck to disable network peer instances.</small></label>
+            <label title="Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this unchecked remain independent outliers with their own lineup."><input type="checkbox" id="set_Enable_Peer_Lineup_Sync" /> Allow Peer Lineup Sync / Clone (Opt-In Shared Lineup) <small class="hint" style="display:block;margin-left:20px">Each participating Kodi box must enable this setting to send or accept cloned channel lineups. Boxes with this unchecked act as independent outliers and keep their own local channels.</small></label>
+          </div>
+        </div>
+        <div>
+          <div class="field">
+            <label title="Checked LAN peers have their channels &amp; EPG merged into your local lineups. Uncheck a peer to exclude it.">Peers Included in Lineups</label>
+            <div id="multiroomLocalShareStatus" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px"></div>
+            <div id="multiroomPeerList" style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;background:rgba(0,0,0,0.2);display:flex;flex-direction:column;gap:6px">
+              <span style="color:var(--muted);font-size:0.82rem">Scanning for LAN peers...</span>
+            </div>
+            <input type="hidden" id="set_Disabled_Peers" />
+            <small class="hint">Checked peers are merged into your M3U/XMLTV lineups (requires shared MySQL DB &amp; network paths).</small>
+          </div>
+          <div class="field"><label title="Optional external/remote M3U playlist URL to merge or follow (e.g. http://192.168.1.50:50001/pseudotv.m3u).">Remote M3U URL</label><input id="set_Remote_M3U" placeholder="http://host:port/pseudotv.m3u" /></div>
+          <div class="field"><label title="Optional external/remote XMLTV EPG URL to merge or follow (e.g. http://192.168.1.50:50001/pseudotv.xml).">Remote XMLTV URL</label><input id="set_Remote_XMLTV" placeholder="http://host:port/pseudotv.xml" /></div>
+          <div class="field"><label title="Optional external/remote genre colors XML URL (e.g. http://192.168.1.50:50001/genres.xml).">Remote Genre URL</label><input id="set_Remote_GENRE" placeholder="http://host:port/genres.xml" /></div>
+        </div>
+      </div>
     </details>
   </section>
 
@@ -739,9 +796,7 @@
       <button type="button" class="inst-tab active" data-sub="general" onclick="switchSettingsSub('general', this)">General</button>
       <button type="button" class="inst-tab" data-sub="playback" onclick="switchSettingsSub('playback', this)">Playback &amp; Overlays</button>
       <button type="button" class="inst-tab" data-sub="fillers" onclick="switchSettingsSub('fillers', this)">Media &amp; Durations</button>
-      <button type="button" class="inst-tab" data-sub="multiroom" onclick="switchSettingsSub('multiroom', this)">Multiroom</button>
       <button type="button" class="inst-tab" data-sub="ai" onclick="switchSettingsSub('ai', this)">AI &amp; Integrations</button>
-      <button type="button" class="inst-tab" data-sub="diag" onclick="switchSettingsSub('diag', this)">Diagnostics</button>
     </div>
 
     <div id="set-sub-general" class="set-sub">
@@ -749,7 +804,7 @@
         <div class="card">
           <h3 style="margin-top:0">General &amp; Guide</h3>
           <div class="field"><label title="Display name for this Kodi box in Multiroom discovery and the top instance switcher.">Friendly Instance Name</label><input id="set_Remote_NAME" placeholder="KSG-Desktop" /></div>
-          <div class="field"><label title="Custom folder path where PseudoTV Live stores exports, logos, and user data (e.g. special://userdata/addon_data/plugin.video.pseudotv.live or smb://NAS/PseudoTV).">User Folder</label><input id="set_User_Folder" placeholder="special://userdata/addon_data/..." title="Custom folder path for exports, logos, and user data (e.g. smb://NAS/PseudoTV)" /></div>
+          <div class="field"><label title="Custom folder path where PseudoTV Live stores exports, logos, and user data (e.g. special://userdata/addon_data/plugin.video.pseudotv.live or smb://NAS/PseudoTV).">User Folder</label><div style="display:flex;gap:6px;align-items:center"><input id="set_User_Folder" style="flex:1" placeholder="special://userdata/addon_data/..." title="Custom folder path for exports, logos, and user data (e.g. smb://NAS/PseudoTV)" /><button type="button" class="sec" onclick="openKodiPathPicker('set_User_Folder',{mode:'folder',title:'Select User Folder'})" title="Browse mapped Kodi paths">Browse</button></div></div>
           <div class="field">
             <label title="Dropdown checkbox picker of installed Kodi logo resource packs (default packs are pre-checked when unset).">Logo Resource Addons</label>
             <div class="ms-drop" id="resDrop_Resource_Logos">
@@ -759,19 +814,13 @@
             <input type="hidden" id="set_Resource_Logos" />
           </div>
           <div class="grid2">
-            <div class="field"><label title="Minimum number of days of EPG guide kept built ahead (e.g. 3 = always keep 3 days scheduled; per-channel min_days can override).">Min Guide Days</label><input id="set_Min_Days" type="number" min="1" max="14" /><small class="hint">Minimum EPG horizon kept built ahead (overridden by channel <code>min_days</code>).</small></div>
-            <div class="field"><label title="Target number of days of EPG guide generated during full builds or top-ups (e.g. 7 = build a full week ahead).">Max Guide Days</label><input id="set_Max_Days" type="number" min="1" max="14" /><small class="hint">Target EPG horizon built during full/top-up runs.</small></div>
-          </div>
-          <div class="grid2">
             <div class="field"><label title="Chooses whether EPG cells and Next-Up banners prefer wide Landscape/Fanart (16:9) or tall Poster/Clearlogo artwork.">EPG Artwork Style</label><select id="set_EPG_Artwork"><option value="0">Landscape / Fanart</option><option value="1">Poster / Clearlogo</option></select><small class="hint">Preferred image type for EPG cells and Next-Up.</small></div>
             <div class="field"><label title="How many seconds Info/OnNext overlays stay visible before auto-hiding (e.g. 10 = hides after 10 seconds).">OSD / OnNext Timer (s)</label><input id="set_OSD_Timer" type="number" min="5" max="120" /><small class="hint">Seconds before overlay banners auto-hide.</small></div>
           </div>
         </div>
         <div class="card">
-          <h3 style="margin-top:0">Behavior &amp; Discovery</h3>
+          <h3 style="margin-top:0">Behavior &amp; PVR</h3>
           <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label title="Automatically scans your Kodi library on startup/schedules to discover missing predefined channels."><input type="checkbox" id="set_Enable_Autotune" /> Enable Autotune Discovery</label>
-            <label title="Exposes channel group tags in M3U so Kodi Live TV shows category filter tabs."><input type="checkbox" id="set_Enable_Grouping" /> Enable EPG Channel Groups</label>
             <label title="Falls back to the nearest upcoming seasonal holiday channel when no holiday is active today."><input type="checkbox" id="set_Nearest_Holiday" /> Nearest Holiday Fallback (Seasonal)</label>
             <label title="Automatically tells PVR IPTV Simple to reload when channels or guide data change."><input type="checkbox" id="set_Enable_PVR_RELOAD" /> Auto-Reload IPTV Simple on Changes</label>
             <label title="Allows background guide builds and top-ups to run while video or radio is playing."><input type="checkbox" id="set_Run_While_Playing" /> Build Guide While Playing</label>
@@ -881,7 +930,7 @@
           </div>
           <div class="field" style="margin-top:8px">
             <label title="Dims CRT bezels, vignettes, and overlays (30-100%) to reduce static pixel wear on OLED/plasma displays.">Overlay Brightness (%)</label>
-            <input id="set_Overlay_Brightness" type="number" min="30" max="100" step="5" />
+            <input id="set_Overlay_Brightness" type="number" min="30" max="100" step="5" oninput="updateDefaultOverlayPreview(true);updateVignettePreview(true)" onchange="updateDefaultOverlayPreview(true);updateVignettePreview(true)" />
             <small class="hint">Lower (e.g. 65-80%) on OLED TVs to reduce static bezel burn-in risk; 100% = full brightness.</small>
           </div>
         </div>
@@ -892,16 +941,20 @@
       <div class="grid2">
         <div class="card">
           <h3 style="margin-top:0">Media &amp; Durations</h3>
-          <div class="grid2">
-            <div class="field"><label title="Maximum number of items fetched per channel build (e.g. 250 = up to 250 items; chunked in 50-item batches on low-RAM SoCs).">Page Limit</label><input id="set_Page_Limit" type="number" min="25" max="1000" /><small class="hint">Max items fetched per channel build (50-item chunks on SoC).</small></div>
-            <div class="field"><label title="Uses fast Kodi library runtimes or probes actual media file headers when runtimes are missing.">Duration Source</label><select id="set_Duration_Type"><option value="0">Kodi Metadata (Fast)</option><option value="1">Parse Actual Runtime / Headers</option></select><small class="hint">How item runtimes are resolved during channel builds.</small></div>
-          </div>
+          <div class="field"><label title="Uses fast Kodi library runtimes or probes actual media file headers when runtimes are missing.">Duration Source</label><select id="set_Duration_Type"><option value="0">Kodi Metadata (Fast)</option><option value="1">Parse Actual Runtime / Headers</option></select><small class="hint">How item runtimes are resolved during channel builds.</small></div>
           <div class="field"><label title="Where parsed media durations are saved: fast local SQLite DB, Kodi's library metadata, or both.">Duration Storage Target</label><select id="set_Store_Duration_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select></div>
-          <div class="field"><label title="Where black-bar-verified video aspect ratios are saved when Verify Video Aspect via Capture is enabled.">Aspect Ratio Storage Target</label><select id="set_Store_Aspect_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select><small class="hint">Where capture-verified video aspect ratios are saved.</small></div>
-          <div class="field"><label title="Path to an exported Netscape cookies.txt file used for YouTube trailer/stream playback.">YouTube Cookies File</label><input id="set_Youtube_Cookies" placeholder="Path to cookies.txt" /></div>
+          <div class="field"><label title="Where parsed/verified video aspect ratios are saved: fast local SQLite DB, Kodi's library metadata (via JSON-RPC), or both, then recalled on future playback.">Aspect Ratio Storage Target</label><select id="set_Store_Aspect_Mode"><option value="0">Local Database (Fast)</option><option value="1">Kodi Library Metadata (Low-Priority Queue)</option><option value="2">Both (Local DB + Kodi Library)</option></select><small class="hint">Where parsed/verified video aspect ratios are saved and recalled.</small></div>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+            <label title="Saves resolved item durations in PseudoTV's database (and optionally Kodi via JSON-RPC) so future builds skip re-probing."><input type="checkbox" id="set_Store_Duration" /> Cache Parsed Durations in Database</label>
+            <label title="Resolves video aspect ratios from Kodi metadata/file headers or capture black-bar detection, saves to DB (and optionally Kodi via JSON-RPC), and recalls them on future playback."><input type="checkbox" id="set_Verify_Aspect_Ratio" /> Parse &amp; Cache Video Aspect Ratio (Black-Bar Fit)</label>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">YouTube Cookies (Trailers &amp; Streams)</h3>
+          <div class="field"><label title="Path to an exported Netscape cookies.txt file used for YouTube trailer/stream playback.">YouTube Cookies File</label><div style="display:flex;gap:6px;align-items:center"><input id="set_Youtube_Cookies" style="flex:1" placeholder="Path to cookies.txt" /><button type="button" class="sec" onclick="openKodiPathPicker('set_Youtube_Cookies',{mode:'file',title:'Select cookies.txt'})" title="Browse mapped Kodi paths">Browse</button></div></div>
           <div class="field">
             <label title="View, paste, or save your youtube.com cookies.txt contents directly from the browser.">YouTube Cookies Contents (Netscape cookies.txt — Copy / Paste)</label>
-            <textarea id="ytCookieContent" rows="3" style="width:100%;font-family:monospace;font-size:0.78rem" placeholder="# Netscape HTTP Cookie File — paste exported youtube.com cookies.txt here"></textarea>
+            <textarea id="ytCookieContent" rows="5" style="width:100%;font-family:monospace;font-size:0.78rem" placeholder="# Netscape HTTP Cookie File — paste exported youtube.com cookies.txt here"></textarea>
             <div class="toolbar" style="margin:6px 0 0;justify-content:flex-end">
               <button type="button" class="sec" onclick="loadYoutubeCookies()">Reload</button>
               <button type="button" class="sec" onclick="copyYoutubeCookies()">Copy</button>
@@ -909,55 +962,7 @@
               <button type="button" class="blue" onclick="saveYoutubeCookies()">Save Cookie File</button>
             </div>
           </div>
-          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label title="Saves resolved item durations in PseudoTV's database so future builds skip re-probing."><input type="checkbox" id="set_Store_Duration" /> Cache Parsed Durations in Database</label>
-            <label title="Captures active video frames via Kodi during CRT/vignette playback to detect black bars, refit the video window, and save the true aspect ratio."><input type="checkbox" id="set_Verify_Aspect_Ratio" /> Verify Video Aspect via Capture (Black-Bar Fit)</label>
-            <label title="Global default for ignoring bonus features/extras (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_Extras" /> Ignore Extras <small class="hint">(Global default; channel <code>include_extras</code>/<code>exclude_extras</code> overrides)</small></label>
-            <label title="Global default for ignoring Season 0 (S00) specials (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Ignore_Specials" /> Ignore Specials (S00) <small class="hint">(Global default; channel <code>include_specials</code>/<code>exclude_specials</code> overrides)</small></label>
-            <label title="Global default for ignoring .strm internet/plugin shortcut files (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_Strms" /> Ignore .strm Files <small class="hint">(Global default; channel <code>include_strms</code>/<code>exclude_strm</code> overrides)</small></label>
-            <label title="Global default for ignoring 3D video files (checked = ignore; per-channel rules can override)."><input type="checkbox" id="set_Enable_3D" /> Ignore 3D Media <small class="hint">(Global default; channel <code>include_3d</code>/<code>exclude_3d</code> overrides)</small></label>
-          </div>
         </div>
-        <div class="card">
-          <h3 style="margin-top:0">Interleave &amp; Fillers</h3>
-          <div class="grid2">
-            <div class="field"><label title="Default number of consecutive episodes/items per show or path before alternating to the next (0 = Off, leaves default/XSP order as-is). Example: 1 = A, B, A, B; 2 = A, A, B, B.">Interleave Count</label><input id="set_Interleave_Set" type="number" min="0" max="25" /><small class="hint">0 = Off (preserve default/XSP order); <code>1</code> = 1-by-1, <code>2</code> = 2-by-2 when interleaving.</small></div>
-            <div class="field"><label title="When set above 1, automatically enables Even Shows Interleave on multi-show channels with order=default (e.g. 2 = 2 episodes per show before rotating; 0 = off).">Even Distribution</label><input id="set_Enable_Even" type="number" min="0" max="10" /><small class="hint">&gt;1 auto-enables interleave on channels with <code>order=default</code>.</small></div>
-          </div>
-          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
-            <label title="Forces interleaved shows to keep strict episode sequence across rotations."><input type="checkbox" id="set_Enable_Even_Force_Episode" /> Even Distribution: Force Episode Mode</label>
-            <label title="Shuffles the source order when using Even Distribution interleave."><input type="checkbox" id="set_Enable_Even_Force_Random" /> Even Distribution: Force Random Order</label>
-          </div>
-          <div style="margin-top:14px;padding:12px;border-radius:8px;background:rgba(93,173,226,0.1);border:1px solid rgba(93,173,226,0.3)">
-            <strong style="color:#fff">Filler Rules, Resource Packs &amp; Custom Lists</strong>
-            <p style="margin:6px 0 10px;color:var(--muted);font-size:0.82rem">All global Pre-Roll / Mid-Roll / Post-Roll settings, Resource Addons, Custom Shared Filler Lists, and the Indexed Filler Pool browser now live in the dedicated <strong>Fillers</strong> tab.</p>
-            <button type="button" class="blue" onclick="switchTab('fillers')">Open Fillers Tab</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div id="set-sub-multiroom" class="set-sub" style="display:none">
-      <div class="card" style="max-width:620px">
-        <h3 style="margin-top:0">Multiroom &amp; HTTP Proxy</h3>
-        <div class="field"><label title="TCP port used by PseudoTV Live's HTTP proxy and Web Studio (default 50001). Requires Kodi restart.">HTTP Proxy Port (Restart Required)</label><input id="set_TCP_PORT" type="number" min="1024" max="65535" /></div>
-        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:9px">
-          <label title="Makes this Kodi box follow a primary PseudoTV Live server on your LAN instead of building channels locally."><input type="checkbox" id="set_Enable_Client" /> Multiroom Client Mode <small class="hint" style="display:block;margin-left:20px">Makes this Kodi box follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and guide updates instead of building locally). Leave unchecked on your main or standalone box.</small></label>
-          <label title="Broadcasts and discovers other PseudoTV Live instances on your LAN (enabled by default)."><input type="checkbox" id="set_Enable_ZeroConf" /> Enable Peer Instances Over Network (LAN Discovery) <small class="hint" style="display:block;margin-left:20px">Enabled by default. Broadcasts and discovers other PseudoTV Live boxes on your local network for the instance switcher bar and EPG/seasonal sharing. Uncheck to disable network peer instances.</small></label>
-          <label title="Opt-in to share and receive cloned channel lineups with other enabled LAN peers. Boxes with this unchecked remain independent outliers with their own lineup."><input type="checkbox" id="set_Enable_Peer_Lineup_Sync" /> Allow Peer Lineup Sync / Clone (Opt-In Shared Lineup) <small class="hint" style="display:block;margin-left:20px">Each participating Kodi box must enable this setting to send or accept cloned channel lineups. Boxes with this unchecked act as independent outliers and keep their own local channels.</small></label>
-        </div>
-        <div class="field" style="margin-top:8px">
-          <label title="Checked LAN peers have their channels &amp; EPG merged into your local lineups. Uncheck a peer to exclude it.">Peers Included in Lineups</label>
-          <div id="multiroomLocalShareStatus" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px"></div>
-          <div id="multiroomPeerList" style="border:1px solid var(--border);border-radius:6px;padding:8px 10px;background:rgba(0,0,0,0.2);display:flex;flex-direction:column;gap:6px">
-            <span style="color:var(--muted);font-size:0.82rem">Scanning for LAN peers...</span>
-          </div>
-          <input type="hidden" id="set_Disabled_Peers" />
-          <small class="hint">Checked peers are merged into your M3U/XMLTV lineups (requires shared MySQL DB &amp; network paths).</small>
-        </div>
-        <div class="field"><label title="Optional external/remote M3U playlist URL to merge or follow (e.g. http://192.168.1.50:50001/pseudotv.m3u).">Remote M3U URL</label><input id="set_Remote_M3U" placeholder="http://host:port/pseudotv.m3u" /></div>
-        <div class="field"><label title="Optional external/remote XMLTV EPG URL to merge or follow (e.g. http://192.168.1.50:50001/pseudotv.xml).">Remote XMLTV URL</label><input id="set_Remote_XMLTV" placeholder="http://host:port/pseudotv.xml" /></div>
-        <div class="field"><label title="Optional external/remote genre colors XML URL (e.g. http://192.168.1.50:50001/genres.xml).">Remote Genre URL</label><input id="set_Remote_GENRE" placeholder="http://host:port/genres.xml" /></div>
       </div>
     </div>
 
@@ -987,17 +992,32 @@
           <div class="field"><label title="OpenRouter text model ID used for AI channel building (e.g. openrouter/free).">Contextual AI Model</label><input id="set_Generative_Contextual_Model" placeholder="openrouter/free" /></div>
           <div class="grid2">
             <div class="field"><label title="OpenRouter image model ID used when generating fallback channel logos.">Image Model</label><input id="set_Generative_Image_Model" /></div>
-            <div class="field"><label title="Prompt template for AI artwork. Supports {name}, {genre}, {groups}, {order}, {theme}, {type}, {rating}, {art_type}.">Image Style</label><input id="set_Generative_Image_Style" placeholder="modern broadcast TV — optional: {name}, {genre}, {order}, {theme}" /><small class="hint">Supports placeholders: <code>{name}</code>, <code>{genre}</code>, <code>{groups}</code>, <code>{order}</code>, <code>{theme}</code>, <code>{type}</code>, <code>{rating}</code>, <code>{art_type}</code>.</small></div>
+            <div class="field"><label title="Prompt template for AI artwork. Supports {name}, {genre}, {groups}, {order}, {theme}, {type}, {rating}, {art_type}.">Image Style</label><input id="set_Generative_Image_Style" placeholder="Modern broadcast {type} {art_type} for {name} ({genre}, {theme}) — bold, uncluttered iconic mark that reads cleanly at small sizes." /><small class="hint">Supports placeholders: <code>{name}</code>, <code>{genre}</code>, <code>{groups}</code>, <code>{order}</code>, <code>{theme}</code>, <code>{type}</code>, <code>{rating}</code>, <code>{art_type}</code>.</small></div>
           </div>
         </div>
       </div>
     </div>
 
-    <div id="set-sub-diag" class="set-sub" style="display:none">
+    </div>
+  </section>
+
+  <!-- HELP, WIKI & ABOUT TAB -->
+  <section id="pane-wiki" class="pane">
+    <div class="inst-tabs" id="helpSubTabs" style="margin-bottom:14px">
+      <button type="button" class="inst-tab active" data-sub="docs" onclick="switchHelpSub('docs', this)">Wiki &amp; Docs</button>
+      <button type="button" class="inst-tab" data-sub="diag" onclick="switchHelpSub('diag', this)">Diagnostics</button>
+      <button type="button" class="inst-tab" data-sub="about" onclick="switchHelpSub('about', this)">About &amp; Community</button>
+      <button type="button" class="sec" style="margin-left:auto" onclick="openWelcomeModal()" title="Open the first-time Welcome Guide and interactive UI tour">Quick Tour</button>
+    </div>
+
+    <div id="help-sub-diag" class="help-sub" style="display:none">
       <div class="grid2">
         <div class="card">
-          <h3 style="margin-top:0">Diagnostics &amp; Cache</h3>
-          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:9px">
+          <div class="toolbar" style="justify-content:space-between;margin-top:0">
+            <h3 style="margin:0">Diagnostics &amp; Cache</h3>
+            <button type="button" class="blue" onclick="saveSettings()" title="Save debug logging and cache settings">Save Settings</button>
+          </div>
+          <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:9px;margin-top:10px">
             <label title="Logs detailed channel builds, JSON-RPC calls, and playback traces (turn off when done to save log space)."><input type="checkbox" id="set_Debug_Enable" /> Enable Debug Logging <small class="hint" style="display:block;margin-left:20px">Logs detailed channel builds, JSON-RPC calls, and playback traces (turn off when done to save log space).</small></label>
             <label title="Bypasses short-term RPC cache during channel builds so newly added media appears immediately."><input type="checkbox" id="set_Disable_Cache" /> Disable Library Query Cache <small class="hint" style="display:block;margin-left:20px">Bypasses short-term RPC cache during channel builds. Useful if newly added media isn't appearing yet.</small></label>
             <label title="Writes static M3U/XMLTV copies to disk for external tools alongside the live HTTP proxy."><input type="checkbox" id="set_Enable_File_Export" /> Enable Static File Export <small class="hint" style="display:block;margin-left:20px">Writes static M3U/XMLTV copies to disk for external tools alongside the live HTTP proxy.</small></label>
@@ -1047,15 +1067,6 @@
         <div id="diagLogMeta" style="font-size:0.78rem;color:var(--muted);margin-bottom:6px"></div>
         <pre id="diagLogOut" style="margin:0;padding:10px;border-radius:6px;background:rgba(0,0,0,0.42);border:1px solid var(--border);max-height:320px;overflow:auto;font-size:0.76rem;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:#d6eaf8">Select Diagnostics to load recent logs...</pre>
       </div>
-    </div>
-    </div>
-  </section>
-
-  <!-- HELP, WIKI & ABOUT TAB -->
-  <section id="pane-wiki" class="pane">
-    <div class="inst-tabs" id="helpSubTabs" style="margin-bottom:14px">
-      <button type="button" class="inst-tab active" data-sub="docs" onclick="switchHelpSub('docs', this)">Wiki &amp; Docs</button>
-      <button type="button" class="inst-tab" data-sub="about" onclick="switchHelpSub('about', this)">About &amp; Community</button>
     </div>
 
     <div id="help-sub-docs" class="help-sub">
@@ -1214,8 +1225,9 @@
       </div>
     </div>
     <div class="ed-sec">
-      <div class="ed-sec-hd"><span>Playback &amp; Content Rules</span></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+      <div class="ed-sec-hd"><span>Playback &amp; Content Rules</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.72rem" onclick="testEditorFillers()" title="Preview matched fillers using these unsaved channel rules">Test Fillers</button></div>
+      <div id="edFillerTestOut" style="display:none;margin-bottom:8px;padding:6px 8px;border-radius:6px;background:rgba(0,0,0,0.28);border:1px solid var(--border);font-size:0.76rem;gap:5px;flex-wrap:wrap;align-items:center"></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:8px">
         <div class="field">
           <label title="Universal schedule sort applied across all source types &amp; paths: Random, Episode Order, Even Shows Interleave, Series Marathon, Unwatched First, Recent First, Year, or Duration.">Playback Order</label>
           <select id="edOrder" onchange="toggleOrderBlockField();scheduleRulePreview()" title="Universal sort order applied across all channel sources and paths.">
@@ -1239,11 +1251,29 @@
               <label title="Explicitly disable all fillers on this channel even when global Fillers are enabled."><input type="checkbox" value="none" onchange="onFillerCheckChange(this)" /> None (Disable Fillers)</label>
               <label title="Custom Pre-Roll clips played before programmes."><input type="checkbox" value="preroll" onchange="onFillerCheckChange(this)" /> Pre-Roll</label>
               <label title="Played before programmes (Pre-Roll)."><input type="checkbox" value="bumper" onchange="onFillerCheckChange(this)" /> Bumpers (Pre-Roll)</label>
+              <label title="Built-in PseudoTV Live bumper pack played in Pre-Roll (gated by Pre-Roll Root Chance %)."><input type="checkbox" value="ptvl_bumper" onchange="onFillerCheckChange(this)" /> PseudoTV Bumpers (Pre-Roll)</label>
+              <label title="Kodi version bumpers played in Pre-Roll (gated by Pre-Roll Root Chance %)."><input type="checkbox" value="kodi_bumper" onchange="onFillerCheckChange(this)" /> Kodi Version (Pre-Roll)</label>
               <label title="MPAA/TV rating cards played before programmes (Pre-Roll)."><input type="checkbox" value="rating" onchange="onFillerCheckChange(this)" /> Ratings (Pre-Roll)</label>
               <label title="Audio/video codec bumper clips (Atmos, DTS, HEVC, 4K, etc.) played before programmes (Pre-Roll)."><input type="checkbox" value="codec" onchange="onFillerCheckChange(this)" /> Codecs (Pre-Roll)</label>
               <label title="Played after programmes, in grid gaps, and at EDL mid-rolls (Post / Mid-Roll)."><input type="checkbox" value="commercial" onchange="onFillerCheckChange(this)" /> Commercials (Post / Mid-Roll)</label>
               <label title="Movie/show trailers played after programmes and in grid gaps (Post / Mid-Roll)."><input type="checkbox" value="trailer" onchange="onFillerCheckChange(this)" /> Trailers (Post / Mid-Roll)</label>
               <label title="Custom Post-Roll clips played after programmes."><input type="checkbox" value="postroll" onchange="onFillerCheckChange(this)" /> Post-Roll</label>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label title="Restrict which filler sources this channel may pull from (leave empty to allow all globally enabled sources).">Filler Sources</label>
+          <div class="ms-drop" id="edFillerSourcesDrop">
+            <input type="hidden" id="edFillerSources" value="" />
+            <button type="button" class="ms-btn" id="edFillerSourcesBtn" onclick="toggleFillerSourcesMenu(event)" title="Restrict filler sources per channel (empty = All Enabled Sources)"><span id="edFillerSourcesLbl">All Enabled (Global)</span><span>&#9662;</span></button>
+            <div class="ms-menu" id="edFillerSourcesMenu" onclick="event.stopPropagation()">
+              <label title="Local files in your Filler Folder (User Folder)."><input type="checkbox" value="folder" onchange="onFillerSourceCheckChange()" /> Local / User Folders</label>
+              <label title="Installed Kodi resource.videos.* packs (Ratings, Bumpers, etc.)."><input type="checkbox" value="resource" onchange="onFillerSourceCheckChange()" /> Resource Addons</label>
+              <label title="Trailers from your Kodi movie library."><input type="checkbox" value="kodi" onchange="onFillerSourceCheckChange()" /> Kodi Movie Trailers</label>
+              <label title="Commercials/trailers from iSpot.tv (when globally enabled)."><input type="checkbox" value="ispot" onchange="onFillerSourceCheckChange()" /> iSpot.tv</label>
+              <label title="Trailers/clips from TrailerDB.org (when globally enabled)."><input type="checkbox" value="trailerdb" onchange="onFillerSourceCheckChange()" /> TrailerDB.org</label>
+              <label title="Network/studio bumpers from AVID.wiki (when globally enabled)."><input type="checkbox" value="avid" onchange="onFillerSourceCheckChange()" /> AVID.wiki</label>
+              <label title="Custom URLs or plugin:// entries from Custom Shared Filler Lists."><input type="checkbox" value="custom" onchange="onFillerSourceCheckChange()" /> Custom / Remote URLs</label>
             </div>
           </div>
         </div>
@@ -1281,6 +1311,18 @@
             <option value="5">5 Fillers</option>
           </select>
         </div>
+        <div class="field">
+          <label title="Optional cap in seconds on total Post-Roll break duration (Global Default, 0 = Unlimited).">Post-Roll Max (sec)</label>
+          <select id="edPostMaxSec" onchange="scheduleRulePreview()" title="Max total Post-Roll break duration in seconds.">
+            <option value="">Global Default</option>
+            <option value="0">Unlimited</option>
+            <option value="60">60s (1m)</option>
+            <option value="120">120s (2m)</option>
+            <option value="180">180s (3m)</option>
+            <option value="300">300s (5m)</option>
+            <option value="600">600s (10m)</option>
+          </select>
+        </div>
         <div class="field"><label title="Minimum number of slots before the same title or show can repeat on this channel (0 = Off).">Repeat Spacing (Slots)</label><input id="edSpacing" type="number" min="0" max="20" value="0" oninput="scheduleRulePreview()" /></div>
       </div>
       <div id="edBlockWrap" class="field" style="display:none">
@@ -1288,7 +1330,7 @@
         <input id="edBlockCount" type="number" min="1" max="20" value="2" oninput="scheduleRulePreview()" />
         <small class="hint">Example: <code>2</code> plays 2 items per show/source before switching; <code>4</code> plays 4 in a row.</small>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px;margin-bottom:8px">
         <div class="field"><label title="Only include items released in or after this year (e.g. 1990).">Year From</label><input id="edYearMin" type="number" min="0" max="2099" placeholder="1990" oninput="scheduleRulePreview()" /></div>
         <div class="field"><label title="Only include items released in or before this year (e.g. 1999).">Year To</label><input id="edYearMax" type="number" min="0" max="2099" placeholder="1999" oninput="scheduleRulePreview()" /></div>
         <div class="field"><label title="Excludes movies or episodes shorter than this many minutes (0 = Off / no minimum).">Min. Duration (min)</label><input id="edMinDur" type="number" min="0" max="600" value="0" oninput="scheduleRulePreview()" /></div>
@@ -1357,19 +1399,19 @@
           <div id="edKwExcludeTags" class="tag-list" style="margin-top:4px"></div>
         </div>
       </div>
-      <div class="toolbar" style="margin-top:4px;gap:6px 14px;font-size:0.82rem">
-        <label title="Include this channel in the M3U/XMLTV guide. Uncheck to temporarily hide it without deleting."><input type="checkbox" id="edEnabled" checked /> Enabled</label>
-        <label title="Skips movies and episodes already marked watched in Kodi's library."><input type="checkbox" id="edUnwatched" onchange="scheduleRulePreview()" /> Exclude Watched</label>
-        <label title="When Year From/To is set, filter TV episodes by each episode's original air date instead of the series premiere year."><input type="checkbox" id="edStrictAiredYear" onchange="scheduleRulePreview()" /> Strict Episode Air Date</label>
-        <label title="Allows clicking past/future shows in the EPG to launch as on-demand VOD from the start instead of live-seeking."><input type="checkbox" id="edCatchup" checked /> VOD Catchup</label>
-        <label title="Marks this as a Music / Radio channel using dynamic music playlists and Kodi's music visualisation window."><input type="checkbox" id="edRadio" /> Radio</label>
-        <label title="Pins this channel to the Favorites group for quick filtering."><input type="checkbox" id="edFav" /> Favorite</label>
+      <div class="toolbar" style="margin-top:6px;gap:6px;font-size:0.82rem">
+        <label class="tog-btn" title="Include this channel in the M3U/XMLTV guide. Uncheck to temporarily hide it without deleting."><input type="checkbox" id="edEnabled" checked /> Enabled</label>
+        <label class="tog-btn" title="Skips movies and episodes already marked watched in Kodi's library."><input type="checkbox" id="edUnwatched" onchange="scheduleRulePreview()" /> Exclude Watched</label>
+        <label class="tog-btn" title="When Year From/To is set, filter TV episodes by each episode's original air date instead of the series premiere year."><input type="checkbox" id="edStrictAiredYear" onchange="scheduleRulePreview()" /> Strict Episode Air Date</label>
+        <label class="tog-btn" title="Allows clicking past/future shows in the EPG to launch as on-demand VOD from the start instead of live-seeking."><input type="checkbox" id="edCatchup" checked /> VOD Catchup</label>
+        <label class="tog-btn" title="Marks this as a Music / Radio channel using dynamic music playlists and Kodi's music visualisation window."><input type="checkbox" id="edRadio" /> Radio</label>
+        <label class="tog-btn" title="Pins this channel to the Favorites group for quick filtering."><input type="checkbox" id="edFav" /> Favorite</label>
       </div>
     </div>
     <details id="edAdvRules" class="lib-grp" style="margin:0 0 10px;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 12px;background:rgba(0,14,28,0.34)">
       <summary style="padding:4px 0;justify-content:center;gap:6px"><span>Advanced &amp; Power-User Options</span></summary>
       <div class="ed-sub-hd" style="border-top:none;margin-top:6px;padding-top:0">Visuals, Branding &amp; Access</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:8px">
         <div class="field">
           <label title="Applies a retro visual overlay during playback on this channel (CRT scanlines, vignette, or MST3K theater silhouette).">Overlay Effect</label>
           <select id="edVignette" onchange="toggleCustomOverlayInputs();updateVignettePreview()" title="Optional retro video overlay during playback.">
@@ -1403,6 +1445,7 @@
         </div>
         <div class="field"><label title="Direct image URL or Kodi path for the channel logo (locked override; leave blank to auto-match).">Custom Logo URL</label><input id="edLogo" placeholder="Blank = auto-match" title="Direct image URL or Kodi path for the channel logo (blank = auto-match)." /></div>
         <div class="field"><label title="Optional short prefix label displayed before the channel name in the M3U/guide.">Guide Prefix Label</label><input id="edGuideLabel" placeholder="e.g. [HD]" /></div>
+        <div class="field"><label title="Optional per-channel Overlay Brightness override (30-100%; blank = Global Default).">Overlay Brightness (%)</label><input id="edOverlayBrightness" type="number" min="30" max="100" step="5" placeholder="Global" oninput="updateVignettePreview(true)" /></div>
         <div class="field"><label title="Requires a PIN code before tuning to this channel in Kodi.">PIN Lock (4 digits)</label><input id="edPin" maxlength="8" title="Optional PIN required before tuning this channel." /></div>
       </div>
       <div class="ed-sub-hd">Scheduling &amp; Multi-Path</div>
@@ -1416,7 +1459,7 @@
             <option value="append">Append Sequential</option>
           </select>
         </div>
-        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:6px"><label title="Loops shorter source paths so they keep repeating alongside longer paths during interleaving."><input type="checkbox" id="edPathRepeat" onchange="scheduleRulePreview()" /> Cycle Shorter Paths</label></div>
+        <div class="field" style="display:flex;align-items:flex-end;margin-bottom:0"><label class="tog-btn" title="Loops shorter source paths so they keep repeating alongside longer paths during interleaving."><input type="checkbox" id="edPathRepeat" onchange="scheduleRulePreview()" /> Cycle Shorter Paths</label></div>
       </div>
       <div id="edPathGroupWrap" class="field" style="display:none;margin-bottom:6px">
         <label title="Number of consecutive items taken from each source path before rotating to the next.">Interleave Grouping Number (Items per Path)</label>
@@ -1437,13 +1480,13 @@
           <label title="Restricts this channel to specific days of the week (leave all unchecked for every day).">Active Days</label>
           <input type="hidden" id="edDaysOfWeek" value="" />
           <div id="edDaysChecks" class="day-checks">
-            <label class="day-chk"><input type="checkbox" value="mon" onchange="syncActiveDays()" /><span>Mon</span></label>
-            <label class="day-chk"><input type="checkbox" value="tue" onchange="syncActiveDays()" /><span>Tue</span></label>
-            <label class="day-chk"><input type="checkbox" value="wed" onchange="syncActiveDays()" /><span>Wed</span></label>
-            <label class="day-chk"><input type="checkbox" value="thu" onchange="syncActiveDays()" /><span>Thu</span></label>
-            <label class="day-chk"><input type="checkbox" value="fri" onchange="syncActiveDays()" /><span>Fri</span></label>
-            <label class="day-chk"><input type="checkbox" value="sat" onchange="syncActiveDays()" /><span>Sat</span></label>
-            <label class="day-chk"><input type="checkbox" value="sun" onchange="syncActiveDays()" /><span>Sun</span></label>
+            <label class="tog-btn"><input type="checkbox" value="mon" onchange="syncActiveDays()" /><span>Mon</span></label>
+            <label class="tog-btn"><input type="checkbox" value="tue" onchange="syncActiveDays()" /><span>Tue</span></label>
+            <label class="tog-btn"><input type="checkbox" value="wed" onchange="syncActiveDays()" /><span>Wed</span></label>
+            <label class="tog-btn"><input type="checkbox" value="thu" onchange="syncActiveDays()" /><span>Thu</span></label>
+            <label class="tog-btn"><input type="checkbox" value="fri" onchange="syncActiveDays()" /><span>Fri</span></label>
+            <label class="tog-btn"><input type="checkbox" value="sat" onchange="syncActiveDays()" /><span>Sat</span></label>
+            <label class="tog-btn"><input type="checkbox" value="sun" onchange="syncActiveDays()" /><span>Sun</span></label>
           </div>
         </div>
       </div>
@@ -1476,21 +1519,21 @@
         <div class="field"><label title="Uses EDL markers (if present) to automatically skip show intros during VOD, Catchup, DVR, or Playlist playback (disabled on live linear TV to keep EPG start times aligned).">Skip Intro (EDL)</label><select id="edSkipIntro"><option value="">Global Default</option><option value="true">Force On</option><option value="false">Off (Disable)</option></select></div>
         <div class="field"><label title="Inserts mid-roll filler breaks at EDL commercial/scene markers when available.">EDL Mid-Rolls</label><select id="edCommercialBreak" onchange="scheduleRulePreview()"><option value="">Global Default</option><option value="true">Force On</option><option value="false">Off (Disable)</option></select></div>
       </div>
-      <div class="toolbar" style="margin-top:8px;gap:6px 14px;font-size:0.81rem">
-        <label title="Include Specials (S00) on this channel, overriding global Ignore Specials."><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Include Specials (S00)</label>
-        <label title="Include 3D media on this channel, overriding global Ignore 3D Media."><input type="checkbox" id="edExcl3d" onchange="scheduleRulePreview()" /> Include 3D Media</label>
-        <label title="Include .strm files on this channel, overriding global Ignore .strm Files."><input type="checkbox" id="edExclStrm" onchange="scheduleRulePreview()" /> Include .strm Files</label>
-        <label title="Include Extras/trailers on this channel, overriding global Ignore Extras."><input type="checkbox" id="edExclExtras" onchange="scheduleRulePreview()" /> Include Extras</label>
-        <label title="Only include items already marked watched (rewatch / sleep mode)."><input type="checkbox" id="edOnlyWatched" onchange="scheduleRulePreview()" /> Only Watched (Rewatch)</label>
-        <label title="Removes duplicate file paths or titles if multiple sources return the same item."><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
-        <label title="Suppresses channel bug and info overlays on this channel even when global overlays are enabled."><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
-        <label title="Hides the corner channel bug logo on this channel even when global Channel Bug is enabled."><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
-        <label title="Automatically turns on subtitles whenever this channel starts playing."><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
-        <label title="Prevents PseudoTV playback on this channel from scrobbling to Trakt."><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
-        <label title="Keeps this channel in your studio list but hides it from the M3U/XMLTV guide sent to Kodi PVR."><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
-        <label title="Omit this channel from Live TV / EPG and publish its lineup into Kodi PVR → Recordings as an on-demand folder."><input type="checkbox" id="edMediaVod" /> Publish as VOD / Recordings</label>
-        <label title="Keep this channel in XMLTV/editor but omit it from the M3U playlist."><input type="checkbox" id="edExcludeM3u" /> Exclude from M3U</label>
-        <label title="Keep this channel in M3U/editor but omit its programmes from the XMLTV guide."><input type="checkbox" id="edExcludeXmltv" /> Exclude from XMLTV</label>
+      <div class="toolbar" style="margin-top:8px;gap:6px;font-size:0.81rem">
+        <label class="tog-btn" title="Include Specials (S00) on this channel, overriding global Ignore Specials."><input type="checkbox" id="edExclSpecials" onchange="scheduleRulePreview()" /> Include Specials (S00)</label>
+        <label class="tog-btn" title="Include 3D media on this channel, overriding global Ignore 3D Media."><input type="checkbox" id="edExcl3d" onchange="scheduleRulePreview()" /> Include 3D Media</label>
+        <label class="tog-btn" title="Include .strm files on this channel, overriding global Ignore .strm Files."><input type="checkbox" id="edExclStrm" onchange="scheduleRulePreview()" /> Include .strm Files</label>
+        <label class="tog-btn" title="Include Extras/trailers on this channel, overriding global Ignore Extras."><input type="checkbox" id="edExclExtras" onchange="scheduleRulePreview()" /> Include Extras</label>
+        <label class="tog-btn" title="Only include items already marked watched (rewatch / sleep mode)."><input type="checkbox" id="edOnlyWatched" onchange="scheduleRulePreview()" /> Only Watched (Rewatch)</label>
+        <label class="tog-btn" title="Removes duplicate file paths or titles if multiple sources return the same item."><input type="checkbox" id="edDedup" checked onchange="scheduleRulePreview()" /> Deduplicate</label>
+        <label class="tog-btn" title="Suppresses channel bug and info overlays on this channel even when global overlays are enabled."><input type="checkbox" id="edNoOverlay" /> Disable Overlay</label>
+        <label class="tog-btn" title="Hides the corner channel bug logo on this channel even when global Channel Bug is enabled."><input type="checkbox" id="edNoBug" /> Hide Channel Bug</label>
+        <label class="tog-btn" title="Automatically turns on subtitles whenever this channel starts playing."><input type="checkbox" id="edForceSubs" /> Force Subtitles</label>
+        <label class="tog-btn" title="Prevents PseudoTV playback on this channel from scrobbling to Trakt."><input type="checkbox" id="edNoTrakt" /> Disable Trakt</label>
+        <label class="tog-btn" title="Keeps this channel in your studio list but hides it from the M3U/XMLTV guide sent to Kodi PVR."><input type="checkbox" id="edHideCh" /> Hide from M3U/XMLTV</label>
+        <label class="tog-btn" title="Omit this channel from Live TV / EPG and publish its lineup into Kodi PVR → Recordings as an on-demand folder."><input type="checkbox" id="edMediaVod" /> Publish as VOD / Recordings</label>
+        <label class="tog-btn" title="Keep this channel in XMLTV/editor but omit it from the M3U playlist."><input type="checkbox" id="edExcludeM3u" /> Exclude from M3U</label>
+        <label class="tog-btn" title="Keep this channel in M3U/editor but omit its programmes from the XMLTV guide."><input type="checkbox" id="edExcludeXmltv" /> Exclude from XMLTV</label>
       </div>
     </details>
     <div id="edLiveStats" class="badge" style="display:none;margin-bottom:8px;padding:6px 10px"></div>
@@ -1686,7 +1729,7 @@
       </div>
       <div class="welcome-step">
         <h4><span class="ws-num">3</span>Customize &amp; Sync</h4>
-        <p>Add trailers, bumpers, or channel bugs inside the Channel Editor. Use <b>Multiroom Proxy</b> to link or auto-sync other Kodi boxes on your LAN.</p>
+        <p>Add trailers, bumpers, or channel bugs inside the Channel Editor. Use <b>Multiroom</b> to link or auto-sync other Kodi boxes on your LAN.</p>
       </div>
     </div>
     <div class="welcome-tips">
@@ -2101,7 +2144,7 @@ function switchTab(name, el) {
   if (name === 'settings') loadSettings();
   if (name === 'seasonal') loadSeasonalMonth();
   if (name === 'fillers') loadFillersTab();
-  if (name === 'multiroom') loadPeers();
+  if (name === 'multiroom') { loadPeers(); loadSettings(); }
   if (name === 'wiki') loadWikiIndex();
 }
 
@@ -2443,6 +2486,11 @@ async function loadAll() {
     `<span class="epg-leg-chip"><span class="epg-leg-dot" style="background:${color}"></span>${lbl}</span>`
   ).join('');
 
+  const rf = sys.remote_fillers || {};
+  const rfTotal = (rf.ispot || 0) + (rf.trailerdb_trailers || 0) + (rf.trailerdb_extras || 0);
+  const rfText = rfTotal > 0
+    ? `iSpot: ${rf.ispot || 0} · TrailerDB: ${rf.trailerdb_trailers || 0}${rf.trailerdb_extras ? ` (+${rf.trailerdb_extras} clips)` : ''}`
+    : 'Cached / Off';
   const ramGrid = [
     ['EPG Blobs', `${((m.epg_bytes || 0)/1024).toFixed(1)} KB`],
     ['Lineup Blobs', `${((m.lineup_bytes || 0)/1024).toFixed(1)} KB`],
@@ -2451,12 +2499,9 @@ async function loadAll() {
     ['Programmes Packed', m.programmes || 0],
     ['Swapped to DB', `${m.swapped_epg || 0} EPG · ${m.swapped_lineups || 0} Lineups`],
     ['Page-Ins / Swap-Outs', `${m.page_ins || 0} / ${m.swap_outs || 0}`],
+    ['Remote Fillers', rfText],
   ];
   document.getElementById('ramDetails').innerHTML = ramGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(v)}</div></div>`).join('');
-  const origin = location.origin;
-  document.getElementById('urlM3u').textContent = origin + '/pseudotv.m3u';
-  document.getElementById('urlXml').textContent = origin + '/pseudotv.xml';
-  document.getElementById('urlGen').textContent = origin + '/genres.xml';
   renderChannels();
 }
 
@@ -2506,6 +2551,17 @@ function editChannelById(id) {
 }
 
 function renderChannels() {
+  const cliBanner = document.getElementById('clientModeBanner');
+  if (cliBanner) {
+    const isCli = Boolean(document.getElementById('set_Enable_Client')?.checked);
+    const remUrl = (document.getElementById('peerUrlInput')?.value || '').trim();
+    if (isCli) {
+      cliBanner.innerHTML = `<strong>Multiroom Client Mode Active:</strong> Following ${escHtml(remUrl || 'primary LAN server')} &mdash; channel edits should be made on the primary box.`;
+      cliBanner.style.display = 'flex';
+    } else {
+      cliBanner.style.display = 'none';
+    }
+  }
   const q = (document.getElementById('searchBox').value || '').toLowerCase();
   const tbody = document.getElementById('chBody');
   const frag = document.createDocumentFragment();
@@ -3695,8 +3751,13 @@ function _renderOverlayPreview(selId, customId, boxId, idleMode, idleCustomPath,
   const nightBtn = hasNight
     ? `<button type="button" class="vig-night-btn" onclick="toggleVignetteNight(event,'${target}')">${_vigShowingNight ? '🌞 Day' : '🌙 Night'}</button>`
     : '';
+  const chB = target === 'editor' ? (document.getElementById('edOverlayBrightness') || {}).value : '';
+  const rawB = Number((chB !== '' && chB !== undefined) ? chB : ((document.getElementById('set_Overlay_Brightness') || {}).value || 100));
+  const brightPct = Math.max(30, Math.min(100, Number.isFinite(rawB) && rawB > 0 ? rawB : 100));
+  const brightStyle = brightPct < 100 ? ` style="filter:brightness(${(brightPct / 100).toFixed(2)})"` : '';
+  const brightNote = brightPct < 100 ? ` (${brightPct}%)` : '';
   box.className = 'vig-preview';
-  box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}" onerror="retryImg(this,'',true)" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}</span>${nightBtn}`;
+  box.innerHTML = `<img src="${escHtml(src)}" alt="${escHtml(info.label)}"${brightStyle} onerror="retryImg(this,'',true)" /><span class="vig-label">${escHtml(info.label)}${modeSuffix}${brightNote}</span>${nightBtn}`;
 }
 
 function updateVignettePreview(keepNightState = false) {
@@ -3747,10 +3808,18 @@ async function openEditor(ch = null, draftWrap = null) {
   document.getElementById('edLogo').value = r.logo_override || (applySrc ? (applySrc.logo || '') : '');
   document.getElementById('edOrder').value = r.order || 'default';
   setFillersValue(applySrc ? (applySrc.filler_mode || '') : '');
+  setFillerSourcesValue(r.filler_sources || []);
   const _snapQuarter = v => (v !== undefined && v !== null && v !== '') ? String(Math.min(100, Math.max(0, Math.round(Number(v) / 25) * 25))) : '';
   document.getElementById('edPreChance').value = _snapQuarter(r.pre_chance);
   document.getElementById('edPostChance').value = _snapQuarter(r.post_chance);
   document.getElementById('edPostCount').value = (r.post_count !== undefined && r.post_count !== null && r.post_count !== '') ? String(Math.min(5, Math.max(0, parseInt(r.post_count, 10) || 0))) : '';
+  const edPmEl = document.getElementById('edPostMaxSec');
+  if (edPmEl) edPmEl.value = (r.post_max_sec !== undefined && r.post_max_sec !== null && r.post_max_sec !== '') ? String(parseInt(r.post_max_sec, 10) || 0) : '';
+  const edObEl = document.getElementById('edOverlayBrightness');
+  if (edObEl) edObEl.value = (r.overlay_brightness !== undefined && r.overlay_brightness !== null && r.overlay_brightness !== '') ? String(r.overlay_brightness) : '';
+  const edFtOut = document.getElementById('edFillerTestOut');
+  if (edFtOut) { edFtOut.style.display = 'none'; edFtOut.innerHTML = ''; }
+  STATE.edSampleIdx = -1;
   document.getElementById('edPin').value = r.pin_lock || '';
   document.getElementById('edEnabled').checked = ch ? ch.enabled !== false : true;
   document.getElementById('edCatchup').checked = ch ? ch.catchup !== false : true;
@@ -3891,7 +3960,7 @@ function renderPreviewBox(res) {
   const pageLim = Number(res.page_limit || 25);
   const startIdx = Number(res.offset || 0);
   const showFillers = !!STATE.previewShowFillers;
-  const fillerChk = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:0.75rem;color:var(--muted);cursor:pointer;margin-right:6px"><input type="checkbox" ${showFillers ? 'checked ' : ''}onchange="togglePreviewFillers(this.checked)" /> Show Fillers</label>`;
+  const fillerChk = `<label class="tog-btn" style="padding:2px 8px;font-size:0.74rem;margin-right:4px"><input type="checkbox" ${showFillers ? 'checked ' : ''}onchange="togglePreviewFillers(this.checked)" /> Show Fillers</label>`;
   const nav = `<span style="display:inline-flex;gap:6px;align-items:center">${fillerChk}<button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${curPage <= 0 ? 'disabled' : ''} onclick="previewEditor(${curPage - 1})">&#9664; Prev</button><span style="color:var(--muted);font-size:0.76rem">Page ${curPage + 1} (${pageLim}/pg)</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.75rem" ${res.has_next ? '' : 'disabled'} onclick="previewEditor(${curPage + 1})">Next &#9654;</button></span>`;
   const summary = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><b>Expected Lineup: ${res.count || 0}</b> of ${res.raw_count || 0} sampled · ~${res.total_duration_min || 0}m total (~${res.avg_duration_min || 0}m avg)</span>${nav}</div>`;
   if (!items.length) {
@@ -3899,25 +3968,51 @@ function renderPreviewBox(res) {
     return;
   }
   const fp = showFillers ? (res.filler_plan || null) : null;
+  const hasCachedFillers = !!res.filler_pool_cached;
+  const fmtFillerMeta = (list) => (list || []).map(f => {
+    const d = Number(f.duration || 0);
+    const durStr = d >= 60 ? `${Math.floor(d / 60)}m${d % 60 ? `${d % 60}s` : ''}` : (d > 0 ? `${d}s` : '');
+    return `[${escHtml(f.type || '')}] ${escHtml(f.title || '')}${durStr ? ` (${durStr})` : ''}`;
+  }).join(' · ');
   const fNote = (fp && (fp.pre_types?.length || fp.post_types?.length || fp.grid_align_min > 0))
-    ? `<div style="margin-top:4px;font-size:0.75rem;color:var(--muted)">Fillers: Pre [${(fp.pre_types || []).join(', ') || 'off'} · ${fp.pre_chance}%] · Post [${(fp.post_types || []).join(', ') || 'off'} · ${fp.post_chance}%]${fp.grid_align_min > 0 ? ` · Grid ${fp.grid_align_min}m` : ''}</div>`
+    ? `<div style="margin-top:4px;font-size:0.75rem;color:var(--muted)">Fillers: Pre [${(fp.pre_types || []).join(', ') || 'off'} · ${fp.pre_chance}%] · Post [${(fp.post_types || []).join(', ') || 'off'} · ${fp.post_chance}%]${fp.grid_align_min > 0 ? ` · Grid ${fp.grid_align_min}m` : ''}${hasCachedFillers ? ' · <i>cached</i>' : ''}</div>`
     : '';
   const rows = items.map((it, idx) => {
     const metaBits = [it.duration_min ? `${it.duration_min}m` : '', it.mpaa || '', it.genre || ''].filter(Boolean).join(' · ');
     const sub = it.subtitle ? ` — <span style="color:var(--muted)">${escHtml(it.subtitle)}</span>` : '';
     const se = it.se ? ` <span class="badge">${escHtml(it.se)}</span>` : '';
-    const prePh = (fp && fp.pre_types && fp.pre_types.length && fp.pre_chance > 0)
-      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(93,173,226,0.45)">&#8627; <b>Pre-Roll:</b> ${escHtml(fp.pre_types.join(', '))} (${fp.pre_chance}% generic)</div>`
-      : '';
-    const midPh = (fp && fp.midroll_enabled && it.duration_min >= (fp.midroll_min || 45))
-      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(245,176,65,0.5)">&#8627; <b>Mid-Roll:</b> commercial, trailer, bumper (EDL &ge;${fp.midroll_min}m)</div>`
-      : '';
-    const postReasons = [];
-    if (fp && fp.post_types && fp.post_types.length && (fp.post_chance > 0 || fp.post_count > 0)) postReasons.push(`${fp.post_types.join(', ')} (up to ${fp.post_count || 1} · ${fp.post_chance}% generic)`);
-    if (fp && fp.grid_align_min > 0) postReasons.push(`${fp.grid_align_min}m grid`);
-    const postPh = postReasons.length
-      ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0 4px;border-left:2px dashed rgba(46,204,113,0.45)">&#8627; <b>Post-Roll:</b> ${escHtml(postReasons.join(' · '))}</div>`
-      : '';
+    let prePh = '';
+    if (showFillers && hasCachedFillers && Array.isArray(it.pre_fillers)) {
+      if (it.pre_fillers.length) {
+        prePh = `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px solid rgba(93,173,226,0.65)">&#8627; <b>Pre:</b> ${fmtFillerMeta(it.pre_fillers)}</div>`;
+      }
+    } else if (fp && fp.pre_types && fp.pre_types.length && fp.pre_chance > 0) {
+      prePh = `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(93,173,226,0.45)">&#8627; <b>Pre-Roll:</b> ${escHtml(fp.pre_types.join(', '))} (${fp.pre_chance}% generic)</div>`;
+    }
+    let midPh = '';
+    if (fp && fp.midroll_enabled && it.duration_min >= (fp.midroll_min || 45)) {
+      if (showFillers && hasCachedFillers && it.mid_filler) {
+        midPh = `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px solid rgba(245,176,65,0.75)">&#8627; <b>Mid-Roll:</b> ${fmtFillerMeta([it.mid_filler])} (EDL &ge;${fp.midroll_min}m)</div>`;
+      } else {
+        midPh = `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0;border-left:2px dashed rgba(245,176,65,0.5)">&#8627; <b>Mid-Roll:</b> commercial, trailer, bumper (EDL &ge;${fp.midroll_min}m)</div>`;
+      }
+    }
+    let postPh = '';
+    if (showFillers && hasCachedFillers && Array.isArray(it.post_fillers)) {
+      const postBits = [];
+      if (it.post_fillers.length) postBits.push(fmtFillerMeta(it.post_fillers));
+      if (fp && fp.grid_align_min > 0) postBits.push(`${fp.grid_align_min}m grid`);
+      if (postBits.length) {
+        postPh = `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0 4px;border-left:2px solid rgba(46,204,113,0.65)">&#8627; <b>Post:</b> ${postBits.join(' · ')}</div>`;
+      }
+    } else {
+      const postReasons = [];
+      if (fp && fp.post_types && fp.post_types.length && (fp.post_chance > 0 || fp.post_count > 0)) postReasons.push(`${fp.post_types.join(', ')} (up to ${fp.post_count || 1} · ${fp.post_chance}% generic)`);
+      if (fp && fp.grid_align_min > 0) postReasons.push(`${fp.grid_align_min}m grid`);
+      postPh = postReasons.length
+        ? `<div style="font-size:0.73rem;color:var(--muted);padding:2px 8px;margin:2px 0 4px;border-left:2px dashed rgba(46,204,113,0.45)">&#8627; <b>Post-Roll:</b> ${escHtml(postReasons.join(' · '))}</div>`
+        : '';
+    }
     return `${prePh}<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><div><b style="color:var(--accent)">${startIdx + idx + 1}.</b> ${escHtml(it.title)}${se}${sub}</div><div style="color:var(--muted);font-size:0.76rem;white-space:nowrap">${escHtml(metaBits)}</div></div>${midPh}${postPh}`;
   }).join('');
   box.innerHTML = `<div style="margin-bottom:6px">${summary}${fNote}</div><div style="max-height:210px;overflow-y:auto">${rows}</div>`;
@@ -4092,6 +4187,12 @@ function collectEditorPayload() {
   if (document.getElementById('edExclExtras')?.checked) rules.include_extras = true;
   if (document.getElementById('edNoOverlay')?.checked) rules.disable_overlay = true;
   if (document.getElementById('edNoBug')?.checked) rules.show_channel_bug = false;
+  const edPostMaxRaw = document.getElementById('edPostMaxSec')?.value;
+  if (edPostMaxRaw !== undefined && edPostMaxRaw !== '') rules.post_max_sec = parseInt(edPostMaxRaw, 10) || 0;
+  const edObRaw = document.getElementById('edOverlayBrightness')?.value;
+  if (edObRaw !== undefined && edObRaw !== '') rules.overlay_brightness = Math.max(30, Math.min(100, parseInt(edObRaw, 10) || 100));
+  const edFillerSrcs = document.getElementById('edFillerSources')?.value.split(',').map(s => s.trim()).filter(Boolean) || [];
+  if (edFillerSrcs.length) rules.filler_sources = edFillerSrcs;
   return {
     id: STATE.editingId || ('ptv_' + String(num).replace('.', '_')),
     number: num,
@@ -4207,6 +4308,24 @@ function setFillersValue(csv) {
   document.querySelectorAll('#edFillersMenu input[type=checkbox]').forEach(c => { c.checked = wanted.has(c.value); });
   onFillerCheckChange();
   document.getElementById('edFillersMenu')?.classList.remove('open');
+}
+function toggleFillerSourcesMenu(ev) {
+  toggleMsMenu('edFillerSourcesMenu', ev);
+}
+function onFillerSourceCheckChange() {
+  const vals = Array.from(document.querySelectorAll('#edFillerSourcesMenu input[type=checkbox]:checked')).map(c => c.value);
+  const hid = document.getElementById('edFillerSources');
+  const lbl = document.getElementById('edFillerSourcesLbl');
+  if (hid) hid.value = vals.join(',');
+  if (lbl) lbl.textContent = vals.length ? (vals.length <= 2 ? vals.join(', ') : `${vals.length} sources`) : 'All Enabled (Global)';
+  scheduleRulePreview();
+}
+function setFillerSourcesValue(arrOrCsv) {
+  const list = Array.isArray(arrOrCsv) ? arrOrCsv : String(arrOrCsv || '').split(',');
+  const wanted = new Set(list.map(s => String(s || '').trim().toLowerCase()).filter(Boolean));
+  document.querySelectorAll('#edFillerSourcesMenu input[type=checkbox]').forEach(c => { c.checked = wanted.has(c.value); });
+  onFillerSourceCheckChange();
+  document.getElementById('edFillerSourcesMenu')?.classList.remove('open');
 }
 document.addEventListener('click', () => {
   document.querySelectorAll('.ms-menu.open').forEach(m => m.classList.remove('open'));
@@ -4364,6 +4483,12 @@ async function runAiChannelSearch() {
 
 function _collectAiDraft() {
   if (!AI_DRAFT_CHANNEL) return null;
+  const edPostMaxRaw = document.getElementById('edPostMaxSec')?.value;
+  if (edPostMaxRaw !== undefined && edPostMaxRaw !== '') rules.post_max_sec = parseInt(edPostMaxRaw, 10) || 0;
+  const edObRaw = document.getElementById('edOverlayBrightness')?.value;
+  if (edObRaw !== undefined && edObRaw !== '') rules.overlay_brightness = Math.max(30, Math.min(100, parseInt(edObRaw, 10) || 100));
+  const edFillerSrcs = document.getElementById('edFillerSources')?.value.split(',').map(s => s.trim()).filter(Boolean) || [];
+  if (edFillerSrcs.length) rules.filler_sources = edFillerSrcs;
   return {
     ...AI_DRAFT_CHANNEL,
     name: document.getElementById('aiRevName').value.trim() || AI_DRAFT_CHANNEL.name,
@@ -4583,7 +4708,13 @@ async function createChannelFromSmartPicks() {
         const ids = {};
         if (p.imdb) ids.imdb = p.imdb;
         if (p.tmdb) ids.tmdb = p.tmdb;
-        return { title: p.title, year: p.year || 0, type: p.type || 'movie', ids };
+        const edPostMaxRaw = document.getElementById('edPostMaxSec')?.value;
+  if (edPostMaxRaw !== undefined && edPostMaxRaw !== '') rules.post_max_sec = parseInt(edPostMaxRaw, 10) || 0;
+  const edObRaw = document.getElementById('edOverlayBrightness')?.value;
+  if (edObRaw !== undefined && edObRaw !== '') rules.overlay_brightness = Math.max(30, Math.min(100, parseInt(edObRaw, 10) || 100));
+  const edFillerSrcs = document.getElementById('edFillerSources')?.value.split(',').map(s => s.trim()).filter(Boolean) || [];
+  if (edFillerSrcs.length) rules.filler_sources = edFillerSrcs;
+  return { title: p.title, year: p.year || 0, type: p.type || 'movie', ids };
       }).filter(Boolean);
     }
   }
@@ -4922,19 +5053,26 @@ async function cleanStartReset() {
 }
 
 async function loadGuide() {
-  const data = await fetch(apiUrl('/api/guide?hours=6')).then(r => r.json());
-  STATE.guide = data.guide || [];
-  const sel = document.getElementById('guideGroupFilter');
-  if (sel) {
-    const prev = sel.value;
-    const grps = new Set();
-    for (const ch of STATE.guide) {
-      for (const g of (ch.groups || [])) grps.add(g);
+  const grid = document.getElementById('guideGrid');
+  try {
+    const resp = await fetch(apiUrl('/api/guide?hours=6'));
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    STATE.guide = data.guide || [];
+    const sel = document.getElementById('guideGroupFilter');
+    if (sel) {
+      const prev = sel.value;
+      const grps = new Set();
+      for (const ch of STATE.guide) {
+        for (const g of (ch.groups || [])) grps.add(g);
+      }
+      sel.innerHTML = '<option value="">All Groups</option>' + [...grps].sort().map(g => `<option value="${g}">${g}</option>`).join('');
+      if ([...grps].includes(prev)) sel.value = prev;
     }
-    sel.innerHTML = '<option value="">All Groups</option>' + [...grps].sort().map(g => `<option value="${g}">${g}</option>`).join('');
-    if ([...grps].includes(prev)) sel.value = prev;
+    renderGuideGrid();
+  } catch (e) {
+    if (grid) grid.innerHTML = `<div style="color:var(--red);padding:14px">Failed to load EPG guide (${escHtml(e.message)}). Click Refresh to retry.</div>`;
   }
-  renderGuideGrid();
 }
 
 function setGuideViewMode(mode) {
@@ -5351,6 +5489,7 @@ function switchHelpSub(name, btn) {
   const pane = document.getElementById('help-sub-' + name);
   if (pane) pane.style.display = 'block';
   try { localStorage.setItem('pstvl_help_sub', name); } catch (e) {}
+  if (name === 'diag') { loadSettings(); loadDiagLogs(); loadDiagDeadPaths(); }
 }
 
 function switchSettingsSub(name, btn) {
@@ -5361,7 +5500,6 @@ function switchSettingsSub(name, btn) {
   const pane = document.getElementById('set-sub-' + name);
   if (pane) pane.style.display = 'block';
   try { localStorage.setItem('pstvl_settings_sub', name); } catch (e) {}
-  if (name === 'diag') { loadDiagLogs(); loadDiagDeadPaths(); }
 }
 
 async function loadDiagDeadPaths() {
@@ -5435,7 +5573,7 @@ const SETTINGS_KEYS = [
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Verify_Aspect_Ratio', 'bool'], ['Store_Aspect_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
   ['Interleave_Set', 'int'], ['Enable_Even', 'int'], ['Enable_Even_Force_Episode', 'bool'], ['Enable_Even_Force_Random', 'bool'], ['Enable_Preroll', 'int'], ['Random_Pre_Chance', 'int'],
-  ['Enable_Postroll', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'],
+  ['Enable_Postroll', 'int'], ['Max_Postroll_Seconds', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'], ['Include_Adverts_iSpot', 'bool'], ['Include_iSpot_Trailers_As_Trailers', 'bool'], ['Include_Trailers_TrailerDB', 'bool'], ['Include_TrailerDB_Clips_As_Adverts', 'bool'], ['Trailers_Upcoming_Only', 'bool'], ['Trailers_Allow_Search', 'bool'], ['Trailers_Coming_Soon', 'bool'], ['Include_PTVL_Bumpers', 'bool'], ['Include_Kodi_Bumpers', 'bool'], ['Include_Bumpers_AVID', 'bool'], ['Ratings_Movies_Only', 'bool'], ['Filler_Folder', 'str'],
   ['Resource_Bumpers', 'str'], ['Resource_Ratings', 'str'], ['Resource_Codecs', 'str'], ['Resource_Adverts', 'str'], ['Resource_Trailers', 'str'],
   ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Enable_ZeroConf', 'bool'], ['Enable_Peer_Lineup_Sync', 'bool'], ['Disabled_Peers', 'str'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
   ['Trakt_Client_ID', 'str'], ['Trakt_Username', 'str'], ['Allow_Artificial_Intelligence', 'bool'],
@@ -5830,7 +5968,116 @@ function scheduleFillerPoolSearch() {
 }
 
 async function loadFillersTab() {
+  populateFillerTestChannels();
   await Promise.all([loadSettings(), loadCustomFillers(), loadFillersPool(false)]);
+}
+
+function populateFillerTestChannels() {
+  const sel = document.getElementById('fpTestCh');
+  if (!sel) return;
+  const prev = sel.value;
+  const opts = ['<option value="">Select a channel...</option>'];
+  for (const ch of (STATE.channels || [])) {
+    opts.push(`<option value="${escHtml(ch.id)}">${escHtml(ch.number)} &middot; ${escHtml(ch.name)}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  if (prev && (STATE.channels || []).some(c => c.id === prev)) sel.value = prev;
+}
+
+function _fmtTestSampleChip(res, target = 'pool') {
+  const s = (res && res.sample) || {};
+  const title = s.title || res.sample_title || '';
+  const bits = [s.genre, s.mpaa, s.studio, s.resolution, s.year ? String(s.year) : '', ...(s.codecs || [])].filter(Boolean);
+  const metaStr = bits.length ? ` <small style="color:var(--muted)">(${escHtml(bits.join(' · '))})</small>` : '';
+  const chip = title
+    ? `<span class="badge" style="border-color:rgba(93,173,226,0.45);color:#d6eaf8;background:rgba(93,173,226,0.12)" title="Content sample used to evaluate filler matches">Matching: <b>${escHtml(title)}</b>${metaStr}</span>`
+    : `<span class="badge" style="border-color:rgba(93,173,226,0.35);color:var(--muted)" title="No built programme sample yet; matching against channel name & rules">Matching: <b>${escHtml(res.channel || 'Channel')}</b>${metaStr}</span>`;
+  const refBtn = `<button type="button" class="sec" style="padding:1px 6px;font-size:0.72rem" onclick="refreshTestSample('${target}')" title="Sample a different programme from this channel">&#8635; Sample</button>`;
+  return chip + refBtn;
+}
+
+function refreshTestSample(target = 'pool') {
+  if (target === 'editor') {
+    STATE.edSampleIdx = (STATE.edSampleIdx >= 0 ? STATE.edSampleIdx + 1 : 1);
+    testEditorFillers(true);
+  } else {
+    STATE.fpSampleIdx = (STATE.fpSampleIdx >= 0 ? STATE.fpSampleIdx + 1 : 1);
+    runFillerMatchTest(true);
+  }
+}
+
+async function testEditorFillers(keepIdx = false) {
+  const out = document.getElementById('edFillerTestOut');
+  const p = collectEditorPayload();
+  if (!out || !p) return;
+  if (!keepIdx) STATE.edSampleIdx = -1;
+  p.sample_idx = STATE.edSampleIdx ?? -1;
+  out.style.display = 'flex';
+  out.innerHTML = '<span style="color:var(--muted)">Testing fillers...</span>';
+  try {
+    const res = await fetch(apiUrl('/api/fillers/test'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p)
+    }).then(r => r.json());
+    const m = res.matches || {};
+    const names = [
+      ['bumper', 'Bumper'], ['ptvl_bumper', 'PTVL'], ['kodi_bumper', 'Kodi'],
+      ['rating', 'Rating'], ['codec', 'Codec'], ['commercial', 'Commercial'], ['trailer', 'Trailer'],
+    ];
+    out.innerHTML = _fmtTestSampleChip(res, 'editor') + names.map(([k, lbl]) => {
+      const hit = m[k];
+      if (!hit) return `<span class="badge" style="color:var(--muted);opacity:0.6">${lbl}: none</span>`;
+      const srcB = hit.source ? ` <small style="color:var(--muted)">(${escHtml(hit.source)})</small>` : '';
+      return `<span class="badge" style="border-color:var(--accent);color:#fff" title="${escHtml(hit.path || '')}">${lbl}: <b>${escHtml(hit.title)}</b>${srcB}</span>`;
+    }).join('');
+  } catch (e) {
+    out.innerHTML = '<span style="color:var(--red)">Filler test failed.</span>';
+  }
+}
+
+async function runFillerMatchTest(keepIdx = false) {
+  const chid = document.getElementById('fpTestCh')?.value || '';
+  const out = document.getElementById('fpTestOut');
+  if (!chid) { showToast('Select a channel to test.', 'warn'); return; }
+  if (!keepIdx || STATE.fpTestChid !== chid) STATE.fpSampleIdx = -1;
+  STATE.fpTestChid = chid;
+  if (out) out.innerHTML = '<span style="color:var(--muted)">Testing...</span>';
+  try {
+    const appCh = document.getElementById('fpApplyChance')?.checked ? 1 : 0;
+    const sIdx = STATE.fpSampleIdx ?? -1;
+    const res = await fetch(apiUrl(`/api/fillers/test?chid=${encodeURIComponent(chid)}&apply_chance=${appCh}&sample_idx=${sIdx}`)).then(r => r.json());
+    const m = res.matches || {};
+    const names = [
+      ['bumper', 'Bumper'], ['ptvl_bumper', 'PTVL'], ['kodi_bumper', 'Kodi'],
+      ['rating', 'Rating'], ['codec', 'Codec'], ['commercial', 'Commercial'], ['trailer', 'Trailer'],
+    ];
+    if (out) {
+      const clearBtn = `<button type="button" class="sec" style="padding:1px 7px;font-size:0.72rem" onclick="clearFillerTestMatch()">Clear Filter</button>`;
+      out.innerHTML = _fmtTestSampleChip(res, 'pool') + names.map(([k, lbl]) => {
+        const hit = m[k];
+        if (!hit) return `<span class="badge" style="color:var(--muted);opacity:0.6">${lbl}: none</span>`;
+        const matchedSet = new Set((hit.matched_tags || []).map(t => String(t).toLowerCase()));
+        const hl = 'border-color:var(--accent);color:#fff;background:rgba(93,173,226,0.25)';
+        const tagHtml = (hit.tags && hit.tags.length)
+          ? hit.tags.map(t => {
+              const isHit = matchedSet.has(String(t).toLowerCase());
+              return `<span class="badge" style="padding:1px 5px;font-size:0.7rem;${isHit ? hl : 'color:var(--muted)'}">${escHtml(t)}</span>`;
+            }).join(' ')
+          : (hit.is_root ? `<span class="badge" style="padding:1px 5px;font-size:0.7rem;color:var(--muted)">all</span>` : '');
+        const srcBadge = hit.source ? `<span class="badge" style="padding:1px 5px;font-size:0.68rem;color:var(--muted);border-color:rgba(255,255,255,0.18)">${escHtml(hit.source)}</span>` : '';
+        return `<span class="badge" style="border-color:var(--border);color:#fff;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap" title="${escHtml(hit.path || '')}">${lbl}: <b>${escHtml(hit.title)}</b>${srcBadge}${tagHtml}</span>`;
+      }).join('') + clearBtn;
+    }
+    loadFillersPool(false);
+  } catch (e) {
+    if (out) out.innerHTML = '<span style="color:var(--red)">Test failed.</span>';
+  }
+}
+
+function clearFillerTestMatch() {
+  STATE.fpTestChid = '';
+  const out = document.getElementById('fpTestOut');
+  if (out) out.innerHTML = '';
+  loadFillersPool(false);
 }
 
 async function loadFillersPool(append = false, loadAll = false) {
@@ -5842,7 +6089,10 @@ async function loadFillersPool(append = false, loadAll = false) {
   const offset = append ? _fpShownItems.length : 0;
   const limit = loadAll ? 5000 : 250;
   try {
-    const url = apiUrl(`/api/fillers/pool?category=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&include_all=${incAll}&limit=${limit}&offset=${offset}`);
+    const appCh = document.getElementById('fpApplyChance')?.checked ? 1 : 0;
+    const sIdx = STATE.fpSampleIdx ?? -1;
+    const chQ = STATE.fpTestChid ? `&chid=${encodeURIComponent(STATE.fpTestChid)}&apply_chance=${appCh}&sample_idx=${sIdx}` : '';
+    const url = apiUrl(`/api/fillers/pool?category=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}&include_all=${incAll}&limit=${limit}&offset=${offset}${chQ}`);
     const data = await fetch(url).then(r => r.json());
     const pageItems = data.items || [];
     _fpShownItems = append ? [..._fpShownItems, ...pageItems] : pageItems;
@@ -5852,6 +6102,7 @@ async function loadFillersPool(append = false, loadAll = false) {
       const roots = data.root_counts || {};
       const labels = [
         ['bumper', 'Bumpers'],
+        ['ptvl_bumper', 'PseudoTV Bumpers'],
         ['kodi_bumper', 'Kodi Version'],
         ['rating', 'Ratings'],
         ['codec', 'Codecs'],
@@ -5867,7 +6118,10 @@ async function loadFillersPool(append = false, loadAll = false) {
           const r = roots[k] || 0;
           return `<span class="badge" title="${r} generic root-folder clip(s)">${lbl}: <b>${c}</b>${r ? ` <small style="color:var(--muted)">(${r} root)</small>` : ''}</span>`;
         }).join('') +
-        (data.filler_root ? `<span class="badge" style="color:var(--muted)" title="Local filler folder root">Root: <code>${escHtml(data.filler_root)}</code></span>` : '');
+        (data.remote_counts && (data.remote_counts.ispot || 0) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">iSpot: <b>${data.remote_counts.ispot}</b></span>` : '') +
+        (data.remote_counts && ((data.remote_counts.trailerdb_trailers || 0) + (data.remote_counts.trailerdb_extras || 0)) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">TrailerDB: <b>${data.remote_counts.trailerdb_trailers || 0}</b>${data.remote_counts.trailerdb_extras ? ` (+${data.remote_counts.trailerdb_extras} clips)` : ''}</span>` : '') +
+        (data.remote_counts && (data.remote_counts.avid || 0) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">AVID: <b>${data.remote_counts.avid}</b></span>` : '') +
+        (data.filler_root ? `<span class="badge" style="color:var(--muted)" title="Active filler folder path">Filler Folder: <code>${escHtml(data.filler_root)}</code></span>` : '');
     }
     if (listEl) {
       if (!_fpShownItems.length) {
@@ -5885,18 +6139,20 @@ async function loadFillersPool(append = false, loadAll = false) {
       const qLow = q.toLowerCase();
       const rowsHtml = _fpShownItems.map(it => {
         const hlStyle = 'border-color:var(--accent);color:#fff;background:rgba(93,173,226,0.22)';
+        const chMatched = new Set((it.matched_tags || []).map(t => String(t).toLowerCase()));
         const tags = (it.tags && it.tags.length)
           ? it.tags.map(t => {
-              const hit = qLow && String(t).toLowerCase().includes(qLow);
+              const hit = (qLow && String(t).toLowerCase().includes(qLow)) || chMatched.has(String(t).toLowerCase());
               return `<span class="badge" style="padding:1px 6px;font-size:0.72rem;${hit ? hlStyle : ''}" title="Folder / match tag (channel name, genre, studio, etc.)">${escHtml(t)}</span>`;
             }).join(' ')
           : (it.is_root ? `<span class="badge" style="padding:1px 6px;font-size:0.72rem;${qLow === 'all' ? hlStyle : 'color:var(--muted)'}" title="Generic root-folder clip — applies to all channels via Root Chance %">all</span>` : '');
-        const ratHit = qLow && it.rating && String(it.rating).toLowerCase().includes(qLow);
+        const ratHit = (qLow && it.rating && String(it.rating).toLowerCase().includes(qLow)) || (it.rating && chMatched.has(String(it.rating).toLowerCase()));
         const rat = it.rating ? ` <span class="badge" style="padding:1px 6px;font-size:0.72rem;${ratHit ? hlStyle : ''}" title="MPAA / TV rating match">${escHtml(it.rating)}</span>` : '';
+        const srcB = it.source ? ` <span class="badge" style="padding:1px 5px;font-size:0.68rem;color:var(--muted);border-color:rgba(255,255,255,0.18)">${escHtml(it.source)}</span>` : '';
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 9px;background:rgba(255,255,255,0.04);border-radius:6px;font-size:0.8rem">` +
           `<div style="min-width:0;overflow:hidden;flex:1">` +
           `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="color:#fff">${escHtml(it.title || 'Filler')}</b>` +
-          `<span class="badge" style="padding:1px 6px;font-size:0.72rem;color:var(--accent)">${escHtml(it.category || '')}</span>` +
+          `<span class="badge" style="padding:1px 6px;font-size:0.72rem;color:var(--accent)">${escHtml(it.category || '')}</span>${srcB}` +
           `<span style="color:var(--muted)">${it.duration || 0}s</span>${rat}${tags}</div>` +
           `<code style="font-size:0.73rem;color:var(--muted);word-break:break-all">${escHtml(it.path || '')}</code>` +
           `</div></div>`;
@@ -6248,6 +6504,12 @@ const UI_TOUR_STEPS = [
     body: 'Use AI channel suggestions, Trakt/MDBList lists, or quick Kodi library picks to create themed channels in seconds.'
   },
   {
+    sel: '#pane-channels button[onclick="openChannelDefaultsModal()"]',
+    tab: 'channels',
+    title: 'Channel Defaults',
+    body: 'Set global channel-building defaults (Min/Max Guide Days, Page Limit, Interleave, Even Distribution, and Extras/Specials/.strm/3D filters).'
+  },
+  {
     sel: '#pane-channels button[onclick="runAutotune()"]',
     tab: 'channels',
     title: 'Autotune',
@@ -6272,26 +6534,32 @@ const UI_TOUR_STEPS = [
     body: 'Browse upcoming holidays and seasons, edit or add custom seasonal events (keywords, dates, and emoji logos), and sync them with LAN peers.'
   },
   {
+    sel: '.tab[data-tab="fillers"]',
+    tab: 'channels',
+    title: 'Fillers',
+    body: 'Configure Pre-Roll, Mid-Roll, Post-Roll, Codecs, PseudoTV & Kodi Version bumpers, custom shared filler lists, and test channel matches.'
+  },
+  {
     sel: '.tab[data-tab="multiroom"]',
     tab: 'channels',
-    title: 'Multiroom Proxy',
-    body: 'Link secondary Kodi boxes to one primary server, or enable Allow Peer Lineup Sync to auto-sync channel edits across rooms.'
+    title: 'Multiroom',
+    body: 'Link secondary Kodi boxes to one primary server, enable Allow Peer Lineup Sync, and manage Multiroom & HTTP Proxy settings.'
   },
   {
     sel: '.tab[data-tab="backup"]',
     tab: 'channels',
-    title: 'Backup, Settings & Form Hints (ⓘ)',
-    body: 'Export or restore full backups of your channels and settings, check system diagnostics, and hover or tap any ⓘ label in Settings or the Channel Editor for instant form hints.'
+    title: 'Backup & System',
+    body: 'Export or restore full backups of your channels and settings, inspect RAM/SQLite usage, and configure system & AI integrations.'
   },
   {
     sel: '.tab[data-tab="wiki"]',
     tab: 'channels',
-    title: 'Help & About (Wiki)',
-    body: 'Read the full user wiki right inside Channel Studio—covering channel rules, fillers, Kodi PVR tips, and Multiroom setups.'
+    title: 'Help, Diagnostics & About',
+    body: 'Read the full user wiki, inspect Live Logs & Dead-Path Health in Diagnostics, and hover or tap any ⓘ label for instant form hints.'
   },
   {
     sel: '#rebuildAllBtn',
-    tab: 'channels',
+    tab: 'guide',
     title: 'Rebuild Guide',
     body: 'Re-scans sources and refreshes the live M3U & XMLTV EPG schedule pushed to Kodi PVR.'
   }
@@ -6569,6 +6837,147 @@ function renderWikiMarkdown(md) {
   if (inCode) out.push(`<pre><code>${_wikiEsc(codeBuf.join('\n'))}</code></pre>`);
   return out.join('\n');
 }
+
+function openChannelDefaultsModal() {
+  const modal = document.getElementById('channelDefaultsModal');
+  if (modal) modal.classList.add('open');
+  loadSettings();
+}
+function closeChannelDefaultsModal() {
+  const modal = document.getElementById('channelDefaultsModal');
+  if (modal) modal.classList.remove('open');
+}
+
+const _kppState = { targetId: '', mode: 'folder', stack: [], curPath: '' };
+function openKodiPathPicker(targetId, opts = {}) {
+  _kppState.targetId = targetId;
+  _kppState.mode = opts.mode || 'folder';
+  _kppState.stack = [];
+  _kppState.curPath = '';
+  const modal = document.getElementById('kodiPathModal');
+  const titleEl = document.getElementById('kppTitle');
+  const useBtn = document.getElementById('kppUseBtn');
+  if (titleEl) titleEl.textContent = opts.title || 'Browse Kodi Paths';
+  if (useBtn) useBtn.style.display = _kppState.mode === 'file' ? 'none' : '';
+  if (modal) modal.classList.add('open');
+  kodiPathWalk('', false);
+}
+function closeKodiPathPicker() {
+  const modal = document.getElementById('kodiPathModal');
+  if (modal) modal.classList.remove('open');
+}
+function _kppSelect(val) {
+  const inp = document.getElementById(_kppState.targetId);
+  if (inp) {
+    inp.value = val;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  closeKodiPathPicker();
+}
+function kodiPathUseCurrent() {
+  if (_kppState.curPath) _kppSelect(_kppState.curPath);
+}
+function kodiPathUp() {
+  if (_kppState.stack.length <= 1) {
+    _kppState.stack = [];
+    kodiPathWalk('', false);
+    return;
+  }
+  _kppState.stack.pop();
+  const prev = _kppState.stack[_kppState.stack.length - 1] || '';
+  kodiPathWalk(prev, false);
+}
+async function kodiPathWalk(dirPath, pushStack = true) {
+  if (pushStack && (_kppState.stack[_kppState.stack.length - 1] !== dirPath)) {
+    _kppState.stack.push(dirPath);
+  }
+  _kppState.curPath = dirPath;
+  const curEl = document.getElementById('kppCurPath');
+  const upBtn = document.getElementById('kppUpBtn');
+  const useBtn = document.getElementById('kppUseBtn');
+  const listEl = document.getElementById('kppList');
+  if (curEl) curEl.textContent = dirPath || 'Kodi Mapped Sources';
+  if (upBtn) upBtn.disabled = !dirPath;
+  if (useBtn && _kppState.mode !== 'file') useBtn.disabled = !dirPath;
+  if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-size:0.8rem;padding:8px">Loading...</div>';
+  try {
+    const res = await fetch(apiUrl(`/api/browse?path=${encodeURIComponent(dirPath)}&media=all`)).then(r => r.json());
+    const dirs = res.dirs || [];
+    const files = _kppState.mode === 'folder' ? [] : (res.files || []);
+    if (!dirs.length && !files.length) {
+      if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-size:0.8rem;padding:8px">Empty folder.</div>';
+      return;
+    }
+    const rows = [];
+    for (const d of dirs) {
+      rows.push(`<button type="button" class="sec" style="text-align:left;display:flex;justify-content:space-between;align-items:center;padding:5px 9px;font-size:0.8rem" onclick='kodiPathWalk(${JSON.stringify(d.file)}, true)'><span>&#128193; ${escHtml(d.label || d.file)}</span><span style="color:var(--muted);font-size:0.72rem">&#8250;</span></button>`);
+    }
+    for (const f of files) {
+      rows.push(`<button type="button" class="sec" style="text-align:left;padding:5px 9px;font-size:0.8rem;background:rgba(93,173,226,0.08)" onclick='_kppSelect(${JSON.stringify(f.file)})'>&#128196; ${escHtml(f.label || f.file)}</button>`);
+    }
+    if (listEl) listEl.innerHTML = rows.join('');
+  } catch (e) {
+    if (listEl) listEl.innerHTML = '<div style="color:var(--red);font-size:0.8rem;padding:8px">Failed to browse Kodi path.</div>';
+  }
+}
 </script>
+<div id="channelDefaultsModal" class="modal-bg" onclick="if(event.target===this)closeChannelDefaultsModal()">
+  <div class="modal" style="max-width:740px;padding:16px 18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div>
+        <strong style="font-size:1.05rem">Global Channel Defaults</strong>
+        <div style="font-size:0.78rem;color:var(--muted)">Applied to all channels unless overridden per-channel in <b>Edit</b>.</div>
+      </div>
+      <div class="toolbar" style="margin:0;gap:8px">
+        <button type="button" class="blue" onclick="saveSettings().then(()=>closeChannelDefaultsModal())">Save Defaults</button>
+        <button type="button" class="sec" onclick="closeChannelDefaultsModal()">Close</button>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h4 style="margin-top:0">Guide &amp; Build Limits</h4>
+        <div class="grid2">
+          <div class="field"><label title="Minimum number of days of EPG guide kept built ahead on each channel (e.g. 3 = tops up any channel with fewer than 3 days left).">Min Guide Days</label><input id="set_Min_Days" type="number" min="1" max="14" /><small class="hint">Minimum EPG horizon per channel (e.g. 3 = always keep 3 days ahead).</small></div>
+          <div class="field"><label title="Target number of days of EPG guide built during full channel builds or top-ups (e.g. 7 = builds a full 7-day schedule).">Max Guide Days</label><input id="set_Max_Days" type="number" min="1" max="14" /><small class="hint">Target EPG horizon on builds (e.g. 7 = 1 week of programmes).</small></div>
+        </div>
+        <div class="field"><label title="Maximum items fetched per source when building a channel (e.g. 250 = pulls up to 250 episodes/movies per channel build; 50-item chunks on low-RAM SoCs).">Page Limit</label><input id="set_Page_Limit" type="number" min="25" max="1000" /><small class="hint">Max items fetched per channel build (e.g. 250 items; 50-item chunks on SoC).</small></div>
+        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px">
+          <label title="Auto-scans your Kodi library on startup to add missing predefined channels (e.g. Comedy, Action, or TV Network channels)."><input type="checkbox" id="set_Enable_Autotune" /> Enable Autotune Discovery</label>
+          <label title="Includes channel group tags in M3U/PVR so Kodi Live TV groups channels into category tabs (e.g. Movies, TV, Kids)."><input type="checkbox" id="set_Enable_Grouping" /> Enable EPG Channel Groups</label>
+        </div>
+      </div>
+      <div class="card">
+        <h4 style="margin-top:0">Interleave &amp; Media Filters</h4>
+        <div class="grid2">
+          <div class="field"><label title="Default number of consecutive episodes/items per show or path before rotating to the next (e.g. 1 = A, B, A, B; 2 = A, A, B, B; 0 = Off).">Interleave Count</label><input id="set_Interleave_Set" type="number" min="0" max="25" /><small class="hint">0 = Off; <code>1</code> = A,B,A,B; <code>2</code> = A,A,B,B.</small></div>
+          <div class="field"><label title="When >1, auto-enables Even Shows Interleave on multi-show channels with order=default (e.g. 2 = 2 episodes per show before rotating).">Even Distribution</label><input id="set_Enable_Even" type="number" min="0" max="10" /><small class="hint">&gt;1 auto-interleaves multi-show channels (e.g. 2 = 2/show).</small></div>
+        </div>
+        <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:6px">
+          <label title="Keeps each interleaved show in strict SxxExx episode order across rotations (e.g. Show A E1, Show B E1, Show A E2)."><input type="checkbox" id="set_Enable_Even_Force_Episode" /> Even Distribution: Force Episode Mode</label>
+          <label title="Shuffles the source/show rotation order when building Even Distribution channels (e.g. randomizes which show airs first)."><input type="checkbox" id="set_Enable_Even_Force_Random" /> Even Distribution: Force Random Order</label>
+          <label title="Skips bonus features/extras when building channels (e.g. excludes files in Extras/ or Behind the Scenes; per-channel rules override)."><input type="checkbox" id="set_Enable_Extras" /> Ignore Extras</label>
+          <label title="Skips Season 0 (S00) specials when building TV channels (e.g. excludes S00E01 holiday specials; per-channel rules override)."><input type="checkbox" id="set_Ignore_Specials" /> Ignore Specials (S00)</label>
+          <label title="Skips .strm internet/plugin shortcut files during channel builds (e.g. excludes cloud/addon .strm files; per-channel rules override)."><input type="checkbox" id="set_Enable_Strms" /> Ignore .strm Files</label>
+          <label title="Skips 3D video files during channel builds (e.g. excludes 3D SBS/TAB movies; per-channel rules override)."><input type="checkbox" id="set_Enable_3D" /> Ignore 3D Media</label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="kodiPathModal" class="modal-bg" style="z-index:60" onclick="if(event.target===this)closeKodiPathPicker()">
+  <div class="modal" style="max-width:520px;padding:14px 16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <strong id="kppTitle" style="font-size:0.95rem">Browse Kodi Paths</strong>
+      <button type="button" class="sec" style="padding:3px 9px" onclick="closeKodiPathPicker()">&#10005;</button>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+      <button type="button" class="sec" id="kppUpBtn" style="padding:4px 9px;font-size:0.78rem" onclick="kodiPathUp()">&#8593; Up</button>
+      <code id="kppCurPath" style="flex:1;min-width:160px;font-size:0.75rem;color:var(--accent);word-break:break-all;background:rgba(0,0,0,0.25);padding:4px 7px;border-radius:5px">Kodi Mapped Sources</code>
+      <button type="button" class="blue" id="kppUseBtn" style="padding:4px 10px;font-size:0.78rem" onclick="kodiPathUseCurrent()">Use Folder</button>
+    </div>
+    <div id="kppList" style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+  </div>
+</div>
 </body>
 </html>

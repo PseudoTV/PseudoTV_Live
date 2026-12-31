@@ -387,12 +387,25 @@ _WEB_SETTINGS_SCHEMA = (
     ("Enable_Preroll", "int", 1),
     ("Random_Pre_Chance", "int", 25),
     ("Enable_Postroll", "int", 0),
+    ("Max_Postroll_Seconds", "int", 0),
     ("Random_Post_Chance", "int", 25),
     ("Enable_Midroll", "bool", False),
     ("Midroll_Min_Minutes", "int", 45),
     ("Enable_Fillers", "bool", True),
     ("Include_Trailers_KODI", "bool", True),
-    ("Resource_Bumpers", "str", "resource.videos.bumpers.pseudotv|resource.videos.bumpers.kodi"),
+    ("Include_Adverts_iSpot", "bool", False),
+    ("Include_iSpot_Trailers_As_Trailers", "bool", False),
+    ("Include_Trailers_TrailerDB", "bool", False),
+    ("Include_TrailerDB_Clips_As_Adverts", "bool", False),
+    ("Trailers_Upcoming_Only", "bool", False),
+    ("Trailers_Allow_Search", "bool", False),
+    ("Trailers_Coming_Soon", "bool", False),
+    ("Include_Kodi_Bumpers", "bool", True),
+    ("Include_PTVL_Bumpers", "bool", True),
+    ("Ratings_Movies_Only", "bool", True),
+    ("Include_Bumpers_AVID", "bool", False),
+    ("Filler_Folder", "str", ""),
+    ("Resource_Bumpers", "str", ""),
     ("Resource_Ratings", "str", "resource.videos.ratings.mpaa.classic"),
     ("Resource_Codecs", "str", ""),
     ("Resource_Adverts", "str", ""),
@@ -411,11 +424,39 @@ _WEB_SETTINGS_SCHEMA = (
     ("Enable_Generative_Artwork", "bool", False),
     ("Generative_Contextual_Model", "str", "openrouter/free"),
     ("Generative_Image_Model", "str", "google/gemini-3.1-flash-lite-image"),
-    ("Generative_Image_Style", "str", ""),
+    ("Generative_Image_Style", "str", "Modern broadcast {type} {art_type} for {name} ({genre}, {theme}) — bold, uncluttered iconic mark that reads cleanly at small sizes."),
     ("Debug_Enable", "bool", False),
     ("Disable_Cache", "bool", False),
     ("Enable_File_Export", "bool", False),
 )
+
+
+def _pick_distinct_sample(
+    progs: list[dict[str, Any]],
+    s_idx: int,
+    now_playing: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Pick a sample programme, cycling across distinct show/movie titles when s_idx >= 0."""
+    if not progs:
+        return now_playing
+    if s_idx < 0:
+        return now_playing or progs[0]
+    distinct: list[dict[str, Any]] = []
+    seen_titles: set[str] = set()
+    if now_playing:
+        nt = str(now_playing.get("title") or "").strip().lower()
+        if nt:
+            seen_titles.add(nt)
+        distinct.append(now_playing)
+    for p in progs:
+        t = str(p.get("title") or "").strip().lower()
+        if t and t in seen_titles:
+            continue
+        if t:
+            seen_titles.add(t)
+        distinct.append(p)
+    pool = distinct if len(distinct) > 1 else progs
+    return pool[s_idx % len(pool)]
 
 
 class _ThreadingHTTPServer(ThreadingHTTPServer):
@@ -426,7 +467,7 @@ class _ThreadingHTTPServer(ThreadingHTTPServer):
     # (and native stacks) during browser bursts + IPTV Simple polls. 16 slots
     # cover normal load (IPTV Simple + SSE + a browser tab); beyond that callers
     # get a clean 503 and retry (IPTV Simple re-polls every ~10s).
-    _slots = threading.BoundedSemaphore(16)
+    _slots = threading.BoundedSemaphore(32)
 
     def handle_error(self, request, client_address):
         import sys
@@ -1043,6 +1084,7 @@ class MemProxyServer:
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            timeout = 15
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -1072,6 +1114,8 @@ class MemProxyServer:
                     self.send_header("ETag", etag)
                 if is_gzip:
                     self.send_header("Content-Encoding", "gzip")
+                self.send_header("Connection", "close")
+                self.close_connection = True
                 self.end_headers()
                 if self.command != "HEAD":
                     self.wfile.write(body)
@@ -1777,6 +1821,8 @@ class MemProxyServer:
                         ),
                         "file_export": get_setting_bool("Enable_File_Export", False),
                         "cache_disabled": get_setting_bool("Disable_Cache", False),
+                        "remote_fillers": dict(getattr(proxy.filler_pool, "_remote_source_counts", {}) or {}),
+                        "filler_counts": proxy.filler_pool.counts() if proxy.filler_pool is not None else {},
                     }
                     from .multiroom import get_fillers_updated_at, get_ledger_updated_at, get_lineup_updated_at, get_seasonal_updated_at
 
@@ -1927,9 +1973,25 @@ class MemProxyServer:
                     dir_path = qs.get("path", [""])[0]
                     media = qs.get("media", ["video"])[0]
                     if not dir_path:
-                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "missing_path"})
+                        seen_src: set[str] = set()
+                        dirs: list[dict[str, str]] = []
+                        m_list = [media] if media in ("video", "music", "files", "pictures") else ["video", "music", "files"]
+                        for m_kind in m_list:
+                            for s in KodiRPC.get_sources(m_kind):
+                                sp = str(s.get("file") or "").strip()
+                                if not sp or sp in seen_src:
+                                    continue
+                                seen_src.add(sp)
+                                dirs.append({"label": f"{s.get('label') or sp} ({m_kind})", "file": sp})
+                        for lbl, sp in (
+                            ("PseudoTV Addon Data (special://)", "special://userdata/addon_data/plugin.video.pseudotv.live/"),
+                            ("Kodi Profile (special://)", "special://profile/"),
+                        ):
+                            if sp not in seen_src:
+                                dirs.append({"label": lbl, "file": sp})
+                        self._send_json(HTTPStatus.OK, {"path": "", "dirs": dirs, "files": []})
                         return
-                    entries = KodiRPC.get_directory(dir_path, media=media, limit=250)
+                    entries = KodiRPC.get_directory(dir_path, media="files" if media == "all" else media, limit=250)
                     dirs = [
                         {"label": str(e.get("label") or e.get("title") or e["file"]), "file": e["file"]}
                         for e in entries
@@ -1996,15 +2058,54 @@ class MemProxyServer:
                     )
                     return
 
+                if lower_path == "/api/fillers/test":
+                    from .fillers import _filler_base_key, preview_channel_match
+
+                    chid = qs.get("chid", [""])[0].strip()
+                    apply_ch = qs.get("apply_chance", ["0"])[0].lower() in ("1", "true", "yes")
+                    s_idx_raw = qs.get("sample_idx", ["-1"])[0].strip()
+                    s_idx = int(s_idx_raw) if s_idx_raw.lstrip("-").isdigit() else -1
+                    cfg = proxy.store.get_channel(chid) if chid else None
+                    if cfg is None:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "channel_not_found"})
+                        return
+                    progs = proxy.store.get_programmes(cfg.id)
+                    np = _pick_distinct_sample(progs, s_idx, proxy.store.get_now_playing(cfg.id))
+                    up_titles = {_filler_base_key(p) for p in progs[1:] if _filler_base_key(p)} if progs else set()
+                    if proxy.filler_pool is not None:
+                        if hasattr(proxy.filler_pool, "prune_disabled_sources"):
+                            proxy.filler_pool.prune_disabled_sources()
+                        if hasattr(proxy.filler_pool, "ensure_remote_sources"):
+                            ch_nms = [c.name for c in (proxy.store.list_channels() or [])] if proxy.store else []
+                            proxy.filler_pool.ensure_remote_sources(channel_names=ch_nms)
+                    self._send_json(HTTPStatus.OK, preview_channel_match(proxy.filler_pool, cfg, sample_prog=np, apply_chance=apply_ch, upcoming_titles=up_titles))
+                    return
+
                 if lower_path == "/api/fillers/pool":
                     cat = qs.get("category", [""])[0].strip().lower()
                     q_str = qs.get("q", [""])[0].strip()
+                    chid = qs.get("chid", [""])[0].strip()
                     lim_s = qs.get("limit", ["250"])[0]
                     off_s = qs.get("offset", ["0"])[0]
                     inc_all = qs.get("include_all", ["0"])[0].lower() in ("1", "true", "yes")
+                    apply_ch = qs.get("apply_chance", ["0"])[0].lower() in ("1", "true", "yes")
                     lim = int(lim_s) if lim_s.isdigit() else 250
                     off = int(off_s) if off_s.isdigit() else 0
-                    if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "snapshot"):
+                    if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "prune_disabled_sources"):
+                        proxy.filler_pool.prune_disabled_sources()
+                    if proxy.filler_pool is not None and chid and hasattr(proxy.filler_pool, "match_channel"):
+                        from .fillers import _filler_base_key
+
+                        s_idx_raw = qs.get("sample_idx", ["-1"])[0].strip()
+                        s_idx = int(s_idx_raw) if s_idx_raw.lstrip("-").isdigit() else -1
+                        cfg = proxy.store.get_channel(chid)
+                        progs = proxy.store.get_programmes(cfg.id) if cfg else []
+                        np = _pick_distinct_sample(progs, s_idx, proxy.store.get_now_playing(cfg.id) if cfg else None)
+                        up_titles = {_filler_base_key(p) for p in progs[1:] if _filler_base_key(p)} if progs else set()
+                        snap = proxy.filler_pool.match_channel(
+                            cfg, sample_prog=np, category=cat, query=q_str, limit=lim, offset=off, include_all=inc_all, apply_chance=apply_ch, upcoming_titles=up_titles
+                        )
+                    elif proxy.filler_pool is not None and hasattr(proxy.filler_pool, "snapshot"):
                         snap = proxy.filler_pool.snapshot(
                             category=cat, query=q_str, limit=lim, offset=off, include_all=inc_all
                         )
@@ -2464,7 +2565,27 @@ class MemProxyServer:
                             for it in items
                             if int(it.get("duration") or 0) > 0
                         ]
-                        from .fillers import describe_filler_plan
+                        from .fillers import describe_filler_plan, preview_fillers_for_programme
+
+                        has_cached_fillers = bool(proxy.filler_pool is not None and proxy.filler_pool.has_any())
+                        if has_cached_fillers:
+                            f_mode = str(data.get("filler_mode") or "")
+                            ch_nm = str(data.get("name") or "")
+                            ch_grps = list(data.get("groups") or [])
+                            for idx_it, (raw_it, rich_it) in enumerate(zip(filtered[:25], rich_items)):
+                                mf = preview_fillers_for_programme(
+                                    proxy.filler_pool,
+                                    raw_it,
+                                    filler_mode=f_mode,
+                                    rules=rules,
+                                    channel_name=ch_nm,
+                                    groups=ch_grps,
+                                    seed=42 + idx_it,
+                                )
+                                if mf is not None:
+                                    rich_it["pre_fillers"] = mf["pre"]
+                                    rich_it["mid_filler"] = mf.get("mid")
+                                    rich_it["post_fillers"] = mf["post"]
 
                         self._send_json(
                             HTTPStatus.OK,
@@ -2484,6 +2605,7 @@ class MemProxyServer:
                                 "max_dur_m": max(durs_m) if durs_m else 0,
                                 "sample": sample,
                                 "items": rich_items,
+                                "filler_pool_cached": has_cached_fillers,
                                 "filler_plan": describe_filler_plan(str(data.get("filler_mode") or ""), rules),
                             },
                         )
@@ -2590,6 +2712,22 @@ class MemProxyServer:
                         if "MDBList_APIKEY" in data and str(data["MDBList_APIKEY"]).strip():
                             set_setting("MDBList_APIKEY", str(data["MDBList_APIKEY"]).strip())
                             updated.append("MDBList_APIKEY")
+                        if proxy.filler_pool is not None and any(
+                            k in updated
+                            for k in (
+                                "Include_Trailers_KODI",
+                                "Include_Adverts_iSpot",
+                                "Include_iSpot_Trailers_As_Trailers",
+                                "Include_Trailers_TrailerDB",
+                                "Include_TrailerDB_Clips_As_Adverts",
+                                "Include_Bumpers_AVID",
+                            )
+                        ):
+                            if hasattr(proxy.filler_pool, "prune_disabled_sources"):
+                                proxy.filler_pool.prune_disabled_sources()
+                            if hasattr(proxy.filler_pool, "ensure_remote_sources"):
+                                ch_nms = [c.name for c in (proxy.store.list_channels() or [])] if proxy.store else []
+                                proxy.filler_pool.ensure_remote_sources(channel_names=ch_nms)
                         proxy.publish_event("settings_updated", {"keys": updated})
                         self._send_json(HTTPStatus.OK, {"ok": True, "updated": updated})
                         return
@@ -2841,6 +2979,31 @@ class MemProxyServer:
                         self._send_json(HTTPStatus.OK, {"ok": True, "custom_seasons": seasons, "seasonal_updated_at": s_ts})
                         return
 
+                    if path == "/api/fillers/test":
+                        from types import SimpleNamespace
+                        from .fillers import _filler_base_key, preview_channel_match
+
+                        data = self._read_json_body()
+                        chid = str(data.get("id") or "").strip()
+                        s_idx = int(data.get("sample_idx") if data.get("sample_idx") is not None else -1)
+                        cfg = SimpleNamespace(
+                            id=chid,
+                            name=str(data.get("name") or ""),
+                            groups=list(data.get("groups") or []),
+                            filler_mode=str(data.get("filler_mode") or ""),
+                            rules=dict(data.get("rules") or {}),
+                        )
+                        progs = proxy.store.get_programmes(chid) if chid else []
+                        np = _pick_distinct_sample(progs, s_idx, proxy.store.get_now_playing(chid) if chid else None)
+                        up_titles = {_filler_base_key(p) for p in progs[1:] if _filler_base_key(p)} if progs else set()
+                        if proxy.filler_pool is not None:
+                            if hasattr(proxy.filler_pool, "prune_disabled_sources"):
+                                proxy.filler_pool.prune_disabled_sources()
+                            if hasattr(proxy.filler_pool, "ensure_remote_sources"):
+                                proxy.filler_pool.ensure_remote_sources()
+                        self._send_json(HTTPStatus.OK, preview_channel_match(proxy.filler_pool, cfg, sample_prog=np, upcoming_titles=up_titles))
+                        return
+
                     if path == "/api/fillers/rescan":
                         snap: dict[str, Any] = {"counts": {}, "root_counts": {}, "total": 0, "matched_total": 0, "offset": 0, "filler_root": "", "items": []}
                         if proxy.filler_pool is not None:
@@ -2850,7 +3013,7 @@ class MemProxyServer:
                                 def _bg_rescan() -> None:
                                     try:
                                         if hasattr(proxy.filler_pool, "populate_from_kodi"):
-                                            proxy.filler_pool.populate_from_kodi()
+                                            proxy.filler_pool.populate_from_kodi(force=True)
                                         if hasattr(proxy.filler_pool, "load_custom_fillers"):
                                             proxy.filler_pool.load_custom_fillers()
                                         tot = sum(proxy.filler_pool.counts().values()) if hasattr(proxy.filler_pool, "counts") else 0

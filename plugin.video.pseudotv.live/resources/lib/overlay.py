@@ -125,9 +125,13 @@ _BURN_IN_SHIFT_SEC = 45.0
 _BURN_IN_OFFSETS = ((0, 0), (8, 4), (16, 0), (8, -6), (0, -12), (-8, -6), (-16, 0), (-8, 4))
 
 
-def _overlay_brightness_diffuse() -> str:
+def _overlay_brightness_diffuse(override_pct: Any = None) -> str:
     """Return AAFFFFFF hex diffuse for Overlay_Brightness (30-100%), or '' at 100%."""
-    pct = max(30, min(100, get_setting_int("Overlay_Brightness", 100)))
+    if override_pct is not None and str(override_pct).strip() != "":
+        raw = int(override_pct)
+    else:
+        raw = get_setting_int("Overlay_Brightness", 100)
+    pct = max(30, min(100, raw))
     if pct >= 100:
         return ""
     v = int(round(255 * pct / 100.0))
@@ -1359,7 +1363,7 @@ class OverlayController:
                     self._close_crt_window()
                     self._restore_overlay_view_box()
                     v_ctrl = xbmcgui.ControlImage(-16, -16, win_w + 32, win_h + 32, tex_path, aspectRatio=0)
-                    ov_diff = _overlay_brightness_diffuse()
+                    ov_diff = _overlay_brightness_diffuse(rules.get("overlay_brightness"))
                     if ov_diff and hasattr(v_ctrl, "setColorDiffuse"):
                         v_ctrl.setColorDiffuse(ov_diff)
                     _attach_animated_ctrl(win, v_ctrl, _OVERLAY_VISIBLE_COND, _OVERLAY_FADE_ANIMS)
@@ -1377,7 +1381,7 @@ class OverlayController:
                 if rules.get("mst3k") or vig_mode == "mst3k":
                     mst_path = f"{get_addon_path()}/resources/skins/default/media/overlays/MST3K_1.gif"
                     m_ctrl = xbmcgui.ControlImage(-16, -16, win_w + 32, win_h + 32, mst_path, aspectRatio=0)
-                    ov_diff = _overlay_brightness_diffuse()
+                    ov_diff = _overlay_brightness_diffuse(rules.get("overlay_brightness"))
                     if ov_diff and hasattr(m_ctrl, "setColorDiffuse"):
                         m_ctrl.setColorDiffuse(ov_diff)
                     _attach_animated_ctrl(win, m_ctrl, _OVERLAY_VISIBLE_COND, _OVERLAY_FADE_ANIMS)
@@ -1512,7 +1516,7 @@ class OverlayController:
             idle_tex = f'<texture colordiffuse="{diffuse_val}">{xml_escape(tex_val)}</texture>'
         else:
             idle_tex = f"<texture>{xml_escape(tex_val)}</texture>"
-        ov_diffuse = _overlay_brightness_diffuse()
+        ov_diffuse = _overlay_brightness_diffuse(self._active_rules.get("overlay_brightness") if hasattr(self, "_active_rules") else None)
         ov_diffuse_xml = f"\t\t\t<colordiffuse>{ov_diffuse}</colordiffuse>\n" if ov_diffuse else ""
         osd_btn_labels = {510: "Pause", 511: "Stop", 512: "Ch -", 513: "Ch +", 514: "Mute", 515: "Restart"}
         osd_btn_rects = _compute_osd_button_rects(ox, oy, ow, oh)
@@ -1678,7 +1682,7 @@ class OverlayController:
             f"CRT fit: scr_ar={scr_ar:.3f} phys_box_ar={phys_box_ar:.3f} meta={meta_ar:.2f} aspect={aspect:.2f} zoom={zoom:.3f}",
             -1,
         )
-        ov_diffuse = _overlay_brightness_diffuse()
+        ov_diffuse = _overlay_brightness_diffuse(self._active_rules.get("overlay_brightness") if hasattr(self, "_active_rules") else None)
         idle_key = f"{resolved_idle}|{resolved_custom}|{aspect:.2f}|{zoom:.3f}|{scr_ar:.2f}|{ov_diffuse}"
         if (
             self._crt_win is not None
@@ -2044,6 +2048,8 @@ class OverlayController:
             return
         url = f"plugin://{ADDON_ID}/?mode=live&chid={quote(str(nxt.get('id') or ''))}&name={quote(str(nxt.get('name') or ''))}"
         li = xbmcgui.ListItem(label=str(nxt.get("name") or ""))
+        li.setProperty("pseudotv_active", "1")
+        set_property("pseudotv_expected_paths", f'["{url}"]')
         xbmc.Player().play(url, li, windowed=True)
 
     def _remove_vignette(self, close_crt: bool = True) -> None:
@@ -2761,6 +2767,28 @@ class MemPlayer(_BasePlayer):
             self._cleanup()
             return
 
+        if IN_KODI and not pvr_ch_name:
+            try:
+                cur_file = str(self.getPlayingFile() or "").strip()
+            except Exception:
+                cur_file = ""
+            is_ptvl_url = cur_file.startswith(("pvr://", f"plugin://{ADDON_ID}"))
+            is_ptvl_li = (
+                get_info_label("ListItem.Property(pseudotv_active)") == "1"
+                or get_info_label("VideoPlayer.Property(pseudotv_active)") == "1"
+            )
+            raw_exp = get_property("pseudotv_expected_paths")
+            exp_paths: set[str] = set()
+            if raw_exp:
+                try:
+                    import json as _json
+                    exp_paths = {str(x).strip() for x in _json.loads(raw_exp) if str(x or "").strip()}
+                except Exception:
+                    exp_paths = set()
+            if exp_paths and cur_file and not is_ptvl_url and not is_ptvl_li and cur_file not in exp_paths:
+                self._cleanup()
+                return
+
         live_mode = get_property(PROP_LIVE_MODE)
         raw_prog_start = get_property(PROP_LIVE_PROG_START)
         direct_chain = get_property(PROP_LIVE_DIRECT_CHAIN) == "1"
@@ -2770,8 +2798,9 @@ class MemPlayer(_BasePlayer):
         rules: dict[str, Any] = {}
         if self.resolve_channel and not (live_mode == "dvr" and not chid):
             resolved_id, resolved_name, resolved_logo, rules = self.resolve_channel(pvr_ch_name or chid)
-            if not resolved_id and pvr_ch_name and chid:
-                resolved_id, resolved_name, resolved_logo, rules = self.resolve_channel(chid)
+            if pvr_ch_name and not resolved_id:
+                self._cleanup()
+                return
             if resolved_id:
                 chid = resolved_id
                 set_property(PROP_ACTIVE_CHANNEL, chid)
@@ -3153,6 +3182,7 @@ class MemPlayer(_BasePlayer):
         clear_property(PROP_LIVE_MODE)
         clear_property(PROP_LIVE_PROG_START)
         clear_property(PROP_LIVE_DIRECT_CHAIN)
+        clear_property("pseudotv_expected_paths")
         clear_property("radio_activate_vis")
         if IN_KODI and xbmcgui is not None:
             xbmcgui.Window(10000).clearProperty("script.trakt.exclude")

@@ -347,9 +347,18 @@ def _check_pin_lock(channel_id: str) -> bool:
     return True
 
 
+def _record_expected_paths(paths: list[str]) -> None:
+    """Record paths PseudoTV is about to play so onAVStarted can distinguish them from regular Kodi playback."""
+    clean = [str(p).strip() for p in paths if str(p or "").strip()]
+    if clean:
+        set_property("pseudotv_expected_paths", json.dumps(clean[:100]))
+
+
 def _build_kodi_listitem(resolved: dict[str, Any]):
     li = xbmcgui.ListItem(label=resolved["title"], path=resolved["path"])
     li.setProperty("IsPlayable", "true")
+    li.setProperty("pseudotv_active", "1")
+    _record_expected_paths([resolved["path"]])
     if resolved["seek_seconds"] > 0:
         li.setProperty("StartOffset", str(resolved["seek_seconds"]))
     if resolved.get("icon"):
@@ -465,6 +474,7 @@ def play_continuous_playlist(
         set_property(PROP_LIVE_MODE, "playlist")
         set_property(PROP_LIVE_PROG_START, "0")
         set_property(PROP_LIVE_DIRECT_CHAIN, "0")
+        _record_expected_paths([first_resolved["path"], *(str(n.get("path") or "") for n in upnext)])
         xbmc.Player().play(pl)
 
 

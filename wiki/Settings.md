@@ -1,21 +1,18 @@
 # Settings
 
-PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-ons → PseudoTV Live → Configure), defined by `resources/settings.xml` in the Kodi 19+ (`version="1"`) format — and are mirrored in **Channel Studio → Settings** (six sub-tabs: General, Playback & Overlays, Fillers & Media, Multiroom, AI & Integrations, Diagnostics), so you can edit them from any browser on your LAN. These are global defaults: most everyday options are mirrored by per-channel rules in Channel Studio, which override the globals for individual channels — see [Rules](Rules).
+PseudoTV Live's settings live in the addon's standard Kodi settings dialog (Add-ons → PseudoTV Live → Configure), defined by `resources/settings.xml` in the Kodi 19+ (`version="1"`) format — and are mirrored in **Channel Studio** across **Channels → Channel Defaults**, **Fillers**, **Multiroom**, **Backup & System → Settings**, and **Help & About → Diagnostics**, so you can edit them from any browser on your LAN. These are global defaults: most everyday options are mirrored by per-channel rules in Channel Studio, which override the globals for individual channels — see [Rules](Rules).
 
 > **Tip:** Kodi hides some settings until you raise the settings level (bottom-left of the settings dialog) to *Advanced* or *Expert*.
 
-## Web Studio Settings tab
+## Where Web Studio Settings Live
 
-The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same options into six sub-tabs:
-
-| Sub-tab | Kodi category | Covers |
+| Location | Kodi category | Covers |
 |---|---|---|
-| General | Channels + Options | Autotune, Channel Studio launcher, backups, cache folder, artwork packs, guide window, build behaviour |
-| Playback & Overlays | Global | Playback method, seek, overlays, channel bug, OnNext, durations, skip intro |
-| Fillers & Media | Fillers | Pre/post-roll, resource packs, EDL mid-rolls, YouTube cookies (copy/paste), include toggles |
-| Multiroom | Multi-room | Server status, port, instance info, discovery |
-| AI & Integrations | Integrations | OpenRouter AI models + Trakt & MDBList keys (optional) |
-| Diagnostics | Miscellaneous (subset) | Debug logging, cache, static file export |
+| **Channels → Channel Defaults** | Channels + Options | Min/Max Guide Days, Page Limit, Autotune, Channel Groups, Interleave, Even Distribution, Ignore Extras/Specials/.strm/3D |
+| **Fillers** tab | Fillers | Pre/Mid/Post-Roll rules, Root Chances, `Include_PTVL_Bumpers`, `Include_Kodi_Bumpers`, `Filler_Folder` (local or VFS), resource packs (`Codecs`, `Ratings`, etc.), Custom Shared Lists, Indexed Pool + Test Match |
+| **Multiroom** tab | Multi-room | Server status, port, client mode, LAN discovery, Peer Lineup Sync, remote M3U/XMLTV/Genre URLs (collapsed by default) |
+| **Backup & System → Settings** | General, Playback & Overlays, Media & Durations, AI & Integrations | Instance name, User Folder, artwork packs, playback/seek/overlays, duration/aspect storage, YouTube cookies, OpenRouter AI, Trakt/MDBList |
+| **Help & About → Diagnostics** | Miscellaneous (subset) | Debug logging, query cache toggle, static file export, Dead-Path Health, and Live Logs |
 
 ## Settings sections
 
@@ -136,7 +133,7 @@ The **Settings** tab in [Channel Studio](Web-Channel-Manager) groups the same op
 | **Multiroom Client Mode** (`Enable_Client`) | bool | `false` | Follow a primary PseudoTV Live server on your LAN (uses its channels, EPG, and SSE updates instead of building locally). Default: OFF. |
 | **Enable Peer Instances Over Network** (`Enable_ZeroConf`) | bool | `true` | Broadcast and discover other PseudoTV Live instances on your LAN for the top instance switcher and EPG/seasonal sharing. Default: ON. |
 | **Allow Peer Lineup Sync / Clone** (`Enable_Peer_Lineup_Sync`) | bool | `false` | Opt-in to automatically push channel edits, catch up on startup, and share cloned lineups with other enabled LAN peers without duplicating PVR channels; boxes with this OFF remain independent outliers. Default: OFF. |
-| **Peers Included in Lineups** (`Disabled_Peers`) | checkbox list (Web Studio) | `""` (all checked) | Per-peer checkboxes in **Settings → Multiroom** to include or exclude individual share-verified LAN peers from merged M3U/XMLTV lineups. |
+| **Peers Included in Lineups** (`Disabled_Peers`) | checkbox list (Web Studio) | `""` (all checked) | Per-peer checkboxes in **Multiroom → Multiroom & HTTP Proxy Settings** to include or exclude individual share-verified LAN peers from merged M3U/XMLTV lineups. |
 | **ZeroConf Status** (`ZeroConf_Status`) | action button | `[COLOR=red][B]Offline[/B][/COLOR]` | Toggles ZeroConf (`multiroom.py Enable_ZeroConf`). Discovery status of this instance. Default: Shows live status. |
 | **Select server** (`Select_server`) | action button | (empty) | Opens the server picker (`multiroom.py Select_Servers`). Choose which discovered servers to use. Default: Auto. |
 | **Auto-Add Servers** (`Auto_Allow_Servers`) | bool | `true` | Add discovered instances without asking. Default: ON - recommended: leave ON on trusted networks. |

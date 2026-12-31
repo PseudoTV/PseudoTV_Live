@@ -20,7 +20,7 @@ Requirements:
 ## Page layout
 
 1. **Header** — title, **Quick Tour** button (opens the first-time Welcome Guide & interactive UI walkthrough), **Rebuild Guide** button, live stats strip (channels, guide size, cache, build state), and a storage-advisory banner when the cache folder needs attention.
-2. **Tab bar** — nine tabs: **Channels**, **Live EPG Guide**, **DVR & Timers**, **Settings**, **Seasonal Calendar**, **Multiroom Proxy**, **Backup & RAM**, **Wiki & Help**, **About**.
+2. **Tab bar** — eight tabs: **Channels**, **Live EPG Guide**, **DVR & Timers**, **Seasonal Calendar**, **Fillers**, **Multiroom**, **Backup & System**, **Help & About**.
 3. **Instance tabs** — one button per PseudoTV instance ("This Box" plus discovered LAN peers), each with a **status dot**: 🟢 green = online, ⚪ grey = offline (previously seen), 🔴 red = error/unreachable. Clicking a tab switches every data call to that instance's host.
 4. **Content area** — one panel per tab.
 5. **Footer** — project links (website, YouTube, GitHub, Reddit, Discord, Bluesky, Kodi forum) with icons.
@@ -31,15 +31,14 @@ Switching tabs or instances while the channel form has unsaved edits prompts for
 
 | Tab | What's in it |
 |---|---|
-| **Channels** | Filter/search box, channel table (number, logo, name, groups, source badge + rule summary), **+ Create with AI**, **Smart Picks & Trakt**, **Delete All** (clean-slate reset). Selecting a row opens the editor (below). |
+| **Channels** | Filter/search box, channel table (number, logo, name, groups, source badge + rule summary), **+ New Channel**, **+ Smart Picks**, **Channel Defaults** (global build/guide/interleave/filter defaults), **Autotune**, **Delete All**. Selecting a row opens the editor (below). |
 | **Live EPG Guide** | Scrollable EPG grid with group filter, channel/show search, a moving "now" line, and a programme detail modal with **Watch on Kodi** (plays via catch-up VOD from the start), **Auto-Tune Timer**, **Schedule Recording**, **Save to DVR** and **Edit Channel**. |
 | **DVR & Timers** | DVR recordings table (PseudoTV's own recordings, served as M3U VOD entries) and scheduled watch/record timers. |
-| **Settings** | Six sub-tabs — **General**, **Playback & Overlays**, **Fillers & Media**, **Multiroom**, **AI & Integrations**, **Diagnostics** — mirroring the Kodi settings dialog. See [Settings](Settings). |
 | **Seasonal Calendar** | Month grid of holidays/seasons; click a day to edit (date key `MM-DD` or `YYYY-MM-DD`, theme name, search keyword, genres, tagline, logo, Kodi metadata rules including Actor/Director/Studio/Tag/Genre). Includes **Export Pack** / **Import Pack** (`.json`), **+ Add Custom Season**, and automatic multiroom sync. |
-| **Multiroom Proxy** | Peer list with status dots, online/offline detail, share verification (central DB / shared paths), and actions to view a peer's channels as if local. |
-| **Backup & RAM** | Download/import **Channels JSON**, **Full System Dump** (channels + custom seasons + duration cache), **Clean Start (Reset Channels & PVR)**, host/environment details, and a store/cache RAM breakdown bar. |
-| **Wiki & Help** | This documentation, searchable, plus quick links to the Kodi forum support thread, GitHub wiki and repo. |
-| **About** | Project overview and official links (website, GitHub, YouTube, Bluesky, Kodi forum, Reddit, Discord) with icons. |
+| **Fillers** | Global Pre-Roll / Mid-Roll / Post-Roll settings, `Include_PTVL_Bumpers` & `Include_Kodi_Bumpers` (Pre-Roll only), custom `Filler_Folder` (local or VFS `smb://`/`nfs://` with Kodi Path Picker), resource packs (`Codecs`, `Ratings`, `Bumpers`, `Adverts`, `Trailers`), Custom Shared Filler Lists, Indexed Pool browser, and **Test Channel Match**. |
+| **Multiroom** | Peer list with status dots, online/offline detail, **Peer Lineup Clone & Automatic Sync**, share verification, and collapsed **Multiroom & HTTP Proxy Settings**. |
+| **Backup & System** | Download/import **Channels JSON**, **Full System Dump**, **Clean Start**, RAM/SQLite breakdown, and **Settings** (**General**, **Playback & Overlays**, **Media & Durations**, **AI & Integrations**). See [Settings](Settings). |
+| **Help & About** | Three sub-tabs: **Wiki & Docs** (searchable documentation), **Diagnostics** (Debug logging, Dead-Path Health, Live Logs), and **About & Community**. |
 
 ## Editing a channel
 
@@ -67,12 +66,12 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 - **Channel Editor & Attention Helpers:** Includes multi-click **Active Days** checkboxes, searchable **Include/Exclude Studios** multiselect dropdowns, dynamic **Decade** buttons starting from the earliest decade in your Kodi library, a **Multi-Path Grouping Number** input, and a clickable/hoverable **`need attention`** badge in the Channels toolbar.
 - **Hover `ⓘ` tooltips**: Hover over any field, rule, checkbox, or button for a brief description and concrete example.
 - **Custom Web UI CSS (`custom.css`)**: Expand **Settings → General → Custom Web UI CSS** to override `:root` theme variables without altering the default layout.
-- **Diagnostics Live Logs & DB Health**: **Settings → Diagnostics** shows your active **Kodi Databases** (`Video:` / `Music:` schema or SQLite file) next to **Kodi Build**, **Dead-Path Health (Pruned Missing Media)** for movies/episodes/tracks, and a live viewer for in-memory PseudoTV activity and `kodi.log` tails (`Errors & Warnings`, `PseudoTV & IPTV Simple`, `Recent kodi.log`).
+- **Diagnostics Live Logs & DB Health**: **Help & About → Diagnostics** shows your active **Kodi Databases** (`Video:` / `Music:` schema or SQLite file) next to **Kodi Build**, **Dead-Path Health (Pruned Missing Media)** for movies/episodes/tracks, and a live viewer for in-memory PseudoTV activity and `kodi.log` tails (`Errors & Warnings`, `PseudoTV & IPTV Simple`, `Recent kodi.log`).
 
 ## Multi-room behaviour
 
 - Data calls go to the **selected instance's host**, so one browser can manage every instance from the same tab bar.
-- **Peer Lineup Clone & Independent Sync (`Multiroom Proxy` tab):** Each participating box opts in via **Settings → Multiroom → Allow Peer Lineup Sync / Clone**; boxes with it disabled remain independent outliers with their own local lineup. Click **Clone My Lineup → All Online Peers** to push your full channel list, numbers, sources, and rules to all opted-in online LAN peers. Combined with a shared Kodi MySQL library and network sources, every opted-in box builds and serves the exact same channels and timeline independently without needing an always-on primary box.
+- **Peer Lineup Clone & Independent Sync (`Multiroom` tab):** Each participating box opts in via **Multiroom → Allow Peer Lineup Sync / Clone**; boxes with it disabled remain independent outliers with their own local lineup. Click **Clone My Lineup → All Online Peers** to push your full channel list, numbers, sources, and rules to all opted-in online LAN peers. Combined with a shared Kodi MySQL library and network sources, every opted-in box builds and serves the exact same channels and timeline independently without needing an always-on primary box.
 - The Multiroom tab checks each peer's live status for the green/grey/red dots; viewing a peer's channels updates the tab if that box goes offline.
 - Peers must run a central Kodi MySQL library **or** shared network sources (verified in the peer list as "share verified") for channel media to resolve on every box. See [Home](Home) → Multi-room note.
 
@@ -99,7 +98,7 @@ In the **Channel Editor** (`+ New Channel` / **Edit**):
 - **Decade Quick-Presets & Strict Air Date**: One-click `60s`–`20s` pills next to `Year From`/`Year To` plus **Strict Episode Air Date**.
 - **Prime Radio Genres + Raw Toggle**: Music genres roll up into ~22 prime radio categories by default, with a **Show all raw genres** toggle when browsing.
 - **AI 3-Channel Pack Builder**: Generate a complementary 3-channel pack from one prompt (**Build 3-Ch Pack** in the AI Channel Builder).
-- **Dead-Track Health (Settings → Diagnostics)**: View pruned missing audio tracks, clear flagged paths, or trigger Kodi **Clean Music Library** / **Clean Video Library** directly from the browser.
+- **Dead-Track Health (Help & About → Diagnostics)**: View pruned missing audio tracks, clear flagged paths, or trigger Kodi **Clean Music Library** / **Clean Video Library** directly from the browser.
 
 ## See also
 

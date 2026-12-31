@@ -1476,19 +1476,19 @@ def test_kodi_bumper_special_pool_version_and_post_chance(monkeypatch):
     # 100% chance -> matches only Kodi version (ignores channel_name="HBO")
     picked = pool.pick(fillers.FILLER_KODI_BUMPER, rng, channel_name="HBO", root_chance=100)
     assert picked is not None and picked["path"] == "special://kodi/21/spot.mp4"
-    # Pre-roll never picks FILLER_KODI_BUMPER; post-roll does when bumper is enabled
+    # Kodi Version bumpers play only in pre-roll (gated by pre_chance), never in post-roll
     progs = [{"title": "Show", "path": "smb://nas/s.mkv", "duration": 1800, "meta": {}}]
-    res_pre = fillers.inject_fillers(progs, pool, filler_mode="bumper", rules={"pre_chance": 100, "post_chance": 0}, seed=1)
-    assert len(res_pre) == 1  # skipped in pre-roll & 0% in post-roll
-    res_post = fillers.inject_fillers(progs, pool, filler_mode="bumper", rules={"pre_chance": 100, "post_chance": 100}, seed=1)
-    assert len(res_post) == 2 and res_post[1]["path"] == "special://kodi/21/spot.mp4"
+    res_skip = fillers.inject_fillers(progs, pool, filler_mode="kodi_bumper", rules={"pre_chance": 0, "post_chance": 100}, seed=1)
+    assert len(res_skip) == 1  # skipped when pre_chance=0 even if post_chance=100
+    res_pre = fillers.inject_fillers(progs, pool, filler_mode="kodi_bumper", rules={"pre_chance": 100, "post_chance": 0}, seed=1)
+    assert len(res_pre) == 2 and res_pre[0]["path"] == "special://kodi/21/spot.mp4"
 
     # Static post_count picks matched items first, then fills remainder with generics
     pool2 = fillers.FillerPool()
     pool2.add_items(
         fillers.FILLER_COMMERCIAL,
         [
-            {"title": "SciFi Ad", "path": "https://ads/scifi.mp4", "tags": ["sci-fi"], "duration": 30},
+            {"title": "SciFi Ad", "path": "https://ads/scifi.mp4", "tags": ["sci-fi"], "genres": ["Sci-Fi"], "duration": 30},
             {"title": "Root Ad", "path": "https://ads/root.mp4", "tags": [], "is_root": True, "duration": 30},
         ],
     )
@@ -1653,6 +1653,487 @@ def test_codec_filler_category_pick_and_custom_persistence(tmp_path):
     assert len(out) == 2
     assert out[0]["title"] == "DD+ Bumper"
     db.close()
+
+
+def test_get_filler_root_uses_custom_or_default(monkeypatch, tmp_path):
+    from resources.lib.fillers import get_filler_root
+
+    monkeypatch.setattr("resources.lib.fillers.get_setting", lambda k, d="": str(tmp_path / "custom_fillers") if k == "Filler_Folder" else d)
+    assert get_filler_root() == str(tmp_path / "custom_fillers")
+
+    monkeypatch.setattr("resources.lib.fillers.get_setting", lambda k, d="": str(tmp_path / "user_dir") if k == "User_Folder" else d)
+    assert get_filler_root().endswith("fillers")
+    assert str(tmp_path / "user_dir") in get_filler_root()
+
+
+def test_parse_ispot_ad_html_extracts_mp4_duration_and_tags():
+    from resources.lib.fillers import FILLER_COMMERCIAL, FillerPool
+    from resources.lib.ispot import _parse_ispot_ad_html
+
+    sample_html = """
+    <html><head>
+      <meta property="og:title" content="Candy Crush Saga TV Spot, &#039;Float Evergreen&#039;" />
+      <meta property="og:video:url" content="https://videos-cdn.ispot.tv/ad/5a96/6oVv-video-sm.mp4" />
+      <meta property="og:video:tag" content="TV Advertising,King,Life &amp; Entertainment,Mobile Games" />
+      <meta name="description" content="Check out King&#039;s 30 second TV commercial." />
+      <script type="application/ld+json">
+        {"@context":"https://schema.org/","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Gaming"}]}
+      </script>
+    </head></html>
+    """
+    ad = _parse_ispot_ad_html(sample_html)
+    assert ad is not None
+    assert ad["path"] == "https://videos-cdn.ispot.tv/ad/5a96/6oVv-video-sm.mp4"
+    assert ad["duration"] == 30
+    assert "Gaming" in ad["tags"] and "King" in ad["tags"]
+
+    pool = FillerPool()
+    pool.add_items(FILLER_COMMERCIAL, [ad])
+    hit = pool.pick(FILLER_COMMERCIAL, genre="Gaming", root_chance=0)
+    assert hit is not None and hit["path"] == ad["path"]
+
+
+def test_parse_trailerdb_movie_splits_trailers_and_advert_clips():
+    from resources.lib.fillers import FILLER_COMMERCIAL, FILLER_TRAILER, FillerPool
+    from resources.lib.trailerdb import _parse_trailerdb_movie
+
+    mv = {
+        "title": "Fright Night",
+        "year": 2025,
+        "genres": ["Horror", "Thriller"],
+        "poster_path": "/abc.jpg",
+        "trailers": [
+            {"youtube_id": "vid111", "title": "Official Trailer", "type": "trailer", "language": "en", "quality": 1080, "channel_name": "Universal", "duration": 140},
+            {"youtube_id": "vid222", "title": "Creature Featurette", "type": "featurette", "language": "en", "quality": 720, "channel_name": "Universal", "duration": 95},
+            {"youtube_id": "vid333", "title": "French Trailer", "type": "trailer", "language": "fr", "quality": 1080, "duration": 120},
+        ],
+    }
+    trs, exs = _parse_trailerdb_movie(mv)
+    assert len(trs) == 1 and trs[0]["path"] == "plugin://plugin.video.youtube/play/?video_id=vid111"
+    assert trs[0]["resolution"] == "1080p" and "Horror" in trs[0]["tags"]
+    assert len(exs) == 1 and exs[0]["path"] == "plugin://plugin.video.youtube/play/?video_id=vid222"
+
+    pool = FillerPool()
+    pool.add_items(FILLER_TRAILER, trs)
+    pool.add_items(FILLER_COMMERCIAL, exs)
+    assert pool.pick(FILLER_TRAILER, genre="Horror", root_chance=0)["path"].endswith("vid111")
+    assert pool.pick(FILLER_COMMERCIAL, genre="Horror", root_chance=0)["path"].endswith("vid222")
+
+
+def test_trailer_pick_enforces_rating_max_and_genre_fallback():
+    from resources.lib.fillers import FILLER_TRAILER, FillerPool
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_TRAILER,
+        [
+            {"title": "R Horror", "path": "r_horror.mp4", "genres": ["Horror"], "mpaa": "Rated R", "duration": 120},
+            {"title": "PG Comedy", "path": "pg_comedy.mp4", "genres": ["Comedy"], "mpaa": "Rated PG", "duration": 120},
+        ],
+    )
+    # Genre=Horror + rating_max=PG: must NOT pick R Horror or PG Comedy
+    assert pool.pick(FILLER_TRAILER, genre="Horror", rating_max="PG", root_chance=100) is None
+    # Unfiltered genre + rating_max=PG: picks PG Comedy, never R Horror
+    picked = pool.pick(FILLER_TRAILER, rating_max="PG", root_chance=100)
+    assert picked is not None and picked["path"] == "pg_comedy.mp4"
+
+
+def test_commercial_matches_channel_name_and_media_meta():
+    from resources.lib.fillers import FILLER_COMMERCIAL, FillerPool
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_COMMERCIAL,
+        [{"title": "Local Drama Ad", "path": "Drama/ad.mp4", "tags": ["Drama"], "duration": 30}],
+    )
+    assert pool.pick(FILLER_COMMERCIAL, genre="Comedy", channel_name="ActionTV", root_chance=0) is None
+    hit_genre = pool.pick(FILLER_COMMERCIAL, genre="Drama", channel_name="MovieMix", root_chance=0)
+    assert hit_genre is not None and hit_genre["path"] == "Drama/ad.mp4"
+    hit_ch = pool.pick(FILLER_COMMERCIAL, channel_name="Drama", root_chance=0)
+    assert hit_ch is not None and hit_ch["path"] == "Drama/ad.mp4"
+    # Channel-name folder match takes priority over third-party metadata items
+    pool.add_items(
+        FILLER_COMMERCIAL,
+        [{"title": "iSpot Drama", "path": "https://ads/ispot_drama.mp4", "source": "ispot", "genres": ["Drama"], "network": "Drama", "year": 2025, "tags": ["Drama"], "duration": 30}],
+    )
+    hit_pref = pool.pick(FILLER_COMMERCIAL, channel_name="Drama", genre="Drama", year=2025, root_chance=0)
+    assert hit_pref is not None and hit_pref["path"] == "Drama/ad.mp4"
+
+
+def test_preview_fillers_for_programme_returns_cached_meta():
+    from resources.lib.fillers import FILLER_BUMPER, FILLER_COMMERCIAL, FillerPool, preview_fillers_for_programme
+
+    pool = FillerPool()
+    assert preview_fillers_for_programme(pool, {"title": "Movie"}) is None
+    pool.add_items(FILLER_BUMPER, [{"title": "HBO Bumper", "path": "HBO/b.mp4", "tags": ["HBO"], "duration": 12}])
+    pool.add_items(FILLER_COMMERCIAL, [{"title": "iSpot Ad", "path": "https://ads/a.mp4", "source": "ispot", "genres": ["Action"], "duration": 30}])
+    res = preview_fillers_for_programme(
+        pool,
+        {"title": "Die Hard", "genre": "Action", "meta": {}},
+        filler_mode="bumper,commercial",
+        rules={"pre_chance": 100, "post_chance": 100, "post_count": 1},
+        channel_name="HBO",
+    )
+    assert res is not None
+    assert res["pre"][0]["title"] == "HBO Bumper" and res["pre"][0]["duration"] == 12
+    assert res["post"][0]["title"] == "iSpot Ad" and res["post"][0]["duration"] == 30
+
+
+def test_preview_channel_match_includes_source_and_highlights_keywords():
+    from types import SimpleNamespace
+    from resources.lib.fillers import FILLER_BUMPER, FILLER_COMMERCIAL, FILLER_RATING, FillerPool, preview_channel_match
+
+    pool = FillerPool()
+    pool.add_items(FILLER_BUMPER, [{"title": "HBO Ident", "path": "HBO/ident.mp4", "tags": ["HBO"], "duration": 10}])
+    pool.add_items(FILLER_RATING, [{"title": "PG-13 Card", "path": "resource.videos.mpaa/pg13.mp4", "tags": ["pg-13"], "duration": 5}])
+    pool.add_items(FILLER_COMMERCIAL, [{"title": "Action Spot", "path": "https://ads/a.mp4", "source": "ispot", "genres": ["Action"], "tags": ["Action"], "duration": 30}])
+    ch = SimpleNamespace(name="HBO", groups=["Action"], rules={"rating_max": "PG-13"})
+    out = preview_channel_match(pool, ch, sample_prog={"title": "Movie", "genre": "Action", "meta": {"mpaa": "Rated PG-13"}})
+    assert out["ok"] is True
+    assert out["matches"][FILLER_BUMPER]["source"] == "Folder"
+    assert "HBO" in out["matches"][FILLER_BUMPER]["matched_tags"]
+    assert out["matches"][FILLER_RATING]["source"] == "Resource"
+    assert "pg-13" in out["matches"][FILLER_RATING]["matched_tags"]
+    assert out["matches"][FILLER_COMMERCIAL]["source"] == "iSpot"
+    assert "Action" in out["matches"][FILLER_COMMERCIAL]["matched_tags"]
+
+
+def test_trailer_does_not_match_on_year_or_resolution_alone():
+    from types import SimpleNamespace
+    from resources.lib.fillers import FILLER_TRAILER, FillerPool, preview_channel_match
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_TRAILER,
+        [
+            {
+                "title": "28 Years Later: The Bone Temple (Trailer)",
+                "path": "plugin://plugin.video.youtube/play/?video_id=rl_DJZCyEH4",
+                "source": "kodi",
+                "genres": ["Horror", "Thriller", "Science Fiction"],
+                "studios": ["Columbia Pictures"],
+                "mpaa": "R",
+                "resolution": "4K",
+                "year": 2025,
+                "duration": 122,
+            }
+        ],
+    )
+    ch = SimpleNamespace(name="Adult Swim", groups=["Animation"], rules={})
+    out = preview_channel_match(
+        pool,
+        ch,
+        sample_prog={"title": "Rick and Morty", "genre": "Animation", "meta": {"mpaa": "TV-MA", "resolution": "4K", "year": 2025}},
+    )
+    assert out["matches"][FILLER_TRAILER] is None
+
+
+def test_filler_pool_match_channel_filters_pool_list():
+    from types import SimpleNamespace
+    from resources.lib.fillers import FILLER_BUMPER, FILLER_TRAILER, FillerPool
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_BUMPER,
+        [
+            {"title": "Adult Swim Bump", "path": "Adult Swim/b.mp4", "tags": ["Adult Swim"], "duration": 10},
+            {"title": "HBO Bump", "path": "HBO/b.mp4", "tags": ["HBO"], "duration": 10},
+        ],
+    )
+    pool.add_items(
+        FILLER_TRAILER,
+        [
+            {"title": "12 Angry Men (Trailer)", "path": "plugin://yt/1", "source": "kodi", "genres": ["Drama"], "mpaa": "NR", "year": 1957, "duration": 120},
+            {"title": "Cartoon Movie (Trailer)", "path": "plugin://yt/2", "source": "kodi", "genres": ["Animation"], "mpaa": "PG", "year": 2024, "duration": 110},
+        ],
+    )
+    ch = SimpleNamespace(name="Adult Swim", groups=["Animation"], rules={})
+    res = pool.match_channel(ch, sample_prog={"title": "Rick and Morty", "genre": "Animation", "meta": {}})
+    titles = [it["title"] for it in res["items"]]
+    assert "Adult Swim Bump" in titles
+    assert "Cartoon Movie (Trailer)" in titles
+    assert "HBO Bump" not in titles
+    assert "12 Angry Men (Trailer)" not in titles
+
+
+def test_ispot_trailer_routes_to_trailers_only_when_enabled(monkeypatch):
+    import json
+    import time
+    from resources.lib.fillers import FILLER_COMMERCIAL, FILLER_TRAILER, FillerPool
+    from resources.lib.ispot import is_ispot_trailer
+
+    tr_item = {"title": "New Sci-Fi Movie Trailer", "path": "https://ads/t1.mp4", "source": "ispot", "tags": ["Movies", "Trailer"], "duration": 90}
+    ad_item = {"title": "Soda Commercial", "path": "https://ads/a1.mp4", "source": "ispot", "tags": ["Beverages"], "duration": 30}
+    assert is_ispot_trailer(tr_item) is True
+    assert is_ispot_trailer(ad_item) is False
+
+    class _FakeDB:
+        def get_meta(self, key, default=""):
+            if key == "ispot_adverts_cache":
+                return json.dumps({"fetched_at": int(time.time()), "items": [tr_item, ad_item]})
+            return default
+
+    # Gate OFF -> stays out of trailers
+    monkeypatch.setattr("resources.lib.fillers.get_setting_bool", lambda k, d=False: True if k == "Include_Adverts_iSpot" else False)
+    pool_off = FillerPool(db=_FakeDB())
+    pool_off.load_cached_remote_fillers()
+    assert len(pool_off.snapshot(category=FILLER_TRAILER)["items"]) == 0
+    assert len(pool_off.snapshot(category=FILLER_COMMERCIAL)["items"]) == 2
+
+    # Gate ON -> iSpot trailer routed to trailers
+    monkeypatch.setattr("resources.lib.fillers.get_setting_bool", lambda k, d=False: k in ("Include_Adverts_iSpot", "Include_iSpot_Trailers_As_Trailers"))
+    pool_on = FillerPool(db=_FakeDB())
+    pool_on.load_cached_remote_fillers()
+    assert [i["title"] for i in pool_on.snapshot(category=FILLER_TRAILER)["items"]] == ["New Sci-Fi Movie Trailer"]
+    assert [i["title"] for i in pool_on.snapshot(category=FILLER_COMMERCIAL)["items"]] == ["Soda Commercial"]
+
+
+def test_per_channel_filler_sources_filters_pick_match_and_inject():
+    from types import SimpleNamespace
+    from resources.lib.fillers import FILLER_TRAILER, FillerPool, inject_fillers, preview_channel_match
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_TRAILER,
+        [
+            {"title": "Kodi Action", "path": "plugin://yt/k1", "source": "kodi", "genres": ["Action"], "duration": 120},
+            {"title": "TDB Action", "path": "plugin://yt/t1", "source": "trailerdb", "genres": ["Action"], "duration": 110},
+        ],
+    )
+    rules = {"filler_sources": ["trailerdb"], "post_count": 1, "post_chance": 100}
+    ch = SimpleNamespace(name="ActionTV", groups=["Action"], rules=rules)
+    progs = [{"title": "Die Hard", "path": "smb://nas/dh.mkv", "genre": "Action", "duration": 3600, "meta": {}}]
+    injected = inject_fillers(progs, pool, filler_mode="trailer", rules=rules, channel_name="ActionTV", seed=1)
+    assert [it["title"] for it in injected] == ["Die Hard", "TDB Action"]
+    assert [it["title"] for it in pool.match_channel(ch, sample_prog=progs[0])["items"]] == ["TDB Action"]
+    assert preview_channel_match(pool, ch, sample_prog=progs[0])["matches"][FILLER_TRAILER]["title"] == "TDB Action"
+
+
+def test_inject_fillers_avoids_back_to_back_same_movie_features():
+    from resources.lib.fillers import FILLER_COMMERCIAL, FillerPool, inject_fillers
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_COMMERCIAL,
+        [
+            {"title": "Fright Night — Featurette 1", "path": "plugin://yt/fn1", "source": "trailerdb", "genres": ["Horror"], "duration": 60},
+            {"title": "Fright Night — Featurette 2", "path": "plugin://yt/fn2", "source": "trailerdb", "genres": ["Horror"], "duration": 60},
+            {"title": "Scream — Featurette 1", "path": "plugin://yt/sc1", "source": "trailerdb", "genres": ["Horror"], "duration": 60},
+        ],
+    )
+    progs = [
+        {"title": "Show 1", "path": "smb://nas/s1.mkv", "genre": "Horror", "duration": 1800, "meta": {}},
+        {"title": "Show 2", "path": "smb://nas/s2.mkv", "genre": "Horror", "duration": 1800, "meta": {}},
+    ]
+    out = inject_fillers(progs, pool, filler_mode="commercial", rules={"post_count": 1, "post_chance": 100}, seed=4)
+    ads = [it for it in out if it.get("flags")]
+    assert len(ads) == 2
+    assert ads[0]["title"].split(" — ")[0] != ads[1]["title"].split(" — ")[0]
+
+
+def test_prune_disabled_sources_removes_trailerdb_clips_when_disabled(monkeypatch):
+    from resources.lib.fillers import FILLER_COMMERCIAL, FILLER_TRAILER, FillerPool
+
+    pool = FillerPool()
+    pool.add_items(FILLER_TRAILER, [{"title": "TDB Trailer", "path": "plugin://yt/t1", "source": "trailerdb", "genres": ["Horror"], "duration": 120}])
+    pool.add_items(FILLER_COMMERCIAL, [{"title": "TDB Featurette", "path": "plugin://yt/e1", "source": "trailerdb", "genres": ["Horror"], "duration": 60}])
+    monkeypatch.setattr(
+        "resources.lib.fillers.get_setting_bool",
+        lambda k, d=False: k == "Include_Trailers_TrailerDB",
+    )
+    pool.prune_disabled_sources()
+    assert len(pool.snapshot(category=FILLER_TRAILER)["items"]) == 1
+    assert len(pool.snapshot(category=FILLER_COMMERCIAL)["items"]) == 0
+
+
+def test_ispot_commercial_eligible_on_genre_channel_with_chance():
+    from types import SimpleNamespace
+    from resources.lib.fillers import FILLER_COMMERCIAL, FillerPool, preview_channel_match
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_COMMERCIAL,
+        [{"title": "Google Gemini TV Spot", "path": "https://videos-cdn.ispot.tv/ad/1.mp4", "source": "ispot", "genres": ["Electronics & Communication"], "tags": ["Electronics & Communication"], "duration": 30}],
+    )
+    ch = SimpleNamespace(name="Adult Swim", groups=["Animation"], rules={"post_chance": 100})
+    # Without apply_chance: not a direct genre/channel match
+    assert preview_channel_match(pool, ch, sample_prog={"title": "Show", "genre": "Animation", "meta": {}}, apply_chance=False)["matches"][FILLER_COMMERCIAL] is None
+    # With apply_chance: iSpot commercial is eligible even though industry tag != Animation
+    hit = preview_channel_match(pool, ch, sample_prog={"title": "Show", "genre": "Animation", "meta": {}}, apply_chance=True)["matches"][FILLER_COMMERCIAL]
+    assert hit is not None and hit["title"] == "Google Gemini TV Spot"
+
+
+def test_trailers_upcoming_only_search_fallback_and_coming_soon(monkeypatch):
+    from resources.lib.fillers import FILLER_TRAILER, FillerPool, inject_fillers
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_TRAILER,
+        [
+            {"title": "Future Movie (Trailer)", "path": "plugin://yt/f1", "source": "kodi", "genres": ["Action"], "year": 2020, "duration": 120},
+            {"title": "Other Action (Trailer)", "path": "plugin://yt/o1", "source": "kodi", "genres": ["Action"], "year": 2020, "duration": 120},
+            {"title": "Unreleased 2099 (Trailer)", "path": "plugin://yt/u1", "source": "trailerdb", "genres": ["Action"], "year": 2099, "duration": 120},
+        ],
+    )
+    progs = [
+        {"title": "First Movie", "path": "smb://nas/1.mkv", "genre": "Action", "duration": 3600, "meta": {}},
+        {"title": "Future Movie", "path": "smb://nas/2.mkv", "genre": "Action", "duration": 3600, "meta": {}},
+    ]
+    # Upcoming only, search OFF, coming soon OFF: only Future Movie trailer plays before Future Movie
+    monkeypatch.setattr("resources.lib.fillers.get_setting_bool", lambda k, d=False: k == "Trailers_Upcoming_Only")
+    out1 = inject_fillers(progs, pool, filler_mode="trailer", rules={"post_count": 1, "post_chance": 0}, seed=1)
+    assert [it["title"] for it in out1] == ["First Movie", "Future Movie (Trailer)", "Future Movie"]
+
+    # Upcoming only + Allow Search + Coming Soon: fallback after Future Movie only picks unreleased TrailerDB (2099)
+    monkeypatch.setattr(
+        "resources.lib.fillers.get_setting_bool",
+        lambda k, d=False: k in ("Trailers_Upcoming_Only", "Trailers_Allow_Search", "Trailers_Coming_Soon"),
+    )
+    out2 = inject_fillers(progs, pool, filler_mode="trailer", rules={"post_count": 1, "post_chance": 0}, seed=1)
+    trailers2 = [it["title"] for it in out2 if it.get("flags")]
+    assert trailers2 == ["Unreleased 2099 (Trailer)", "Unreleased 2099 (Trailer)"]
+
+
+def test_ispot_maps_industries_networks_and_mpaa():
+    from resources.lib.ispot import _parse_ispot_ad_html
+
+    rx_html = """
+    <html><head>
+      <meta property="og:title" content="Foundayo TV Spot" />
+      <meta property="og:video:url" content="https://videos-cdn.ispot.tv/ad/1/spot.mp4" />
+      <meta property="og:video:tag" content="Pharmaceutical &amp; Medical,Rx: Weight Loss" />
+      <meta name="description" content="Ask your doctor about Foundayo. Aired on NBC." />
+    </head></html>
+    """
+    rx = _parse_ispot_ad_html(rx_html)
+    assert rx is not None
+    assert rx["mpaa"] == "TV-14"
+    assert rx["network"] == "NBC"
+    assert "News" in rx["genres"]
+
+    game_html = """
+    <html><head>
+      <meta property="og:title" content="PlayStation 5 TV Spot" />
+      <meta property="og:video:url" content="https://videos-cdn.ispot.tv/ad/2/spot.mp4" />
+      <meta property="og:video:tag" content="Video Games,Electronics &amp; Communication" />
+      <meta name="description" content="Watch on Adult Swim and ESPN." />
+    </head></html>
+    """
+    gm = _parse_ispot_ad_html(game_html)
+    assert gm is not None
+    assert "Gaming" in gm["genres"] and "Action" in gm["genres"] and "Sci-Fi" in gm["genres"]
+    assert "Adult Swim" in gm["studios"] and "ESPN" in gm["studios"]
+
+
+def test_regular_kodi_playback_clears_stale_overlay_and_active_channel(monkeypatch):
+    from resources.lib import overlay as ov
+
+    props = {"active_channel": "ptv_6", "pseudotv_expected_paths": '["smb://nas/Shows/Seinfeld.mkv"]'}
+    monkeypatch.setattr(ov, "IN_KODI", True)
+    monkeypatch.setattr(ov, "get_property", lambda k: props.get(k, ""))
+    monkeypatch.setattr(ov, "set_property", lambda k, v: props.__setitem__(k, v))
+    monkeypatch.setattr(ov, "clear_property", lambda k: props.pop(k, None))
+    monkeypatch.setattr(ov, "get_info_label", lambda k: "")
+
+    class _DummyOverlay:
+        _crt_win = None
+        def _close_transition_backdrop(self): pass
+        def hide(self, **kw): pass
+
+    mp = ov.MemPlayer(overlay=_DummyOverlay(), resolve_channel=lambda x: ("ptv_6", "Seinfeld", "", {}))
+    mp.isPlayingAudio = lambda: False
+    mp.isPlayingVideo = lambda: True
+    mp.getPlayingFile = lambda: "smb://nas/Movies/Inception.mkv"
+    mp.onAVStarted()
+    assert "active_channel" not in props
+    assert "pseudotv_expected_paths" not in props
+
+
+def test_post_max_sec_caps_break_and_overlay_brightness_override():
+    from resources.lib.fillers import FILLER_COMMERCIAL, FillerPool, inject_fillers, preview_fillers_for_programme
+    from resources.lib.overlay import _overlay_brightness_diffuse
+
+    pool = FillerPool()
+    pool.add_items(
+        FILLER_COMMERCIAL,
+        [
+            {"title": "Ad 1", "path": "https://ads/1.mp4", "source": "ispot", "genres": ["Action"], "duration": 60},
+            {"title": "Ad 2", "path": "https://ads/2.mp4", "source": "ispot", "genres": ["Action"], "duration": 60},
+        ],
+    )
+    progs = [{"title": "Movie", "path": "smb://nas/m.mkv", "genre": "Action", "duration": 3600, "meta": {}}]
+    out = inject_fillers(progs, pool, filler_mode="commercial", rules={"post_count": 3, "post_max_sec": 60, "post_chance": 100}, seed=1)
+    assert len([it for it in out if it.get("flags")]) == 1
+
+    prev = preview_fillers_for_programme(pool, progs[0], filler_mode="commercial", rules={"commercial_break": True, "post_chance": 100})
+    assert prev is not None and prev["mid"] is not None
+
+    assert _overlay_brightness_diffuse(100) == ""
+    assert _overlay_brightness_diffuse(50) == "FF808080"
+
+
+def test_ratings_movies_only_skips_episodes(monkeypatch):
+    from resources.lib.fillers import FILLER_RATING, FillerPool, inject_fillers
+
+    pool = FillerPool()
+    pool.add_items(FILLER_RATING, [{"title": "PG-13 Card", "path": "/r/pg13.mp4", "tags": ["pg-13"], "duration": 5}])
+    progs = [
+        {"title": "Some Show", "subtitle": "Pilot", "media": "episode", "path": "smb://nas/ep1.mkv", "duration": 1800, "meta": {"mpaa": "PG-13", "season": 1, "episode": 1}},
+        {"title": "Some Movie", "media": "movie", "path": "smb://nas/mov1.mkv", "duration": 5400, "meta": {"mpaa": "PG-13"}},
+    ]
+    monkeypatch.setattr("resources.lib.fillers.get_setting_bool", lambda k, d=False: True if k == "Ratings_Movies_Only" else d)
+    out = inject_fillers(progs, pool, filler_mode="rating", rules={"pre_chance": 100}, seed=1)
+    assert [it["title"] for it in out] == ["Some Show", "PG-13 Card", "Some Movie"]
+
+
+def test_avid_page_parse_and_bumper_channel_match():
+    from resources.lib.avid import parse_avid_page
+    from resources.lib.fillers import FILLER_BUMPER, FillerPool
+
+    payload = {
+        "title": "HBO",
+        "externallinks": ["https://www.youtube.com/watch?v=bplCxHQKPsg"],
+        "text": {"*": '<iframe src="https://www.youtube-nocookie.com/embed/SO84m6tUb50"></iframe>'},
+    }
+    items = parse_avid_page("HBO", payload, max_per_page=3)
+    assert len(items) == 2
+    assert items[0]["source"] == "avid"
+    assert items[0]["path"] == "plugin://plugin.video.youtube/play/?video_id=bplCxHQKPsg"
+
+    pool = FillerPool()
+    pool.add_items(FILLER_BUMPER, items)
+    hit = pool.pick(FILLER_BUMPER, channel_name="HBO", root_chance=0)
+    assert hit is not None and hit["source"] == "avid"
+    # High-threshold fuzzy match succeeds; unrelated channel returns None (no fallback to other channel's bumper)
+    fuzzy_hit = pool.pick(FILLER_BUMPER, channel_name="HBO!", root_chance=0)
+    assert fuzzy_hit is not None and fuzzy_hit["source"] == "avid"
+    assert pool.pick(FILLER_BUMPER, channel_name="Totally Unrelated", root_chance=100) is None
+
+    # Decade/era preference on matching channel bumpers
+    era_pool = FillerPool()
+    era_pool.add_items(
+        FILLER_BUMPER,
+        [
+            {"title": "HBO 1980s", "path": "plugin://yt/80s", "source": "avid", "tags": ["HBO", "1980s"], "year": 1985},
+            {"title": "HBO 2020s", "path": "plugin://yt/20s", "source": "avid", "tags": ["HBO", "2020s"], "year": 2024},
+        ],
+    )
+    assert era_pool.pick(FILLER_BUMPER, channel_name="HBO", year=1987, root_chance=0)["title"] == "HBO 1980s"
+
+
+def test_youtube_plugin_url_detects_installed_addon(monkeypatch):
+    from resources.lib import kodi_compat as kc
+
+    monkeypatch.setattr(kc, "IN_KODI", True)
+    # Default to plugin.video.youtube when installed
+    monkeypatch.setattr(kc, "get_info_bool", lambda c: "plugin.video.youtube" in c or "plugin.video.tubed" in c)
+    assert kc.youtube_plugin_url("abc123") == "plugin://plugin.video.youtube/play/?video_id=abc123"
+    # Fall back to tubed when only tubed is installed
+    monkeypatch.setattr(kc, "get_info_bool", lambda c: "plugin.video.tubed" in c)
+    assert kc.youtube_plugin_url("abc123") == "plugin://plugin.video.tubed/?mode=play&video_id=abc123"
+    # Fall back to invidious when only invidious is installed
+    monkeypatch.setattr(kc, "get_info_bool", lambda c: "plugin.video.invidious" in c)
+    assert kc.youtube_plugin_url("abc123") == "plugin://plugin.video.invidious/?action=video&videoId=abc123"
 
 
 
