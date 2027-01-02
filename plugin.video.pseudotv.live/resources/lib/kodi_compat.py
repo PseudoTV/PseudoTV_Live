@@ -30,7 +30,7 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections import deque
+from collections import OrderedDict, deque
 from pathlib import Path
 from typing import ClassVar
 
@@ -421,7 +421,9 @@ def youtube_plugin_url(video_id: str) -> str:
     return f"plugin://plugin.video.youtube/play/?video_id={yid}"
 
 
-_HTTP_CONDITIONAL_CACHE: dict[str, tuple[str, str, bytes]] = {}
+_HTTP_CONDITIONAL_CACHE: OrderedDict[str, tuple[str, str, bytes]] = OrderedDict()
+_HTTP_CONDITIONAL_BYTES = 0
+_HTTP_CACHE_MAX_BYTES = 4 * 1024 * 1024
 _HTTP_CONDITIONAL_LOCK = threading.Lock()
 
 
@@ -430,10 +432,13 @@ def conditional_http_get(
     headers: dict[str, str] | None = None,
     timeout: float = 7.0,
 ) -> tuple[bytes, bool]:
-    """Fetch URL with ETag/Last-Modified conditional caching; returns (body_bytes, from_cache_304)."""
+    """Fetch URL with ETag/Last-Modified conditional caching (4 MB LRU cap); returns (body_bytes, from_cache_304)."""
+    global _HTTP_CONDITIONAL_BYTES
     hdrs = dict(headers or {})
     with _HTTP_CONDITIONAL_LOCK:
         cached = _HTTP_CONDITIONAL_CACHE.get(url)
+        if cached is not None:
+            _HTTP_CONDITIONAL_CACHE.move_to_end(url)
     if cached:
         etag, last_mod, _ = cached
         if etag:
@@ -446,11 +451,16 @@ def conditional_http_get(
             body = resp.read()
             etag_val = str(resp.headers.get("ETag") or "").strip()
             lm_val = str(resp.headers.get("Last-Modified") or "").strip()
-            if etag_val or lm_val:
+            if (etag_val or lm_val) and len(body) <= 512 * 1024:
                 with _HTTP_CONDITIONAL_LOCK:
-                    if len(_HTTP_CONDITIONAL_CACHE) > 512:
-                        _HTTP_CONDITIONAL_CACHE.clear()
+                    old = _HTTP_CONDITIONAL_CACHE.pop(url, None)
+                    if old is not None:
+                        _HTTP_CONDITIONAL_BYTES -= len(old[2])
                     _HTTP_CONDITIONAL_CACHE[url] = (etag_val, lm_val, body)
+                    _HTTP_CONDITIONAL_BYTES += len(body)
+                    while (_HTTP_CONDITIONAL_BYTES > _HTTP_CACHE_MAX_BYTES or len(_HTTP_CONDITIONAL_CACHE) > 256) and _HTTP_CONDITIONAL_CACHE:
+                        _, (_, _, ev_body) = _HTTP_CONDITIONAL_CACHE.popitem(last=False)
+                        _HTTP_CONDITIONAL_BYTES -= len(ev_body)
             return body, False
     except urllib.error.HTTPError as exc:
         if exc.code == 304 and cached is not None:

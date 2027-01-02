@@ -2108,6 +2108,8 @@ def test_avid_page_parse_and_bumper_channel_match():
     fuzzy_hit = pool.pick(FILLER_BUMPER, channel_name="HBO!", root_chance=0)
     assert fuzzy_hit is not None and fuzzy_hit["source"] == "avid"
     assert pool.pick(FILLER_BUMPER, channel_name="Totally Unrelated", root_chance=100) is None
+    # Non-network/studio channel type (e.g. TV Shows) must not match AVID network bumpers by name
+    assert pool.pick(FILLER_BUMPER, channel_name="HBO", groups=["TV Shows"], root_chance=0) is None
 
     # Decade/era preference on matching channel bumpers
     era_pool = FillerPool()

@@ -267,9 +267,16 @@ def generate_channel_locally(description: str) -> dict[str, Any] | None:
     else:
         from resources.lib.xsp import build_xsp_url
 
+    excluded_genres: list[str] = []
+    for neg_m in re.finditer(r"\b(?:no|without|except|exclude|not)\s+([a-z][a-z\- ]{2,20})\b", low):
+        frag = neg_m.group(1).strip()
+        for kw, gname in _GENRE_HINTS.items():
+            if kw in frag and gname not in excluded_genres:
+                excluded_genres.append(gname)
+
     matched_genres: list[str] = []
     for kw, gname in _GENRE_HINTS.items():
-        if kw in low and gname not in matched_genres:
+        if kw in low and gname not in matched_genres and gname not in excluded_genres:
             matched_genres.append(gname)
 
     is_radio = any(w in low for w in ("music", "radio", "songs", "audio"))
@@ -295,6 +302,8 @@ def generate_channel_locally(description: str) -> dict[str, Any] | None:
     rules: dict[str, Any] = {}
     if matched_genres:
         rules["include_genres"] = matched_genres[:2]
+    if excluded_genres:
+        rules["exclude_genres"] = excluded_genres[:3]
     if yr_start and yr_end:
         rules["year_min"] = yr_start
         rules["year_max"] = yr_end
@@ -302,28 +311,78 @@ def generate_channel_locally(description: str) -> dict[str, Any] | None:
         rules["order"] = "series_marathon"
     elif "unwatched" in low:
         rules["order"] = "unwatched_first"
-    elif any(w in low for w in ("recent", "new", "latest")):
+    elif any(w in low for w in ("recent", "newest", "latest")):
         rules["order"] = "recent_first"
-    elif any(w in low for w in ("episode", "chronological")):
+    elif any(w in low for w in ("short", "quick")):
+        rules["order"] = "duration"
+    elif any(w in low for w in ("oldest", "chronological", "episode")):
         rules["order"] = "year" if (is_movies and not is_tv) else "episode"
         if not is_movies:
             rules["exclude_specials"] = True
+    elif any(w in low for w in ("shuffle", "random")):
+        rules["order"] = "random"
     else:
         rules["order"] = "random" if (is_movies and not is_tv) else "interleave"
 
-    if any(w in low for w in ("after 8", "after 9", "late night", "night", "mature")):
+    # Time slots & days of week
+    after_m = re.search(r"\bafter\s+(\d{1,2})\s*(am|pm)?\b", low)
+    if after_m:
+        hr = int(after_m.group(1))
+        ampm = (after_m.group(2) or "").lower()
+        if ampm == "pm" and hr < 12:
+            hr += 12
+        elif not ampm and 5 <= hr <= 11:
+            hr += 12
+        end_hr = (hr + 5) % 24
+        rules["active_hours"] = f"{hr:02d}:00-{end_hr:02d}:00"
+        if hr >= 20 or hr < 4:
+            rules["daypart"] = "night_mature"
+    elif any(w in low for w in ("midnight", "late night")):
+        rules["active_hours"] = "23:00-04:00"
         rules["daypart"] = "night_mature"
-    if any(w in low for w in ("kids", "family", "pg")):
-        rules["rating_max"] = "PG"
+    elif any(w in low for w in ("morning", "mornings")):
+        rules["active_hours"] = "06:00-11:00"
+    elif any(w in low for w in ("afternoon", "daytime")):
+        rules["active_hours"] = "11:00-17:00"
+    elif any(w in low for w in ("prime time", "primetime", "evening")):
+        rules["active_hours"] = "19:00-23:00"
+    elif any(w in low for w in ("night", "mature")):
+        rules["daypart"] = "night_mature"
+
+    if any(w in low for w in ("weekend", "weekends")):
+        rules["days_of_week"] = "sat,sun"
+    elif any(w in low for w in ("weekday", "weekdays")):
+        rules["days_of_week"] = "mon,tue,wed,thu,fri"
+    else:
+        day_hits = [d[:3] for d in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday") if d in low]
+        if day_hits:
+            rules["days_of_week"] = ",".join(day_hits)
+
+    if any(w in low for w in ("30 min", "30-min", "half hour")):
+        rules["grid_align_min"] = 30
+    elif any(w in low for w in ("60 min", "60-min", "hourly")):
+        rules["grid_align_min"] = 60
+
+    # Rating caps
+    rm = re.search(r"\b(tv-y7|tv-pg|tv-14|tv-ma|tv-g|pg-13|pg|g)\b", low)
+    if rm:
+        rules["rating_max"] = rm.group(1).upper()
+    elif any(w in low for w in ("kids", "family")):
+        rules["rating_max"] = "TV-PG" if (is_tv and not is_movies) else "PG"
         rules.setdefault("daypart", "day_family")
+
     if "mst3k" in low:
         rules["vignette"] = "mst3k"
         rules["mst3k"] = True
     elif any(w in low for w in ("crt", "retro", "scanlines")):
         rules["vignette"] = "scanlines"
 
-    fillers = [f for f in ("bumper", "rating", "commercial", "trailer") if f in low]
-    filler_mode = ",".join(fillers)
+    if "no filler" in low or "without filler" in low:
+        filler_mode = ""
+    else:
+        f_map = (("bumper", "bumper"), ("rating", "rating"), ("codec", "codec"), ("commercial", "commercial"), ("advert", "commercial"), ("ads", "commercial"), ("trailer", "trailer"))
+        fillers = list(dict.fromkeys(val for kw, val in f_map if re.search(rf"\b{kw}s?\b", low)))
+        filler_mode = ",".join(fillers)
 
     paths: list[str] = []
     groups: list[str] = []
@@ -436,14 +495,15 @@ def generate_channel_from_prompt(
         "Exact JSON schema:\n"
         '{"name":"Short Channel Title","groups":["Category"],"source_type":"ai"|"trakt"|"predefined"|"library",'
         '"source_paths":["videodb://... or trakt://... or mdblist://..."],'
-        '"rules":{"order":"default"|"random"|"episode"|"year"|"interleave",'
-        '"include_genres":[],"year_min":0,"year_max":0,"strict_aired_year":false,'
+        '"rules":{"order":"default"|"random"|"episode"|"series_marathon"|"interleave"|"unwatched_first"|"recent_first"|"year"|"duration",'
+        '"include_genres":[],"exclude_genres":[],"year_min":0,"year_max":0,"strict_aired_year":false,'
+        '"rating_max":"","active_hours":"","days_of_week":"","grid_align_min":0,"daypart":"day_family"|"night_mature"|"",'
         '"only_watched":false,"min_resolution":"","max_resolution":"",'
-        '"include_studios":[],"exclude_studios":[],"daypart":"",'
-        '"keyword_include":"","exclude_specials":true,"commercial_break":false,"media_vod":false},'
+        '"include_studios":[],"exclude_studios":[],"keyword_include":"","exclude_specials":true,'
+        '"commercial_break":false,"media_vod":false,"pre_chance":100,"post_chance":100,"pin_lock":""},'
         '"items":[{"type":"movie"|"show"|"episode"|"song","title":"Title","year":1999,"season":1,"episode":1,'
         '"ids":{"imdb":"tt0133093","tmdb":"603","tvdb":"","trakt":"481"}}],'
-        '"filler_mode":""}'
+        '"filler_mode":"bumper,rating,codec,commercial,trailer"}'
     )
     user_msg = (
         f"Request: {prompt_txt}\n"
@@ -488,18 +548,26 @@ def generate_channel_pack(
     prompt_txt = (description or "").strip()
     if not prompt_txt:
         return {"ok": False, "error": "Enter a theme description first."}
-    n = max(2, min(6, int(count or 3)))
+    cm = re.search(r"\b([2-6])\s*[- ]?\s*(?:ch|channel|sub-?channel)s?\b", prompt_txt, re.I)
+    if cm and count in (0, 3):
+        n = max(2, min(6, int(cm.group(1))))
+    else:
+        n = max(2, min(6, int(count or 3)))
     ctx = library_context if library_context else _collect_library_summary()
     if is_ai_enabled():
         model = (get_setting("Generative_Contextual_Model", "") or "").strip() or _DEFAULT_CTX_MODEL
         sys_msg = (
             f"You are a TV network programmer for PseudoTV Live. Generate exactly {n} distinct, complementary "
-            "channels for the user's theme. Return ONLY a JSON object with a `channels` array:\n"
+            "channels for the user's theme, applying realistic time slots (`active_hours`, `days_of_week`), "
+            "`grid_align_min` (15/30/60), `daypart`, `rating_max`, `order`, and `filler_mode`. "
+            "Return ONLY a JSON object with a `channels` array:\n"
             '{"channels":[{"name":"Title","groups":["Category"],"source_type":"trakt"|"predefined"|"library",'
             '"source_paths":["videodb://... or trakt://... or mdblist://..."],'
-            '"rules":{"order":"random","include_genres":[],"year_min":0,"year_max":0,"strict_aired_year":false,'
-            '"only_watched":false,"min_resolution":"","daypart":"","keyword_include":"","exclude_specials":true},'
-            '"items":[],"filler_mode":""}]}'
+            '"rules":{"order":"random"|"episode"|"series_marathon"|"interleave"|"unwatched_first"|"recent_first"|"year"|"duration",'
+            '"include_genres":[],"exclude_genres":[],"year_min":0,"year_max":0,"strict_aired_year":false,'
+            '"rating_max":"","active_hours":"","days_of_week":"","grid_align_min":30,"daypart":"",'
+            '"only_watched":false,"min_resolution":"","keyword_include":"","exclude_specials":true,"commercial_break":false,"media_vod":false},'
+            '"items":[],"filler_mode":"bumper,rating,codec,commercial,trailer"}]}'
         )
         payload = {
             "model": model,

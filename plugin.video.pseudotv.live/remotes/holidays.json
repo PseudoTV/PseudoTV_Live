@@ -73,6 +73,76 @@
       }
     ]
   },
+  "nye": {
+    "episodes": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "or": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": [
+                "New Year's Eve",
+                "New Years Eve",
+                "New Year's",
+                "New Years",
+                "New Year"
+              ]
+            },
+            {
+              "field": "plot",
+              "operator": "contains",
+              "value": [
+                "New Year's Eve",
+                "New Years Eve",
+                "New Year's",
+                "New Years",
+                "New Year"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "movies": [
+      {
+        "sort": {
+          "method": "random",
+          "order": "ascending"
+        },
+        "filter": {
+          "or": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": [
+                "New Year's Eve",
+                "New Years Eve",
+                "New Year's",
+                "New Years",
+                "New Year"
+              ]
+            },
+            {
+              "field": "plot",
+              "operator": "contains",
+              "value": [
+                "New Year's Eve",
+                "New Years Eve",
+                "New Year's",
+                "New Years",
+                "New Year"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
   "scifi": {
     "episodes": [
       {

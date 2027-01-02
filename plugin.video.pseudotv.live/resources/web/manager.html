@@ -4,6 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>PseudoTV Live | Manager</title>
+<link rel="icon" type="image/png" href="/media/logo.png?v=2" />
+<link rel="icon" type="image/x-icon" href="/media/logo.ico?v=2" />
+<link rel="shortcut icon" href="/media/logo.ico?v=2" />
+<link rel="apple-touch-icon" href="/media/logo.png?v=2" />
 <style>
   :root { --bg-dark:#002b4d; --bg-light:#005a92; --panel:rgba(0,18,36,0.62); --input-bg:#123d61; --border:rgba(255,255,255,0.22); --accent:#5dade2; --green:#27ae60; --red:#e74c3c; --text:#ffffff; --muted:rgba(255,255,255,0.65); --epg-bg:#00182b; --epg-prog:#003b64; }
   * { scrollbar-width: thin; scrollbar-color: rgba(93,173,226,0.5) rgba(0,18,36,0.35); }
@@ -264,6 +268,9 @@
   @keyframes ptvDots { 0%, 20% { content: ''; } 40% { content: '.'; } 60% { content: '..'; } 80%, 100% { content: '...'; } }
   .busy-dots::after { display: inline-block; width: 1.2em; text-align: left; content: '...'; animation: ptvDots 1.2s steps(1, end) infinite; }
   .btn-busy { position: relative; opacity: 0.82; cursor: progress !important; }
+  .io-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: rgba(255,255,255,0.08); color: var(--text); cursor: pointer; font-size: 0.82rem; font-weight: 600; transition: background .15s, border-color .15s; }
+  .io-btn.blue { background: rgba(93,173,226,0.22); border-color: var(--accent); color: #fff; }
+  .io-btn.blue:hover { background: rgba(93,173,226,0.34); }
   .btn-busy::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; vertical-align: -1px; animation: ptvSpin 0.8s linear infinite; }
   #busy { position: fixed; inset: 0; z-index: 9999; background: rgba(3, 21, 38, 0.35); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .2s ease-out; }
   #busy.hidden { opacity: 0; pointer-events: none; }
@@ -350,7 +357,7 @@
 <link id="customThemeLink" rel="stylesheet" href="/custom.css" />
 </head>
 <body>
-<div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p class="busy-dots">WORKING</p><small id="busySub">Working in the background...</small></div>
+<div id="busy"><img src="/media/spinner.png" alt="Loading..." /><p class="busy-dots">WORKING</p><small id="busySub"></small></div>
 <div class="banner"><img src="/media/splashtext.png" alt="PseudoTV Live" onerror="retryImg(this,'',true)" /></div>
 <header>
   <h1>Channel Studio <span class="pill">Manager</span></h1>
@@ -359,13 +366,13 @@
 
 <div class="tabs">
   <div class="tab active" data-tab="channels" onclick="switchTab('channels', this)">Channels</div>
-  <div class="tab" data-tab="guide" onclick="switchTab('guide', this)">Live EPG Guide</div>
-  <div class="tab" data-tab="dvr" onclick="switchTab('dvr', this)">DVR &amp; Timers</div>
-  <div class="tab" data-tab="seasonal" onclick="switchTab('seasonal', this)">Seasonal Calendar</div>
+  <div class="tab" data-tab="guide" onclick="switchTab('guide', this)">EPG Guide</div>
+  <div class="tab" data-tab="dvr" onclick="switchTab('dvr', this)">DVR</div>
+  <div class="tab" data-tab="seasonal" onclick="switchTab('seasonal', this)">Seasonal</div>
   <div class="tab" data-tab="fillers" onclick="switchTab('fillers', this)">Fillers</div>
   <div class="tab" data-tab="multiroom" onclick="switchTab('multiroom', this)">Multiroom</div>
-  <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">Backup &amp; System</div>
-  <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Help &amp; About</div>
+  <div class="tab" data-tab="backup" onclick="switchTab('backup', this)">System</div>
+  <div class="tab" data-tab="wiki" onclick="switchTab('wiki', this)">Help</div>
 </div>
 
 <main>
@@ -399,6 +406,9 @@
       <select id="bulkPresetSelect" style="min-width:130px" title="Choose a saved rule &amp; overlay preset (e.g. Late Night CRT, Kids Safe) to apply to all checked channels"><option value="default">Default Preset</option></select>
       <button type="button" class="sec" onclick="bulkApplyPreset()" title="Apply the selected preset's rules and overlays to all checked channels">Apply Preset</button>
       <button type="button" class="sec" onclick="bulkRebuildChannels()" title="Force-rebuild the EPG guide for all checked channels">Rebuild</button>
+      <input id="spPackNameInput" placeholder="Pack name (2–12 ch)" style="min-width:140px;max-width:170px;padding:4px 8px;font-size:0.8rem" title="Enter a name for the new starter pack (2–12 selected channels)" onkeydown="if(event.key==='Enter')document.getElementById('spPackDescInput')?.focus()" />
+      <input id="spPackDescInput" placeholder="Description (required)" style="min-width:170px;max-width:220px;padding:4px 8px;font-size:0.8rem" title="Required short description explaining this starter pack" onkeydown="if(event.key==='Enter')saveSelectedAsStarterPack()" />
+      <button type="button" id="spSavePackBtn" class="blue" onclick="saveSelectedAsStarterPack()" title="Save 2–12 selected channels as a reusable Starter Pack in Smart Picks">Save Starter Pack</button>
       <button type="button" class="danger" onclick="bulkDeleteChannels()" title="Permanently delete all checked channels from your lineup">Delete Selected</button>
       <button type="button" class="sec" onclick="clearChannelSelection()" style="margin-left:auto" title="Uncheck all selected channels">Clear</button>
     </div>
@@ -454,11 +464,13 @@
       </div>
       <div class="toolbar" style="margin:0;gap:8px">
         <button type="button" class="sec" onclick="rescanFillersPool()" title="Re-scan Kodi resource addons, filler folders, and custom shared fillers">Rescan Fillers</button>
-        <button type="button" class="blue" onclick="saveSettings()" title="Save global filler settings and resource addon selections">Save Filler Settings</button>
+        <button type="button" id="saveFillerSettingsBtn" class="blue" onclick="saveSettings()" title="Save global filler settings and resource addon selections">Save Filler Settings</button>
       </div>
     </div>
     <div id="fillerPoolSummary" class="toolbar" style="gap:8px;flex-wrap:wrap;margin:10px 0 12px"></div>
-    <div class="grid2">
+    <details class="card" style="margin-bottom:14px">
+      <summary style="cursor:pointer;font-weight:700;color:var(--accent)">Filler Settings (Global Rules, Chances &amp; Resource Addons)</summary>
+      <div class="grid2" style="margin-top:12px">
       <div class="card">
         <h3 style="margin-top:0">Global Filler Rules &amp; Chances <small class="hint" style="font-weight:400">(Overridden Per-Channel)</small></h3>
         <div class="toolbar" style="flex-direction:column;align-items:flex-start;gap:7px;margin-bottom:10px">
@@ -475,6 +487,7 @@
           <label title="Include Kodi version bumpers and generic 'all' root Kodi bumpers in Pre-Roll (gated by Pre-Roll Root Chance %)."><input type="checkbox" id="set_Include_Kodi_Bumpers" /> Include Kodi Version Bumpers</label>
           <label title="Fetch TV network idents and studio bumpers from AVID.wiki (via YouTube, cached 24h) for Pre-Roll channel-name matching."><input type="checkbox" id="set_Include_Bumpers_AVID" /> Include AVID.wiki Network/Studio Bumpers</label>
           <label title="Only prepend MPAA/rating bumper cards before movies (skip TV episodes and other non-movie content)."><input type="checkbox" id="set_Ratings_Movies_Only" /> Only Apply Ratings to Movies</label>
+          <label title="Only prepend audio/video codec bumper clips (Atmos, DTS, 4K, etc.) before movies (skip TV episodes and other non-movie content)."><input type="checkbox" id="set_Codecs_Movies_Only" /> Only Apply Codecs to Movies</label>
           <label title="Inserts mid-roll filler breaks at EDL scene/commercial markers on long programmes."><input type="checkbox" id="set_Enable_Midroll" /> Insert EDL Mid-Roll Breaks</label>
           <label title="Creates local filler folders (bumpers, commercials, trailers, ratings) under User Folder if missing."><input type="checkbox" id="set_Build_Filler_Folders" /> Auto-Create Filler Folders</label>
         </div>
@@ -543,16 +556,17 @@
         </div>
       </div>
     </div>
+    </details>
 
     <details class="card" style="margin-top:14px">
       <summary style="cursor:pointer;font-weight:700;color:var(--accent)">Custom Shared Filler Lists (Playable Kodi Paths &amp; URLs)</summary>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 8px">
         <p style="margin:0;color:var(--muted);font-size:0.78rem;flex:1;min-width:220px">Curate &amp; share filler clips per category. All Kodi VFS/network protocols (<code>special://</code>, <code>upnp://</code>, <code>plugin://</code>, <code>smb://</code>, <code>nfs://</code>, <code>https://</code>) are allowed.</p>
         <div class="toolbar" style="margin:0;gap:6px">
-          <button type="button" class="sec" onclick="exportCustomFillers(false)" title="Export the selected filler category as a shareable .json list">Export Category</button>
-          <button type="button" class="sec" onclick="exportCustomFillers(true)" title="Export all custom filler categories as a single .json pack">Export All</button>
-          <label class="sec" style="display:inline-flex;align-items:center;padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.82rem" title="Import a .json filler list or pack (only Kodi VFS and non-local URLs are accepted)">
-            Import Pack<input type="file" accept=".json,application/json" style="display:none" onchange="importCustomFillers(this)" />
+          <button type="button" class="io-btn" onclick="exportCustomFillers(false)" title="Export the selected filler category as JSON">Export Category</button>
+          <button type="button" class="io-btn" onclick="exportCustomFillers(true)" title="Export all custom filler categories as JSON">Export All</button>
+          <label class="io-btn" title="Import a JSON filler list or pack (only Kodi VFS and non-local URLs are accepted)">
+            Import<input type="file" accept=".json,application/json" style="display:none" onchange="importCustomFillers(this)" />
           </label>
         </div>
       </div>
@@ -571,7 +585,7 @@
         <button type="button" class="sec" onclick="openKodiPathPicker('cfPath',{mode:'any',title:'Select Filler Clip'})" title="Browse mapped Kodi paths">Browse</button>
         <input id="cfDur" type="number" min="1" value="30" style="width:72px" title="Duration in seconds" />
         <input id="cfTags" placeholder="Tags (comma-sep)" style="min-width:110px;flex:1" />
-        <button type="button" class="blue" onclick="addCustomFillerItem()">+ Add</button>
+        <button type="button" class="blue" onclick="addCustomFillerItem()" title="Add this clip to the selected custom shared filler category">+ Add</button>
       </div>
       <div id="cfList" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
     </details>
@@ -593,16 +607,16 @@
           <input id="fpSearch" placeholder="Search title, tag, or path..." oninput="scheduleFillerPoolSearch()" style="min-width:220px" />
           <label class="tog-btn" title="When filtering by keyword/channel/genre, also include generic root-folder ('all') fallback clips"><input type="checkbox" id="fpIncludeAll" onchange="loadFillersPool(false)" /> Include &quot;all&quot;</label>
           <button type="button" class="sec" onclick="refreshRemoteFillers()" title="Refresh iSpot.tv, TrailerDB, and AVID.wiki remote filler caches">Refresh Remote</button>
-          <button type="button" class="sec" onclick="loadFillersPool(false)">Refresh</button>
+          <button type="button" class="sec" onclick="loadFillersPool(false)" title="Reload indexed filler pool items">Refresh</button>
         </div>
       </div>
       <div style="margin:0 0 10px;padding:8px 11px;border-radius:7px;background:rgba(93,173,226,0.1);border:1px solid rgba(93,173,226,0.3);font-size:0.79rem;line-height:1.4;color:#d6eaf8">
-        <strong>How Folder Tags &amp; Root Fallback Work:</strong> Clips inside subfolders (e.g. <code>bumpers/Sci-Fi/</code>, <code>ratings/TV-14/</code>) match channels by tag, genre, studio, or rating. Clips in the bare <strong>root folder</strong> (tagged <em>all</em>) act as generic fillers for any channel when no tag matches, and are throttled by <strong>Pre-Roll / Post-Roll Root Chance (%)</strong> (Kodi Version clips follow Pre-Roll Root Chance) so generic clips aren't overused.
+        <strong>How Folder Tags &amp; Root Fallback Work:</strong> Clips inside subfolders (e.g. <code>bumpers/Sci-Fi/</code>, <code>ratings/TV-14/</code>) match channels by tag, genre, studio, or rating. Clips in the <strong>base filler folder</strong> (tagged <em>all</em>) act as generic fillers for any channel when no tag matches, and are throttled by <strong>Pre-Roll / Post-Roll Root Chance (%)</strong> (Kodi Version clips follow Pre-Roll Root Chance) so generic clips aren't overused.
       </div>
       <div class="toolbar" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid var(--border)">
         <span style="font-size:0.8rem;font-weight:600;color:var(--accent)">Test Channel Match:</span>
         <select id="fpTestCh" style="min-width:200px"><option value="">Select a channel...</option></select>
-        <button type="button" class="sec" onclick="runFillerMatchTest()" title="Preview which indexed filler clips match this channel's tags, genres, and rules">Test Match</button>
+        <button type="button" id="fpTestBtn" class="sec" onclick="runFillerMatchTest()" title="Preview which indexed filler clips match this channel's tags, genres, and rules">Test Match</button>
         <label class="tog-btn" style="padding:4px 9px;font-size:0.78rem" title="Apply the channel's Pre-Roll &amp; Post-Roll Root Chance % (and Kodi bumper chance) during Test Match"><input type="checkbox" id="fpApplyChance" onchange="if(STATE.fpTestChid) runFillerMatchTest()" /> Apply Chance</label>
         <div id="fpTestOut" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:0.78rem"></div>
       </div>
@@ -678,9 +692,9 @@
         <button class="sec" onclick="stepSeasonMonth(1)" title="Next month">Next ▶</button>
       </div>
       <div class="toolbar" style="margin:0;gap:6px">
-        <button class="sec" type="button" onclick="exportSeasonalPack()" title="Download your custom seasonal events as a shareable .json pack">Export Pack</button>
-        <label class="sec" style="display:inline-flex;align-items:center;padding:6px 11px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.08);cursor:pointer;font-size:0.84rem" title="Import a .json seasonal preset pack and sync to LAN peers">
-          Import Pack<input type="file" accept=".json,application/json" style="display:none" onchange="importSeasonalPack(this)" />
+        <button class="io-btn" type="button" onclick="exportSeasonalPack()" title="Export your custom seasonal events as JSON">Export</button>
+        <label class="io-btn" title="Import a JSON seasonal pack and sync to LAN peers">
+          Import<input type="file" accept=".json,application/json" style="display:none" onchange="importSeasonalPack(this)" />
         </label>
         <button class="blue" onclick="openSeasonEditor()" title="Create a custom holiday or themed seasonal channel date">+ Add Custom Season</button>
       </div>
@@ -757,15 +771,21 @@
     <div id="sys-sub-backup">
     <div class="grid2">
       <div class="card">
-        <h3 style="margin-top:0">Channel Backup (Channels &amp; DVR)</h3>
+        <h3 style="margin-top:0">Channels &amp; DVR Backup</h3>
+        <p style="margin:0 0 8px;color:var(--muted);font-size:0.78rem">Export or restore your channel lineup, DVR recordings, and timers as JSON.</p>
         <div class="toolbar">
-          <button class="blue" onclick="window.open('/api/export')" title="Export channels, recordings, and timers to a JSON file">Download Channels JSON</button>
-          <input type="file" id="importFile" accept=".json" onchange="importJson(event)" title="Import a previously exported channels JSON backup" />
+          <button type="button" class="io-btn blue" onclick="window.open('/api/export')" title="Export channels, recordings, and timers as JSON">Export</button>
+          <label class="io-btn" title="Import a previously exported channels JSON backup">
+            Import<input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importJson(event)" />
+          </label>
         </div>
-        <h3>Full System Dump (Channels + Custom Seasons + Durations)</h3>
+        <h3>Full System Backup</h3>
+        <p style="margin:0 0 8px;color:var(--muted);font-size:0.78rem">Includes channels, DVR, custom seasonal dates, custom &amp; remote filler caches, cached durations, aspect ratios, trailer catalog, and playback bookmarks.</p>
         <div class="toolbar">
-          <button onclick="window.open('/api/export/full')" title="Export channels, custom seasonal dates, and cached media durations">Download Full Backup</button>
-          <input type="file" id="importFullFile" accept=".json" onchange="importFullJson(event)" title="Restore a full system backup JSON file" />
+          <button type="button" class="io-btn blue" onclick="window.open('/api/export/full')" title="Export channels, DVR, custom seasons, custom/remote fillers, durations, aspect ratios, trailers, and playback bookmarks as JSON">Export</button>
+          <label class="io-btn" title="Restore a full system backup JSON file">
+            Import<input type="file" id="importFullFile" accept=".json,application/json" style="display:none" onchange="importFullJson(event)" />
+          </label>
         </div>
         <div class="toolbar" style="margin-bottom:0">
           <button class="danger" onclick="cleanStartReset()" title="Wipe all channels, DB cache, AI logos, and multiroom link to start fresh">Clean Start (Reset Channels &amp; PVR)</button>
@@ -837,8 +857,8 @@
         <p style="color:var(--muted);font-size:0.8rem;margin:8px 0">Override theme colors or styles without changing the default UI. Saved to <code>addon_data/.../custom.css</code>. Example: <code>:root { --accent: #f39c12; --bg-dark: #1a1025; }</code></p>
         <textarea id="customCssText" rows="6" style="width:100%;font-family:monospace;font-size:0.8rem" placeholder=":root {&#10;  --accent: #5dade2;&#10;}"></textarea>
         <div class="toolbar" style="margin:8px 0 0">
-          <button type="button" onclick="saveCustomCss()">Save &amp; Apply CSS</button>
-          <button type="button" class="sec" onclick="resetCustomCss()">Reset to Default</button>
+          <button type="button" onclick="saveCustomCss()" title="Save and immediately apply custom CSS overrides">Save &amp; Apply CSS</button>
+          <button type="button" class="sec" onclick="resetCustomCss()" title="Clear custom CSS and restore the default WebUI theme">Reset to Default</button>
         </div>
       </details>
     </div>
@@ -960,10 +980,10 @@
             <label title="View, paste, or save your youtube.com cookies.txt contents directly from the browser.">YouTube Cookies Contents (Netscape cookies.txt — Copy / Paste)</label>
             <textarea id="ytCookieContent" rows="5" style="width:100%;font-family:monospace;font-size:0.78rem" placeholder="# Netscape HTTP Cookie File — paste exported youtube.com cookies.txt here"></textarea>
             <div class="toolbar" style="margin:6px 0 0;justify-content:flex-end">
-              <button type="button" class="sec" onclick="loadYoutubeCookies()">Reload</button>
-              <button type="button" class="sec" onclick="copyYoutubeCookies()">Copy</button>
-              <button type="button" class="sec" onclick="pasteYoutubeCookies()">Paste</button>
-              <button type="button" class="blue" onclick="saveYoutubeCookies()">Save Cookie File</button>
+              <button type="button" class="sec" onclick="loadYoutubeCookies()" title="Reload saved cookies.txt from disk">Reload</button>
+              <button type="button" class="sec" onclick="copyYoutubeCookies()" title="Copy cookies.txt contents to clipboard">Copy</button>
+              <button type="button" class="sec" onclick="pasteYoutubeCookies()" title="Paste cookies.txt contents from clipboard">Paste</button>
+              <button type="button" class="blue" onclick="saveYoutubeCookies()" title="Save cookies.txt for YouTube/yt-dlp playback">Save Cookie File</button>
             </div>
           </div>
         </div>
@@ -1089,7 +1109,7 @@
       <div class="wiki-layout">
         <div class="card" style="padding:12px">
           <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);margin-bottom:8px;font-weight:700">Documentation Pages</div>
-          <div id="wikiNav" class="wiki-nav"><span style="color:var(--muted);font-size:0.84rem">Loading wiki...</span></div>
+          <div id="wikiNav" class="wiki-nav"><span class="busy-dots" style="color:var(--muted);font-size:0.84rem">Loading wiki</span></div>
         </div>
         <div class="card" style="min-height:420px">
           <div class="toolbar" style="justify-content:space-between;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--border)">
@@ -1102,6 +1122,19 @@
           <div id="wikiContent" class="wiki-md"><p style="color:var(--muted)">Select a documentation page from the left.</p></div>
         </div>
       </div>
+      <details class="card" style="margin-top:14px">
+        <summary style="cursor:pointer;font-weight:700;color:var(--accent)">MCP Server (AI IDE &amp; Kodi Control Proxy)</summary>
+        <p style="color:var(--muted);font-size:0.82rem;line-height:1.5;margin:8px 0">Connect any MCP-compatible AI IDE (Antigravity, Claude Code, Cursor, Codex) <b>once</b> using the zero-dependency server at <code>tools/pseudotv_mcp.py</code>. It auto-discovers whichever PseudoTV Live instance is online (<code>localhost:50001</code>, <code>/api/peers</code>, or UDP beacon port <code>49153</code>) to configure settings, build channels/packs, inspect fillers/seasons, and control Kodi playback/UI/library via <code>POST /api/kodi/rpc</code> (no Kodi HTTP webserver required).</p>
+        <pre style="margin:6px 0 8px;padding:10px;border-radius:6px;background:rgba(0,0,0,0.42);border:1px solid var(--border);font-size:0.76rem;overflow:auto;color:#d6eaf8">{
+  "mcpServers": {
+    "pseudotv-live": {
+      "command": "python",
+      "args": ["D:/GitHub/PseudoTV_Live/plugin.video.pseudotv.live/tools/pseudotv_mcp.py"]
+    }
+  }
+}</pre>
+        <small class="hint">Optional: set <code>"env": { "PSEUDOTV_URL": "http://&lt;host&gt;:50001" }</code> to prefer a specific box, or run with <code>--check</code> to test discovery. Destructive OS power commands are blocked. See <a href="https://github.com/PseudoTV/PseudoTV_Live/wiki/MCP-Server" target="_blank" rel="noopener" style="color:var(--accent)">MCP Server Wiki &rarr;</a></small>
+      </details>
     </div>
 
     <div id="help-sub-about" class="help-sub" style="display:none">
@@ -1601,23 +1634,29 @@
   <div class="modal">
     <h2>Smart Picks &amp; Channel Builder</h2>
     <div class="inst-tabs" id="spTabs" style="margin-bottom:12px">
-      <button type="button" class="inst-tab active" data-sp="ai" onclick="switchSmartPickTab('ai', this)" title="Describe a channel in plain English using OpenRouter AI or local library matching">Create with AI</button>
-      <button type="button" class="inst-tab" data-sp="library" onclick="switchSmartPickTab('library', this)" title="Search your local Kodi library by mood, decade, genre, or runtime">Ask Your Library</button>
+      <button type="button" class="inst-tab active" data-sp="library" onclick="switchSmartPickTab('library', this)" title="Search your local Kodi library by mood, decade, genre, or runtime">Ask Your Library</button>
       <button type="button" class="inst-tab" data-sp="lists" onclick="switchSmartPickTab('lists', this)" title="Match public or personal Trakt and MDBList lists to your Kodi library">Trakt &amp; MDBList</button>
+      <button type="button" class="inst-tab" data-sp="packs" onclick="switchSmartPickTab('packs', this)" title="Add curated multi-channel starter packs in one click">Starter Packs</button>
+      <button type="button" class="inst-tab" data-sp="ai" onclick="switchSmartPickTab('ai', this)" title="Describe a channel or pack in plain English using OpenRouter AI or local library matching">Create with AI</button>
     </div>
 
-    <div id="sp-pane-ai" class="sp-pane card" style="margin-bottom:12px">
+    <div id="sp-pane-ai" class="sp-pane card" style="display:none;margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <p style="margin:0;color:var(--muted);font-size:0.8rem">Describe the channel you want. Uses <strong>OpenRouter AI</strong> if configured, or <strong>local library matching</strong> with no key.</p>
+        <p style="margin:0;color:var(--muted);font-size:0.8rem">Describe a single channel or a multi-channel <strong>pack</strong> (with rules, time slots, ratings, sorting &amp; fillers). Uses <strong>OpenRouter AI</strong> if enabled, or <strong>local matching</strong> with no key.<br /><span style="font-size:0.74rem;opacity:0.88">Examples: <em>&ldquo;PG 90s family movies on weekends&rdquo;</em> · <em>&ldquo;Make a 4-channel 80s cable pack with cartoons, sitcoms &amp; midnight horror&rdquo;</em> · <em>&ldquo;Unwatched sci-fi series marathon after 9pm&rdquo;</em></span></p>
         <div style="display:flex;align-items:center;gap:6px">
           <span id="aiKeyBadge" class="badge" style="display:none"></span>
           <button id="aiKeyCfgBtn" type="button" class="sec" onclick="goToAiKeySetting()" title="Open Settings → AI &amp; Integrations to enter your OpenRouter API Key">AI Key</button>
         </div>
       </div>
       <div class="toolbar" style="margin-bottom:8px">
-        <input id="aiPromptInput" placeholder='e.g. "90s sci-fi shows after 8pm" or "Cozy family movies"' style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')runAiChannelSearch()" title="Describe the genre, era, mood, or shows you want on this channel" />
-        <button class="blue" type="button" onclick="runAiChannelSearch()" title="Generate and preview a channel matched against your Kodi library">Generate &amp; Preview</button>
-        <button class="sec" type="button" onclick="generateAiPack()" title="Generate a themed 3-channel pack from this prompt (e.g. Prime, Late Night, Classics)">Build 3-Ch Pack</button>
+        <input id="aiPromptInput" placeholder='e.g. "90s cable pack" or "Unwatched PG sci-fi after 8pm"' style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')runAiChannelSearch()" title="Describe the genre, era, time slot, rating, sort order, or pack you want" />
+        <select id="aiBuildMode" style="min-width:120px" title="Auto-detect single channel vs pack from your prompt, or force a specific pack size">
+          <option value="auto">Mode: Auto</option>
+          <option value="1">1 Channel</option>
+          <option value="3">3-Ch Pack</option>
+          <option value="5">5-Ch Pack</option>
+        </select>
+        <button class="blue" type="button" onclick="runAiChannelSearch()" title="Generate and preview a channel or sub-channel pack with rules matched against your Kodi library">Generate &amp; Preview</button>
       </div>
       <div id="aiPackBox" class="card" style="display:none;margin-bottom:10px"></div>
       <div id="aiReviewBox" class="card" style="display:none;margin-bottom:10px">
@@ -1639,7 +1678,7 @@
       </div>
     </div>
 
-    <div id="sp-pane-library" class="sp-pane card" style="display:none;margin-bottom:12px">
+    <div id="sp-pane-library" class="sp-pane card" style="margin-bottom:12px">
       <p style="margin:0 0 8px;color:var(--muted);font-size:0.8rem">Search your local Kodi library by mood, decade, genre, or runtime (no API key needed), then uncheck any picks you don't want before clicking <strong>+ Make Channel</strong>.</p>
       <div class="toolbar" style="margin-bottom:8px">
         <input id="spPrompt" placeholder='e.g. "Which movies are good on a Friday?" or "Unwatched 90s sci-fi"' style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')runSmartPicks()" title="Ask for recommendations by mood, decade, genre, runtime, or unwatched status" />
@@ -1672,9 +1711,23 @@
       <div id="traktResults" class="codebox" style="display:none;max-height:150px;overflow-y:auto"></div>
     </div>
 
-    <div class="toolbar" style="justify-content:space-between;margin:0">
+    <div id="sp-pane-packs" class="sp-pane card" style="display:none;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <p style="margin:0;color:var(--muted);font-size:0.8rem;flex:1;min-width:200px">Append a curated multi-channel lineup in one click, or discover trending Trakt &amp; MDBList lists that match your Kodi library.</p>
+        <div class="toolbar" style="margin:0;gap:6px">
+          <button type="button" id="spDiscoverBtn" class="blue" onclick="discoverDynamicPacks(this, false)" title="Quickly load trending Trakt &amp; MDBList themed sub-channel packs">Discover Dynamic</button>
+        </div>
+      </div>
+      <div id="spPacksList" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div id="spDiscoverOut" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
+    </div>
+
+    <div class="toolbar" style="justify-content:space-between;margin:0;gap:8px">
       <button class="sec" onclick="document.getElementById('smartPicksModal').classList.remove('open')" title="Close without creating a channel">Close</button>
-      <button id="btnUnifiedMakeChannel" class="blue" type="button" onclick="makeChannelFromSmartPicker()" title="Create a channel from the active tab (AI prompt/pack, Library picks, or Trakt/MDBList)">+ Make Channel</button>
+      <div class="toolbar" style="margin:0;gap:6px">
+        <button id="btnExportSmartPick" class="io-btn" type="button" onclick="exportSmartPickJson()" title="Export the active Smart Picks tab result as JSON">Export</button>
+        <button id="btnUnifiedMakeChannel" class="blue" type="button" onclick="makeChannelFromSmartPicker()" title="Create a channel from the active tab (AI prompt/pack, Library picks, or Trakt/MDBList)">+ Make Channel</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1743,7 +1796,7 @@
         <li><b>Form Hints (&#9432;):</b> Hover or tap any label with <b>&#9432;</b> inside the Channel Editor or Settings for plain-English explanations of what each option does.</li>
         <li><b>Storage &amp; Performance:</b> On lower-storage Android/Shield boxes, consider setting a USB/NAS <b>User Folder</b> and keeping Kodi PVR Guide Days to <b>1–2 days</b> for snappy loading.</li>
         <li><b>Seasonal Calendar:</b> Customize holiday/seasonal dates, keywords, and emoji logos—all editable in the <b>Seasonal Calendar</b> tab.</li>
-        <li><b>Backups &amp; Wiki:</b> Export or restore full channel/settings backups in <b>Backup &amp; System</b>, and open <b>Help &amp; About</b> anytime for the complete user wiki.</li>
+        <li><b>Backups &amp; Wiki:</b> Export or restore full channel/settings backups in <b>System</b>, and open <b>Help</b> anytime for the complete user wiki.</li>
       </ul>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -2424,8 +2477,15 @@ async function loadAll() {
   const chs = { channels: STATE.channels };
   const m = st.memory;
   const sys = st.system || {};
-  const kb = (m.total_payload_bytes / 1024).toFixed(1);
-  const dbKb = ((sys.db_bytes || 0) / 1024).toFixed(1);
+function fmtBytes(b) {
+  const n = Number(b) || 0;
+  if (n >= 1048576) return `${(n / 1048576).toFixed(2)} MB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${Math.round(n)} B`;
+}
+
+const kb = fmtBytes(m.total_payload_bytes || 0);
+  const dbKb = fmtBytes(sys.db_bytes || 0);
   const upMins = Math.floor((st.uptime_sec || 0) / 60);
   const pvrState = st.pvr_sync ? st.pvr_sync.state : 'unknown';
   const PVR_LABELS = {
@@ -2435,7 +2495,7 @@ async function loadAll() {
     connection_error: ['PVR Offline', 'var(--red)', 'IPTV Simple could not reach the local M3U proxy.'],
     stale_pvr: ['Stale Guide', '#f5b041', 'Kodi still holds old channels while PseudoTV Live is empty.'],
     empty: ['No Channels', 'var(--muted)', 'No enabled Live TV channels yet.'],
-    unknown: ['Checking...', 'var(--muted)', 'Waiting for PVR sync status.'],
+    unknown: ['Checking', 'var(--muted)', 'Waiting for PVR sync status.'],
   };
   const [pvrLabel, pvrColor, pvrTip] = PVR_LABELS[pvrState] || [pvrState, 'var(--accent)', ''];
   const vodChCount = STATE.channels.filter(c => c.enabled !== false && c.rules && c.rules.media_vod).length;
@@ -2443,7 +2503,7 @@ async function loadAll() {
   document.getElementById('stats').innerHTML =
     `<div class="stat-card"><div class="stat-k">Channels</div><div class="stat-v">${liveChCount}${vodChCount ? ` <span style="font-size:0.85rem;color:var(--accent)">(+${vodChCount} VOD)</span>` : ''}</div><div class="stat-sub">${vodChCount ? `${liveChCount} Live Guide · ${vodChCount} Off-Guide VOD` : 'Active in RAM'}</div></div>` +
     `<div class="stat-card"><div class="stat-k">DVR / Timers / VOD</div><div class="stat-v">${m.recordings} / ${m.timers || 0} / ${vodChCount}</div><div class="stat-sub">Recordings · Timers · VOD Chs</div></div>` +
-    `<div class="stat-card"><div class="stat-k">RAM / SQLite DB</div><div class="stat-v">${kb} KB</div><div class="stat-sub">DB on disk: ${dbKb} KB</div></div>` +
+    `<div class="stat-card"><div class="stat-k">RAM / SQLite DB</div><div class="stat-v">${kb}</div><div class="stat-sub">DB on disk: ${dbKb}</div></div>` +
     `<div class="stat-card"><div class="stat-k">Instance Mode</div><div class="stat-v">${st.multiroom_client ? 'Multiroom Client' : 'Primary Host'}</div><div class="stat-sub">${st.multiroom_client ? (st.remote_server || 'Linked') : (validHostLabel(sys.friendly_name) || validHostLabel(sys.hostname) || 'Standalone')}</div></div>` +
     `<div class="stat-card" title="${escHtml(pvrTip)}"><div class="stat-k">PVR Sync</div><div class="stat-v" style="color:${pvrColor}">${escHtml(pvrLabel)}</div><div class="stat-sub">Uptime: ${upMins}m</div></div>`;
   const warnEl = document.getElementById('cacheWarnBanner');
@@ -2460,6 +2520,18 @@ async function loadAll() {
       warnEl.style.display = 'none';
     }
   }
+  const rf = sys.remote_fillers || {};
+  const rfTotal = (rf.ispot || 0) + (rf.trailerdb_trailers || 0) + (rf.trailerdb_extras || 0) + (rf.avid || 0);
+  const rfParts = [
+    `iSpot: ${rf.ispot || 0}`,
+    `TrailerDB: ${rf.trailerdb_trailers || 0}${rf.trailerdb_extras ? `+${rf.trailerdb_extras}` : ''}`,
+    `AVID: ${rf.avid || 0}`,
+  ];
+  const rfText = rfTotal > 0 ? rfParts.join(' · ') : (sys.remote_fillers_enabled ? '0 (uncached)' : '0 (disabled)');
+  const li = sys.lib_index || {};
+  const liText = li.cached
+    ? `Active (${li.movies || 0} mv / ${li.shows || 0} tv)`
+    : (li.allowed === false ? 'Off (Low RAM)' : 'Standby (Lazy)');
   const sysGrid = [
     ['Hostname', validHostLabel(sys.hostname) || validHostLabel(sys.friendly_name) || '-'],
     ['OS & Arch', `${sys.os || '-'} (${sys.arch || '-'})`],
@@ -2468,11 +2540,12 @@ async function loadAll() {
     ['Kodi Databases', sys.kodi_dbs || '-'],
     ['Proxy Port & Uptime', `:${sys.port || '-'} · ${upMins}m`],
     ['SSE Clients', sys.sse_clients ?? 0],
-    ['AI Logos Cached', sys.ai_logos_cached ?? 0],
-    ['Channel Logos Cached', sys.logos_cached ?? 0],
+    ['Logos Cached (AI / Mem)', `${sys.ai_logos_cached ?? 0} / ${sys.logos_cached ?? 0}`],
     ['Durations Cached', sys.durations_cached ?? 0],
     ['Trailers Cataloged', sys.trailers_cataloged ?? 0],
     ['Library / Trakt Cache', `${sys.library_cached ?? 0} / ${sys.trakt_cached ?? 0}`],
+    ['Remote Fillers Cached', rfText],
+    ['Quantized Index', liText],
   ];
   document.getElementById('sysDetails').innerHTML = sysGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(v)}</div></div>`).join('');
 
@@ -2484,32 +2557,26 @@ async function loadAll() {
     ['Gzip Feed Cache', m.render_cache_gzip_bytes || 0, '#f5b041'],
   ];
   document.getElementById('ramBar').innerHTML = segs.map(([lbl, val, color]) =>
-    `<div title="${lbl}: ${(val/1024).toFixed(1)} KB" style="width:${Math.max(2, Math.round((val/tot)*100))}%;background:${color}"></div>`
+    `<div title="${lbl}: ${fmtBytes(val)}" style="width:${Math.max(2, Math.round((val/tot)*100))}%;background:${color}"></div>`
   ).join('');
   document.getElementById('ramLegend').innerHTML = segs.map(([lbl, _, color]) =>
     `<span class="epg-leg-chip"><span class="epg-leg-dot" style="background:${color}"></span>${lbl}</span>`
   ).join('');
 
-  const rf = sys.remote_fillers || {};
-  const rfTotal = (rf.ispot || 0) + (rf.trailerdb_trailers || 0) + (rf.trailerdb_extras || 0);
-  const rfText = rfTotal > 0
-    ? `iSpot: ${rf.ispot || 0} · TrailerDB: ${rf.trailerdb_trailers || 0}${rf.trailerdb_extras ? ` (+${rf.trailerdb_extras} clips)` : ''}`
-    : 'Cached / Off';
   const ramGrid = [
-    ['EPG Blobs', `${((m.epg_bytes || 0)/1024).toFixed(1)} KB`],
-    ['Lineup Blobs', `${((m.lineup_bytes || 0)/1024).toFixed(1)} KB`],
-    ['StringTable', `${((m.strings_bytes || 0)/1024).toFixed(1)} KB (${m.strings_count || 0})`],
-    ['Gzip Feed Cache', `${((m.render_cache_gzip_bytes || 0)/1024).toFixed(1)} KB`],
+    ['EPG Blobs', fmtBytes(m.epg_bytes || 0)],
+    ['Lineup Blobs', fmtBytes(m.lineup_bytes || 0)],
+    ['StringTable', `${fmtBytes(m.strings_bytes || 0)} (${m.strings_count || 0})`],
+    ['Gzip Feed Cache', fmtBytes(m.render_cache_gzip_bytes || 0)],
     ['Programmes Packed', m.programmes || 0],
     ['Swapped to DB', `${m.swapped_epg || 0} EPG · ${m.swapped_lineups || 0} Lineups`],
     ['Page-Ins / Swap-Outs', `${m.page_ins || 0} / ${m.swap_outs || 0}`],
-    ['Remote Fillers', rfText],
   ];
   document.getElementById('ramDetails').innerHTML = ramGrid.map(([k, v]) => `<div class="kv-item"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(v)}</div></div>`).join('');
   renderChannels();
 }
 
-const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', playlist:'Basic Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Smart Picker', seasonal:'Seasonal' };
+const SRC_LABELS = { library:'Library', predefined:'Smart Filter', xsp:'Smart Playlist', playlist:'Basic Playlist', plugin:'Plugin', upnp:'UPnP', iptv:'IPTV', trakt:'Smart Picks', seasonal:'Seasonal' };
 const ORD_LABELS = { interleave:'Interleave', random:'Random', episode:'Episode Order', series_marathon:'Series Marathon', unwatched_first:'Unwatched First', recent_first:'Recent First', year:'Release Year', duration:'Runtime' };
 function formatRulesList(r) {
   const bits = [];
@@ -2825,6 +2892,54 @@ async function bulkRebuildChannels() {
   }
 }
 
+async function saveSelectedAsStarterPack() {
+  const ids = [...(STATE.selectedChannelIds || [])];
+  if (ids.length < 2 || ids.length > 12) {
+    showToast(`Select between 2 and 12 channels to build a starter pack (${ids.length} selected).`, 'warn');
+    return;
+  }
+  const inp = document.getElementById('spPackNameInput');
+  const descInp = document.getElementById('spPackDescInput');
+  const name = (inp ? inp.value : '').trim();
+  const description = (descInp ? descInp.value : '').trim();
+  if (!name) {
+    showToast('Enter a name for the starter pack.', 'warn');
+    if (inp) inp.focus();
+    return;
+  }
+  if (!description) {
+    showToast('Enter a short description for the starter pack.', 'warn');
+    if (descInp) descInp.focus();
+    return;
+  }
+  try {
+    const btn = document.getElementById('spSavePackBtn');
+    const res = await withBtnBusy(btn, 'Saving', () => fetch(apiUrl('/api/starter-packs/save'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, description, channel_ids: ids }),
+    }).then(r => r.json()));
+    if (!res.ok) { showToast(res.error || 'Failed to save starter pack.', 'error'); return; }
+    if (inp) inp.value = '';
+    if (descInp) descInp.value = '';
+    showToast(`Saved starter pack "${res.name}" (${res.count} channels).`, 'success');
+    clearChannelSelection();
+    if (document.getElementById('sp-pane-packs')?.style.display === 'block') loadStarterPacks();
+  } catch (e) {
+    showToast('Failed to save starter pack: ' + e.message, 'error');
+  }
+}
+
+async function deleteStarterPack(packId, btn) {
+  if (!confirm('Delete this custom starter pack?')) return;
+  try {
+    const res = await withBtnBusy(btn, 'Deleting', () => fetch(apiUrl(`/api/starter-packs/${encodeURIComponent(packId)}`), { method: 'DELETE' }).then(r => r.json()));
+    if (res.ok) { showToast('Deleted starter pack.', 'success'); loadStarterPacks(); }
+  } catch (e) {
+    showToast('Failed to delete starter pack: ' + e.message, 'error');
+  }
+}
+
 async function bulkDeleteChannels() {
   const ids = [...(STATE.selectedChannelIds || [])];
   if (!ids.length) return;
@@ -2931,17 +3046,19 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-async function generateAiPack() {
+async function generateAiPack(forceCount = 0) {
   const prompt = (document.getElementById('aiPromptInput')?.value || '').trim();
   const box = document.getElementById('aiPackBox');
   if (!prompt || !box) return;
+  const cm = prompt.match(/\b([2-6])\s*[- ]?\s*(?:ch|channel|sub-?channel)s?\b/i);
+  const count = forceCount > 1 ? forceCount : (cm ? Number(cm[1]) : 3);
   box.style.display = 'block';
-  box.innerHTML = '<span style="color:var(--muted);font-size:0.82rem">Generating 3-channel pack...</span>';
+  box.innerHTML = `<span class="busy-dots" style="color:var(--muted);font-size:0.82rem">Generating ${count}-channel pack</span>`;
   try {
     const res = await fetch(apiUrl('/api/ai/pack'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, count: 3 })
+      body: JSON.stringify({ prompt, count })
     }).then(r => r.json());
     if (!res.ok || !(res.channels || []).length) {
       box.innerHTML = `<span style="color:#ff9f96">${escHtml(res.error || 'Could not generate channel pack.')}</span>`;
@@ -2959,8 +3076,13 @@ async function generateAiPack() {
 async function saveAiPack() {
   const list = STATE.aiPackChannels || [];
   if (!list.length) return;
-  let nextNum = (STATE.channels || []).reduce((m, c) => Math.max(m, Number(c.number) || 0), 0);
-  const upserts = list.map((ch, idx) => Object.assign({}, ch, { id: ch.id || ('ptv_ai_' + Date.now() + '_' + idx), number: Math.floor(nextNum) + idx + 1, enabled: true }));
+  const baseNum = Math.floor((STATE.channels || []).reduce((m, c) => Math.max(m, Number(c.number) || 0), 0)) + 1;
+  const div = list.length > 10 ? 100 : 10;
+  const upserts = list.map((ch, idx) => Object.assign({}, ch, {
+    id: ch.id || ('ptv_ai_' + Date.now() + '_' + idx),
+    number: list.length > 1 ? Number((baseNum + idx / div).toFixed(div === 100 ? 2 : 1)) : baseNum,
+    enabled: true,
+  }));
   const res = await fetch(apiUrl('/api/channels/batch'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -4442,6 +4564,13 @@ function showAiMsg(txt, isErr = false, pending = false) {
 async function runAiChannelSearch() {
   const promptTxt = (document.getElementById('aiPromptInput').value || '').trim();
   if (!promptTxt) { showAiMsg('Enter a channel description first.', true); return; }
+  const modeVal = document.getElementById('aiBuildMode')?.value || 'auto';
+  if (modeVal === '3' || modeVal === '5') {
+    return generateAiPack(Number(modeVal));
+  }
+  if (modeVal === 'auto' && /\b(pack|lineup|bundle|sub-?channels?|multi-?channel|[2-6]\s*[- ]?\s*(?:ch|channel)s?)\b/i.test(promptTxt)) {
+    return generateAiPack(0);
+  }
   showAiMsg('Generating channel blueprint', false, true);
   document.getElementById('aiPreviewBox').style.display = 'none';
   const res = await withBusy('GENERATING AI CHANNEL', () => fetch(apiUrl('/api/ai/channel'), {
@@ -4571,6 +4700,7 @@ function switchSmartPickTab(tab, btn) {
   STATE.smartPickTab = tab || 'ai';
   document.querySelectorAll('#spTabs .inst-tab').forEach(b => b.classList.toggle('active', b.dataset.sp === STATE.smartPickTab));
   document.querySelectorAll('#smartPicksModal .sp-pane').forEach(p => { p.style.display = (p.id === 'sp-pane-' + STATE.smartPickTab) ? 'block' : 'none'; });
+  if (STATE.smartPickTab === 'packs') loadStarterPacks();
   updateUnifiedMakeChannelBtn();
 }
 function updateUnifiedMakeChannelBtn() {
@@ -4633,7 +4763,7 @@ async function runSmartPicks(limit = 25) {
   const q = document.getElementById('spPrompt').value.trim() || 'good movies for Friday night';
   const box = document.getElementById('spResults');
   box.style.display = 'block';
-  box.innerHTML = '<span style="color:var(--muted)">Searching your Kodi library...</span>';
+  box.innerHTML = '<span class="busy-dots" style="color:var(--muted)">Searching your Kodi library</span>';
   const res = await fetch(apiUrl('/api/recommend'), {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt: q, limit })
   }).then(r => r.json());
@@ -4648,9 +4778,15 @@ async function runSmartPicks(limit = 25) {
   if (r.include_genres && r.include_genres.length) ruleBits.push(`Genres: ${r.include_genres.join(', ')}`);
   if (r.exclude_genres && r.exclude_genres.length) ruleBits.push(`Exclude: ${r.exclude_genres.join(', ')}`);
   if (r.year_min || r.year_max) ruleBits.push(`Years: ${r.year_min || '*'}-${r.year_max || '*'}`);
+  if (r.rating_max) ruleBits.push(`Max MPAA: ${r.rating_max}`);
   if (r.rating_min) ruleBits.push(`Rating ≥ ${r.rating_min}`);
+  if (r.active_hours) ruleBits.push(`Hours: ${r.active_hours}`);
+  if (r.days_of_week) ruleBits.push(`Days: ${r.days_of_week}`);
+  if (r.daypart) ruleBits.push(`Daypart: ${r.daypart}`);
+  if (r.grid_align_min) ruleBits.push(`Grid: ${r.grid_align_min}m`);
   if (r.min_resolution) ruleBits.push(`Min Res: ${r.min_resolution.toUpperCase()}`);
   if (r.order) ruleBits.push(`Order: ${r.order}`);
+  if (STATE.lastSmartSpec && STATE.lastSmartSpec.filler_mode) ruleBits.push(`Fillers: ${STATE.lastSmartSpec.filler_mode}`);
   const ruleBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.12)"><span style="font-size:0.75rem;color:var(--accent)"><b>Guidelines:</b> ${escHtml(ruleBits.join(' · ') || 'Default')}</span><button type="button" class="sec" style="padding:2px 8px;font-size:0.74rem" onclick="editSmartPicksRules()" title="Open these parsed rules in the Channel Editor before saving">Edit Rules</button></div>`;
   const moreBtn = STATE.lastSmartTotal > picks.length && limit < 100
     ? `<button type="button" class="sec" style="padding:2px 7px;font-size:0.74rem" onclick="runSmartPicks(${Math.min(100, limit + 25)})">Show More (${STATE.lastSmartTotal} total)</button>`
@@ -5387,7 +5523,7 @@ async function loadPeers() {
       `<div><span style="color:var(--muted);font-size:0.74rem">Channels</span><br><b>${ps.live_channels} Live</b>${ps.vod_channels ? ` <span style="color:var(--accent)">(+${ps.vod_channels} VOD)</span>` : ''}</div>` +
       `<div><span style="color:var(--muted);font-size:0.74rem">DVR / Timers</span><br><b>${ps.recordings} / ${ps.timers}</b></div>` +
       `<div><span style="color:var(--muted);font-size:0.74rem">EPG Items</span><br><b>${ps.programmes}</b></div>` +
-      `<div><span style="color:var(--muted);font-size:0.74rem">RAM / DB</span><br><b>${ps.ram_kb} KB</b> / ${ps.db_kb} KB</div>` +
+      `<div><span style="color:var(--muted);font-size:0.74rem">RAM / DB</span><br><b>${fmtBytes((ps.ram_kb || 0) * 1024)}</b> / ${fmtBytes((ps.db_kb || 0) * 1024)}</div>` +
       `<div><span style="color:var(--muted);font-size:0.74rem">PVR Sync</span><br><b>${escHtml(pvrMap[ps.pvr_state] || ps.pvr_state)}</b> (${ps.kodi_channels} ch)</div>` +
       `<div><span style="color:var(--muted);font-size:0.74rem">Mode / Uptime</span><br><b>${ps.multiroom_client ? 'Client' : 'Primary'}</b> · ${ps.uptime_min}m</div>` +
       `</div>`
@@ -5509,7 +5645,10 @@ function switchSettingsSub(name, btn) {
 function filterSettings(rawQ) {
   const q = String(rawQ || '').trim().toLowerCase();
   const panes = document.querySelectorAll('#sys-sub-settings .set-sub');
+  const host = document.getElementById('sys-sub-settings');
+  let emptyEl = document.getElementById('settingsSearchEmpty');
   if (!q) {
+    if (emptyEl) emptyEl.style.display = 'none';
     panes.forEach(p => {
       p.querySelectorAll('.field, .tog-btn').forEach(el => { el.style.display = ''; });
       p.querySelectorAll('.card').forEach(c => { c.style.display = ''; });
@@ -5518,6 +5657,7 @@ function filterSettings(rawQ) {
     switchSettingsSub(activeTab);
     return;
   }
+  let anyTotal = false;
   panes.forEach(p => {
     let anyInPane = false;
     p.querySelectorAll('.card').forEach(c => {
@@ -5531,7 +5671,20 @@ function filterSettings(rawQ) {
       if (anyInCard) anyInPane = true;
     });
     p.style.display = anyInPane ? 'block' : 'none';
+    if (anyInPane) anyTotal = true;
   });
+  if (!anyTotal && host) {
+    if (!emptyEl) {
+      emptyEl = document.createElement('div');
+      emptyEl.id = 'settingsSearchEmpty';
+      emptyEl.style.cssText = 'padding:18px;text-align:center;color:var(--muted);font-size:0.86rem';
+      host.appendChild(emptyEl);
+    }
+    emptyEl.textContent = `No settings match "${rawQ.trim()}".`;
+    emptyEl.style.display = 'block';
+  } else if (emptyEl) {
+    emptyEl.style.display = 'none';
+  }
 }
 
 async function loadDiagDeadPaths() {
@@ -5605,7 +5758,7 @@ const SETTINGS_KEYS = [
   ['Page_Limit', 'int'], ['Duration_Type', 'int'], ['Store_Duration', 'bool'], ['Store_Duration_Mode', 'int'], ['Verify_Aspect_Ratio', 'bool'], ['Store_Aspect_Mode', 'int'], ['Youtube_Cookies', 'str'],
   ['Enable_Extras', 'invbool'], ['Ignore_Specials', 'bool'], ['Enable_Strms', 'invbool'], ['Enable_3D', 'invbool'],
   ['Interleave_Set', 'int'], ['Enable_Even', 'int'], ['Enable_Even_Force_Episode', 'bool'], ['Enable_Even_Force_Random', 'bool'], ['Enable_Preroll', 'int'], ['Random_Pre_Chance', 'int'],
-  ['Enable_Postroll', 'int'], ['Max_Postroll_Seconds', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'], ['Include_Adverts_iSpot', 'bool'], ['Include_iSpot_Trailers_As_Trailers', 'bool'], ['Include_Trailers_TrailerDB', 'bool'], ['Include_TrailerDB_Clips_As_Adverts', 'bool'], ['Trailers_Upcoming_Only', 'bool'], ['Trailers_Allow_Search', 'bool'], ['Trailers_Coming_Soon', 'bool'], ['Include_PTVL_Bumpers', 'bool'], ['Include_Kodi_Bumpers', 'bool'], ['Include_Bumpers_AVID', 'bool'], ['Ratings_Movies_Only', 'bool'], ['Filler_Folder', 'str'],
+  ['Enable_Postroll', 'int'], ['Max_Postroll_Seconds', 'int'], ['Random_Post_Chance', 'int'], ['Enable_Midroll', 'bool'], ['Midroll_Min_Minutes', 'int'], ['Enable_Fillers', 'bool'], ['Include_Trailers_KODI', 'bool'], ['Include_Adverts_iSpot', 'bool'], ['Include_iSpot_Trailers_As_Trailers', 'bool'], ['Include_Trailers_TrailerDB', 'bool'], ['Include_TrailerDB_Clips_As_Adverts', 'bool'], ['Trailers_Upcoming_Only', 'bool'], ['Trailers_Allow_Search', 'bool'], ['Trailers_Coming_Soon', 'bool'], ['Include_PTVL_Bumpers', 'bool'], ['Include_Kodi_Bumpers', 'bool'], ['Include_Bumpers_AVID', 'bool'], ['Ratings_Movies_Only', 'bool'], ['Codecs_Movies_Only', 'bool'], ['Filler_Folder', 'str'],
   ['Resource_Bumpers', 'str'], ['Resource_Ratings', 'str'], ['Resource_Codecs', 'str'], ['Resource_Adverts', 'str'], ['Resource_Trailers', 'str'],
   ['TCP_PORT', 'int'], ['Enable_Client', 'bool'], ['Enable_ZeroConf', 'bool'], ['Enable_Peer_Lineup_Sync', 'bool'], ['Disabled_Peers', 'str'], ['Remote_M3U', 'str'], ['Remote_XMLTV', 'str'], ['Remote_GENRE', 'str'],
   ['Trakt_Client_ID', 'str'], ['Trakt_Username', 'str'], ['Allow_Artificial_Intelligence', 'bool'],
@@ -6072,15 +6225,20 @@ async function runFillerMatchTest(keepIdx = false) {
   if (!chid) { showToast('Select a channel to test.', 'warn'); return; }
   if (!keepIdx || STATE.fpTestChid !== chid) STATE.fpSampleIdx = -1;
   STATE.fpTestChid = chid;
-  if (out) out.innerHTML = '<span style="color:var(--muted)">Testing...</span>';
+  if (out) out.innerHTML = '<span class="busy-dots" style="color:var(--muted)">Testing</span>';
   try {
     const appCh = document.getElementById('fpApplyChance')?.checked ? 1 : 0;
     const sIdx = STATE.fpSampleIdx ?? -1;
-    const res = await fetch(apiUrl(`/api/fillers/test?chid=${encodeURIComponent(chid)}&apply_chance=${appCh}&sample_idx=${sIdx}`)).then(r => r.json());
+    const res = await withBtnBusy(
+      document.getElementById('fpTestBtn'),
+      'Testing',
+      () => fetch(apiUrl(`/api/fillers/test?chid=${encodeURIComponent(chid)}&apply_chance=${appCh}&sample_idx=${sIdx}`)).then(r => r.json())
+    );
     const m = res.matches || {};
     const reasons = res.reasons || {};
     const reasonLabels = {
       ratings_movies_only: 'movies only',
+      codecs_movies_only: 'movies only',
       empty_pool: 'empty pool',
       root_chance_0: '0% chance',
       no_rule_or_tag_match: 'no rule/tag match',
@@ -6108,11 +6266,166 @@ async function runFillerMatchTest(keepIdx = false) {
           : (hit.is_root ? `<span class="badge" style="padding:1px 5px;font-size:0.7rem;color:var(--muted)">all</span>` : '');
         const srcBadge = hit.source ? `<span class="badge" style="padding:1px 5px;font-size:0.68rem;color:var(--muted);border-color:rgba(255,255,255,0.18)">${escHtml(hit.source)}</span>` : '';
         return `<span class="badge" style="border-color:var(--border);color:#fff;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap" title="${escHtml(hit.path || '')}">${lbl}: <b>${escHtml(hit.title)}</b>${srcBadge}${tagHtml}</span>`;
-      }).join('') + clearBtn;
+      }).join('') + clearBtn + _renderFillerTimeline(res, m);
     }
     loadFillersPool(false);
   } catch (e) {
     if (out) out.innerHTML = '<span style="color:var(--red)">Test failed.</span>';
+  }
+}
+
+function _renderFillerTimeline(res, m) {
+  const segColors = {
+    bumper: '#3498db', ptvl_bumper: '#2980b9', kodi_bumper: '#1abc9c',
+    rating: '#f39c12', codec: '#9b59b6', show: '#2ecc71',
+    commercial: '#e67e22', trailer: '#e74c3c',
+  };
+  const preKeys = [['bumper','Bumper'],['ptvl_bumper','PTVL'],['kodi_bumper','Kodi'],['rating','Rating'],['codec','Codec']];
+  const postKeys = [['commercial','Ad'],['trailer','Trailer']];
+  const segs = [];
+  preKeys.forEach(([k, lbl]) => {
+    if (m[k]) segs.push({ k, lbl, dur: Math.max(1, Number(m[k].duration) || 10), title: m[k].title || lbl });
+  });
+  const showTitle = (res.sample && res.sample.title) || res.sample_title || 'Sample Show';
+  const showDur = Math.max(60, Number((res.sample && res.sample.duration) || 2520));
+  segs.push({ k: 'show', lbl: 'Show', dur: showDur, title: showTitle });
+  postKeys.forEach(([k, lbl]) => {
+    if (m[k]) segs.push({ k, lbl, dur: Math.max(1, Number(m[k].duration) || 30), title: m[k].title || lbl });
+  });
+  const totalSec = segs.reduce((a, s) => a + s.dur, 0);
+  const roundedSec = Math.ceil(totalSec / 1800) * 1800;
+  const padSec = Math.max(0, roundedSec - totalSec);
+  const fmtD = (sec) => sec >= 60 ? `${Math.round(sec / 60)}m` : `${sec}s`;
+  const bar = segs.map(s => {
+    const pct = s.k === 'show' ? 56 : Math.max(5, Math.min(18, Math.round((s.dur / totalSec) * 100) + 4));
+    return `<div title="${escHtml(s.lbl)}: ${escHtml(s.title)} (${fmtD(s.dur)})" style="flex:${pct} 0 auto;background:${segColors[s.k] || '#666'};padding:2px 6px;font-size:0.68rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center">${escHtml(s.lbl)} ${fmtD(s.dur)}</div>`;
+  }).join('');
+  return `<div style="width:100%;margin-top:6px"><div style="display:flex;border-radius:5px;overflow:hidden;border:1px solid var(--border)">${bar}</div><div style="font-size:0.7rem;color:var(--muted);margin-top:2px">Slot total: <b>${fmtD(totalSec)}</b> · Next 30m TV clock: <b>${fmtD(roundedSec)}</b>${padSec ? ` (+${fmtD(padSec)} pad)` : ''}</div></div>`;
+}
+
+async function loadStarterPacks() {
+  const el = document.getElementById('spPacksList');
+  if (!el) return;
+  el.innerHTML = '<span class="busy-dots" style="color:var(--muted);font-size:0.82rem">Loading starter packs</span>';
+  try {
+    const res = await fetch(apiUrl('/api/starter-packs')).then(r => r.json());
+    const packs = res.packs || [];
+    el.innerHTML = packs.map(p =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;border-radius:7px;border:1px solid var(--border);background:rgba(255,255,255,0.03)">` +
+      `<div><div style="font-weight:700;font-size:0.88rem">${escHtml(p.name)}${p.custom ? ' <span class="badge" style="font-size:0.65rem">Custom</span>' : ''}</div><div style="font-size:0.76rem;color:var(--muted)">${escHtml(p.description)}</div><div style="font-size:0.74rem;color:var(--accent);margin-top:3px">${(p.channels || []).map(escHtml).join(' · ')}</div></div>` +
+      `<div style="display:flex;gap:6px;flex-shrink:0">${p.custom ? `<button type="button" class="danger" onclick="deleteStarterPack('${escHtml(p.id)}', this)" title="Delete this custom starter pack">Delete</button>` : ''}<button type="button" class="blue" style="white-space:nowrap" onclick="applyStarterPack('${escHtml(p.id)}', this)" title="Add all channels from this starter pack">+ Add Pack</button></div></div>`
+    ).join('') || '<span style="color:var(--muted);font-size:0.82rem">No starter packs available.</span>';
+  } catch (e) {
+    el.innerHTML = '<span style="color:var(--red);font-size:0.82rem">Failed to load starter packs.</span>';
+  }
+}
+
+async function discoverDynamicPacks(btn, matchLibrary = false) {
+  const el = document.getElementById('spDiscoverOut');
+  if (el) el.innerHTML = `<span class="busy-dots" style="color:var(--muted);font-size:0.82rem">${matchLibrary ? 'Matching lists to your Kodi library' : 'Loading trending lists'}</span>`;
+  try {
+    const qs = matchLibrary ? '?match=1' : '';
+    const res = await withBtnBusy(btn, matchLibrary ? 'Matching' : 'Loading', () => fetch(apiUrl(`/api/starter-packs/discover${qs}`)).then(r => r.json()));
+    const packs = res.packs || [];
+    const skipNote = (matchLibrary && res.skipped_empty) ? ` <small style="color:var(--muted)">(hid ${res.skipped_empty} list(s) with no local media)</small>` : '';
+    const cacheNote = res.cached ? ' <small style="color:var(--muted)">(cached)</small>' : '';
+    if (!packs.length) {
+      if (el) el.innerHTML = `<div style="font-size:0.8rem;color:var(--muted)">${matchLibrary ? 'No trending lists matched your current Kodi library.' : 'No trending Trakt/MDBList lists available right now.'}${skipNote}</div>`;
+      return;
+    }
+    window._dynPacksCache = {};
+    packs.forEach(p => { window._dynPacksCache[p.id] = p; });
+    if (el) {
+      const hdr = matchLibrary ? `Matched to Your Library (${packs.length})` : `Trending Trakt & MDBList Lists (${packs.length})`;
+      el.innerHTML = `<div style="font-size:0.78rem;color:var(--accent);font-weight:700">${hdr}${cacheNote}${skipNote}</div>` +
+        packs.map(p => {
+          const chNames = p.channel_names || (p.channel ? [p.channel.name] : []);
+          const cntTxt = (p.match_count !== null && p.match_count !== undefined) ? `${p.match_count} local matches` : (chNames.length ? `${chNames.length} sub-ch` : '');
+          const metaBits = [p.source ? p.source.toUpperCase() : '', cntTxt].filter(Boolean).join(' · ');
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:rgba(93,173,226,0.06)">` +
+            `<div><div style="font-weight:700;font-size:0.85rem">${escHtml(p.name)}</div><div style="font-size:0.73rem;color:var(--muted)">${escHtml(p.description || '')}</div><div style="font-size:0.73rem;color:var(--accent);margin-top:2px">${chNames.map(escHtml).join(' · ')}${metaBits ? ` (${escHtml(metaBits)})` : ''}</div></div>` +
+            `<button type="button" class="blue" style="white-space:nowrap" onclick="addDynamicPack('${escHtml(p.id)}', this)" title="Add all sub-channels in this pack">+ Add Pack</button></div>`;
+        }).join('');
+    }
+  } catch (e) {
+    if (el) el.innerHTML = '<div style="font-size:0.8rem;color:var(--red)">Dynamic discovery failed.</div>';
+  }
+}
+
+async function addDynamicPack(packId, btn) {
+  const p = (window._dynPacksCache || {})[packId];
+  if (!p) return;
+  const chs = Array.isArray(p.channels) && p.channels.length ? p.channels : (p.channel ? [p.channel] : []);
+  if (!chs.length) return;
+  try {
+    await withBtnBusy(btn, 'Adding', async () => {
+      const res = await fetch(apiUrl('/api/starter-packs/apply'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pack_id: p.id, name: p.name, channels: chs }),
+      }).then(r => r.json());
+      const added = (res.added || []).length;
+      showToast(added ? `Added "${p.name}" (${added} sub-channel(s)).` : `"${p.name}" channels already exist.`, added ? 'success' : 'info');
+      if (added) loadAll();
+    });
+  } catch (e) {
+    showToast('Failed to add dynamic pack: ' + e.message, 'error');
+  }
+}
+
+function exportSmartPickJson() {
+  const tab = STATE.smartPickTab || 'ai';
+  let payload = null;
+  let fname = 'smartpick.json';
+  if (tab === 'ai') {
+    const nm = (document.getElementById('aiRevName')?.value || '').trim();
+    const paths = document.getElementById('aiRevPaths')?.textContent?.trim() || '';
+    if (!nm && !paths) { showToast('Generate an AI preview first.', 'warn'); return; }
+    payload = { format: 'pseudotv_smartpick', source: 'ai', name: nm || 'AI Channel', groups: (document.getElementById('aiRevGroups')?.value || '').split(',').map(s => s.trim()).filter(Boolean), source_type: document.getElementById('aiRevSrcType')?.value || 'library', paths: paths.split('\n').map(s => s.trim()).filter(Boolean), rules_text: document.getElementById('aiRevRules')?.textContent?.trim() || '' };
+    fname = `${(nm || 'ai_channel').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.smartpick.json`;
+  } else if (tab === 'library') {
+    const picks = [...document.querySelectorAll('#spResults input[type="checkbox"]:checked')].map(el => el.dataset.title || el.value || '').filter(Boolean);
+    const prompt = (document.getElementById('spPrompt')?.value || '').trim();
+    if (!picks.length) { showToast('Find and check at least one library pick first.', 'warn'); return; }
+    payload = { format: 'pseudotv_smartpick', source: 'library', query: prompt, picks };
+    fname = `library_picks.smartpick.json`;
+  } else if (tab === 'lists') {
+    const url = (document.getElementById('traktUrl')?.value || '').trim();
+    if (!url) { showToast('Select or paste a Trakt/MDBList URL first.', 'warn'); return; }
+    payload = { format: 'pseudotv_smartpick', source: 'lists', url };
+    fname = `list_pick.smartpick.json`;
+  } else if (tab === 'packs') {
+    const dyn = Object.values(window._dynPacksCache || {});
+    if (!dyn.length) { showToast('Run Discover Dynamic first to export matched lists.', 'warn'); return; }
+    payload = { format: 'pseudotv_smartpick', source: 'dynamic_packs', packs: dyn };
+    fname = `dynamic_packs.smartpick.json`;
+  }
+  if (!payload) return;
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fname;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  showToast(`Exported ${fname}.`, 'success');
+}
+
+async function applyStarterPack(packId, btn) {
+  if (!packId) return;
+  try {
+    const run = () => fetch(apiUrl('/api/starter-packs/apply'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pack_id: packId }),
+    }).then(r => r.json());
+    const res = btn ? await withBtnBusy(btn, 'Adding', run) : await run();
+    if (!res.ok) { showToast('Failed to apply starter pack.', 'error'); return; }
+    const added = (res.added || []).length;
+    const skipped = (res.skipped || []).length;
+    showToast(`${res.pack}: added ${added} channel(s)${skipped ? `, skipped ${skipped} existing` : ''}.`, added ? 'success' : 'info');
+    if (added) loadAll();
+  } catch (e) {
+    showToast('Starter pack failed: ' + e.message, 'error');
   }
 }
 
@@ -6171,13 +6484,11 @@ async function loadFillersPool(append = false, loadAll = false) {
           const r = roots[k] || 0;
           return `<span class="badge" title="${r} generic root-folder clip(s)">${lbl}: <b>${c}</b>${r ? ` <small style="color:var(--muted)">(${r} root)</small>` : ''}</span>`;
         }).join('') +
-        (data.remote_counts && (data.remote_counts.ispot || 0) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">iSpot: <b>${data.remote_counts.ispot}</b></span>` : '') +
-        (data.remote_counts && ((data.remote_counts.trailerdb_trailers || 0) + (data.remote_counts.trailerdb_extras || 0)) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">TrailerDB: <b>${data.remote_counts.trailerdb_trailers || 0}</b>${data.remote_counts.trailerdb_extras ? ` (+${data.remote_counts.trailerdb_extras} clips)` : ''}</span>` : '') +
-        (data.remote_counts && (data.remote_counts.avid || 0) > 0 ? `<span class="badge" style="border-color:var(--accent);color:#fff">AVID: <b>${data.remote_counts.avid}</b></span>` : '') +
         (data.remote_health ? Object.entries(data.remote_health).filter(([, h]) => h && h.enabled).map(([src, h]) => {
           const ts = h.last_fetched ? new Date(h.last_fetched * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'cached';
           const col = h.status === 'ok' ? 'var(--green,#4ade80)' : 'var(--muted)';
-          return `<span class="badge" style="border-color:${col};color:#fff" title="Status: ${escHtml(h.status || 'ok')} | Last fetched: ${escHtml(ts)}">${escHtml(src.toUpperCase())}: <b>${h.count || 0}</b> <small style="color:var(--muted)">(${escHtml(ts)})</small></span>`;
+          const lbl = { ispot: 'iSpot', trailerdb: 'TrailerDB', avid: 'AVID' }[src] || src;
+          return `<span class="badge" style="border-color:${col};color:#fff" title="Status: ${escHtml(h.status || 'ok')} | Last fetched: ${escHtml(ts)}">${escHtml(lbl)}: <b>${h.count || 0}</b> <small style="color:var(--muted)">(${escHtml(ts)})</small></span>`;
         }).join('') : '') +
         (data.filler_root ? `<span class="badge" style="color:var(--muted)" title="Active filler folder path">Filler Folder: <code>${escHtml(data.filler_root)}</code></span>` : '');
     }
@@ -6395,7 +6706,7 @@ function importFullJson(ev) {
   const reader = new FileReader();
   reader.onload = async () => {
     const res = await fetch('/api/import/full', {method:'POST', headers:{'Content-Type':'application/json'}, body:reader.result}).then(r => r.json());
-    showToast(`Full Restore: ${res.channels || 0} channels, ${res.custom_seasons || 0} custom seasons, ${res.durations || 0} cached durations.`, 'success');
+    showToast(`Full Restore: ${res.channels || 0} channels, ${res.custom_seasons || 0} seasons, ${res.custom_fillers || 0} fillers, ${res.durations || 0} durations, ${res.aspects || 0} aspects, ${res.trailers || 0} trailers, ${res.bookmarks || 0} bookmarks, ${res.remote_caches || 0} remote caches.`, 'success');
     loadAll();
     if (document.getElementById('pane-seasonal').classList.contains('active')) loadSeasonalMonth();
   };
@@ -6404,14 +6715,24 @@ function importFullJson(ev) {
 
 function setSettingsDirty(dirty) {
   const btn = document.getElementById('saveSettingsBtn');
-  if (!btn) return;
-  btn.textContent = dirty ? 'Save Settings •' : 'Save Settings';
-  btn.classList.toggle('blue', !!dirty);
+  if (btn) {
+    btn.textContent = dirty ? 'Save Settings •' : 'Save Settings';
+    btn.classList.toggle('blue', !!dirty);
+  }
+  const fbtn = document.getElementById('saveFillerSettingsBtn');
+  if (fbtn) {
+    fbtn.textContent = dirty ? 'Save Filler Settings •' : 'Save Filler Settings';
+  }
 }
 const _sysSettingsEl = document.getElementById('sys-sub-settings');
 if (_sysSettingsEl) {
   _sysSettingsEl.addEventListener('input', (ev) => { if (ev.target && ev.target.id && ev.target.id.startsWith('set_')) setSettingsDirty(true); });
   _sysSettingsEl.addEventListener('change', (ev) => { if (ev.target && ev.target.id && ev.target.id.startsWith('set_')) setSettingsDirty(true); });
+}
+const _fillersPaneEl = document.getElementById('pane-fillers');
+if (_fillersPaneEl) {
+  _fillersPaneEl.addEventListener('input', (ev) => { if (ev.target && ev.target.id && ev.target.id.startsWith('set_')) setSettingsDirty(true); });
+  _fillersPaneEl.addEventListener('change', (ev) => { if (ev.target && ev.target.id && ev.target.id.startsWith('set_')) setSettingsDirty(true); });
 }
 document.addEventListener('keydown', (ev) => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
@@ -6958,7 +7279,7 @@ async function kodiPathWalk(dirPath, pushStack = true) {
   if (curEl) curEl.textContent = dirPath || 'Kodi Mapped Sources';
   if (upBtn) upBtn.disabled = !dirPath;
   if (useBtn && _kppState.mode !== 'file') useBtn.disabled = !dirPath;
-  if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-size:0.8rem;padding:8px">Loading...</div>';
+  if (listEl) listEl.innerHTML = '<div class="busy-dots" style="color:var(--muted);font-size:0.8rem;padding:8px">Loading</div>';
   try {
     const res = await fetch(apiUrl(`/api/browse?path=${encodeURIComponent(dirPath)}&media=all`)).then(r => r.json());
     const dirs = res.dirs || [];

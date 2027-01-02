@@ -495,11 +495,24 @@ def _index_kodi_library(
     return by_id, by_ty
 
 
+def build_kodi_library_index(
+    kodi_movies: list[dict[str, Any]] | None = None,
+    kodi_shows: list[dict[str, Any]] | None = None,
+) -> tuple[dict[tuple[str, str], dict[str, Any]], dict[tuple[str, int], dict[str, Any]], dict[tuple[str, str], dict[str, Any]], dict[tuple[str, int], dict[str, Any]]]:
+    """Pre-build reusable (m_by_id, m_by_ty, s_by_id, s_by_ty) O(1) lookup tables once per batch/scan."""
+    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=0)
+    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=0)
+    m_by_id, m_by_ty = _index_kodi_library(movies)
+    s_by_id, s_by_ty = _index_kodi_library(shows)
+    return m_by_id, m_by_ty, s_by_id, s_by_ty
+
+
 def match_trakt_items_to_kodi(
     trakt_items: list[dict[str, Any]],
     kodi_movies: list[dict[str, Any]] | None = None,
     kodi_shows: list[dict[str, Any]] | None = None,
     fetch_episodes_fn: Any = None,
+    prebuilt_index: tuple[dict[tuple[str, str], dict[str, Any]], dict[tuple[str, int], dict[str, Any]], dict[tuple[str, str], dict[str, Any]], dict[tuple[str, int], dict[str, Any]]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Cross-match Trakt items to playable Kodi library items via imdb/tmdb/tvdb/title+year."""
     from .sources import normalize_kodi_item
@@ -507,10 +520,13 @@ def match_trakt_items_to_kodi(
     if not trakt_items:
         return [], {"matched": 0, "total": 0}
 
-    movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=0)
-    shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=0)
-    m_by_id, m_by_ty = _index_kodi_library(movies)
-    s_by_id, s_by_ty = _index_kodi_library(shows)
+    if prebuilt_index is not None:
+        m_by_id, m_by_ty, s_by_id, s_by_ty = prebuilt_index
+    else:
+        movies = kodi_movies if kodi_movies is not None else KodiRPC.get_movies(limit=0)
+        shows = kodi_shows if kodi_shows is not None else KodiRPC.get_tvshows(limit=0)
+        m_by_id, m_by_ty = _index_kodi_library(movies)
+        s_by_id, s_by_ty = _index_kodi_library(shows)
 
     matched_items: list[dict[str, Any]] = []
     missing_titles: list[str] = []

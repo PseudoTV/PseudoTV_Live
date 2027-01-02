@@ -77,9 +77,15 @@ def import_channels(store: MemStore, src_path: str) -> int:
 
 
 def build_full_backup_payload(store: MemStore, db: Any = None) -> dict[str, Any]:
-    """Build full system backup payload (channels, recordings, timers, custom_seasons, custom_fillers, duration_cache)."""
+    """Build full system backup payload (channels, DVR, seasons, fillers, durations, aspects, trailers, bookmarks, remote caches)."""
     from .fillers import get_custom_fillers
 
+    remote_cache: dict[str, str] = {}
+    if db is not None and hasattr(db, "get_meta"):
+        for mk in ("avid_bumpers_cache", "ispot_adverts_cache", "trailerdb_cache"):
+            val = db.get_meta(mk, "")
+            if val:
+                remote_cache[mk] = val
     payload: dict[str, Any] = {
         "version": ADDON_VERSION,
         "backup_type": "full",
@@ -90,13 +96,16 @@ def build_full_backup_payload(store: MemStore, db: Any = None) -> dict[str, Any]
         "custom_seasons": db.get_custom_seasons() if db is not None else {},
         "custom_fillers": get_custom_fillers(db) if db is not None else {},
         "duration_cache": db.dump_durations() if db is not None else {},
+        "aspect_cache": db.dump_aspects() if (db is not None and hasattr(db, "dump_aspects")) else {},
         "trailer_catalog": db.list_trailers() if db is not None else [],
+        "bookmarks": db.dump_bookmarks() if (db is not None and hasattr(db, "dump_bookmarks")) else {},
+        "remote_filler_cache": remote_cache,
     }
     return payload
 
 
 def restore_full_backup_payload(store: MemStore, payload: dict[str, Any], db: Any = None) -> dict[str, int]:
-    """Restore channels, recordings, timers, custom_seasons, custom_fillers, and duration_cache from full backup."""
+    """Restore channels, DVR, seasons, fillers, durations, aspects, trailers, bookmarks & remote caches."""
     from .fillers import save_custom_fillers
 
     ch_cnt = 0
@@ -122,10 +131,31 @@ def restore_full_backup_payload(store: MemStore, payload: dict[str, Any], db: An
     dur_cnt = 0
     if db is not None and isinstance(payload.get("duration_cache"), dict):
         dur_cnt = db.restore_durations(payload["duration_cache"])
+    asp_cnt = 0
+    if db is not None and hasattr(db, "restore_aspects") and isinstance(payload.get("aspect_cache"), dict):
+        asp_cnt = db.restore_aspects(payload["aspect_cache"])
     tr_cnt = 0
     if db is not None and isinstance(payload.get("trailer_catalog"), list):
         tr_cnt = db.save_trailers(payload["trailer_catalog"])
-    return {"channels": ch_cnt, "custom_seasons": seasons_cnt, "custom_fillers": fill_cnt, "durations": dur_cnt, "trailers": tr_cnt}
+    bm_cnt = 0
+    if db is not None and hasattr(db, "merge_bookmarks") and isinstance(payload.get("bookmarks"), dict):
+        bm_cnt = db.merge_bookmarks(payload["bookmarks"])
+    rem_cnt = 0
+    if db is not None and hasattr(db, "set_meta") and isinstance(payload.get("remote_filler_cache"), dict):
+        for mk, val in payload["remote_filler_cache"].items():
+            if mk in ("avid_bumpers_cache", "ispot_adverts_cache", "trailerdb_cache") and isinstance(val, str) and val:
+                db.set_meta(mk, val)
+                rem_cnt += 1
+    return {
+        "channels": ch_cnt,
+        "custom_seasons": seasons_cnt,
+        "custom_fillers": fill_cnt,
+        "durations": dur_cnt,
+        "aspects": asp_cnt,
+        "trailers": tr_cnt,
+        "bookmarks": bm_cnt,
+        "remote_caches": rem_cnt,
+    }
 
 
 def main(argv: list[str] | None = None) -> None:

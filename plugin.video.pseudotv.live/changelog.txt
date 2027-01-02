@@ -1,4 +1,10 @@
 ### NOTICE: The nightly branch is in alpha; things will break! ####
+v.0.9.9k
+- Added New Year's Eve holiday event with curated movie and episode filters for seasonal channels.
+- Improved Seasonal event names now use celebrity birthdays (Nicolas Cage, Christian Bale, Eddie Murphy, Robert Downey Jr., etc.) for their respective keyword days.
+- Improved AVID bumper retrieval now returns up to 12 results per page with smarter title matching that ignores network/studio suffixes.
+- Fixed addons.xml generator no longer hangs in non-interactive runs: prompts are skipped without a TTY, AI steps can be disabled via `--no-ai` or `PTVL_GEN_SKIP_AI=1`, and subprocesses get null stdin.
+- Tweaked Miscellaneous improvements and tweaks.
 v.0.9.9j
 - Added AVID.wiki scraper for fetching TV network idents and studio bumpers as channel fillers.
 - Added setting to include iSpot.tv trailers as trailers instead of commercials.

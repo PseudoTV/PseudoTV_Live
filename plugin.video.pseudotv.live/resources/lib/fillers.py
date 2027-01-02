@@ -95,6 +95,26 @@ def _era_tokens(year: int = 0, text: str = "") -> list[str]:
     return out
 
 
+_NET_STUDIO_GROUPS = frozenset({"networks", "tv networks", "studios", "movie studios"})
+
+
+def _is_network_or_studio_channel(
+    groups: list[str] | tuple[str, ...] = (),
+    rules: dict[str, Any] | None = None,
+    studio: str = "",
+    network: str = "",
+) -> bool:
+    """Return True only when the channel represents a TV network or movie studio (not a single TV show/movie/genre)."""
+    if any(str(g or "").strip().lower() in _NET_STUDIO_GROUPS for g in (groups or ())):
+        return True
+    r = rules or {}
+    if r.get("include_studios") or r.get("include_networks"):
+        return True
+    if not groups:
+        return True
+    return False
+
+
 def _is_movie_programme(prog: dict[str, Any] | None) -> bool:
     """Return True when a programme represents a movie rather than an episode, TV show, or music."""
     if not prog:
@@ -597,6 +617,10 @@ class FillerPool:
             copy = dict(item)
             copy["flags"] = int(copy.get("flags", 0)) | FLAG_FILLER
             copy.setdefault("duration", 30)
+            copy["_q_src"] = _item_source_key(copy)
+            copy["_q_mpaa_lvl"] = _rating_level(str(copy.get("mpaa") or copy.get("rating") or ""))
+            _yr_q = int(copy.get("year") or 0)
+            copy["_q_decade"] = (_yr_q // 10) if _yr_q >= 1900 else 0
             bucket.append(copy)
             tags = _extract_item_tags(copy)
             if copy.get("is_root") or (not copy.get("tags") and not copy.get("studios") and not copy.get("network")):
@@ -743,20 +767,29 @@ class FillerPool:
                 return hit
             return dict(chooser(root_pool_src)) if root_pool_src else dict(chooser(bucket))
         if filler_type == FILLER_BUMPER:
+            allow_avid = _is_network_or_studio_channel(groups, studio=studio, network=network)
             if not root_only and channel_name:
                 hits = self._tag_index.get(filler_type, {}).get(_norm_tag(channel_name)) or []
                 if src_allow:
-                    hits = [h for h in hits if _item_source_key(h) in src_allow]
+                    hits = [h for h in hits if (h.get("_q_src") or _item_source_key(h)) in src_allow]
+                if not allow_avid:
+                    hits = [h for h in hits if (h.get("_q_src") or _item_source_key(h)) != "avid"]
                 if hits and year > 0:
                     dec = year // 10
                     era_hits = [
                         h for h in hits
-                        if (int(h.get("year") or 0) > 0 and (int(h.get("year") or 0) // 10) == dec)
+                        if (h.get("_q_decade") and h["_q_decade"] == dec)
+                        or (not h.get("_q_decade") and int(h.get("year") or 0) > 0 and (int(h.get("year") or 0) // 10) == dec)
                         or any(et in {_norm_tag(t) for t in (h.get("tags") or ())} for et in _era_tokens(year))
                     ]
                     if era_hits:
                         return dict(chooser(era_hits))
-                hit = self._lookup_tag(FILLER_BUMPER, [channel_name], chooser, src_allow or None) or self._lookup_tag_fuzzy(FILLER_BUMPER, channel_name, chooser, src_allow or None)
+                if hits:
+                    return dict(chooser(hits))
+                bumper_src_allow = src_allow if allow_avid else (
+                    {s for s in src_allow if s != "avid"} if src_allow else {"folder", "resource", "ptvl", "kodi", "custom"}
+                )
+                hit = self._lookup_tag(FILLER_BUMPER, [channel_name], chooser, bumper_src_allow) or self._lookup_tag_fuzzy(FILLER_BUMPER, channel_name, chooser, bumper_src_allow)
                 if hit:
                     return hit
             if root_chance <= 0 or (root_chance < 100 and roller(1, 100) > root_chance):
@@ -775,7 +808,9 @@ class FillerPool:
 
             def _allowed_item(cand: dict[str, Any]) -> bool:
                 if max_lvl > 0:
-                    clvl = _rating_level(str(cand.get("mpaa") or cand.get("rating") or ""))
+                    clvl = cand.get("_q_mpaa_lvl")
+                    if clvl is None:
+                        clvl = _rating_level(str(cand.get("mpaa") or cand.get("rating") or ""))
                     if clvl > max_lvl:
                         return False
                 if filler_type == FILLER_TRAILER and genre_parts:
@@ -834,7 +869,7 @@ class FillerPool:
                         sc += 3
                     if s_low and (any(s_low in cs for cs in c_studios) or s_low in c_net or s_low in c_tags):
                         sc += 2
-                    if (m_lvl > 0 and _rating_level(c_mpaa) == m_lvl) or (m_low and m_low == c_mpaa.lower()):
+                    if (m_lvl > 0 and (cand.get("_q_mpaa_lvl") if cand.get("_q_mpaa_lvl") is not None else _rating_level(c_mpaa)) == m_lvl) or (m_low and m_low == c_mpaa.lower()):
                         if sc > 0:
                             sc += 2
                     if r_low and r_low == str(cand.get("resolution") or "").lower():
@@ -872,6 +907,8 @@ class FillerPool:
         root_bucket = root_pool_src
         if root_bucket:
             return dict(chooser(root_bucket))
+        if filler_type in (FILLER_RATING, FILLER_CODEC):
+            return None
         return dict(chooser(bucket))
 
     def counts(self) -> dict[str, int]:
@@ -1015,6 +1052,8 @@ class FillerPool:
         matched_root: list[dict[str, Any]] = []
         cats = [cat_f] if cat_f and cat_f in self._pools else list(self._pools.keys())
 
+        allow_avid_ch = _is_network_or_studio_channel(groups, rules=rules, studio=studio)
+        allow_avid_ch = _is_network_or_studio_channel(groups, rules=rules, studio=studio)
         for c in cats:
             if c == FILLER_PTVL_BUMPER and not get_setting_bool("Include_PTVL_Bumpers", True):
                 continue
@@ -1022,12 +1061,16 @@ class FillerPool:
                 continue
             if c == FILLER_RATING and get_setting_bool("Ratings_Movies_Only", True) and p and not _is_movie_programme(p):
                 continue
+            if c == FILLER_CODEC and get_setting_bool("Codecs_Movies_Only", True) and p and not _is_movie_programme(p):
+                continue
             cat_chance = post_chance if c in (FILLER_COMMERCIAL, FILLER_TRAILER, FILLER_POSTROLL) else pre_chance
             allow_cat_root = (not apply_chance) or (cat_chance >= 100) or (cat_chance > 0 and chance_rng is not None and chance_rng.randint(1, 100) <= cat_chance)
             if apply_chance and c == FILLER_KODI_BUMPER and not allow_cat_root:
                 continue
             for it in self._pools.get(c, []):
                 if src_allow and _item_source_key(it) not in src_allow:
+                    continue
+                if c == FILLER_BUMPER and not allow_avid_ch and _item_source_key(it) == "avid":
                     continue
                 title = str(it.get("title") or "")
                 path = str(it.get("path") or "")
@@ -1202,6 +1245,7 @@ class FillerPool:
                                 it.setdefault("source", "avid")
                         self.add_items(FILLER_BUMPER, items, persist=False)
                         counts["avid"] = len(items)
+                        self._remote_health["avid"] = {"enabled": True, "count": len(items), "last_fetched": int(obj.get("fetched_at") or 0), "status": "ok"}
             except Exception:
                 pass
         if get_setting_bool("Include_Adverts_iSpot", False):
@@ -1220,6 +1264,7 @@ class FillerPool:
                         if tr_items:
                             self.add_items(FILLER_TRAILER, tr_items, persist=False)
                         counts["ispot"] = len(comm_items) + len(tr_items)
+                        self._remote_health["ispot"] = {"enabled": True, "count": counts["ispot"], "last_fetched": int(obj.get("fetched_at") or 0), "status": "ok"}
             except Exception:
                 pass
         if get_setting_bool("Include_Trailers_TrailerDB", False):
@@ -1239,6 +1284,7 @@ class FillerPool:
                         if exs and get_setting_bool("Include_TrailerDB_Clips_As_Adverts", False):
                             self.add_items(FILLER_COMMERCIAL, exs, persist=False)
                             counts["trailerdb_extras"] = len(exs)
+                        self._remote_health["trailerdb"] = {"enabled": True, "count": counts["trailerdb_trailers"] + counts["trailerdb_extras"], "last_fetched": int(obj.get("fetched_at") or 0), "status": "ok"}
             except Exception:
                 pass
         self._remote_source_counts.update(counts)
@@ -1508,6 +1554,11 @@ class FillerPool:
                 if tdb_extras and get_setting_bool("Include_TrailerDB_Clips_As_Adverts", False):
                     self.add_items(FILLER_COMMERCIAL, tdb_extras, persist=False)
                     self._remote_source_counts["trailerdb_extras"] = len(tdb_extras)
+                tdb_cnt = self._remote_source_counts.get("trailerdb_trailers", 0) + self._remote_source_counts.get("trailerdb_extras", 0)
+                self._remote_health["trailerdb"] = {"enabled": True, "count": tdb_cnt, "last_fetched": int(time.time()), "status": "ok"}
+            else:
+                tdb_cnt = self._remote_source_counts.get("trailerdb_trailers", 0) + self._remote_source_counts.get("trailerdb_extras", 0)
+                self._remote_health["trailerdb"] = {"enabled": True, "count": tdb_cnt, "last_fetched": int(time.time()), "status": "empty"}
         return dict(self._remote_source_counts)
 
     def prune_disabled_sources(self) -> None:
@@ -1712,6 +1763,10 @@ def preview_channel_match(
             matches[ftype] = None
             reasons[ftype] = "ratings_movies_only"
             continue
+        if ftype == FILLER_CODEC and get_setting_bool("Codecs_Movies_Only", True) and p and not _is_movie_programme(p):
+            matches[ftype] = None
+            reasons[ftype] = "codecs_movies_only"
+            continue
         if fplan is not None:
             rc = int(fplan["post_chance"] if ftype in (FILLER_TRAILER, FILLER_COMMERCIAL) else fplan["pre_chance"])
             pick_rng = random.Random()
@@ -1743,7 +1798,7 @@ def preview_channel_match(
             norm_m = mpaa.lower().replace("rated ", "").replace("us:", "").strip()
             norm_rmax = rating_max.lower().replace("rated ", "").replace("us:", "").strip()
             if ftype in (FILLER_BUMPER, FILLER_PTVL_BUMPER):
-                keys_for_type = {_norm_tag(ch_name)} if ch_name.strip() else set()
+                keys_for_type = ({_norm_tag(ch_name)} if ch_name.strip() else set()) | {_norm_tag(et) for et in _era_tokens(p_year, ch_name) if et}
             elif ftype == FILLER_KODI_BUMPER:
                 keys_for_type = {_norm_tag(kodi_ver), _norm_tag(f"kodi {kodi_ver}")}
             elif ftype == FILLER_RATING:
@@ -1890,6 +1945,8 @@ def preview_fillers_for_programme(
     for pre in fplan["pre_types"]:
         if pre == FILLER_RATING and get_setting_bool("Ratings_Movies_Only", True) and not _is_movie_programme(prog):
             continue
+        if pre == FILLER_CODEC and get_setting_bool("Codecs_Movies_Only", True) and not _is_movie_programme(prog):
+            continue
         hit = pool.pick(
             pre,
             rng,
@@ -2032,6 +2089,8 @@ def inject_fillers(
             for pre in (FILLER_PREROLL, FILLER_BUMPER, FILLER_PTVL_BUMPER, FILLER_KODI_BUMPER, FILLER_RATING, FILLER_CODEC):
                 if pre in modes:
                     if pre == FILLER_RATING and get_setting_bool("Ratings_Movies_Only", True) and not _is_movie_programme(prog):
+                        continue
+                    if pre == FILLER_CODEC and get_setting_bool("Codecs_Movies_Only", True) and not _is_movie_programme(prog):
                         continue
                     item = pool.pick(
                         pre,

@@ -3461,3 +3461,11 @@ msgstr ""
 msgctxt "#33546"
 msgid "Fetch TV network idents and studio bumpers from AVID.wiki (via YouTube, cached 24h) for Pre-Roll channel-name matching.\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
 msgstr ""
+
+msgctxt "#30547"
+msgid "Only Apply Codecs to Movies"
+msgstr ""
+
+msgctxt "#33547"
+msgid "Only prepend audio/video codec bumper clips (Atmos, DTS, 4K, etc.) before movies (skip TV episodes and other non-movie content).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr ""

@@ -18,6 +18,7 @@ This version of the project is a ground-up rework around an in-memory core and t
 - **Fillers & Seasonal Calendar** — `Pre-Roll → Bumpers → Ratings & Codecs` before content, Kodi version bumpers (Mid/Post-Roll), root-fallback-only `Chance %`, static `Post-Roll Count` / Auto Post-Roll TV rounding, and shareable `.json` packs for **Custom Shared Filler Lists** and **Seasonal Calendar** events (using native Kodi `actor`/`director`/`studio`/`tag` filters).
 - **Durations that stick** — missing runtimes are parsed (file headers / yt-dlp), fingerprint-cached, and optionally written back to your Kodi library.
 - **Multi-room** — LAN discovery, peer status dots, share verification (central DB / shared paths), and automatic **Peer Lineup & CRDT Sync** for channels, seasonal overrides, custom fillers, and playback bookmarks (`play_ledger`) without duplicating PVR channels.
+- **MCP Server (AI & Kodi Control)** — standalone zero-dependency stdio MCP server (`plugin.video.pseudotv.live/tools/pseudotv_mcp.py`) that auto-discovers whichever PseudoTV Live instance is online (`localhost:50001`, `/api/peers`, or UDP port `49153`), configures settings, builds channels/packs, and proxies safe Kodi JSON-RPC controls with no Kodi HTTP webserver required. See [MCP Server Wiki](https://github.com/PseudoTV/PseudoTV_Live/wiki/MCP-Server).
 
 ## What it isn't!
 

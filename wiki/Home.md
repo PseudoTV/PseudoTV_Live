@@ -17,6 +17,7 @@
 - **Multi-room** — several Kodi boxes share one lineup over LAN discovery, with a central MySQL library or shared paths.
 - **Seasonal channels** — holiday-themed channels that rotate to the nearest upcoming holiday.
 - **DVR** — save programmes to PseudoTV's own recordings list, schedule watch/record timers.
+- **MCP Server** — zero-dependency stdio MCP server (`tools/pseudotv_mcp.py`) with LAN auto-discovery to configure PseudoTV, build channels/packs, and control Kodi from any AI IDE (see [MCP Server](MCP-Server)).
 
 ## Quick start
 
@@ -39,6 +40,7 @@
 | [Fillers](Fillers) | Bumpers, ratings, adverts, trailers and EDL mid-rolls |
 | [Playback & Auto-Next](Playback-and-Next-Show) | How playback works, catch-up VOD, auto-next, skip intro, troubleshooting |
 | [Kodi PVR & IPTV Simple Knowledge](Kodi-PVR-and-IPTV-Simple-Knowledge) | Developer reference: Kodi PVR, JSON-RPC and `pvr.iptvsimple` internals |
+| [MCP Server (AI & Kodi Control)](MCP-Server) | One-time AI IDE setup, LAN auto-discovery, channel/settings tools, and built-in Kodi JSON-RPC proxy |
 
 ## The short version
 

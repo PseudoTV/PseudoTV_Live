@@ -262,10 +262,13 @@ def _is_music_pack(pack_id: str) -> bool:
 class LogoResolver:
     """Thread-safe O(1) indexed logo resolver with bounded in-memory byte cache."""
 
-    def __init__(self, max_cached: int = 300) -> None:
+    def __init__(self, max_cached: int = 300, max_bytes: int | None = None) -> None:
         self._lock = threading.RLock()
-        self.max_cached = 40 if os.path.exists("/system/build.prop") else max_cached
+        is_android = os.path.exists("/system/build.prop")
+        self.max_cached = 40 if is_android else max_cached
+        self.max_bytes = max_bytes if max_bytes is not None else (8 * 1024 * 1024 if is_android else 24 * 1024 * 1024)
         self._byte_cache: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
+        self._byte_cache_bytes: int = 0
         self._fuzzy_keys: set[str] = set()
         self._index_gen: int = 0
         self._indexed = False
@@ -282,6 +285,8 @@ class LogoResolver:
         conn = sqlite3.connect(self._idx_db_path, check_same_thread=False, timeout=15.0)
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA cache_size=-2000")
+        conn.execute("PRAGMA mmap_size=0")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS logo_idx ("
             "kind TEXT NOT NULL, norm_key TEXT NOT NULL, "
@@ -671,13 +676,18 @@ class LogoResolver:
             result = (_BLANK_PNG, "image/png")
 
         with self._lock:
+            old = self._byte_cache.pop(cache_key, None)
+            if old is not None:
+                self._byte_cache_bytes -= len(old[0])
             self._byte_cache[cache_key] = result
+            self._byte_cache_bytes += len(result[0])
             self._byte_cache.move_to_end(cache_key)
             if used_fuzzy or not found_bytes:
                 self._fuzzy_keys.add(cache_key)
             else:
                 self._fuzzy_keys.discard(cache_key)
-            while len(self._byte_cache) > self.max_cached:
-                ev_k, _ = self._byte_cache.popitem(last=False)
+            while (len(self._byte_cache) > self.max_cached or self._byte_cache_bytes > self.max_bytes) and self._byte_cache:
+                ev_k, ev_v = self._byte_cache.popitem(last=False)
+                self._byte_cache_bytes = max(0, self._byte_cache_bytes - len(ev_v[0]))
                 self._fuzzy_keys.discard(ev_k)
         return result

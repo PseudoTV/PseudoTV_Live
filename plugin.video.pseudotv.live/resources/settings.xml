@@ -917,6 +917,16 @@
                         </dependency>
                     </dependencies>
                 </setting>
+                <setting id="Codecs_Movies_Only" type="boolean" label="30547" help="33547" parent="Enable_Preroll">
+                    <level>2</level>
+                    <default>true</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="!is" setting="Enable_Preroll">0</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
                 <setting id="Include_Bumpers_AVID" type="boolean" label="30546" help="33546" parent="Enable_Preroll">
                     <level>2</level>
                     <default>false</default>

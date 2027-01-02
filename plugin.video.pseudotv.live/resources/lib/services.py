@@ -456,6 +456,16 @@ class MemService:
         thresh = get_setting_int("Seek_Threshold", DEFAULT_SEEK_THRESHOLD)
         seek_sec = compute_next_seek(next_prog, now_ts=now_ts, tolerance_sec=tol, threshold_pct=thresh)
 
+        # Fast-path: for same-channel bumper/filler/episode transitions with a direct media URL,
+        # skip the full pvr.iptvsimple channelid teardown + GetChannelStreamProperties roundtrip (~3.5s on Shield).
+        next_file = str(next_prog.get("file") or "").strip()
+        if next_file and not next_file.startswith("plugin://") and (ctx.get("is_filler") or next_prog.get("is_filler") or ctx.get("direct_chain")):
+            write_override(build_override_payload(chid, next_prog, seek_seconds=seek_sec, direct=True))
+            if IN_KODI and xbmc is not None:
+                xbmc.Player().play(next_file)
+                log(f"AutoNext: fast direct play {chid} -> {next_prog.get('title', '')}", -1)
+                return
+
         if not ctx.get("direct_chain"):
             pvr_id = self._pvr_mapper.resolve(
                 chid,
@@ -661,9 +671,28 @@ class MemService:
         log(f"MemService started in {elapsed_ms}ms (channels={len(self.store.channels)}, port={port})")
         return port
 
+    def handle_kodi_notification(self, method: str) -> bool:
+        """Schedule a deferred EPG rebuild when Kodi finishes a video or audio library scan."""
+        if method in ("VideoLibrary.OnScanFinished", "AudioLibrary.OnScanFinished"):
+            if hasattr(self, "proxy") and self.proxy is not None:
+                self.proxy._kodi_lib_idx_cache = None
+            if not get_setting_bool("Enable_Client", False):
+                self.pvr_monitor.mark_deferred_refresh()
+                log(f"Library scan finished ({method}); scheduled deferred guide refresh")
+                return True
+        return False
+
     def run_forever(self) -> None:
         self.start()
-        monitor = get_monitor()
+        svc_ref = self
+        if IN_KODI and xbmc is not None:
+            class _ScanAwareMonitor(xbmc.Monitor):  # type: ignore[misc]
+                def onNotification(self, sender: str, method: str, data: str) -> None:
+                    svc_ref.handle_kodi_notification(method)
+
+            monitor = _ScanAwareMonitor()
+        else:
+            monitor = get_monitor()
         last_flush = time.monotonic()
         last_topup = time.monotonic()
         last_mem_chk = time.monotonic()
@@ -700,7 +729,17 @@ class MemService:
             t.start()
 
         while not monitor.abortRequested():
-            if monitor.waitForAbort(2.0):
+            wait_sec = 2.0
+            if IN_KODI and xbmc is not None and bool(getattr(self.player, "_ctx", None)):
+                try:
+                    pl = xbmc.Player()
+                    if pl.isPlayingVideo() or pl.isPlaying():
+                        rem = float(pl.getTotalTime()) - float(pl.getTime())
+                        if 0.0 < rem <= 8.0:
+                            wait_sec = 0.5
+                except Exception:
+                    pass
+            if monitor.waitForAbort(wait_sec):
                 break
             self.player.check_progress(self.store.get_playing_and_upnext)
             self._process_due_timers()

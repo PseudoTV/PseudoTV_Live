@@ -808,6 +808,23 @@ class TransitionBackgroundDialog(_BaseDialog):  # type: ignore[misc]
             except Exception:
                 pass
 
+    def update_content(
+        self,
+        tex_path: str = "",
+        diffuse: str = "",
+        show_gif: bool = True,
+        onnext_title: str = "",
+        onnext_icon: str = "",
+        status_text: str = "",
+    ) -> None:
+        self.tex_path = tex_path
+        self.diffuse = diffuse
+        self.show_gif = show_gif
+        self.onnext_title = onnext_title
+        self.onnext_icon = onnext_icon
+        self.status_text = status_text
+        self.onInit()
+
     def onInit(self) -> None:
         try:
             bg = self.getControl(40000)
@@ -2376,18 +2393,31 @@ class OverlayController:
                     nxt_label = ""
                 ch_label = str(info.get("channel_name") or "").strip()
                 status_txt = f"{ch_label}  •  Loading next program..." if ch_label else ""
-                dlg = TransitionBackgroundDialog(
-                    "plugin.video.pseudotv.live.background.xml",
-                    get_addon_path(),
-                    "default",
-                    "1080i",
-                    tex_path=tex_val,
-                    diffuse=diffuse_val,
-                    show_gif=(mode == "black"),
-                    onnext_title=nxt_label,
-                    onnext_icon=str(info.get("icon") or ""),
-                    status_text=status_txt,
-                )
+                cached_dlg = getattr(self, "_cached_transition_win", None)
+                if cached_dlg is not None and hasattr(cached_dlg, "update_content"):
+                    cached_dlg.update_content(
+                        tex_path=tex_val,
+                        diffuse=diffuse_val,
+                        show_gif=(mode == "black"),
+                        onnext_title=nxt_label,
+                        onnext_icon=str(info.get("icon") or ""),
+                        status_text=status_txt,
+                    )
+                    dlg = cached_dlg
+                else:
+                    dlg = TransitionBackgroundDialog(
+                        "plugin.video.pseudotv.live.background.xml",
+                        get_addon_path(),
+                        "default",
+                        "1080i",
+                        tex_path=tex_val,
+                        diffuse=diffuse_val,
+                        show_gif=(mode == "black"),
+                        onnext_title=nxt_label,
+                        onnext_icon=str(info.get("icon") or ""),
+                        status_text=status_txt,
+                    )
+                    self._cached_transition_win = dlg
                 dlg.show()
                 self._transition_win = dlg
             except Exception as exc:

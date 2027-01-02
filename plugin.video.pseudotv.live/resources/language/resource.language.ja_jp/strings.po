@@ -1637,3 +1637,11 @@ msgstr "後日のチャンネル番組に対応する予告編がない場合、
 msgctxt "#33543"
 msgid "Restrict trailers to unreleased / future-dated titles (year >= current year or release date > today, excluding owned Kodi library trailers).\n[B]Default:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
 msgstr "予告編を未公開／将来公開予定の作品に限定する（年 >= 当年 または 公開日 > 今日。Kodi ライブラリの所有予告編は除外）。\n[B]デフォルト:[/B] [B][COLOR=white]OFF[/COLOR][/B]"
+
+msgctxt "#30547"
+msgid "Only Apply Codecs to Movies"
+msgstr "映画にのみコーデックを適用"
+
+msgctxt "#33547"
+msgid "Only prepend audio/video codec bumper clips (Atmos, DTS, 4K, etc.) before movies (skip TV episodes and other non-movie content).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "オーディオ/ビデオコーデックのバンパークリップ（Atmos、DTS、4Kなど）を映画の前にのみ挿入します（TVエピソードやその他の映画以外のコンテンツはスキップ）。\n[B]デフォルト:[/B] [B][COLOR=white]ON[/COLOR][/B]"

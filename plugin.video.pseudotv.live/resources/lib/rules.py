@@ -265,7 +265,7 @@ def apply_rules(items: list[dict[str, Any]], rules: dict[str, Any] | None) -> li
 
     # Daypart filter
     daypart = str(rules.get("daypart") or "").strip().lower()
-    if daypart in ("day_family", "night_mature"):
+    if daypart in ("day_family", "night_mature", "late_night"):
         out = filter_for_daypart(out, daypart, time.localtime().tm_hour)
 
     # Programme spacing rule: prevent same show/title within N consecutive slots when possible
@@ -288,7 +288,7 @@ def filter_for_daypart(items: list[dict[str, Any]], daypart: str, hour_local: in
     if dp == "day_family" and 6 <= hour_local < 20:
         fam = [i for i in items if _rating_level(str((i.get("meta") or {}).get("mpaa", ""))) <= 2]
         return fam or items
-    if dp == "night_mature" and (hour_local >= 21 or hour_local < 5):
+    if dp in ("night_mature", "late_night") and (hour_local >= 21 or hour_local < 5):
         mat = [i for i in items if _rating_level(str((i.get("meta") or {}).get("mpaa", ""))) >= 3]
         return mat or items
     return items

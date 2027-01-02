@@ -68,7 +68,7 @@ class MemDatabase:
         cur.execute("PRAGMA cache_size=-4000;")
         cur.execute("PRAGMA busy_timeout=5000;")
         cur.execute("PRAGMA wal_autocheckpoint=400;")
-        mmap_bytes = 8 * 1024 * 1024 if _is_low_ram_soc() else 32 * 1024 * 1024
+        mmap_bytes = 0 if _is_low_ram_soc() else 16 * 1024 * 1024
         try:
             cur.execute(f"PRAGMA mmap_size={mmap_bytes};")
         except sqlite3.Error:
@@ -598,6 +598,28 @@ class MemDatabase:
         with self._lock:
             self._conn.executemany(
                 "INSERT OR REPLACE INTO duration_cache(path_md5, duration, updated_at) VALUES (?, ?, ?)",
+                rows,
+            )
+            self._conn.commit()
+        return len(rows)
+
+    def dump_aspects(self) -> dict[str, float]:
+        """Return all {path_md5: aspect_ratio} entries from aspect_cache."""
+        with self._lock:
+            rows = self._conn.execute("SELECT path_md5, aspect FROM aspect_cache").fetchall()
+        return {str(r["path_md5"]): float(r["aspect"]) for r in rows}
+
+    def restore_aspects(self, aspects: dict[str, Any]) -> int:
+        """Bulk-restore {path_md5: aspect_ratio} entries into aspect_cache."""
+        if not aspects:
+            return 0
+        now = int(time.time())
+        rows = [(str(k), float(v), now) for k, v in aspects.items() if k and float(v or 0) > 0]
+        if not rows:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO aspect_cache(path_md5, aspect, updated_at) VALUES (?, ?, ?)",
                 rows,
             )
             self._conn.commit()

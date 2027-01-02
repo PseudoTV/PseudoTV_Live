@@ -266,13 +266,13 @@ MAJOR_SEASONS: list[dict[str, Any]] = [
     },
     {
         "key": "nye",
-        "name": "New Year's Eve Countdown",
-        "tagline": "Counting down the biggest hits of the year.",
+        "name": "New Year's Eve",
+        "tagline": "Ring in midnight with New Year's Eve classics.",
         "month": 12,
         "start_day": 27,
         "end_day": 31,
         "genres": ["Music", "Comedy", "Action"],
-        "keywords": ["New Year", "Party", "Midnight"],
+        "keywords": ["New Year's Eve", "New Years Eve", "New Year's", "New Years", "New Year"],
         "logo": _tw("1f386"),
     },
 ]

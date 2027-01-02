@@ -1773,3 +1773,11 @@ msgstr "Quando nenhum título futuro do canal tiver um trailer correspondente, r
 msgctxt "#33534"
 msgid "Include Kodi version bumpers and generic 'all' root Kodi bumpers in Pre-Roll (gated by Pre-Roll Root Chance).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
 msgstr "Incluir bumpers de versão do Kodi e bumpers genéricos 'all' raiz do Kodi no Pré-Roll (controlado pela Chance Raiz do Pré-Roll).\n[B]Padrão:[/B] [B][COLOR=white]LIGADO[/COLOR][/B]"
+
+msgctxt "#30547"
+msgid "Only Apply Codecs to Movies"
+msgstr "Aplicar codecs somente a filmes"
+
+msgctxt "#33547"
+msgid "Only prepend audio/video codec bumper clips (Atmos, DTS, 4K, etc.) before movies (skip TV episodes and other non-movie content).\n[B]Default:[/B] [B][COLOR=white]ON[/COLOR][/B]"
+msgstr "Prepende apenas clipes de bumper de áudio/vídeo (Atmos, DTS, 4K, etc.) antes de filmes (ignora episódios de séries e outros conteúdos que não sejam filmes).\n[B]Padrão:[/B] [B][COLOR=white]ON[/COLOR][/B]"

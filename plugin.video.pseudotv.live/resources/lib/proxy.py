@@ -403,6 +403,7 @@ _WEB_SETTINGS_SCHEMA = (
     ("Include_Kodi_Bumpers", "bool", True),
     ("Include_PTVL_Bumpers", "bool", True),
     ("Ratings_Movies_Only", "bool", True),
+    ("Codecs_Movies_Only", "bool", True),
     ("Include_Bumpers_AVID", "bool", False),
     ("Filler_Folder", "str", ""),
     ("Resource_Bumpers", "str", ""),
@@ -1364,6 +1365,16 @@ class MemProxyServer:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "image_not_found"})
                     return
 
+                if lower_path == "/favicon.ico":
+                    ico_path = os.path.join(get_addon_path(), "resources", "skins", "default", "media", "logo.ico")
+                    if os.path.isfile(ico_path):
+                        with open(ico_path, "rb") as fh:
+                            self._send_bytes(HTTPStatus.OK, "image/x-icon", fh.read())
+                        return
+                    self.send_response(HTTPStatus.NO_CONTENT)
+                    self.end_headers()
+                    return
+
                 if lower_path.startswith("/media/"):
                     rel = unquote(path[len("/media/") :]).lstrip("/")
                     media_dir = os.path.join(get_addon_path(), "resources", "skins", "default", "media")
@@ -1384,6 +1395,8 @@ class MemProxyServer:
                                 mime = "image/jpeg"
                             elif fname.lower().endswith(".gif"):
                                 mime = "image/gif"
+                            elif fname.lower().endswith(".ico"):
+                                mime = "image/x-icon"
                             else:
                                 mime = "image/png"
                             self._send_bytes(HTTPStatus.OK, mime, data, cache_control="public, max-age=3600")
@@ -1532,6 +1545,271 @@ class MemProxyServer:
                     raw = proxy.db.get_kv("rule_presets") if proxy.db is not None else {}
                     presets = raw if isinstance(raw, dict) else {}
                     self._send_json(HTTPStatus.OK, {"ok": True, "presets": presets})
+                    return
+
+                if lower_path == "/api/starter-packs":
+                    custom_raw = proxy.db.get_kv("custom_starter_packs", {}) if proxy.db is not None else {}
+                    custom_packs = custom_raw if isinstance(custom_raw, dict) else {}
+                    all_packs = [
+                        {"id": k, "name": v["name"], "description": v.get("description", ""), "custom": False, "channels": [c.get("name", "") for c in v.get("channels", [])]}
+                        for k, v in _STARTER_PACKS.items()
+                    ]
+                    for k, v in custom_packs.items():
+                        if isinstance(v, dict) and isinstance(v.get("channels"), list):
+                            all_packs.append({"id": k, "name": v.get("name", k), "description": v.get("description", "Custom starter pack"), "custom": True, "channels": [c.get("name", "") for c in v.get("channels", []) if isinstance(c, dict)]})
+                    self._send_json(HTTPStatus.OK, {"ok": True, "packs": all_packs, "min_channels": 2, "max_channels": 12})
+                    return
+
+                if lower_path == "/api/starter-packs/discover":
+                    import json as _json
+                    from .kodi_rpc import KodiRPC
+                    from .mdblist import (
+                        fetch_mdblist_public_list,
+                        fetch_mdblist_trending_lists,
+                        get_mdblist_api_key,
+                    )
+                    from .trakt import (
+                        build_kodi_library_index,
+                        fetch_trakt_public_list,
+                        fetch_trakt_trending_lists,
+                        get_trakt_client_id,
+                        match_trakt_items_to_kodi,
+                    )
+
+                    do_match = qs.get("match", ["0"])[0].lower() in ("1", "true", "yes")
+                    force_refresh = qs.get("refresh", ["0"])[0].lower() in ("1", "true", "yes")
+                    now_ts = int(time.time())
+                    candidates: list[dict[str, Any]] = []
+                    cached_used = False
+                    if not force_refresh and proxy.db is not None and hasattr(proxy.db, "get_meta"):
+                        try:
+                            raw_c = proxy.db.get_meta("dynamic_packs_cache", "")
+                            if raw_c:
+                                obj = _json.loads(raw_c)
+                                if isinstance(obj, dict) and (now_ts - int(obj.get("fetched_at") or 0)) < 86400:
+                                    candidates = list(obj.get("candidates") or [])
+                                    cached_used = bool(candidates)
+                        except Exception:
+                            pass
+                    if not candidates:
+                        try:
+                            cid_tr = get_trakt_client_id()
+                            for lst in (fetch_trakt_trending_lists(client_id=cid_tr) or [])[:12]:
+                                u = str(lst.get("path") or lst.get("url") or "").strip() if isinstance(lst, dict) else ""
+                                if u:
+                                    candidates.append({
+                                        "src": "trakt",
+                                        "title": str(lst.get("name") or lst.get("title") or "Trakt List"),
+                                        "url": u,
+                                        "desc": str(lst.get("description") or "")[:140],
+                                        "item_count": int(lst.get("item_count") or 0),
+                                    })
+                        except Exception:
+                            pass
+                        try:
+                            mk = get_mdblist_api_key()
+                            for lst in (fetch_mdblist_trending_lists(api_key=mk) or [])[:12]:
+                                u = str(lst.get("path") or lst.get("url") or "").strip() if isinstance(lst, dict) else ""
+                                if u:
+                                    candidates.append({
+                                        "src": "mdblist",
+                                        "title": str(lst.get("name") or lst.get("title") or "MDBList"),
+                                        "url": u,
+                                        "desc": str(lst.get("description") or "")[:140],
+                                        "item_count": int(lst.get("item_count") or 0),
+                                    })
+                        except Exception:
+                            pass
+                        if candidates and proxy.db is not None and hasattr(proxy.db, "set_meta"):
+                            try:
+                                proxy.db.set_meta("dynamic_packs_cache", _json.dumps({"fetched_at": now_ts, "candidates": candidates}))
+                            except Exception:
+                                pass
+
+                    def _fmt_dyn_desc(cand_d: dict[str, Any], rules_d: dict[str, Any], is_tv_d: bool, count_txt: str) -> str:
+                        raw_d = str(cand_d.get("desc") or "").strip()
+                        if len(raw_d) >= 24:
+                            return raw_d[:140]
+                        src_lbl = "Trakt" if cand_d.get("src") == "trakt" else "MDBList"
+                        media_lbl = "TV show" if is_tv_d else "movie"
+                        bits = [f"Trending {src_lbl} {media_lbl} lineup"]
+                        if count_txt:
+                            bits.append(f"({count_txt})")
+                        sched = []
+                        if rules_d.get("year_min"):
+                            sched.append(f"{rules_d['year_min']}–{rules_d.get('year_max', '')}")
+                        if rules_d.get("daypart") == "night_mature":
+                            sched.append("late-night slot")
+                        elif rules_d.get("daypart") == "day_family":
+                            sched.append("family-safe daytime")
+                        if rules_d.get("rating_max"):
+                            sched.append(f"capped at {rules_d['rating_max']}")
+                        tail = f" featuring {', '.join(sched)}." if sched else " sorted newest-first for instant playback."
+                        return " ".join(bits) + tail
+
+                    def _group_dynamic_packs(items_in: list[dict[str, Any]]) -> list[dict[str, Any]]:
+                        buckets_def = (
+                            ("horror_thriller", "Horror & Thrillers Pack", ("horror", "slasher", "midnight", "scary", "thriller", "zombie", "ghost", "vampire", "spooky")),
+                            ("scifi_fantasy", "Sci-Fi & Fantasy Pack", ("sci-fi", "scifi", "science fiction", "space", "fantasy", "star wars", "marvel", "superhero", "comic")),
+                            ("family_anim", "Family & Animation Pack", ("family", "kids", "cartoon", "animated", "animation", "disney", "pixar", "anime", "ghibli")),
+                            ("decades_classics", "Classics & Top Rated Pack", ("80s", "90s", "70s", "60s", "2000s", "classic", "retro", "vintage", "cult", "oscar", "criterion", "imdb", "top ")),
+                            ("comedy_romance", "Comedy & Romance Pack", ("comedy", "sitcom", "funny", "rom-com", "romcom", "romance")),
+                            ("trending_tv", "Trending TV Series Pack", ("tv", "series", "show", "binge", "season")),
+                            ("trending_movies", "Trending Movies Pack", ()),
+                        )
+                        grouped: dict[str, list[dict[str, Any]]] = {bid: [] for bid, _, _ in buckets_def}
+                        for it in items_in:
+                            tl = str(it.get("name") or "").lower()
+                            placed = False
+                            for bid, _bname, kws in buckets_def:
+                                if kws and any(k in tl for k in kws):
+                                    grouped[bid].append(it)
+                                    placed = True
+                                    break
+                            if not placed:
+                                grouped["trending_movies"].append(it)
+                        packs_out: list[dict[str, Any]] = []
+                        for bid, bname, _ in buckets_def:
+                            members = grouped[bid][:6]
+                            if not members:
+                                continue
+                            srcs = sorted({("Trakt" if m.get("source") == "trakt" else "MDBList") for m in members})
+                            ch_list = [m["channel"] for m in members if isinstance(m.get("channel"), dict)]
+                            total_matched = sum(int(m.get("match_count") or 0) for m in members if m.get("match_count") is not None)
+                            has_match = any(m.get("match_count") is not None for m in members)
+                            sub_note = f"{len(ch_list)} sub-channels" if len(ch_list) > 1 else "1 channel"
+                            m_note = f" ({total_matched} local matches)" if has_match else ""
+                            packs_out.append({
+                                "id": f"dynpack_{bid}",
+                                "name": bname,
+                                "source": "+".join(srcs).lower(),
+                                "description": f"Dynamic {' & '.join(srcs)} lineup grouping {sub_note}{m_note} as decimal sub-channels.",
+                                "match_count": total_matched if has_match else None,
+                                "total_count": sum(int(m.get("total_count") or 0) for m in members),
+                                "channels": ch_list,
+                                "channel_names": [c.get("name", "") for c in ch_list],
+                            })
+                        return packs_out
+
+                    if not do_match:
+                        fast_items = []
+                        for idx, cand in enumerate(candidates, 1):
+                            t_low = cand["title"].lower()
+                            is_tv_f = "tv" in t_low or "series" in t_low or "show" in t_low
+                            rules: dict[str, Any] = {"order": "recent_first"}
+                            if any(k in t_low for k in ("horror", "midnight", "slasher", "scary", "thriller")):
+                                rules["daypart"] = "night_mature"
+                                rules["active_hours"] = "22:00-03:00"
+                            elif any(k in t_low for k in ("family", "kids", "cartoon", "disney", "pixar")):
+                                rules["daypart"] = "day_family"
+                                rules["rating_max"] = "PG"
+                            tot_c = int(cand.get("item_count") or 0)
+                            fast_items.append({
+                                "id": f"dyn_{cand['src']}_{idx}",
+                                "name": cand["title"],
+                                "source": cand["src"],
+                                "description": _fmt_dyn_desc(cand, rules, is_tv_f, f"{tot_c} items" if tot_c else ""),
+                                "match_count": None,
+                                "total_count": tot_c,
+                                "channel": {
+                                    "name": cand["title"],
+                                    "source_type": "trakt",
+                                    "source_paths": [cand["url"]],
+                                    "groups": ["TV Shows"] if is_tv_f else ["Movies"],
+                                    "rules": rules,
+                                    "filler_mode": "bumper,commercial" if is_tv_f else "bumper,rating,trailer",
+                                },
+                            })
+                        self._send_json(HTTPStatus.OK, {"ok": True, "packs": _group_dynamic_packs(fast_items), "cached": cached_used, "matched": False, "skipped_empty": 0})
+                        return
+
+                    from .mem_store import _is_low_ram_soc
+                    from .services import _read_mem_available_kb
+
+                    avail_kb = _read_mem_available_kb()
+                    can_cache_idx = (not _is_low_ram_soc()) and (avail_kb is None or avail_kb >= 512 * 1024)
+                    cached_idx_entry = getattr(proxy, "_kodi_lib_idx_cache", None) if can_cache_idx else None
+                    if cached_idx_entry and (now_ts - int(cached_idx_entry[0])) < 300:
+                        lib_idx, lib_m_cnt, lib_s_cnt = cached_idx_entry[1], cached_idx_entry[2], cached_idx_entry[3]
+                    else:
+                        kodi_movies = KodiRPC.get_movies(limit=0) or []
+                        kodi_shows = KodiRPC.get_tvshows(limit=0) or []
+                        if not kodi_movies and not kodi_shows:
+                            self._send_json(HTTPStatus.OK, {"ok": True, "packs": [], "matched": True, "skipped_empty": len(candidates), "reason": "empty_library"})
+                            return
+                        lib_idx = build_kodi_library_index(kodi_movies, kodi_shows)
+                        lib_m_cnt, lib_s_cnt = len(kodi_movies), len(kodi_shows)
+                        if can_cache_idx:
+                            proxy._kodi_lib_idx_cache = (now_ts, lib_idx, lib_m_cnt, lib_s_cnt)
+
+                    def _match_one(cand: dict[str, Any]) -> dict[str, Any] | None:
+                        try:
+                            items = (
+                                fetch_mdblist_public_list(cand["url"], db=proxy.db)
+                                if cand["src"] == "mdblist"
+                                else fetch_trakt_public_list(cand["url"])
+                            ) or []
+                            matched, stats = match_trakt_items_to_kodi(
+                                items, prebuilt_index=lib_idx
+                            )
+                        except Exception:
+                            return None
+                        mc = int(stats.get("matched") or len(matched) or 0)
+                        if mc <= 0:
+                            return None
+                        yrs = [int((m.get("meta") or {}).get("year") or m.get("year") or 0) for m in matched]
+                        yrs = [y for y in yrs if y >= 1900]
+                        is_tv = sum(1 for m in matched if str(m.get("media") or "").lower() in ("episode", "tvshow")) > len(matched) / 2
+                        t_low = cand["title"].lower()
+                        rules: dict[str, Any] = {"order": "recent_first"}
+                        if yrs:
+                            rules["year_min"] = min(yrs)
+                            rules["year_max"] = max(yrs)
+                        if any(k in t_low for k in ("horror", "midnight", "slasher", "scary", "thriller")):
+                            rules["daypart"] = "night_mature"
+                            rules["active_hours"] = "22:00-03:00"
+                        elif any(k in t_low for k in ("family", "kids", "cartoon", "disney", "pixar")):
+                            rules["daypart"] = "day_family"
+                            rules["rating_max"] = "PG"
+                        tot_m = int(stats.get("total") or len(items) or mc)
+                        return {
+                            "name": cand["title"],
+                            "source": cand["src"],
+                            "description": _fmt_dyn_desc(cand, rules, is_tv, f"{mc}/{tot_m} matched locally"),
+                            "match_count": mc,
+                            "total_count": tot_m,
+                            "channel": {
+                                "name": cand["title"],
+                                "source_type": "trakt",
+                                "source_paths": [cand["url"]],
+                                "groups": ["TV Shows"] if is_tv else ["Movies"],
+                                "rules": rules,
+                                "filler_mode": "bumper,commercial" if is_tv else "bumper,rating,trailer",
+                            },
+                        }
+
+                    matched_packs: list[dict[str, Any]] = []
+                    skipped_empty = 0
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                        for res_p in ex.map(_match_one, candidates):
+                            if res_p is None:
+                                skipped_empty += 1
+                            else:
+                                res_p["id"] = f"dyn_{res_p['source']}_{len(matched_packs) + 1}"
+                                matched_packs.append(res_p)
+                    matched_packs.sort(key=lambda x: x["match_count"], reverse=True)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "packs": _group_dynamic_packs(matched_packs),
+                            "cached": cached_used,
+                            "matched": True,
+                            "skipped_empty": skipped_empty,
+                            "library_movies": lib_m_cnt,
+                            "library_shows": lib_s_cnt,
+                        },
+                    )
                     return
 
                 if lower_path == "/events":
@@ -1821,7 +2099,34 @@ class MemProxyServer:
                         ),
                         "file_export": get_setting_bool("Enable_File_Export", False),
                         "cache_disabled": get_setting_bool("Disable_Cache", False),
-                        "remote_fillers": dict(getattr(proxy.filler_pool, "_remote_source_counts", {}) or {}),
+                        "remote_fillers": (
+                            (
+                                proxy.filler_pool.load_cached_remote_fillers(max_age_sec=86400)
+                                if not any((getattr(proxy.filler_pool, "_remote_source_counts", {}) or {}).values())
+                                and hasattr(proxy.filler_pool, "load_cached_remote_fillers")
+                                else dict(getattr(proxy.filler_pool, "_remote_source_counts", {}) or {})
+                            )
+                            if proxy.filler_pool is not None
+                            else {}
+                        ),
+                        "remote_fillers_enabled": bool(
+                            get_setting_bool("Include_Adverts_iSpot", False)
+                            or get_setting_bool("Include_Trailers_TrailerDB", False)
+                            or get_setting_bool("Include_Bumpers_AVID", False)
+                        ),
+                        "lib_index": (
+                            lambda _e, _lr, _av: {
+                                "cached": bool(_e),
+                                "movies": int(_e[2]) if _e else 0,
+                                "shows": int(_e[3]) if _e else 0,
+                                "age_sec": max(0, int(time.time()) - int(_e[0])) if _e else 0,
+                                "allowed": (not _lr) and (_av is None or _av >= 512 * 1024),
+                            }
+                        )(
+                            getattr(proxy, "_kodi_lib_idx_cache", None),
+                            __import__("resources.lib.mem_store", fromlist=["_is_low_ram_soc"])._is_low_ram_soc(),
+                            __import__("resources.lib.services", fromlist=["_read_mem_available_kb"])._read_mem_available_kb(),
+                        ),
                         "filler_counts": proxy.filler_pool.counts() if proxy.filler_pool is not None else {},
                     }
                     from .multiroom import get_fillers_updated_at, get_ledger_updated_at, get_lineup_updated_at, get_seasonal_updated_at
@@ -2076,7 +2381,9 @@ class MemProxyServer:
                         if hasattr(proxy.filler_pool, "prune_disabled_sources"):
                             proxy.filler_pool.prune_disabled_sources()
                         if hasattr(proxy.filler_pool, "ensure_remote_sources"):
-                            ch_nms = [c.name for c in (proxy.store.list_channels() or [])] if proxy.store else []
+                            from .fillers import _is_network_or_studio_channel as _is_net_st
+
+                            ch_nms = [c.name for c in (proxy.store.list_channels() or []) if _is_net_st(c.groups, c.rules)] if proxy.store else []
                             proxy.filler_pool.ensure_remote_sources(channel_names=ch_nms)
                     self._send_json(HTTPStatus.OK, preview_channel_match(proxy.filler_pool, cfg, sample_prog=np, apply_chance=apply_ch, upcoming_titles=up_titles))
                     return
@@ -2420,6 +2727,88 @@ class MemProxyServer:
                         if proxy.db is not None:
                             proxy.db.set_kv("rule_presets", presets)
                         self._send_json(HTTPStatus.OK, {"ok": True, "name": name, "presets": presets})
+                        return
+
+                    if path == "/api/starter-packs/save":
+                        data = self._read_json_body()
+                        raw_name = str(data.get("name") or "").strip()[:80]
+                        if not raw_name:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "missing_name"})
+                            return
+                        ch_ids = [str(x).strip() for x in (data.get("channel_ids") or []) if str(x).strip()]
+                        ch_ids = list(dict.fromkeys(ch_ids))
+                        if len(ch_ids) < 2 or len(ch_ids) > 12:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Select between 2 and 12 channels."})
+                            return
+                        snaps = []
+                        for cid in ch_ids:
+                            cfg = proxy.store.get_channel(cid)
+                            if cfg is not None:
+                                snaps.append(cfg.to_dict())
+                        if len(snaps) < 2:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Select at least 2 valid channels."})
+                            return
+                        import re as _re
+
+                        pid = f"custom_{_re.sub(r'[^a-z0-9]+', '_', raw_name.lower()).strip('_') or 'pack'}"[:64]
+                        desc = str(data.get("description") or "").strip()[:240]
+                        if not desc:
+                            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Enter a description for the starter pack."})
+                            return
+                        if proxy.db is not None:
+                            raw_cp = proxy.db.get_kv("custom_starter_packs", {})
+                            cp = dict(raw_cp) if isinstance(raw_cp, dict) else {}
+                            cp[pid] = {"name": raw_name, "description": desc, "channels": snaps}
+                            proxy.db.set_kv("custom_starter_packs", cp)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "id": pid, "name": raw_name, "count": len(snaps)})
+                        return
+
+                    if path == "/api/starter-packs/apply":
+                        data = self._read_json_body()
+                        pid = str(data.get("pack_id") or "").strip()
+                        inline_ch = data.get("channel")
+                        inline_chs = data.get("channels")
+                        if isinstance(inline_chs, list) and inline_chs:
+                            pack = {"name": str(data.get("name") or pid or "Dynamic Pack"), "channels": inline_chs}
+                        elif isinstance(inline_ch, dict) and str(inline_ch.get("name") or "").strip():
+                            pack = {"name": str(inline_ch["name"]), "channels": [inline_ch]}
+                        else:
+                            custom_raw = proxy.db.get_kv("custom_starter_packs", {}) if proxy.db is not None else {}
+                            custom_packs = custom_raw if isinstance(custom_raw, dict) else {}
+                            pack = _STARTER_PACKS.get(pid) or custom_packs.get(pid)
+                        if not isinstance(pack, dict):
+                            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "pack_not_found"})
+                            return
+                        existing = proxy.store.list_channels() or []
+                        existing_names = {c.name.strip().lower() for c in existing}
+                        base_num = int(max((c.number for c in existing), default=0)) + 1
+                        pack_chans = [t for t in (pack.get("channels") or []) if isinstance(t, dict) and str(t.get("name") or "").strip()]
+                        use_sub = len(pack_chans) > 1
+                        sub_div = 100.0 if len(pack_chans) > 10 else 10.0
+                        sub_idx = 0
+                        added: list[str] = []
+                        skipped: list[str] = []
+                        for tpl in pack_chans:
+                            nm = str(tpl.get("name") or "").strip()
+                            if nm.lower() in existing_names:
+                                skipped.append(nm)
+                                continue
+                            ch_num = round(base_num + (sub_idx / sub_div), 2 if sub_div == 100.0 else 1) if use_sub else float(base_num)
+                            sub_idx += 1
+                            cid = f"starter_{pid}_{__import__('re').sub(r'[^a-z0-9]+', '_', nm.lower()).strip('_')}"
+                            cfg_dict = dict(tpl)
+                            cfg_dict["id"] = cid
+                            cfg_dict["number"] = float(ch_num)
+                            cfg_dict["name"] = nm
+                            cfg_dict.setdefault("source_type", "library")
+                            cfg_dict.setdefault("enabled", True)
+                            cfg = ChannelConfig.from_dict(cfg_dict)
+                            proxy.store.upsert_channel(cfg, mark_dirty=True)
+                            existing_names.add(nm.lower())
+                            added.append(f"{ch_num:g} {nm}" if use_sub else nm)
+                        if added:
+                            proxy.publish_event("channels_updated", {"starter_pack": pid, "added": len(added)})
+                        self._send_json(HTTPStatus.OK, {"ok": True, "pack": pack.get("name", pid), "added": added, "skipped": skipped, "base_channel": base_num})
                         return
 
                     if path == "/api/dead-paths":
@@ -2830,6 +3219,40 @@ class MemProxyServer:
                         self._send_json(HTTPStatus.OK, {"ok": True})
                         return
 
+                    if path == "/api/kodi/rpc":
+                        from .kodi_rpc import KodiRPC
+
+                        _allowed_prefixes = (
+                            "Player.",
+                            "Application.",
+                            "Input.",
+                            "GUI.",
+                            "VideoLibrary.",
+                            "AudioLibrary.",
+                            "PVR.",
+                            "Playlist.",
+                            "Addons.",
+                            "Settings.",
+                            "JSONRPC.",
+                            "Files.GetDirectory",
+                            "Files.GetSources",
+                            "System.GetProperties",
+                            "System.GetInfoLabels",
+                            "System.GetInfoBooleans",
+                        )
+                        data = self._read_json_body()
+                        method = str(data.get("method") or "").strip()
+                        params = data.get("params") if isinstance(data.get("params"), dict) else {}
+                        if not method or not method.startswith(_allowed_prefixes):
+                            self._send_json(
+                                HTTPStatus.FORBIDDEN,
+                                {"ok": False, "error": f"Disallowed or missing Kodi JSON-RPC method: {method}"},
+                            )
+                            return
+                        res = KodiRPC.call(method, params)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "method": method, "result": res})
+                        return
+
                     if path == "/api/reset":
                         proxy.store.clear_all()
                         if proxy.on_reset:
@@ -2955,8 +3378,11 @@ class MemProxyServer:
                     if path == "/api/import/full":
                         data = self._read_json_body()
                         res = restore_full_backup_payload(proxy.store, data, proxy.db)
-                        if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "load_custom_fillers"):
-                            proxy.filler_pool.load_custom_fillers()
+                        if proxy.filler_pool is not None:
+                            if hasattr(proxy.filler_pool, "load_custom_fillers"):
+                                proxy.filler_pool.load_custom_fillers()
+                            if hasattr(proxy.filler_pool, "load_cached_remote_fillers"):
+                                proxy.filler_pool.load_cached_remote_fillers(max_age_sec=86400)
                         if proxy.on_flush:
                             proxy.on_flush()
                         proxy.publish_event("imported", res)
@@ -3030,7 +3456,9 @@ class MemProxyServer:
 
                     if path == "/api/fillers/refresh_remote":
                         if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "ensure_remote_sources"):
-                            ch_nms = [c.name for c in (proxy.store.list_channels() or [])] if proxy.store else []
+                            from .fillers import _is_network_or_studio_channel as _is_net_st
+
+                            ch_nms = [c.name for c in (proxy.store.list_channels() or []) if _is_net_st(c.groups, c.rules)] if proxy.store else []
 
                             def _bg_remote() -> None:
                                 try:
@@ -3054,8 +3482,11 @@ class MemProxyServer:
                         items_or_map = data.get("items") if (cat and isinstance(data.get("items"), list)) else data
                         saved, rejected = save_custom_fillers(proxy.db, items_or_map, category=cat, merge=merge_mode)
                         f_ts = set_fillers_updated_at(proxy.db)
-                        if proxy.filler_pool is not None and hasattr(proxy.filler_pool, "load_custom_fillers"):
-                            proxy.filler_pool.load_custom_fillers()
+                        if proxy.filler_pool is not None:
+                            if hasattr(proxy.filler_pool, "load_custom_fillers"):
+                                proxy.filler_pool.load_custom_fillers()
+                            if hasattr(proxy.filler_pool, "load_cached_remote_fillers"):
+                                proxy.filler_pool.load_cached_remote_fillers(max_age_sec=86400)
                         if proxy.multiroom is not None and get_setting_bool("Enable_ZeroConf", True):
                             MultiroomSync.push_fillers_to_peers(proxy.multiroom.list_peers(), saved, updated_at=f_ts)
                         proxy.publish_event("fillers_updated", {"category": cat or "all", "rejected": len(rejected), "fillers_updated_at": f_ts})
@@ -3263,11 +3694,21 @@ class MemProxyServer:
                         return
 
                     if path == "/api/recommend":
+                        from .intergration import generate_channel_locally
                         from .trakt import recommend_from_prompt
 
                         data = self._read_json_body()
+                        prompt_txt = str(data.get("prompt") or "")
                         lim_val = max(5, min(100, int(data.get("limit") or 25)))
-                        res = recommend_from_prompt(str(data.get("prompt") or ""), limit=lim_val)
+                        res = recommend_from_prompt(prompt_txt, limit=lim_val)
+                        local_spec = generate_channel_locally(prompt_txt)
+                        if isinstance(local_spec, dict):
+                            sc = res.setdefault("suggested_channel", {})
+                            sc_rules = sc.setdefault("rules", {})
+                            for rk, rv in (local_spec.get("rules") or {}).items():
+                                sc_rules.setdefault(rk, rv)
+                            if local_spec.get("filler_mode"):
+                                sc.setdefault("filler_mode", local_spec["filler_mode"])
                         self._send_json(HTTPStatus.OK, {"ok": True, **res})
                         return
 
@@ -3365,6 +3806,15 @@ class MemProxyServer:
                 parsed = urlparse(self.path)
                 path = parsed.path.rstrip("/") or "/"
                 lower_path = path.lower()
+                if lower_path.startswith("/api/starter-packs/"):
+                    pid = unquote(path[len("/api/starter-packs/") :]).strip()
+                    raw_cp = proxy.db.get_kv("custom_starter_packs", {}) if proxy.db is not None else {}
+                    cp = dict(raw_cp) if isinstance(raw_cp, dict) else {}
+                    deleted = cp.pop(pid, None) is not None
+                    if deleted and proxy.db is not None:
+                        proxy.db.set_kv("custom_starter_packs", cp)
+                    self._send_json(HTTPStatus.OK if deleted else HTTPStatus.NOT_FOUND, {"ok": deleted, "id": pid})
+                    return
                 if lower_path == "/api/channels":
                     from .multiroom import MultiroomSync, record_channel_sync_op, set_lineup_updated_at
 
@@ -3515,3 +3965,223 @@ def __getattr__(name: str) -> Any:
     if name == "_WEB_MANAGER_HTML":
         return get_web_manager_html()
     raise AttributeError(name)
+
+
+_STARTER_PACKS: dict[str, dict[str, Any]] = {
+    "80s_cable": {
+        "name": "80s Cable Lineup",
+        "description": "Era-authentic 80s TV schedule with time slots (Saturday morning cartoons, daytime sitcoms, after-school adventure, prime time drama/movies, late-night sci-fi & midnight horror). Works with any user library.",
+        "channels": [
+            {
+                "name": "80s Morning Cartoons",
+                "groups": ["TV Shows", "Kids"],
+                "rules": {"active_hours": "06:00-11:00", "days_of_week": "mon,tue,wed,thu,fri,sat,sun", "grid_align_min": 30, "daypart": "day_family", "include_genres": ["Animation", "Kids", "Family"], "year_min": 1980, "year_max": 1989, "rating_max": "TV-PG", "order": "interleave"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "80s Daytime Sitcoms",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "11:00-16:00", "grid_align_min": 30, "include_genres": ["Comedy"], "exclude_genres": ["Animation", "Horror"], "year_min": 1980, "year_max": 1989, "rating_max": "TV-14", "order": "episode"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "80s After-School Action",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "16:00-19:00", "days_of_week": "mon,tue,wed,thu,fri", "grid_align_min": 30, "include_genres": ["Action", "Adventure", "Sci-Fi"], "year_min": 1980, "year_max": 1989, "rating_max": "TV-14", "order": "interleave"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "80s Prime Time Drama",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "19:00-23:00", "grid_align_min": 60, "include_genres": ["Drama", "Crime", "Mystery", "Thriller"], "year_min": 1980, "year_max": 1989, "order": "episode"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "80s Prime Time Comedy",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "18:00-23:00", "grid_align_min": 30, "include_genres": ["Comedy", "Romance"], "year_min": 1980, "year_max": 1989, "rating_max": "PG-13", "order": "random"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+            {
+                "name": "80s Action Blockbusters",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "17:00-01:00", "grid_align_min": 30, "include_genres": ["Action", "Adventure", "Sci-Fi", "Thriller"], "year_min": 1980, "year_max": 1989, "order": "random"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+            {
+                "name": "80s Late Night Sci-Fi",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "22:00-03:00", "grid_align_min": 60, "daypart": "night_mature", "include_genres": ["Sci-Fi", "Science Fiction", "Mystery", "Fantasy"], "year_min": 1980, "year_max": 1989, "order": "series_marathon"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "80s Midnight Horror",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "23:00-04:00", "grid_align_min": 30, "daypart": "night_mature", "include_genres": ["Horror", "Thriller"], "year_min": 1980, "year_max": 1989, "order": "random"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+        ],
+    },
+    "90s_cable": {
+        "name": "90s Cable Lineup",
+        "description": "Era-authentic 90s TV schedule with time slots (morning cartoons, daytime sitcoms, after-school action, prime time drama/movies, late-night sci-fi & midnight horror). Works with any user library.",
+        "channels": [
+            {
+                "name": "90s Morning Cartoons",
+                "groups": ["TV Shows", "Kids"],
+                "rules": {"active_hours": "06:00-11:00", "days_of_week": "mon,tue,wed,thu,fri,sat,sun", "grid_align_min": 30, "daypart": "day_family", "include_genres": ["Animation", "Kids", "Family"], "year_min": 1990, "year_max": 1999, "rating_max": "TV-PG", "order": "interleave"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "90s Daytime Sitcoms",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "11:00-16:00", "grid_align_min": 30, "include_genres": ["Comedy"], "exclude_genres": ["Animation", "Horror"], "year_min": 1990, "year_max": 1999, "rating_max": "TV-14", "order": "episode"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "90s After-School Action",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "16:00-19:00", "days_of_week": "mon,tue,wed,thu,fri", "grid_align_min": 30, "include_genres": ["Action", "Adventure", "Sci-Fi"], "year_min": 1990, "year_max": 1999, "rating_max": "TV-14", "order": "interleave"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "90s Prime Time Drama",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "19:00-23:00", "grid_align_min": 60, "include_genres": ["Drama", "Crime", "Mystery", "Thriller"], "year_min": 1990, "year_max": 1999, "order": "episode"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "90s Prime Time Comedy",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "18:00-23:00", "grid_align_min": 30, "include_genres": ["Comedy", "Romance"], "year_min": 1990, "year_max": 1999, "rating_max": "PG-13", "order": "random"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+            {
+                "name": "90s Action Blockbusters",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "17:00-01:00", "grid_align_min": 30, "include_genres": ["Action", "Adventure", "Sci-Fi", "Thriller"], "year_min": 1990, "year_max": 1999, "order": "random"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+            {
+                "name": "90s Late Night Sci-Fi",
+                "groups": ["TV Shows"],
+                "rules": {"active_hours": "22:00-03:00", "grid_align_min": 60, "daypart": "night_mature", "include_genres": ["Sci-Fi", "Science Fiction", "Mystery", "Fantasy"], "year_min": 1990, "year_max": 1999, "order": "series_marathon"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "90s Midnight Horror",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "23:00-04:00", "grid_align_min": 30, "daypart": "night_mature", "include_genres": ["Horror", "Thriller"], "year_min": 1990, "year_max": 1999, "order": "random"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+        ],
+    },
+    "saturday_cartoons": {
+        "name": "Saturday Morning Cartoons",
+        "description": "Era-spanning animation showcase highlighting weekend/weekday schedules, duration sorting, year order, unwatched queues, and strict kids rating caps.",
+        "channels": [
+            {
+                "name": "Saturday Morning Cartoons",
+                "groups": ["TV Shows", "Kids"],
+                "rules": {"days_of_week": "sat", "active_hours": "07:00-12:00", "grid_align_min": 30, "daypart": "day_family", "include_genres": ["Animation", "Kids", "Family"], "rating_max": "TV-Y7", "order": "interleave"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "After-School Animation",
+                "groups": ["TV Shows", "Kids"],
+                "rules": {"days_of_week": "mon,tue,wed,thu,fri", "active_hours": "15:00-18:00", "grid_align_min": 30, "daypart": "day_family", "include_genres": ["Animation", "Action", "Adventure"], "rating_max": "TV-PG", "order": "episode"},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "Classic Era Toons",
+                "groups": ["TV Shows", "Kids"],
+                "rules": {"include_genres": ["Animation", "Comedy"], "year_min": 1960, "year_max": 1995, "rating_max": "TV-PG", "order": "year", "grid_align_min": 30},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "Animated Feature Showcase",
+                "groups": ["Movies", "Kids"],
+                "rules": {"include_genres": ["Animation", "Family"], "rating_max": "PG", "order": "unwatched_first"},
+                "filler_mode": "bumper,rating,trailer",
+            },
+            {
+                "name": "Short-Form Cartoons",
+                "groups": ["TV Shows", "Kids"],
+                "rules": {"include_genres": ["Animation"], "exclude_genres": ["Horror", "Drama"], "rating_max": "TV-G", "order": "duration", "grid_align_min": 15},
+                "filler_mode": "bumper,commercial",
+            },
+        ],
+    },
+    "late_night_scifi_horror": {
+        "name": "Late Night Sci-Fi & Horror",
+        "description": "Genre-pure sci-fi, mystery, and horror channels combining series marathons, year/recent sorting, unwatched discovery, and late-night daypart blocks.",
+        "channels": [
+            {
+                "name": "Sci-Fi Marathon Vault",
+                "groups": ["TV Shows"],
+                "rules": {"include_genres": ["Sci-Fi", "Science Fiction"], "order": "series_marathon", "grid_align_min": 60},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "Midnight Creature Features",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "23:00-04:00", "daypart": "night_mature", "include_genres": ["Horror", "Sci-Fi"], "exclude_genres": ["Comedy", "Family"], "year_min": 1950, "year_max": 1999, "order": "year"},
+                "filler_mode": "bumper,rating,codec,trailer",
+            },
+            {
+                "name": "Modern Prestige Horror",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "21:00-02:00", "daypart": "night_mature", "include_genres": ["Horror", "Thriller", "Mystery"], "year_min": 2010, "order": "recent_first"},
+                "filler_mode": "bumper,rating,codec,trailer",
+            },
+            {
+                "name": "Unexplained & Mystery TV",
+                "groups": ["TV Shows"],
+                "rules": {"include_genres": ["Mystery", "Thriller", "Science Fiction"], "exclude_genres": ["Animation", "Kids"], "order": "unwatched_first", "grid_align_min": 60},
+                "filler_mode": "bumper,commercial",
+            },
+            {
+                "name": "Cult Sci-Fi Cinema",
+                "groups": ["Movies"],
+                "rules": {"include_genres": ["Sci-Fi", "Science Fiction", "Fantasy"], "exclude_genres": ["Kids", "Family"], "order": "random"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+        ],
+    },
+    "family_movie_night": {
+        "name": "Family Movie Network",
+        "description": "All-ages movie and TV package showcasing matinee/weekend blocks, chronological classics, shortest-first picks, and PG/PG-13 rating filters.",
+        "channels": [
+            {
+                "name": "Family Adventure Matinee",
+                "groups": ["Movies"],
+                "rules": {"active_hours": "11:00-18:00", "daypart": "day_family", "include_genres": ["Family", "Adventure"], "rating_max": "PG", "order": "unwatched_first", "grid_align_min": 30},
+                "filler_mode": "bumper,rating,trailer",
+            },
+            {
+                "name": "Friday Night Blockbusters",
+                "groups": ["Movies"],
+                "rules": {"days_of_week": "fri,sat", "active_hours": "19:00-00:00", "include_genres": ["Action", "Adventure", "Sci-Fi"], "rating_max": "PG-13", "order": "recent_first"},
+                "filler_mode": "bumper,rating,codec,commercial,trailer",
+            },
+            {
+                "name": "Classic Family Cinema",
+                "groups": ["Movies"],
+                "rules": {"include_genres": ["Family", "Comedy", "Adventure"], "year_min": 1960, "year_max": 1999, "rating_max": "PG", "order": "year"},
+                "filler_mode": "bumper,rating,trailer",
+            },
+            {
+                "name": "Quick Family Comedies",
+                "groups": ["Movies"],
+                "rules": {"include_genres": ["Comedy", "Family"], "exclude_genres": ["Horror", "Thriller"], "rating_max": "PG", "order": "duration"},
+                "filler_mode": "bumper,rating,commercial",
+            },
+            {
+                "name": "All-Ages TV Classics",
+                "groups": ["TV Shows"],
+                "rules": {"include_genres": ["Comedy", "Family"], "exclude_genres": ["Horror", "Crime"], "rating_max": "TV-PG", "order": "interleave", "grid_align_min": 30},
+                "filler_mode": "bumper,commercial",
+            },
+        ],
+    },
+}
